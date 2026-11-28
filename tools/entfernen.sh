@@ -16,8 +16,7 @@
 # unmittelbar vor dem ersten «alpe design apply» (KWin, Sperrbildschirm, kitty, fastfetch …).
 # Sicherungen bleiben liegen, auch mit --alles (design-sicherung, umzug-1.1, plugins.beiseite,
 # layout.vorher.json, *.vor-alpe*, *.vor-umzug, *.bak, .alpe-backups …); das Skript nennt sie.
-# Noch ausgenommen (bis E4.8a-2): Hat die älteste Sicherung programme/kitty oder programme/fastfetch,
-# ersetzt sie den Ordner samt den Sicherungen darin.
+# fastfetch kommt aus der eigenen Sicherung von vor Alpe zurück, solange Alpe es angepasst hat.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
@@ -127,6 +126,15 @@ pkgs=()
 [ -f "$CONFIG/alpe/pakete" ] && mapfile -t pkgs < <(grep -v '^\s*$' "$CONFIG/alpe/pakete")
 oldest="$(ls -1d "$CONFIG"/alpe/design-sicherung/*/ 2>/dev/null | sort | head -1)"
 oldest="${oldest%/}"
+# E4.8a-2 (Plan 0.8 Nr. 149 (6)): fastfetch.py legt alpe-logo.txt bei jeder Anpassung an, dieses Skript nimmt es weg –
+# solange es da ist, gilt fastfetch als von Alpe angepasst. Nur dann kommen die eigenen Sicherungen von fastfetch.py
+# (config.json*.vor-alpe, Stand vor Alpe) zurück, und sie gehen dem Ordner programme/fastfetch der ältesten
+# design-sicherung vor (die entstand erst nach install.sh und hält schon die Fassung von Alpe). Festgestellt, bevor
+# --alles den Ordner leert.
+ff_vor=()
+if [ -e "$CONFIG/fastfetch/alpe-logo.txt" ]; then
+    for b in "$CONFIG"/fastfetch/config.json*.vor-alpe; do [ -f "$b" ] && ff_vor+=("$b"); done
+fi
 
 # ---------------------------------------------------------------- Oberfläche
 if kde; then
@@ -179,8 +187,13 @@ if [ -n "$oldest" ]; then
     [ "$ALL" = 0 ] && [ -f "$oldest/session.json" ] && run cp "$oldest/session.json" "$STATE/dms/session.json" && say "zurück: dms/session.json"
     [ -f "$oldest/hyprlock.conf" ] && run cp "$oldest/hyprlock.conf" "$CONFIG/hypr/hyprlock.conf" && say "zurück: hypr/hyprlock.conf"
     for app in kitty fastfetch; do
-        if [ -d "$oldest/programme/$app" ]; then
-            gone "$CONFIG/$app"; run cp -r "$oldest/programme/$app" "$CONFIG/$app"; say "zurück: $app"
+        if [ "$app" = fastfetch ] && [ "${#ff_vor[@]}" -gt 0 ]; then
+            # E4.8a-2: die Sicherung von vor Alpe geht vor (unten); der Ordner bleibt, auch mit --alles
+            [ -d "$oldest/programme/$app" ] && say "fastfetch: programme/fastfetch der Sicherung übergangen – die eigene Sicherung von vor Alpe geht vor"
+        elif [ -d "$oldest/programme/$app" ]; then
+            # E4.8a-2: Sicherungen im Ordner bleiben (leeren) und werden nicht überschrieben (--update=none)
+            leeren "$CONFIG/$app"
+            run mkdir -p "$CONFIG/$app" && run cp -r --update=none -- "$oldest/programme/$app/." "$CONFIG/$app/" && say "zurück: $app"
         elif [ "$ALL" = 1 ]; then
             # kam erst mit dem Design; E4.15c: Sicherungen darin (fastfetch/config.json*.vor-alpe) bleiben, unten
             # spielt die Schleife sie zurück
@@ -200,9 +213,10 @@ if kde; then
     command -v "$QDBUS" >/dev/null && run "$QDBUS" org.kde.KWin /KWin reconfigure >/dev/null 2>&1
 fi
 # fastfetch.py legt vor dem Umbau eine eigene Sicherung an. E4.8a (Plan 0.8 Nr. 57): zurückkopieren statt verschieben –
-# die Sicherung bleibt bytegleich liegen.
-for b in "$CONFIG"/fastfetch/config.json*.vor-alpe; do
-    [ -f "$b" ] && [ -z "$oldest" -o ! -d "$oldest/programme/fastfetch" ] && run cp -p -- "$b" "${b%.vor-alpe}" && say "zurück: fastfetch/$(basename "${b%.vor-alpe}")"
+# die Sicherung bleibt bytegleich liegen. E4.8a-2: nur, solange alpe-logo.txt da war (oben) – ein zweiter Lauf spielt
+# nicht erneut zurück und lässt spätere Änderungen stehen.
+for b in "${ff_vor[@]}"; do
+    run cp -p -- "$b" "${b%.vor-alpe}" && say "zurück: fastfetch/$(basename "${b%.vor-alpe}")"
 done
 gone "$CONFIG/fastfetch/alpe-logo.txt"
 
@@ -353,8 +367,10 @@ else
 fi
 # E4.15a: alpe.service als Letztes anhalten – danach kann dieses Skript selbst enden (siehe oben).
 # E4.15a-2 (Plan 0.8 Nr. 149 (5)): unter Hyprland auch die Unit von 1.0, nur wenn sie läuft (lesende Abfrage, auch unter
-# --check). Beide in einem Aufruf: systemd nimmt die Aufträge zusammen an, auch wenn das Terminal mit diesem Skript in
-# der Kontrollgruppe einer der beiden liegt und mit ihr endet. Unter KDE hält kde-sitzung.sh die Unit von 1.0 an.
+# --check). Beide in einem Aufruf: ab systemd 262 nimmt systemd sie in einer Transaktion an (EnqueueUnitJobMany), auch
+# wenn das Terminal mit diesem Skript in der Kontrollgruppe einer der beiden liegt und mit ihr endet; davor schickt
+# systemctl sie nacheinander – läuft dabei die Unit, deren Kontrollgruppe das Terminal hält, zuerst ab, kann der zweite
+# Auftrag ausbleiben (die Unit von 1.0 liefe dann bis zum Abmelden). Unter KDE hält kde-sitzung.sh die Unit von 1.0 an.
 halten=()
 [ "$unit" = 1 ] && halten+=(alpe.service)
 # Unit von 1.0 bis Umzug-Ende. Marken «umzug-ende» folgen mit E4.18: heute deckt die Ausnahme «tools/*» für die Unit
