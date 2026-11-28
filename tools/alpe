@@ -18,7 +18,7 @@
 #   alpe restart            Shell neu starten
 #   alpe lock               jetzt sperren (KDE oder Sperre der Shell)
 #   alpe log                Protokoll der Shell verfolgen
-#   alpe test               alle Prüfungen wie auf GitHub (vor einem Push)
+#   alpe test               alle Prüfungen wie auf GitHub (nur im Repository, vor einem Push)
 #   alpe entfernen [--alles] Alpe entfernen (--alles: auch Einstellungen, Pakete und ~/alpe; --check)
 #   alpe help               diese Übersicht
 set -uo pipefail
@@ -278,18 +278,30 @@ kde) shift; exec bash "$ALPE_DIR/tools/kde-sitzung.sh" "$@" ;;
 kuerzel) shift; ALPE_SHELL_DIR="$SHELL_DIR" exec python3 "$ALPE_DIR/tools/kuerzel.py" "$@" ;;
 entfernen) shift; ALPE_SHELL_DIR="$SHELL_DIR" exec bash "$ALPE_DIR/tools/entfernen.sh" "$@" ;;
 design) shift; ALPE_SHELL_DIR="$SHELL_DIR" exec python3 "$ALPE_DIR/tools/design.py" "$@" ;;
-# Plan 6.8: Den Neustart der Unit übernimmt allein «alpe restart»; ohne aktive Unit startet «alpe-dienst restart» die
-# eigene Instanz neu (der Dienst selbst ruft nie systemctl auf).
+# Plan 6.8: Den Neustart der Unit übernimmt allein «alpe restart»; ist die Unit «inactive», startet «alpe-dienst
+# restart» die eigene Instanz neu (der Dienst selbst ruft nie systemctl auf). E4.1b (Entscheid vom 28.11.2026): neu
+# gestartet wird jeder andere Zustand (auch «failed», «activating»). Läuft noch die Shell von 1.0 und alpe.service nicht,
+# bricht der Befehl ab – ein Start beendete über «Conflicts=» die alte Shell, und ohne Umzug startete keine neue.
 restart)
-    if "$SYSTEMCTL" --user is-active --quiet alpe.service 2>/dev/null; then exec "$SYSTEMCTL" --user restart alpe.service
-    else b="$(backend)" || { say "kein Hintergrunddienst gefunden"; exit 1; }; exec "$b" restart; fi ;;
+    state="$("$SYSTEMCTL" --user show -p ActiveState --value alpe.service 2>/dev/null)"
+    if [ "$state" != active ] && "$SYSTEMCTL" --user is-active --quiet dms.service 2>/dev/null; then
+        say "Alpe 1.0 läuft noch, zuerst alpe umzug"
+        exit 1
+    fi
+    if [ -n "$state" ] && [ "$state" != inactive ]; then exec "$SYSTEMCTL" --user restart alpe.service; fi
+    b="$(backend)" || { say "kein Hintergrunddienst gefunden"; exit 1; }
+    exec "$b" restart ;;
 lock)
     if kde; then exec "$LOGINCTL" lock-session
     # Hyprland mit hyprlock und hypridle: über logind, dann sperrt hypridle mit hyprlock.
     elif have hyprlock && pgrep -u "$USER" -x hypridle >/dev/null; then exec "$LOGINCTL" lock-session
     else b="$(backend)" && exec "$b" ipc call lock lock; fi ;;
 log) exec "$JOURNALCTL" --user -u alpe.service -n 200 -f ;;
-test) ALPE_SHELL_DIR="$SHELL_DIR" exec bash "$ALPE_DIR/tools/test.sh" ;;
+# Plan 0.8 Nr. 125 (2): Die Prüfungen gibt es nur im Repository; tools/test.sh wird nicht installiert (tests/test_makefile.py).
+test)
+    if [ -f "$ALPE_DIR/tools/test.sh" ]; then ALPE_SHELL_DIR="$SHELL_DIR" exec bash "$ALPE_DIR/tools/test.sh"; fi
+    say "alpe test: nur im Repository – die Prüfungen laufen in einem Klon von Alpe (bash tools/test.sh)."
+    exit 1 ;;
 help|-h|--help)
     sed -n '2,21p' "$(readlink -f "${BASH_SOURCE[0]}")" | sed 's/^# \{0,1\}//'
     if b="$(backend)"; then say ""; say "Übrige Befehle gehen an $b:"; "$b" --help 2>/dev/null | sed -n '/Available Commands/,/^$/p' | sed 's/^/  /'; fi ;;
