@@ -33,11 +33,20 @@ TARGET="$SHELLS/org.alpe.desktop"
 ATTIC="${XDG_DATA_HOME:-$HOME/.local/share}/alpe/alte-shells"
 LOG="${XDG_CACHE_HOME:-$HOME/.cache}/alpe/lock-probe.log"
 
+# Fremde Programme über Variablen (Tests setzen Attrappen ein, Muster tests/data/kwinstub; E4.11-0, Nachtlauf vom
+# 27.11.2026, 3.1); ohne Variable wie bisher. ALPE_GREETER ersetzt die Suche nach kscreenlocker_greet ganz.
+KREADCONFIG="${ALPE_KREADCONFIG:-kreadconfig6}"
+KWRITECONFIG="${ALPE_KWRITECONFIG:-kwriteconfig6}"
+
 say() { printf '%s\n' "$*"; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
 greeter() {
     local candidate
+    if [ -n "${ALPE_GREETER:-}" ]; then
+        [ -x "$ALPE_GREETER" ] && { printf '%s' "$ALPE_GREETER"; return 0; }
+        return 1
+    fi
     for candidate in /usr/lib/kscreenlocker_greet /usr/libexec/kscreenlocker_greet \
         /usr/lib64/libexec/kscreenlocker_greet /usr/lib/*/libexec/kscreenlocker_greet; do
         [ -x "$candidate" ] && { printf '%s' "$candidate"; return 0; }
@@ -45,13 +54,13 @@ greeter() {
     return 1
 }
 
-current() { have kreadconfig6 && kreadconfig6 --file plasmashellrc --group Shell --key ShellPackage 2>/dev/null; }
+current() { have "$KREADCONFIG" && "$KREADCONFIG" --file plasmashellrc --group Shell --key ShellPackage 2>/dev/null; }
 
 set_shell() {
     if [ -z "$1" ]; then
-        kwriteconfig6 --file plasmashellrc --group Shell --key ShellPackage --delete
+        "$KWRITECONFIG" --file plasmashellrc --group Shell --key ShellPackage --delete
     else
-        kwriteconfig6 --file plasmashellrc --group Shell --key ShellPackage "$1"
+        "$KWRITECONFIG" --file plasmashellrc --group Shell --key ShellPackage "$1"
     fi
 }
 
@@ -89,10 +98,10 @@ conf_path() {
     local own="${XDG_CONFIG_HOME:-$HOME/.config}/alpe/hyprlock.conf"
     if [ -f "$own" ]; then printf '%s' "$own"; else printf '%s' "$HERE/lockscreen/hyprlock.conf"; fi
 }
-lnf() { kreadconfig6 --file kscreenlockerrc --group Greeter --group LnF --group General --key "$1" 2>/dev/null; }
+lnf() { "$KREADCONFIG" --file kscreenlockerrc --group Greeter --group LnF --group General --key "$1" 2>/dev/null; }
 set_lnf() {
-    if [ -z "$2" ]; then kwriteconfig6 --file kscreenlockerrc --group Greeter --group LnF --group General --key "$1" --delete
-    else kwriteconfig6 --file kscreenlockerrc --group Greeter --group LnF --group General --key "$1" "$2"; fi
+    if [ -z "$2" ]; then "$KWRITECONFIG" --file kscreenlockerrc --group Greeter --group LnF --group General --key "$1" --delete
+    else "$KWRITECONFIG" --file kscreenlockerrc --group Greeter --group LnF --group General --key "$1" "$2"; fi
 }
 
 # hyprlock.conf -> layout.js im installierten Paket. Schlägt das fehl, bleibt die alte Datei.
@@ -183,7 +192,7 @@ status)
     say "Shell-Paket für den Sperrbildschirm: ${now:-<Vorgabe: org.kde.plasma.desktop>}"
     if [ -n "$now" ] && ! shell_dir "$now" >/dev/null; then say "   FEHLT: Paket «$now» ist nicht installiert"; fi
     [ -d "$TARGET" ] && say "Alpe-Design installiert: $TARGET" || say "Alpe-Design nicht installiert"
-    style="$(kreadconfig6 --file kscreenlockerrc --group Greeter --group LnF --group General --key Style 2>/dev/null)"
+    style="$("$KREADCONFIG" --file kscreenlockerrc --group Greeter --group LnF --group General --key Style 2>/dev/null)"
     say "Stil: ${style:-hyprlock (Vorgabe)}"
     if [ -n "$(lnf Layout)" ]; then say "Layout: eigenes (in den Einstellungen gestaltet)"
     else say "Layout: Vorlage $(conf_path)"; fi
@@ -196,7 +205,7 @@ repair)
     pam_check
     ;;
 install)
-    have kwriteconfig6 && have kreadconfig6 || { say "   kwriteconfig6/kreadconfig6 fehlen – kein KDE? übersprungen"; exit 0; }
+    have "$KWRITECONFIG" && have "$KREADCONFIG" || { say "   kwriteconfig6/kreadconfig6 fehlen – kein KDE? übersprungen"; exit 0; }
     repair
     mkdir -p "$SHELLS"
     rm -rf "$TARGET.neu"
@@ -212,9 +221,9 @@ install)
     # Vorgabe) hat, bekommt den Stil «hyprlock» wie am MacBook.
     marker="${XDG_STATE_HOME:-$HOME/.local/state}/alpe/lockstil-1.4.3"
     if [ ! -e "$marker" ]; then
-        style="$(kreadconfig6 --file kscreenlockerrc --group Greeter --group LnF --group General --key Style 2>/dev/null)"
+        style="$("$KREADCONFIG" --file kscreenlockerrc --group Greeter --group LnF --group General --key Style 2>/dev/null)"
         if [ -z "$style" ] || [ "$style" = klar ]; then
-            kwriteconfig6 --file kscreenlockerrc --group Greeter --group LnF --group General --key Style hyprlock
+            "$KWRITECONFIG" --file kscreenlockerrc --group Greeter --group LnF --group General --key Style hyprlock
             say "   Stil auf «hyprlock» (wie am MacBook) gestellt; zurück: Einstellungen → Sperrbildschirm → Stil"
         fi
         mkdir -p "$(dirname "$marker")" && touch "$marker"

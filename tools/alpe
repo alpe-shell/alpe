@@ -252,7 +252,7 @@ cmd_backup() {
 
 # Sicherungen unter ~/.config/alpe (relativ zu ~): restore entpackt nie darüber, auch nicht neue Dateien hinein
 # (E4.8d, Plan 0.8 Nr. 57; design.py legt design-sicherung/ an, der Umzug umzug-1.1/). Abgleich wie «tar --exclude»
-# ohne Anker: der Pfad darf an jeder Stelle eines Namens beginnen (auch nach «./»).
+# ohne Anker: der Pfad darf nach jedem «/» eines Namens beginnen (an Grenzen der Pfadteile, auch nach «./»).
 RESTORE_SKIP=(.config/alpe/design-sicherung .config/alpe/umzug-1.1)
 
 restore_skipped() {
