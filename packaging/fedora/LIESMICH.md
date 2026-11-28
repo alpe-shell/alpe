@@ -61,13 +61,14 @@ Das Skript prüft die Quelle, holt die Crates mit `cargo vendor-filterer --versi
 Zeit von `Cargo.lock`, Besitzer 0/0, `gzip -n`); am Ende stehen Grösse und sha256. `cargo vendor-filterer` ersetzt
 Crates, die für keines der zwei Ziele gebraucht werden, durch leere Stubs (nur `Cargo.toml`, leeres `src/lib.rs`,
 `.cargo-checksum.json`), damit `cargo build --locked --offline` alle Einträge von `Cargo.lock` findet. Es kennt in
-0.5.18 (Fedora 45) kein `--locked`; das Skript bricht darum ab, wenn sich `Cargo.lock` dabei ändert. Im Nachtlauf vom 30.11.2026 mit cargo
-1.100.0, cargo-vendor-filterer 0.5.18, tar 1.35 und gzip 1.14 aus Fedora 45 zweimal erzeugt, bytegleich:
-**21 099 202 Byte**, sha256 `7ff1e94782b4f052ba3e35a1ca69a06ea18ed3c890fa3535b760f230b40e6180` (= `vendor_sha256`);
-381 Crates, davon 137 als Stub. Mit einer anderen Fassung von cargo oder cargo-vendor-filterer kann die Summe
-abweichen; dann das neue Archiv nehmen und `vendor_sha256` nachführen. Bei einer neuen Fassung von matugen: `version`
-und `quelle_sha256` im Skript und in der Spec gemeinsam ändern, das Archiv neu erzeugen, Lizenzfeld neu ermitteln
-(der Lizenzabgleich in `%check` bricht sonst den Bau).
+0.5.18 (Fedora 45) kein `--locked`; das Skript bricht darum ab, wenn sich `Cargo.lock` dabei ändert. Im Nachtlauf
+vom 30.11.2026 mit cargo 1.100.0, cargo-vendor-filterer 0.5.18, tar 1.35 und gzip 1.14 aus Fedora 45 zweimal
+erzeugt, bytegleich: **21 099 202 Byte**, sha256
+`7ff1e94782b4f052ba3e35a1ca69a06ea18ed3c890fa3535b760f230b40e6180` (= `vendor_sha256`); 381 Crates, davon 137 als Stub.
+Mit einer anderen Fassung von cargo oder cargo-vendor-filterer kann die Summe abweichen; dann das neue Archiv nehmen
+und `vendor_sha256` nachführen. Bei einer neuen Fassung von matugen: `version` und `quelle_sha256` im Skript und in
+der Spec gemeinsam ändern, das Archiv neu erzeugen, Lizenzfeld neu ermitteln (der Lizenzabgleich in `%check` bricht
+sonst den Bau).
 
 Vorgebaute Dateien: Das ungefilterte Archiv (`cargo vendor`) enthielt 2838 Dateien `.lib/.a/.dll/.so/.exe/.o`
 (206 MB unkomprimiert, fast alle Windows-Bibliotheken aus `winapi-*-windows-gnu` und `windows_*`). Im gefilterten
