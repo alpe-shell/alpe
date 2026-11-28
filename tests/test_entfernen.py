@@ -16,7 +16,8 @@ Pakete werden nur gezeigt (pacman -Rs --print), nie entfernt – kein sudo, kein
 E4.15c (Nachtlauf vom 01.12.2026, 1.2): vollständige Hilfe bei unbekannter Option; Zustand der Unit aus LoadState und
 ActiveState (eine maskierte, aber laufende Unit wird angehalten, ohne Antwort eine eigene Meldung, ein scheiterndes
 «stop» wird gemeldet); hyprland-session.target und der leere .wants-Ordner von Alpe (Fassungen aus
-core/internal/config/hyprland_session_target.go); Startzeilen der Shell von 1.0 nach dem Muster von bootstrap.sh (rekursiv, mit
+core/internal/config/hyprland_session_target.go; die Ordner mitgelieferter Units über ALPE_SYSTEMD_PAKETORDNER im
+Temp-Ordner, nie die des Rechners); Startzeilen der Shell von 1.0 nach dem Muster von bootstrap.sh (rekursiv, mit
 Optionen, ohne Sicherungen und Kommentare); --alles lässt alle Sicherungen stehen und nennt sie, spielt
 fastfetch/config.jsonc.vor-alpe vor dem Löschen zurück, nimmt ~/.config/hypr/alpe nur weg, wenn nichts es mehr
 einbindet, und zeigt auch das Paket alpe-shell.
@@ -96,6 +97,10 @@ try:
     for name, variable in (("systemctl", "ALPE_SYSTEMCTL"), ("kwriteconfig6", "ALPE_KWRITECONFIG"), ("qdbus6", "ALPE_QDBUS"),
                            ("pacman", "ALPE_PACMAN"), ("rpm", "ALPE_RPM"), ("sudo", "ALPE_SUDO")):
         basis[variable] = os.path.join(stubs, name)
+    # Ordner mit mitgelieferten Units: im Temp-Ordner, leer (sonst hinge der Test an /usr/lib/systemd/user des Rechners)
+    paket_leer = os.path.join(tmp, "paket-leer")
+    os.makedirs(paket_leer)
+    basis["ALPE_SYSTEMD_PAKETORDNER"] = paket_leer
 
     def entfernen(*args, **extra):
         if os.path.exists(liste):
@@ -210,7 +215,8 @@ try:
         kopf.append(re.sub(r"^# ?", "", zeile))
     aus, aufrufe = entfernen("--unbekannt")
     check(aus.returncode == 2 and aus.stdout.splitlines() == kopf and aufrufe == [] and len(kopf) > 10
-          and "--alles" in aus.stdout and "--ja" in aus.stdout and "das Skript nennt sie." in kopf[-1],
+          and "--alles" in aus.stdout and "--ja" in aus.stdout and "das Skript nennt sie." in aus.stdout
+          and "ersetzt sie den Ordner samt den Sicherungen darin." in kopf[-1],
           "E4.15c: unbekannte Option: ganzer Kopf (%d Zeilen) als Hilfe, rc 2, kein Aufruf" % len(kopf),
           [aus.returncode, aus.stdout[-600:], kopf[-2:]])
 
@@ -336,7 +342,28 @@ try:
     aus, aufrufe = entfernen("--ja")
     check(os.path.isfile(ziel) and not os.path.lexists(ziel + ".wants") and "nicht die Fassung von Alpe" in aus.stdout,
           "E4.15c: eigene Fassung des Ziels bleibt, das leere .wants geht", aus.stdout[-500:])
+    # Nachbesserung 1: Startet eine eigene Hyprland-Datei das Ziel (die hyprland.lua von «alpe-dienst setup», hier als
+    # Verweis in einen Dotfiles-Ordner) und liefert Hyprland keines mit, bleibt es; liefert Hyprland eines mit, geht es
+    dotfiles = os.path.join(tmp, "dotfiles", "hyprland.lua")
+    schreiben(dotfiles, 'hl.exec_cmd("systemctl --user start hyprland-session.target")\n')
+    os.makedirs(hypr)
+    os.symlink(dotfiles, os.path.join(hypr, "hyprland.lua"))
+    ziel_anlegen(fassungen[0], "alpe.service")
+    aus, aufrufe = entfernen("--ja")
+    check(os.path.isfile(ziel) and "gestartet von ~/.config/hypr/hyprland.lua, Hyprland liefert hier keines mit" in aus.stdout,
+          "E4.15c N1: Ziel bleibt, solange hyprland.lua (Verweis) es startet und Hyprland keines mitliefert", aus.stdout[-500:])
+    paket_voll = os.path.join(tmp, "paket-voll")
+    schreiben(os.path.join(paket_voll, "hyprland-session.target"), fassungen[0])
+    ziel_anlegen(fassungen[0], "alpe.service")
+    aus, aufrufe = entfernen("--ja", ALPE_SYSTEMD_PAKETORDNER=paket_leer + ":" + paket_voll)
+    check(not os.path.lexists(ziel) and "entfernt: ~/.config/systemd/user/hyprland-session.target" in aus.stdout,
+          "E4.15c N1: liefert Hyprland das Ziel mit, geht die Kopie trotz Start in hyprland.lua", aus.stdout[-500:])
+    schreiben(dotfiles, '-- hl.exec_cmd("systemctl --user start hyprland-session.target")\n')
+    ziel_anlegen(fassungen[0], "alpe.service")
+    aus, aufrufe = entfernen("--ja")
+    check(not os.path.lexists(ziel), "E4.15c N1: nur auskommentierter Start: Ziel geht", aus.stdout[-500:])
     shutil.rmtree(einheiten)
+    shutil.rmtree(hypr)
 
     # E4.15b/E4.15c: --alles --ja ohne --check (zuletzt). Sicherungen bleiben überall und werden genannt (Plan 0.8
     # Nr. 57), fastfetch kommt aus config.jsonc.vor-alpe zurück, bevor der Ordner geleert wird; ~/.config/hypr/alpe
@@ -360,7 +387,10 @@ try:
         schreiben(pfad, "von Alpe\n")
     schreiben(os.path.join(cfg, "fastfetch", "config.jsonc"), '{"logo": "alpe"}\n')
     schreiben(os.path.join(cfg, "hypr", "alpe", "colors.lua"), "-- von Alpe\n")
-    schreiben(os.path.join(cfg, "hypr", "hyprland.lua"), 'require("alpe.colors")\n')
+    # hyprland.lua als Verweis in einen Dotfiles-Ordner, require nicht am Zeilenanfang (Nachbesserung 1)
+    dotfiles2 = os.path.join(tmp, "dotfiles2", "hyprland.lua")
+    schreiben(dotfiles2, 'local farben = require("alpe.colors")\n')
+    os.symlink(dotfiles2, os.path.join(cfg, "hypr", "hyprland.lua"))
     schreiben(os.path.join(cfg, "alpe", "pakete"), "kitty\nfastfetch\n")
     aus, aufrufe = entfernen("--alles", "--ja")
     check(aus.returncode == 0 and [a for a in aufrufe if a.startswith(("pacman", "sudo"))]
@@ -385,12 +415,13 @@ try:
           "E4.15c: --alles nennt die Sicherungen, die bleiben", aus.stdout[-1200:])
     check(os.path.isfile(os.path.join(cfg, "hypr", "alpe", "colors.lua"))
           and "bleibt: ~/.config/hypr/alpe – eingebunden von ~/.config/hypr/hyprland.lua" in aus.stdout,
-          "E4.15c: ~/.config/hypr/alpe bleibt, solange hyprland.lua es einbindet (Sicherung zählt nicht)", aus.stdout[-800:])
+          "E4.15c: ~/.config/hypr/alpe bleibt, solange hyprland.lua (Verweis, require mitten in der Zeile) es einbindet "
+          "(Sicherung zählt nicht)", aus.stdout[-800:])
     check(os.path.isfile(skript_kopie), "--alles --ja: der Temp-Baum (ohne .git und bootstrap.sh) bleibt")
 
     # Zweiter Lauf: die Einbindung ist auskommentiert, keine Merkliste mehr – ~/.config/hypr/alpe geht, die Sicherung
     # darunter bleibt; gezeigt wird nur alpe-shell
-    schreiben(os.path.join(cfg, "hypr", "hyprland.lua"), '-- require("alpe.colors")\n')
+    schreiben(dotfiles2, '-- local farben = require("alpe.colors")\n')
     aus, aufrufe = entfernen("--alles", "--ja")
     check(aus.returncode == 0 and not os.path.exists(os.path.join(cfg, "hypr", "alpe"))
           and os.path.isfile(os.path.join(cfg, "hypr", ".alpe-backups", "2026-11-01_12-00-00", "hyprland.lua")),

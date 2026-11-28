@@ -14,8 +14,10 @@
 #
 # Zurückgespielt wird die älteste Sicherung unter ~/.config/alpe/design-sicherung: der Stand
 # unmittelbar vor dem ersten «alpe design apply» (KWin, Sperrbildschirm, kitty, fastfetch …).
-# Sicherungen bleiben immer liegen, auch mit --alles (design-sicherung, umzug-1.1, plugins.beiseite,
+# Sicherungen bleiben liegen, auch mit --alles (design-sicherung, umzug-1.1, plugins.beiseite,
 # layout.vorher.json, *.vor-alpe*, *.vor-umzug, *.bak, .alpe-backups …); das Skript nennt sie.
+# Noch ausgenommen (bis E4.8a-2): Hat die älteste Sicherung programme/kitty oder programme/fastfetch,
+# ersetzt sie den Ordner samt den Sicherungen darin.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
@@ -101,6 +103,17 @@ leeren() {
         [ -e "$p" ] || [ -L "$p" ] || continue
         leeren "$p"
     done
+}
+# Zeilen «Datei:Nr:Text» unter ~/.config/hypr, die MUSTER (grep -E) treffen – rekursiv und durch Verweise hindurch
+# (-R: eine hyprland.lua als Verweis in ein Dotfiles-Repo zählt mit), ohne Sicherungen und ohne auskommentierte Zeilen
+# («#», «--»). Weitere Argumente gehen an grep.
+hypr_zeilen() {
+    local z
+    while IFS= read -r z; do
+        in_sicherung "${z%%:*}" && continue
+        [[ ${z#*:*:} =~ ^[[:space:]]*(#|--) ]] && continue
+        printf '%s\n' "$z"
+    done < <(grep -sRnE "$1" "${@:2}" "$CONFIG/hypr")
 }
 
 [ "$CHECK" = 1 ] && printf '\nProbelauf – nichts wird verändert.\n'
@@ -200,9 +213,22 @@ gone "$CONFIG/systemd/user/dms.service.d/alpe.conf" "$CONFIG/systemd/user/dms.se
      "$CONFIG/systemd/user/dms.service.d/zz-alpe-backend.conf"
 rmdir "$CONFIG/systemd/user/dms.service.d" 2>/dev/null
 # E4.15c: hyprland-session.target schreibt der Dienst für Hyprland vor 0.57 selbst
-# (core/internal/config/hyprland_session_target.go). Weg nur, wenn die Datei genau einer seiner Fassungen gleicht und
-# ausser alpe.service nichts die Unit mehr will; der leere Ordner .wants geht mit. Sonst bleibt beides und wird genannt.
+# (core/internal/config/hyprland_session_target.go). Weg nur, wenn die Datei genau einer seiner Fassungen gleicht,
+# ausser alpe.service nichts die Unit mehr will und sie entweder nur ein mitgeliefertes Ziel verdeckt (Ordner wie
+# packagedHyprlandSessionTargetDirs im Dienst; Tests setzen ALPE_SYSTEMD_PAKETORDNER) oder keine eigene Hyprland-Datei
+# sie mehr startet (die hyprland.lua von «alpe-dienst setup» tut das und bleibt liegen). Der leere Ordner .wants geht
+# mit. Sonst bleibt beides und wird genannt.
 ziel="$CONFIG/systemd/user/hyprland-session.target"
+mitgeliefert=0
+IFS=: read -ra paketordner <<<"${ALPE_SYSTEMD_PAKETORDNER:-/usr/lib/systemd/user:/usr/local/lib/systemd/user}"
+for p in "${paketordner[@]}"; do [ -n "$p" ] && [ -f "$p/hyprland-session.target" ] && mitgeliefert=1; done
+startet=()
+if [ "$mitgeliefert" = 0 ]; then
+    while IFS= read -r z; do
+        f="${z%%:*}"; f="${f/#"$HOME"/\~}"
+        [[ " ${startet[*]} " == *" $f "* ]] || startet+=("$f")
+    done < <(hypr_zeilen 'hyprland-session\.target')
+fi
 andere=()
 if [ -d "$ziel.wants" ]; then
     for p in "$ziel.wants"/* "$ziel.wants"/.[!.]*; do
@@ -229,8 +255,12 @@ elif [ -e "$ziel" ] || [ -d "$ziel.wants" ]; then
     if [ ! -e "$ziel" ]; then :
     elif [ "$CHECK" = 0 ] && [ -e "$ziel.wants" ]; then
         say "bleibt: ~/.config/systemd/user/hyprland-session.target – .wants nicht leer (alpe.service nicht ausgeschaltet?)"
-    elif eigenes_ziel; then gone "$ziel"
-    else say "bleibt: ~/.config/systemd/user/hyprland-session.target (nicht die Fassung von Alpe)"
+    elif ! eigenes_ziel; then
+        say "bleibt: ~/.config/systemd/user/hyprland-session.target (nicht die Fassung von Alpe)"
+    elif [ "${#startet[@]}" -gt 0 ]; then
+        say "bleibt: ~/.config/systemd/user/hyprland-session.target – gestartet von ${startet[*]}, Hyprland liefert hier keines mit"
+    else
+        gone "$ziel"
     fi
 fi
 run "$SYSTEMCTL" --user daemon-reload 2>/dev/null
@@ -255,12 +285,14 @@ if [ "$ALL" = 1 ]; then
     for d in "$CONFIG/dms" "$STATE/dms" "$CACHE/dms" "$CONFIG/alpe" "$STATE/alpe" "$CACHE/alpe"; do leeren "$d"; done
     # ~/.config/hypr/alpe nur, wenn keine eigene Hyprland-Datei (ausser Sicherungen) sie noch einbindet – sonst fände
     # Hyprland beim nächsten Start die Teile nicht (hyprland.lua von «alpe-dienst setup» holt sie mit require("alpe.…")).
+    # Auslegung von 6.6 bis zum Entscheid (Nachtlauf vom 01.12.2026, «Geparkt»).
     if [ -e "$CONFIG/hypr/alpe" ]; then
         bindet=()
-        while IFS= read -r f; do
-            in_sicherung "$f" || bindet+=("${f/#"$HOME"/\~}")
-        done < <(grep -rlsE "^[[:space:]]*(require[[:space:]]*\(?[[:space:]]*[\"']alpe[./]|source[[:space:]]*=.*hypr/alpe/)" \
-                     --exclude-dir=alpe "$CONFIG/hypr")
+        while IFS= read -r z; do
+            f="${z%%:*}"; f="${f/#"$HOME"/\~}"
+            [[ " ${bindet[*]} " == *" $f "* ]] || bindet+=("$f")
+        done < <(hypr_zeilen "(require[[:space:]]*\(?[[:space:]]*[\"']alpe[./]|source[[:space:]]*=.*hypr/alpe/)" \
+                     --exclude-dir=alpe)
         if [ "${#bindet[@]}" -gt 0 ]; then
             say "bleibt: ~/.config/hypr/alpe – eingebunden von ${bindet[*]} (eigene Fassung davor: ~/.config/hypr/.alpe-backups)"
         else
@@ -310,13 +342,8 @@ else
     # ohne auskommentierte Zeilen («#», «--»).
     if ! kde; then
         starts=()
-        while IFS= read -r z; do
-            f="${z%%:*}"
-            in_sicherung "$f" && continue
-            [[ ${z#*:*:} =~ ^[[:space:]]*(#|--) ]] && continue
-            starts+=("${z/#"$HOME"/\~}")
         # alpe-namen-ausnahme: umzug-ende
-        done < <(grep -rnsE '\bdms( +-[a-z-]+)* +run' "$CONFIG/hypr")
+        while IFS= read -r z; do starts+=("${z/#"$HOME"/\~}"); done < <(hypr_zeilen '\bdms( +-[a-z-]+)* +run')
         # alpe-namen-ausnahme: umzug-ende
         if [ "${#starts[@]}" -gt 0 ]; then
             say "Hyprland: diese Zeilen mit «dms run» bleiben, das gehört zu DMS:"
