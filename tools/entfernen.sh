@@ -67,9 +67,10 @@ if kde; then
     bold "KDE Plasma"
     [ -f "$HERE/tools/kde-sitzung.sh" ] && run bash "$HERE/tools/kde-sitzung.sh" aus --jetzt | sed 's/^/   /'
     [ -f "$HERE/tools/lockscreen.sh" ] && run bash "$HERE/tools/lockscreen.sh" use kde | sed 's/^/   /'
-else
-    run "$SYSTEMCTL" --user stop dms.service 2>/dev/null
 fi
+# E4.15a (Plan 6.6): alpe.service aus, unter KDE und Hyprland. «disable» entfernt alle Verweise auf die Unit, auch den
+# in hyprland-session.target.wants von «alpe-dienst systemd enable» (man systemctl, «disable»); «--now» hält sie an.
+run "$SYSTEMCTL" --user disable --now alpe.service 2>/dev/null && { [ "$CHECK" = 1 ] || say "alpe.service ausgeschaltet"; }
 [ -f "$HERE/tools/kopfleiste.py" ] && run python3 "$HERE/tools/kopfleiste.py" aus | sed 's/^/   /'
 
 # ---------------------------------------------------------------- Einstellungen von vorher

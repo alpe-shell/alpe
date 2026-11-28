@@ -128,18 +128,20 @@ try:
     check(not os.path.islink(alpe_jetzt) and open(alpe_jetzt).read() == "#!/bin/sh\necho eigenes alpe\n"
           and os.access(alpe_jetzt, os.X_OK) and "alpe.vorher bleibt liegen" in aus.stdout,
           "E4.8a: ~/.local/bin/alpe aus alpe.vorher zurück (ausführbar), Verweis weg, Meldung", aus.stdout)
-    check(aus.returncode == 0 and aufrufe == ["kwriteconfig6 --file kscreenlockerrc --group Daemon --key LockOnStart --delete",
+    check(aus.returncode == 0 and aufrufe == ["systemctl --user disable --now alpe.service",
+                                              "kwriteconfig6 --file kscreenlockerrc --group Daemon --key LockOnStart --delete",
                                               "qdbus6 org.kde.KWin /KWin reconfigure",
                                               "systemctl --user daemon-reload"],
-          "KDE: kwriteconfig6, qdbus6 und systemctl über die Variablen, in dieser Reihenfolge", [aus.returncode, aufrufe, aus.stdout])
+          "KDE: alpe.service aus (E4.15a), dann kwriteconfig6, qdbus6 und systemctl über die Variablen, in dieser Reihenfolge",
+          [aus.returncode, aufrufe, aus.stdout])
+    check("alpe.service ausgeschaltet" in aus.stdout, "KDE: Meldung «alpe.service ausgeschaltet»", aus.stdout)
     check(not os.path.exists(os.path.join(heim, ".local/share/alpe")) and os.path.isdir(os.path.join(heim, ".config/alpe")),
           "KDE: Dateien von Alpe im Temp-HOME weg, ~/.config/alpe bleibt (wie vorher)")
 
-    # Hyprland: die Shell über ALPE_SYSTEMCTL anhalten
+    # Hyprland: alpe.service aus (E4.15a, Plan 6.6), keine Unit von 1.0 angehalten
     aus, aufrufe = entfernen("--ja")
-    check(aus.returncode == 0 and len(aufrufe) == 2 and aufrufe[0].startswith("systemctl --user stop ")
-          and aufrufe[1] == "systemctl --user daemon-reload",
-          "Hyprland: Shell anhalten und daemon-reload über ALPE_SYSTEMCTL", aufrufe)
+    check(aus.returncode == 0 and aufrufe == ["systemctl --user disable --now alpe.service", "systemctl --user daemon-reload"],
+          "Hyprland: alpe.service ausgeschaltet und angehalten, daemon-reload, sonst kein Aufruf von systemctl", aufrufe)
 
     # --alles --check: Pakete über ALPE_PACMAN abfragen und nur zeigen, kein sudo
     aus, aufrufe = entfernen("--alles", "--check")
@@ -155,6 +157,43 @@ try:
     check(aus.returncode == 0 and aufrufe == ["rpm -q kitty", "rpm -q fastfetch"]
           and "zum Entfernen: sudo dnf remove kitty fastfetch" in aus.stdout,
           "ohne pacman: rpm über ALPE_RPM, Hinweis auf dnf", [aufrufe, aus.stdout])
+
+    check("würde: %s --user disable --now alpe.service" % basis["ALPE_SYSTEMCTL"] in aus.stdout
+          and "alpe.service ausgeschaltet" not in aus.stdout,
+          "--check: alpe.service nur als «würde» genannt, keine Meldung «ausgeschaltet»", aus.stdout)
+
+    # KDE mit den Unterskripten im Temp-Baum (kde-sitzung.sh, lockscreen.sh, titelleisten.py, kuerzel.py samt
+    # shell/scripts/alpe-kwin.py): Sie erben die Variablen; kein Aufruf erreicht ein echtes Programm. busctl kommt über
+    # ALPE_BUSCTL, kreadconfig6 über ALPE_KREADCONFIG, kwin_wayland nie (ALPE_KWIN_VERSION).
+    baum2 = os.path.join(tmp, "baum2")
+    os.makedirs(os.path.join(baum2, "tools"))
+    os.makedirs(os.path.join(baum2, "shell", "scripts"))
+    for name in ("entfernen.sh", "kde-sitzung.sh", "lockscreen.sh", "titelleisten.py", "kuerzel.py"):
+        shutil.copy2(os.path.join(REPO, "tools", name), os.path.join(baum2, "tools", name))
+    shutil.copy2(os.path.join(REPO, "shell", "scripts", "alpe-kwin.py"), os.path.join(baum2, "shell", "scripts", "alpe-kwin.py"))
+    for name in ("busctl", "kreadconfig6"):
+        skript(os.path.join(stubs, name), 'echo "%s $*" >> "%s"\nexit 0\n' % (name, liste))
+    for name in ("busctl", "kwin_wayland", "kwin_x11", "gdbus", "dbus-send", "kscreenlocker_greet", "plasmashell"):
+        skript(os.path.join(fallen, name), 'echo "FALLE %s $*" >> "%s"\nexit 1\n' % (name, liste))
+    if os.path.exists(liste):
+        os.remove(liste)
+    aus = subprocess.run(["bash", os.path.join(baum2, "tools", "entfernen.sh"), "--ja"], capture_output=True, text=True,
+                         timeout=120, stdin=subprocess.DEVNULL,
+                         env=dict(basis, XDG_CURRENT_DESKTOP="KDE", ALPE_BUSCTL=os.path.join(stubs, "busctl"),
+                                  ALPE_KREADCONFIG=os.path.join(stubs, "kreadconfig6"), ALPE_KWIN_VERSION="6.8.0",
+                                  ALPE_GREETER=os.path.join(tmp, "kein-greeter")))
+    aufrufe = open(liste, encoding="utf-8").read().splitlines() if os.path.exists(liste) else []
+    check(not [a for a in aufrufe if a.startswith("FALLE ")],
+          "KDE mit Unterskripten: kein Aufruf erreicht ein echtes Programm", [a for a in aufrufe if a.startswith("FALLE ")])
+    check(aus.returncode == 0 and "kwriteconfig6 --file plasmashellrc --group Shell --key ShellPackage --delete" in aufrufe
+          and "systemctl --user unmask plasma-plasmashell.service" in aufrufe
+          and "systemctl --user disable --now alpe.service" in aufrufe,
+          "KDE mit Unterskripten: lockscreen.sh use kde, kde-sitzung.sh aus und alpe.service aus über die Attrappen",
+          [aus.returncode, aufrufe[:20], aus.stdout[-800:]])
+    # titelleisten.py «an» findet im Temp-HOME keine Regel und schreibt nichts; kuerzel.py fragt kglobalaccel ab
+    check(any(a.startswith("busctl --user") for a in aufrufe),
+          "KDE mit Unterskripten: kuerzel.py lief bis zu busctl (Attrappe über ALPE_BUSCTL)", aufrufe[:30])
+    check(os.path.isfile(os.path.join(baum2, "tools", "entfernen.sh")), "KDE mit Unterskripten: der Temp-Baum bleibt (ohne --alles)")
 
     # sudo nur über ALPE_SUDO (am Text; der Aufruf liest von /dev/tty)
     zeilen = open(QUELLE, encoding="utf-8").read().splitlines()
