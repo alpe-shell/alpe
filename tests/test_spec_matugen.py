@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Alpe: packaging/fedora/matugen.spec für das COPR alpe-shell/alpe (Plan 6.3; E3, Nachtlauf vom 28.11.2026,
-Punkt 3.1, und vom 29.11.2026, Teil 2; Entscheide P2, P19, P20, P21).
+Punkt 3.1, vom 29.11.2026, Teil 2, und vom 30.11.2026, Teil 2; Entscheide P2, P19, P20, P21, P23).
 
     python3 tests/test_spec_matugen.py
 
@@ -11,8 +11,8 @@ beide mit Prüfsumme, die vor dem Entpacken geprüft wird; Cargo nimmt die Crate
 LICENSE.dependencies aus cargo tree als %license; %check prüft Fassung, --prefer und gleicht die Lizenzen aus cargo
 tree mit dem Feld License ab; Lizenzfeld GPL-2.0-or-later und die Lizenzen der gelinkten Crates (Liste aus dem
 Nachtlauf, Punkt 3.1) in SPDX-Schreibweise ohne «/»; keine Epoch/Obsoletes/Provides/Conflicts, keine Scriptlets,
-keine fremden COPR-Namen. Dazu packaging/fedora/matugen-vendor.sh (gleiche Fassung und Prüfsumme, reproduzierbar
-gepackt) und packaging/fedora/matugen.rpmlintrc (jeder Filter begründet).
+keine fremden COPR-Namen. Dazu packaging/fedora/matugen-vendor.sh (gleiche Fassung und Prüfsumme, cargo
+vendor-filterer für genau x86_64- und aarch64-unknown-linux-gnu, Cargo.lock unverändert, reproduzierbar gepackt) und packaging/fedora/matugen.rpmlintrc (jeder Filter begründet).
 """
 import os
 import re
@@ -137,13 +137,28 @@ dateien = [z.strip() for z in abschnitt("files").splitlines()]
 check("%{_bindir}/%{name}" in dateien and "%license LICENSE" in dateien, "%files: Programm und LICENSE")
 check("%license LICENSE.dependencies" in dateien, "%files: %license LICENSE.dependencies (Lizenzen der Crates)")
 
-# packaging/fedora/matugen-vendor.sh: dieselbe Fassung und Prüfsumme wie die Spec, cargo vendor --locked, reproduzierbar
+# packaging/fedora/matugen-vendor.sh: dieselbe Fassung und Prüfsumme wie die Spec, cargo vendor-filterer für genau
+# x86_64- und aarch64-unknown-linux-gnu (P23), Cargo.lock danach unverändert, reproduzierbar
 skript = open(os.path.join(REPO, "packaging", "fedora", "matugen-vendor.sh"), encoding="utf-8").read()
+skript_code = "\n".join(z for z in skript.splitlines() if not z.lstrip().startswith("#"))
 check(re.findall(r"^version=(\S+)$", skript, re.M) == version, "matugen-vendor.sh: Fassung = Version der Spec (%s)" % version)
 check(re.findall(r"^quelle_sha256=([0-9a-f]{64})$", skript, re.M) == summe, "matugen-vendor.sh: Prüfsumme der Quelle = quelle_sha256 der Spec")
 check('sha256sum -c -' in skript and skript.index("sha256sum -c -") < skript.index("tar -xzf"),
       "matugen-vendor.sh prüft die Quelle vor dem Entpacken")
-check("cargo vendor --locked --versioned-dirs vendor" in skript, "matugen-vendor.sh: cargo vendor --locked --versioned-dirs")
+check(re.search(r"cargo vendor-filterer --versioned-dirs \\\n\s+--platform=x86_64-unknown-linux-gnu "
+                r"--platform=aarch64-unknown-linux-gnu vendor ", skript_code) is not None,
+      "matugen-vendor.sh: cargo vendor-filterer --versioned-dirs mit den Zielen x86_64/aarch64-unknown-linux-gnu (P23)")
+check(sorted(re.findall(r"--platform=(\S+)", skript_code)) == ["aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu"]
+      and "--tier" not in skript_code,
+      "matugen-vendor.sh: genau diese zwei Ziele, keine weiteren und kein --tier")
+check(re.search(r"(^|[^-])cargo vendor ", skript_code) is None,
+      "matugen-vendor.sh: kein ungefiltertes «cargo vendor» mehr (holte vorgebaute Windows-Bibliotheken)")
+vorher = skript_code.find('lock_vorher=$(sha256sum < "$baum/Cargo.lock")')
+filterer = skript_code.find("cargo vendor-filterer")
+nachher = skript_code.find('[ "$(sha256sum < "$baum/Cargo.lock")" = "$lock_vorher" ] || {')
+check(-1 < vorher < filterer < nachher and "exit 1" in skript_code[nachher:nachher + 120],
+      "matugen-vendor.sh: Cargo.lock vor und nach cargo vendor-filterer gleich, sonst Abbruch (Ersatz für --locked)")
+check("command -v cargo-vendor-filterer" in skript_code, "matugen-vendor.sh: prüft, dass cargo-vendor-filterer da ist")
 check(all(o in skript for o in ("--sort=name", '--mtime="@$zeit"', "--owner=0", "--group=0", "--numeric-owner", "gzip -9 -n")),
       "matugen-vendor.sh packt reproduzierbar (Reihenfolge, Zeit, Besitzer, gzip ohne Name und Zeit)")
 check("CARGO_HOME=\"$arbeit/cargo-home\"" in skript and "set -euo pipefail" in skript,

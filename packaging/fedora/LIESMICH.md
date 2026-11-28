@@ -34,7 +34,8 @@ von `make dist` (Go-Module vendort); gebaut wird ohne Netz (`GOFLAGS=-mod=vendor
 ## Crate-Archiv von matugen
 
 `matugen.spec` baut ohne Netz: `Source0` ist das Archiv des Tags, `Source1` (`matugen-<Version>-vendor.tar.gz`) der
-Ordner `vendor/` mit allen Crates aus `Cargo.lock`. Beide prüft `%prep` gegen ihre sha256 (`quelle_sha256`,
+Ordner `vendor/` mit den Crates aus `Cargo.lock`, gefiltert auf die Ziele `x86_64-unknown-linux-gnu` und
+`aarch64-unknown-linux-gnu` (Entscheid P23). Beide prüft `%prep` gegen ihre sha256 (`quelle_sha256`,
 `vendor_sha256` in der Spec). Das Crate-Archiv liegt nicht im Repository; es wird mit `matugen-vendor.sh` erzeugt und
 mit dem SRPM hochgeladen. So entsteht es im mock-Chroot von Fedora 45; der Chroot selbst hat nur im Schritt mit
 `--enable-network` Netz (`--init` und `--install` laden Pakete wie bei jedem Bau). Die Befehle laufen in der Wurzel
@@ -44,7 +45,7 @@ des Repositorys; `spectool` (Paket `rpmdevtools`) lädt `Source0` dorthin (`*.ta
 spectool -g packaging/fedora/matugen.spec
 sha256sum matugen-4.2.0.tar.gz
 mock -r fedora-45-aarch64 --init
-mock -r fedora-45-aarch64 --install cargo rust tar gzip findutils coreutils
+mock -r fedora-45-aarch64 --install cargo cargo-vendor-filterer rust tar gzip findutils coreutils
 mock -r fedora-45-aarch64 --copyin packaging/fedora/matugen-vendor.sh matugen-4.2.0.tar.gz /builddir/
 mock -r fedora-45-aarch64 --unpriv --chroot "mkdir -p /builddir/aus"
 mock -r fedora-45-aarch64 --enable-network --unpriv --chroot "bash /builddir/matugen-vendor.sh /builddir/matugen-4.2.0.tar.gz /builddir/aus"
@@ -55,19 +56,26 @@ sha256sum matugen-4.2.0-vendor.tar.gz
 Beide Prüfsummen mit `quelle_sha256` und `vendor_sha256` in `matugen.spec` vergleichen (das Skript prüft die Quelle
 zusätzlich selbst).
 
-Das Skript prüft die Quelle, holt die Crates mit `cargo vendor --locked --versioned-dirs` und packt reproduzierbar
-(Namen sortiert, Zeit von `Cargo.lock`, Besitzer 0/0, `gzip -n`); am Ende stehen Grösse und sha256. Im Nachtlauf vom
-29.11.2026 mit cargo 1.100.0, tar 1.35 und gzip 1.14 aus Fedora 45 zweimal erzeugt, bytegleich: 62 633 851 Byte, sha256
-`5c5ffd861dbb9f31a3f2c08e79439f5abaaf40175b1813fb514b6bdaaf0d55d4` (= `vendor_sha256`). Mit einer anderen Fassung
-von cargo kann die Summe abweichen; dann das neue Archiv nehmen und `vendor_sha256` nachführen. Bei einer neuen
-Fassung von matugen: `version` und `quelle_sha256` im Skript und in der Spec gemeinsam ändern, das Archiv neu
-erzeugen, Lizenzfeld neu ermitteln (der Lizenzabgleich in `%check` bricht sonst den Bau).
+Das Skript prüft die Quelle, holt die Crates mit `cargo vendor-filterer --versioned-dirs
+--platform=x86_64-unknown-linux-gnu --platform=aarch64-unknown-linux-gnu` und packt reproduzierbar (Namen sortiert,
+Zeit von `Cargo.lock`, Besitzer 0/0, `gzip -n`); am Ende stehen Grösse und sha256. `cargo vendor-filterer` ersetzt
+Crates, die für keines der zwei Ziele gebraucht werden, durch leere Stubs (nur `Cargo.toml`, leeres `src/lib.rs`,
+`.cargo-checksum.json`), damit `cargo build --locked --offline` alle Einträge von `Cargo.lock` findet. Es kennt kein
+`--locked`; das Skript bricht darum ab, wenn sich `Cargo.lock` dabei ändert. Im Nachtlauf vom 30.11.2026 mit cargo
+1.100.0, cargo-vendor-filterer 0.5.18, tar 1.35 und gzip 1.14 aus Fedora 45 zweimal erzeugt, bytegleich:
+**21 099 202 Byte**, sha256 `7ff1e94782b4f052ba3e35a1ca69a06ea18ed3c890fa3535b760f230b40e6180` (= `vendor_sha256`);
+381 Crates, davon 137 als Stub. Mit einer anderen Fassung von cargo oder cargo-vendor-filterer kann die Summe
+abweichen; dann das neue Archiv nehmen und `vendor_sha256` nachführen. Bei einer neuen Fassung von matugen: `version`
+und `quelle_sha256` im Skript und in der Spec gemeinsam ändern, das Archiv neu erzeugen, Lizenzfeld neu ermitteln
+(der Lizenzabgleich in `%check` bricht sonst den Bau).
 
-Bekannt und noch nicht entschieden: `cargo vendor` holt die Crates aller Plattformen, das Archiv enthält darum
-vorgebaute Windows-Bibliotheken (`winapi-*-windows-gnu`, `windows_*`). Gelinkt wird davon nichts. Fedoras
-Packaging Guidelines verlangen, vorgebaute Programme und Bibliotheken in `%prep` vor dem Bau zu entfernen («Remove all
-pre-built program binaries and program libraries in %prep»); für ein COPR ist das nicht bindend. Bei vendorten Crates
-bräche ein Löschen in `%prep` die Prüfsummen in `.cargo-checksum.json`.
+Vorgebaute Dateien: Das ungefilterte Archiv (`cargo vendor`) enthielt 2838 Dateien `.lib/.a/.dll/.so/.exe/.o`
+(206 MB unkomprimiert, fast alle Windows-Bibliotheken aus `winapi-*-windows-gnu` und `windows_*`). Im gefilterten
+Archiv bleibt eine: `vendor/psm-0.1.25/src/arch/wasm32.o` (389 Byte), die `build.rs` von `psm` nur für das Ziel
+`wasm32` nimmt; für die zwei Linux-Ziele wird sie weder gebaut noch gelinkt. Fedoras Packaging Guidelines verlangen,
+vorgebaute Programme und Bibliotheken in `%prep` vor dem Bau zu entfernen («Remove all pre-built program binaries and
+program libraries in %prep»); für ein COPR ist das nicht bindend. Ein Löschen in `%prep` bräche die Prüfsummen in
+`.cargo-checksum.json`; ob die Datei bleibt, ist offen.
 
 ## Baureihenfolge im COPR
 
