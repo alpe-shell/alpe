@@ -104,9 +104,10 @@ if kde; then
     fi
     command -v "$QDBUS" >/dev/null && run "$QDBUS" org.kde.KWin /KWin reconfigure >/dev/null 2>&1
 fi
-# fastfetch.py legt vor dem Umbau eine eigene Sicherung an
+# fastfetch.py legt vor dem Umbau eine eigene Sicherung an. E4.8a (Plan 0.8 Nr. 57): zurückkopieren statt verschieben –
+# die Sicherung bleibt bytegleich liegen.
 for b in "$CONFIG"/fastfetch/config.json*.vor-alpe; do
-    [ -f "$b" ] && [ -z "$oldest" -o ! -d "$oldest/programme/fastfetch" ] && run mv "$b" "${b%.vor-alpe}" && say "zurück: fastfetch/$(basename "${b%.vor-alpe}")"
+    [ -f "$b" ] && [ -z "$oldest" -o ! -d "$oldest/programme/fastfetch" ] && run cp -p -- "$b" "${b%.vor-alpe}" && say "zurück: fastfetch/$(basename "${b%.vor-alpe}")"
 done
 gone "$CONFIG/fastfetch/alpe-logo.txt"
 
@@ -126,7 +127,9 @@ gone "$DATA/applications/dev.duxlabs.shell.desktop" "$DATA/plasma/shells/org.alp
 for p in "$HERE"/plugins/*/; do gone "$CONFIG/dms/plugins/$(basename "$p")"; done
 if [ -L "$HOME/.local/bin/alpe" ]; then
     gone "$HOME/.local/bin/alpe"
-    [ -e "$HOME/.local/bin/alpe.vorher" ] && run mv "$HOME/.local/bin/alpe.vorher" "$HOME/.local/bin/alpe"
+    # E4.8a: die Sicherung von install.sh zurückkopieren, sie bleibt liegen (Plan 0.8 Nr. 57)
+    [ -e "$HOME/.local/bin/alpe.vorher" ] && run cp -a -- "$HOME/.local/bin/alpe.vorher" "$HOME/.local/bin/alpe" \
+        && say "zurück: ~/.local/bin/alpe (die Sicherung alpe.vorher bleibt liegen)"
 fi
 
 if [ "$ALL" = 1 ]; then

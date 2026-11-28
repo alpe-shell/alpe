@@ -11,7 +11,12 @@ ALPE_SUDO als Attrappen, die jeden Aufruf in eine Liste schreiben. Vorne im PATH
 (dazu dnf, kreadconfig6, loginctl): Erreicht ein Aufruf eine Falle, ist der Test rot. Mit --alles läuft es nur mit
 --check (Pakete werden dabei abgefragt, nicht entfernt). Das Verhalten bleibt dasselbe wie vorher (E4.15-0 ändert nur
 den Weg zu den Programmen); den Aufruf von sudo prüft der Test nur am Text, weil er an /dev/tty hängt.
+
+E4.8a (Plan 0.8 Nr. 57): Die Sicherungen von fastfetch.py (config.json*.vor-alpe) und install.sh
+(~/.local/bin/alpe.vorher) werden zurückkopiert, nicht verschoben – sie bleiben bytegleich liegen; mit --check ändert
+sich nichts.
 """
+import hashlib
 import os
 import re
 import shutil
@@ -84,8 +89,45 @@ try:
               "entfernen.sh %s: kein Aufruf erreicht ein echtes Programm" % " ".join(args), aufrufe)
         return aus, aufrufe
 
+    # E4.8a: Sicherungen von fastfetch.py und install.sh im Temp-HOME
+    def schreiben(pfad, inhalt):
+        os.makedirs(os.path.dirname(pfad), exist_ok=True)
+        with open(pfad, "w", encoding="utf-8") as handle:
+            handle.write(inhalt)
+
+    def summe(pfad):
+        return hashlib.sha256(open(pfad, "rb").read()).hexdigest()
+
+    ff = os.path.join(heim, ".config", "fastfetch")
+    schreiben(os.path.join(ff, "config.jsonc"), '{"logo": "alpe"}\n')
+    schreiben(os.path.join(ff, "config.jsonc.vor-alpe"), '{"logo": "eigenes"}\n')
+    schreiben(os.path.join(ff, "config.jsonc.vor-alpe-20261101-120000"), '{"logo": "zweite"}\n')
+    bin_ordner = os.path.join(heim, ".local", "bin")
+    schreiben(os.path.join(bin_ordner, "alpe.vorher"), "#!/bin/sh\necho eigenes alpe\n")
+    os.chmod(os.path.join(bin_ordner, "alpe.vorher"), 0o755)
+    os.symlink(skript_kopie, os.path.join(bin_ordner, "alpe"))
+    sicherungen = [os.path.join(ff, "config.jsonc.vor-alpe"), os.path.join(ff, "config.jsonc.vor-alpe-20261101-120000"),
+                   os.path.join(bin_ordner, "alpe.vorher")]
+    summen_vorher = {p: summe(p) for p in sicherungen}
+
+    # --check: nichts verändert, auch keine Sicherung
+    aus, aufrufe = entfernen("--check", XDG_CURRENT_DESKTOP="KDE")
+    check(aus.returncode == 0 and os.path.islink(os.path.join(bin_ordner, "alpe"))
+          and open(os.path.join(ff, "config.jsonc")).read() == '{"logo": "alpe"}\n'
+          and {p: summe(p) for p in sicherungen} == summen_vorher,
+          "--check: fastfetch und ~/.local/bin/alpe unverändert, Sicherungen bytegleich", aus.stdout)
+
     # KDE, ohne --alles: LockOnStart über ALPE_KWRITECONFIG, KWin über ALPE_QDBUS, daemon-reload über ALPE_SYSTEMCTL
     aus, aufrufe = entfernen("--ja", XDG_CURRENT_DESKTOP="KDE")
+    check(all(os.path.isfile(p) for p in sicherungen) and {p: summe(p) for p in sicherungen} == summen_vorher,
+          "E4.8a: alle Sicherungen liegen noch und sind bytegleich (zurückkopiert statt verschoben)",
+          [p for p in sicherungen if not os.path.isfile(p)])
+    check(open(os.path.join(ff, "config.jsonc")).read() == '{"logo": "eigenes"}\n' and "zurück: fastfetch/config.jsonc" in aus.stdout,
+          "E4.8a: fastfetch aus config.jsonc.vor-alpe zurück", aus.stdout)
+    alpe_jetzt = os.path.join(bin_ordner, "alpe")
+    check(not os.path.islink(alpe_jetzt) and open(alpe_jetzt).read() == "#!/bin/sh\necho eigenes alpe\n"
+          and os.access(alpe_jetzt, os.X_OK) and "alpe.vorher bleibt liegen" in aus.stdout,
+          "E4.8a: ~/.local/bin/alpe aus alpe.vorher zurück (ausführbar), Verweis weg, Meldung", aus.stdout)
     check(aus.returncode == 0 and aufrufe == ["kwriteconfig6 --file kscreenlockerrc --group Daemon --key LockOnStart --delete",
                                               "qdbus6 org.kde.KWin /KWin reconfigure",
                                               "systemctl --user daemon-reload"],

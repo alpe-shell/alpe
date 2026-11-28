@@ -263,7 +263,8 @@ hyprlock)
     json="$(python3 -I "$HERE/tools/hyprlock2qml.py" "$2" --json)" || { say "Umsetzen fehlgeschlagen"; exit 1; }
     old="$(lnf Layout)"
     # E4.8c (Plan 0.8 Nr. 57): Die Sicherung entsteht nur, wenn es sie noch nicht gibt (auch nicht als Verweis) –
-    # sie hält das Layout vor der ersten Übernahme und wird nie überschrieben.
+    # sie hält das Layout vor der ersten Übernahme und wird hier nie überschrieben (die Wartungsseite löscht beim
+    # Leeren des Caches auch diese Datei – offen).
     saved="$(dirname "$LOG")/layout.vorher.json"
     if [ -n "$old" ]; then
         if [ -e "$saved" ] || [ -L "$saved" ]; then

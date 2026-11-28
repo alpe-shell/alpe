@@ -13,7 +13,8 @@ ALPE_GREETER vor der Suche mit «return 1» endet (statische Prüfung, auch ohne
 ohne Lauf). Das Verhalten bleibt dasselbe wie vorher (E4.11-0 ändert nur den Weg zu den Programmen).
 
 E4.8c (Plan 0.8 Nr. 57): «hyprlock DATEI» legt ~/.cache/alpe/layout.vorher.json nur an, wenn es sie noch nicht gibt
-(auch nicht als Verweis); ein zweiter Aufruf lässt sie bytegleich und sagt das.
+(auch nicht als Verweis); ein zweiter Aufruf lässt sie bytegleich und sagt das. (Die Wartungsseite löscht beim Leeren
+des Caches auch diese Datei – offen, nicht Teil dieses Tests.)
 """
 import hashlib
 import os
