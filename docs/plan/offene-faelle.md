@@ -364,7 +364,8 @@ Punkte kommen zur Anleitung unten hinzu; sie betreffen Änderungen der Runde nac
     ```
 13. **Weitere Punkte aus dem Nachtlauf vom 26.11.2026** (Hinweise der Prüfungen zu 1.4, 1.7 und 1.8):
     `rpm -q sound-theme-freedesktop` (~~könnte die Shell die freedesktop-Klänge aus dem Paket nehmen?~~ seit Plan
-    0.8 Nr. 128 nimmt sie sie daraus – Paketname und `ls /usr/share/sounds/freedesktop/stereo/` am Mac bestätigen);
+    0.8 Nr. 128 nimmt sie sie daraus – ~~Paketname und `ls /usr/share/sounds/freedesktop/stereo/` am Mac bestätigen~~
+    Paketname am Mac am 26.11.2026 mit `rpm` bestätigt, ebenso `wireplumber` für `/usr/bin/wpexec`, Plan 0.8 Nr. 149 (8));
     `ls -l /etc/dms /usr/share/dms` und, falls vorhanden, `rpm -qf /etc/dms/cli-policy.json` (Rückfall der
     Richtlinie, Plan 0.8 Nr. 119 – gehört die Datei einem Paket von 1.0, vor dessen Entfernung bei F1 nach
     `/etc/alpe` kopieren; ob sie dort `%config(noreplace)` ist, zeigt `rpm -qc <Paket>`); `systemctl --user cat
@@ -1888,4 +1889,5 @@ Punkte, die nur dort messbar sind:
   `*.debug=true`, stürzt beim Beenden ab; mit dieser Regel am Mac vier Läufe grün); `tools/test.sh` wertet im Schritt
   zusätzlich den Rückgabewert aus. Am PC nachgestellt mit einer eigenen `qtlogging.ini` über `QT_LOGGING_CONF`
   (`*.debug`, `js.debug`, `qml.debug` = false): ohne die Regel rot, mit `js.debug=true` allein ebenfalls rot (console.log
-  aus QML läuft unter «qml»), mit beiden grün. Test: `tests/test_kuerzel_last.py`.
+  aus QML läuft unter «qml»), mit beiden grün. Test: `tests/test_kuerzel_last.py`. **Am Mac bestätigt** (vier Läufe
+  mit Rückgabewert 0, `tools/test-commit.sh` grün; Plan 0.8 Nr. 149 (8)).

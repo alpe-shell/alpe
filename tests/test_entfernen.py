@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
-"""Alpe: tools/entfernen.sh – fremde Programme über Variablen (E4.15-0; Nachtlauf vom 27.11.2026, 3.1).
+"""Alpe: tools/entfernen.sh (E4.15-0, E4.15a–c, E4.8a; Plan 6.6, 0.8 Nr. 57).
 
     python3 tests/test_entfernen.py
 
 Prüft eine Kopie von tools/entfernen.sh in einem Temp-Ordner (das Skript entfernt mit --alles auch seinen eigenen
 Baum; die Kopie liegt darum allein unter <tmp>/baum/tools, ohne .git und bootstrap.sh), nie gegen das laufende
 System: eigenes HOME und XDG_*, eigenes XDG_RUNTIME_DIR, ohne Session-Bus und Display. systemctl, kwriteconfig6,
-qdbus6, pacman, rpm und sudo kommen über ALPE_SYSTEMCTL, ALPE_KWRITECONFIG, ALPE_QDBUS, ALPE_PACMAN, ALPE_RPM und
-ALPE_SUDO als Attrappen, die jeden Aufruf in eine Liste schreiben. Vorne im PATH liegen Fallen unter den echten Namen
-(dazu dnf, kreadconfig6, loginctl): Erreicht ein Aufruf eine Falle, ist der Test rot. E4.15-0 änderte nur den Weg zu
-den Programmen. E4.15a (Plan 6.6): alpe.service früh nur «disable», «stop» als letzter Aufruf, beides nur, wenn
-LoadState «loaded» ist; Rückgabewert 0. E4.15b (Nachtlauf vom 28.11.2026, 3.4): Pakete werden nur gezeigt (pacman -Rs
---print), nie entfernt – kein sudo, kein -Rns, auch nicht mit --alles --ja; die exec-once-Zeile aus 1.0 nennt das
-Skript nur, wenn es sie gibt. Der Lauf mit --alles --ja kommt zuletzt und legt nicht fest, was mit ~/.config/alpe
-geschieht (E4.15c).
+qdbus6, pacman und rpm kommen über ALPE_SYSTEMCTL, ALPE_KWRITECONFIG, ALPE_QDBUS, ALPE_PACMAN und ALPE_RPM als
+Attrappen, die jeden Aufruf in eine Liste schreiben (ALPE_SUDO liest das Skript seit E4.15b nicht mehr; die Attrappe
+bleibt als Netz). Vorne im PATH liegen Fallen unter den echten Namen (dazu sudo, dnf, kreadconfig6, loginctl):
+Erreicht ein Aufruf eine Falle, ist der Test rot. E4.15-0 änderte nur den Weg zu den Programmen. E4.15a (Plan 6.6):
+alpe.service früh nur «disable», «stop» als letzter Aufruf; Rückgabewert 0. E4.15b (Nachtlauf vom 28.11.2026, 3.4):
+Pakete werden nur gezeigt (pacman -Rs --print), nie entfernt – kein sudo, kein -Rns, auch nicht mit --alles --ja.
+
+E4.15c (Nachtlauf vom 01.12.2026, 1.2): vollständige Hilfe bei unbekannter Option; Zustand der Unit aus LoadState und
+ActiveState (eine maskierte, aber laufende Unit wird angehalten, ohne Antwort eine eigene Meldung, ein scheiterndes
+«stop» wird gemeldet); hyprland-session.target und der leere .wants-Ordner von Alpe (Fassungen aus
+core/internal/config/hyprland_session_target.go); Startzeilen der Shell von 1.0 nach dem Muster von bootstrap.sh (rekursiv, mit
+Optionen, ohne Sicherungen und Kommentare); --alles lässt alle Sicherungen stehen und nennt sie, spielt
+fastfetch/config.jsonc.vor-alpe vor dem Löschen zurück, nimmt ~/.config/hypr/alpe nur weg, wenn nichts es mehr
+einbindet, und zeigt auch das Paket alpe-shell.
 
 E4.8a (Plan 0.8 Nr. 57): Die Sicherungen von fastfetch.py (config.json*.vor-alpe) und install.sh
 (~/.local/bin/alpe.vorher) werden zurückkopiert, nicht verschoben – sie bleiben bytegleich liegen; mit --check ändert
@@ -66,13 +72,18 @@ try:
 
     # pacman: «-Q PAKET» = installiert, «-Rs --print …» nennt die Pakete; rpm: «-q PAKET» = installiert
     antwort_pacman = 'case "$1" in -Rs) shift 2; for p in "$@"; do echo "$p-1.0"; done ;; esac\n'
-    # systemctl: «show -p LoadState --value alpe.service» gibt $ATTRAPPE_LOADSTATE aus (Vorgabe loaded)
-    antwort_systemctl = ('case "$*" in *"show -p LoadState --value alpe.service"*) '
-                         'echo "${ATTRAPPE_LOADSTATE-loaded}" ;; esac\n')
+    # systemctl: «show -p LoadState -p ActiveState alpe.service» antwortet mit $ATTRAPPE_LOADSTATE (Vorgabe loaded) und
+    # $ATTRAPPE_ACTIVESTATE (Vorgabe active), mit ATTRAPPE_LEER=1 gar nicht (Benutzerbus fehlt); «disable alpe.service»
+    # nimmt wie das echte den Verweis in hyprland-session.target.wants weg
+    antwort_systemctl = ('case "$*" in *"show -p LoadState -p ActiveState alpe.service"*) '
+                         '[ -n "${ATTRAPPE_LEER-}" ] && exit 1; '
+                         'echo "LoadState=${ATTRAPPE_LOADSTATE-loaded}"; echo "ActiveState=${ATTRAPPE_ACTIVESTATE-active}" ;; '
+                         '*"disable alpe.service"*) rm -f "$XDG_CONFIG_HOME/systemd/user/hyprland-session.target.wants/alpe.service" ;; '
+                         'esac\n')
     for name in ("systemctl", "kwriteconfig6", "qdbus6", "pacman", "rpm", "sudo"):
         skript(os.path.join(stubs, name), 'echo "%s $*" >> "%s"\n%sexit 0\n'
                % (name, liste, {"pacman": antwort_pacman, "systemctl": antwort_systemctl}.get(name, "")))
-    abfrage = "systemctl --user show -p LoadState --value alpe.service"
+    abfrage = "systemctl --user show -p LoadState -p ActiveState alpe.service"
     for name in ("systemctl", "kwriteconfig6", "qdbus6", "pacman", "rpm", "sudo", "dnf", "kreadconfig6", "loginctl"):
         skript(os.path.join(fallen, name), 'echo "FALLE %s $*" >> "%s"\nexit 1\n' % (name, liste))
 
@@ -89,8 +100,10 @@ try:
     def entfernen(*args, **extra):
         if os.path.exists(liste):
             os.remove(liste)
+        # eigene Sitzung ohne steuerndes Terminal: Rückfragen ohne --ja lesen /dev/tty und dürfen das Terminal des
+        # Testlaufs nie erreichen
         aus = subprocess.run(["bash", skript_kopie, *args], capture_output=True, text=True, env=dict(basis, **extra),
-                             timeout=60, stdin=subprocess.DEVNULL)
+                             timeout=60, stdin=subprocess.DEVNULL, start_new_session=True)
         aufrufe = open(liste, encoding="utf-8").read().splitlines() if os.path.exists(liste) else []
         check(not [a for a in aufrufe if a.startswith("FALLE ")],
               "entfernen.sh %s: kein Aufruf erreicht ein echtes Programm" % " ".join(args), aufrufe)
@@ -155,33 +168,67 @@ try:
                                               "systemctl --user stop alpe.service"],
           "Hyprland: alpe.service ausgeschaltet, daemon-reload, angehalten als Letztes, sonst kein Aufruf von systemctl", aufrufe)
 
-    # Scheitert «disable» (Unit da, jeder andere Aufruf rc 1), sagt das Skript es und endet trotzdem mit 0
+    # Scheitert «disable» (Unit da, jeder andere Aufruf rc 1), sagt das Skript es und endet trotzdem mit 0; E4.15c:
+    # «stop» kommt trotzdem als Letztes, sein Scheitern wird gemeldet
     skript(os.path.join(tmp, "systemctl-scheitert"), 'echo "systemctl $*" >> "%s"\n%sexit 1\n'
-           % (liste, 'case "$*" in *"show -p LoadState"*) echo loaded; exit 0 ;; esac\n'))
+           % (liste, 'case "$*" in *"show -p LoadState -p ActiveState"*) echo LoadState=loaded; echo ActiveState=active; exit 0 ;; esac\n'))
     aus, aufrufe = entfernen("--ja", ALPE_SYSTEMCTL=os.path.join(tmp, "systemctl-scheitert"))
     check(aus.returncode == 0 and "alpe.service nicht ausgeschaltet" in aus.stdout and "alpe.service ausgeschaltet (" not in aus.stdout,
           "disable scheitert: Meldung «nicht ausgeschaltet», Rückgabewert 0", [aus.returncode, aus.stdout[-400:]])
+    check(aufrufe and aufrufe[-1] == "systemctl --user stop alpe.service"
+          and aus.stdout.rstrip().endswith("von Hand: systemctl --user stop alpe.service"),
+          "E4.15c: disable und stop scheitern: stop trotzdem als Letztes, Meldung «nicht angehalten» am Schluss",
+          [aufrufe, aus.stdout[-400:]])
 
-    # Ohne alpe.service (Einrichtung aus 1.0, LoadState not-found): Meldung, weder disable noch stop, Rückgabewert 0
-    aus, aufrufe = entfernen("--ja", ATTRAPPE_LOADSTATE="not-found")
+    # Ohne alpe.service (Einrichtung aus 1.0, LoadState not-found): Meldung, weder disable noch stop, Rückgabewert 0 –
+    # unter Hyprland mit --ja, E4.15c auch unter KDE und ohne --ja (Rückfrage ohne Terminal: Vorgabe «ja»)
+    for desktop, optionen in (("", ("--ja",)), ("KDE", ("--ja",)), ("", ())):
+        aus, aufrufe = entfernen(*optionen, ATTRAPPE_LOADSTATE="not-found", ATTRAPPE_ACTIVESTATE="inactive",
+                                 XDG_CURRENT_DESKTOP=desktop)
+        check(aus.returncode == 0 and abfrage in aufrufe
+              and not [a for a in aufrufe if a.startswith("systemctl") and a not in (abfrage, "systemctl --user daemon-reload")]
+              and "alpe.service gibt es hier nicht" in aus.stdout and "jetzt angehalten" not in aus.stdout
+              and "alpe.service ausgeschaltet" not in aus.stdout and "nicht ausgeschaltet" not in aus.stdout,
+              "ohne alpe.service (%s, %s): Meldung, kein disable, kein stop, rc 0" % (desktop or "Hyprland", " ".join(optionen) or "ohne --ja"),
+              [aus.returncode, aufrufe, aus.stdout[-400:]])
+
+    # E4.15c: maskiert, aber laufend – kein disable, angehalten am Schluss; ohne Antwort vom Bus – eigene Meldung, nichts
+    aus, aufrufe = entfernen("--ja", ATTRAPPE_LOADSTATE="masked", ATTRAPPE_ACTIVESTATE="active")
+    check(aus.returncode == 0 and "systemctl --user disable alpe.service" not in aufrufe
+          and aufrufe[-1] == "systemctl --user stop alpe.service" and "«masked», läuft aber noch" in aus.stdout,
+          "E4.15c: maskierte, laufende Unit: kein disable, stop als Letztes, Meldung", [aufrufe, aus.stdout[-400:]])
+    aus, aufrufe = entfernen("--ja", ATTRAPPE_LEER="1")
     check(aus.returncode == 0 and aufrufe == [abfrage, "systemctl --user daemon-reload"]
-          and "alpe.service gibt es hier nicht" in aus.stdout and "jetzt angehalten" not in aus.stdout
-          and "alpe.service ausgeschaltet" not in aus.stdout and "nicht ausgeschaltet" not in aus.stdout,
-          "ohne alpe.service: Meldung, kein disable, kein stop, rc 0", [aus.returncode, aufrufe, aus.stdout[-400:]])
+          and "Zustand von alpe.service nicht lesbar" in aus.stdout and "gibt es hier nicht" not in aus.stdout,
+          "E4.15c: ohne Antwort von systemctl: eigene Meldung, kein disable, kein stop", [aufrufe, aus.stdout[-400:]])
+
+    # E4.15c: Hilfe bei unbekannter Option – der ganze Kopf bis zur ersten Zeile ohne «#», Rückgabewert 2, nichts getan
+    kopf = []
+    for zeile in open(QUELLE, encoding="utf-8").read().splitlines()[1:]:
+        if not zeile.startswith("#"):
+            break
+        kopf.append(re.sub(r"^# ?", "", zeile))
+    aus, aufrufe = entfernen("--unbekannt")
+    check(aus.returncode == 2 and aus.stdout.splitlines() == kopf and aufrufe == [] and len(kopf) > 10
+          and "--alles" in aus.stdout and "--ja" in aus.stdout and "das Skript nennt sie." in kopf[-1],
+          "E4.15c: unbekannte Option: ganzer Kopf (%d Zeilen) als Hilfe, rc 2, kein Aufruf" % len(kopf),
+          [aus.returncode, aus.stdout[-600:], kopf[-2:]])
 
     # --alles --check: Pakete über ALPE_PACMAN abfragen und nur zeigen, kein sudo
     aus, aufrufe = entfernen("--alles", "--check")
-    check(aus.returncode == 0 and aufrufe == [abfrage, "pacman -Q kitty", "pacman -Q fastfetch", "pacman -Rs --print kitty fastfetch"]
-          and "kitty-1.0" in aus.stdout and "Probelauf – nichts verändert." in aus.stdout,
-          "--alles --check: pacman über ALPE_PACMAN, Liste gezeigt, nichts entfernt, kein sudo", [aufrufe, aus.stdout])
+    check(aus.returncode == 0 and aufrufe == [abfrage, "pacman -Q alpe-shell", "pacman -Q kitty", "pacman -Q fastfetch",
+                                              "pacman -Rs --print alpe-shell kitty fastfetch"]
+          and "kitty-1.0" in aus.stdout and "alpe-shell-1.0" in aus.stdout and "Probelauf – nichts verändert." in aus.stdout,
+          "--alles --check: pacman über ALPE_PACMAN, Liste mit alpe-shell (E4.15c) gezeigt, nichts entfernt, kein sudo",
+          [aufrufe, aus.stdout])
     check("würde: %s --user daemon-reload" % basis["ALPE_SYSTEMCTL"] in aus.stdout,
           "--check nennt den Befehl mit dem Programm aus der Variablen")
     check(os.path.isfile(skript_kopie), "--alles --check: der eigene Baum bleibt")
 
     # Ohne pacman: rpm über ALPE_RPM, Hinweis auf dnf (Text wie vorher)
     aus, aufrufe = entfernen("--alles", "--check", ALPE_PACMAN=os.path.join(tmp, "gibt-es-nicht"))
-    check(aus.returncode == 0 and aufrufe == [abfrage, "rpm -q kitty", "rpm -q fastfetch"]
-          and "zum Entfernen: sudo dnf remove kitty fastfetch" in aus.stdout,
+    check(aus.returncode == 0 and aufrufe == [abfrage, "rpm -q alpe-shell", "rpm -q kitty", "rpm -q fastfetch"]
+          and "zum Entfernen: sudo dnf remove alpe-shell kitty fastfetch" in aus.stdout,
           "ohne pacman: rpm über ALPE_RPM, Hinweis auf dnf", [aufrufe, aus.stdout])
 
     check("würde: %s --user disable alpe.service" % basis["ALPE_SYSTEMCTL"] in aus.stdout
@@ -222,26 +269,137 @@ try:
           "KDE mit Unterskripten: kuerzel.py lief bis zu busctl (Attrappe über ALPE_BUSCTL)", aufrufe[:30])
     check(os.path.isfile(os.path.join(baum2, "tools", "entfernen.sh")), "KDE mit Unterskripten: der Temp-Baum bleibt (ohne --alles)")
 
-    # E4.15b: die Zeile zu exec-once nur, wenn es sie in der eigenen hyprland.conf gibt (Hyprland, ohne --check)
+    # E4.15b/E4.15c: Startzeilen der Shell von 1.0 nur nennen, wenn es sie gibt (Hyprland, ohne --check); Muster wie
+    # bootstrap.sh: rekursiv unter ~/.config/hypr, mit Optionen, auch Lua; ohne Sicherungen und Kommentare
+    hypr = os.path.join(heim, ".config", "hypr")
+    # alpe-namen-ausnahme: umzug-ende – Zeilen einer Einrichtung aus 1.0
     aus, aufrufe = entfernen("--ja")
-    check("exec-once" not in aus.stdout, "Hyprland ohne hyprland.conf: keine Meldung zu exec-once", aus.stdout[-400:])
-    # alpe-namen-ausnahme: umzug-ende – Zeile einer Einrichtung aus 1.0
-    schreiben(os.path.join(heim, ".config", "hypr", "hyprland.conf"), "exec-once = dms run\n")
+    check("dms run" not in aus.stdout, "Hyprland ohne ~/.config/hypr: keine Meldung zu exec-once", aus.stdout[-400:])
+    schreiben(os.path.join(hypr, "hyprland.conf"), "monitor = , preferred, auto, 1\nexec-once = waybar\n")
     aus, aufrufe = entfernen("--ja")
-    check("die Zeile «exec-once = dms run» in der eigenen hyprland.conf bleibt" in aus.stdout,
-          "Hyprland mit der Zeile aus 1.0: Meldung, dass sie bleibt", aus.stdout[-400:])
+    check("dms run" not in aus.stdout, "E4.15c: hyprland.conf ohne die Zeile: keine Meldung", aus.stdout[-400:])
+    schreiben(os.path.join(hypr, "hyprland.conf"), "monitor = , preferred, auto, 1\n  # exec-once = dms run\n")
+    schreiben(os.path.join(hypr, "start.lua"), '-- hl.exec_cmd("dms run")\n')
+    schreiben(os.path.join(hypr, "hyprland.conf.vor-alpe"), "exec-once = dms run\n")
+    schreiben(os.path.join(hypr, ".alpe-backups", "2026-11-01_12-00-00", "hyprland.lua"), 'hl.exec_cmd("dms run")\n')
+    aus, aufrufe = entfernen("--ja")
+    check("dms run" not in aus.stdout,
+          "E4.15c: nur auskommentierte Zeilen («#», «--») und Sicherungen: keine Meldung", aus.stdout[-400:])
+    schreiben(os.path.join(hypr, "hyprland.conf"), "monitor = , preferred, auto, 1\nexec-once = dms run\n")
+    schreiben(os.path.join(hypr, "conf.d", "autostart.conf"), "exec-once = dms --verbose run\n")
+    schreiben(os.path.join(hypr, "start.lua"), 'hl.exec_cmd("dms run")\n')
+    aus, aufrufe = entfernen("--ja")
+    check("diese Zeilen mit «dms run» bleiben, das gehört zu DMS:" in aus.stdout
+          and "~/.config/hypr/hyprland.conf:2:exec-once = dms run" in aus.stdout
+          and "~/.config/hypr/conf.d/autostart.conf:1:exec-once = dms --verbose run" in aus.stdout
+          and '~/.config/hypr/start.lua:1:hl.exec_cmd("dms run")' in aus.stdout
+          and "vor-alpe" not in aus.stdout and ".alpe-backups" not in aus.stdout,
+          "E4.15c: Zeilen aus 1.0 in hyprland.conf, eingebundener Datei (mit Option) und Lua genannt, Sicherungen nicht",
+          aus.stdout[-700:])
     # alpe-namen-ausnahme: umzug-ende
+    shutil.rmtree(hypr)
 
-    # E4.15b: --alles --ja ohne --check (zuletzt; was mit ~/.config/alpe geschieht, legt der Test nicht fest – E4.15c).
-    # Die Merkliste vorher neu schreiben, falls ein früherer Lauf sie verbraucht hat.
-    schreiben(os.path.join(heim, ".config/alpe/pakete"), "kitty\nfastfetch\n")
+    # E4.15c: hyprland-session.target von Alpe (Fassungen aus dem Dienst) samt leerem .wants weg, sonst bleibt es
+    go = open(os.path.join(REPO, "core", "internal", "config", "hyprland_session_target.go"), encoding="utf-8").read()
+    fassungen = re.findall(r"`(\[Unit\]\n[^`]*)`", go)
+    check(len(fassungen) == 3, "hyprland_session_target.go: drei Fassungen der Unit gefunden", fassungen)
+    einheiten = os.path.join(heim, ".config", "systemd", "user")
+    ziel = os.path.join(einheiten, "hyprland-session.target")
+
+    def ziel_anlegen(inhalt, *wants):
+        shutil.rmtree(einheiten, ignore_errors=True)
+        os.makedirs(ziel + ".wants")
+        schreiben(ziel, inhalt)
+        for name in wants:
+            os.symlink("/usr/lib/systemd/user/" + name, os.path.join(ziel + ".wants", name))
+
+    for nummer, inhalt in enumerate(fassungen):
+        ziel_anlegen(inhalt, "alpe.service")
+        aus, aufrufe = entfernen("--ja")
+        check(not os.path.lexists(ziel) and not os.path.lexists(ziel + ".wants")
+              and "entfernt: ~/.config/systemd/user/hyprland-session.target" in aus.stdout,
+              "E4.15c: hyprland-session.target (Fassung %d des Dienstes) und leeres .wants entfernt" % (nummer + 1),
+              aus.stdout[-500:])
+    ziel_anlegen(fassungen[0], "alpe.service")
+    aus, aufrufe = entfernen("--check")
+    check(os.path.isfile(ziel) and os.path.islink(os.path.join(ziel + ".wants", "alpe.service"))
+          and "würde: rmdir %s.wants" % ziel in aus.stdout and "würde: rm -rf %s" % ziel in aus.stdout,
+          "E4.15c: --check: Unit und .wants bleiben, beides als «würde» genannt", aus.stdout[-500:])
+    shutil.rmtree(einheiten)
+    ziel_anlegen(fassungen[0], "alpe.service", "andere.service")
+    aus, aufrufe = entfernen("--ja")
+    check(os.path.isfile(ziel) and os.path.islink(os.path.join(ziel + ".wants", "andere.service"))
+          and "gewünscht von: andere.service" in aus.stdout,
+          "E4.15c: eine andere Unit will das Ziel: Unit und .wants bleiben, Meldung", aus.stdout[-500:])
+    shutil.rmtree(einheiten)
+    ziel_anlegen("[Unit]\nDescription=Eigenes Ziel\n", "alpe.service")
+    aus, aufrufe = entfernen("--ja")
+    check(os.path.isfile(ziel) and not os.path.lexists(ziel + ".wants") and "nicht die Fassung von Alpe" in aus.stdout,
+          "E4.15c: eigene Fassung des Ziels bleibt, das leere .wants geht", aus.stdout[-500:])
+    shutil.rmtree(einheiten)
+
+    # E4.15b/E4.15c: --alles --ja ohne --check (zuletzt). Sicherungen bleiben überall und werden genannt (Plan 0.8
+    # Nr. 57), fastfetch kommt aus config.jsonc.vor-alpe zurück, bevor der Ordner geleert wird; ~/.config/hypr/alpe
+    # bleibt, solange hyprland.lua es einbindet. Die Merkliste vorher neu schreiben, falls ein früherer Lauf sie
+    # verbraucht hat.
+    cfg = os.path.join(heim, ".config")
+    sicherungen_alles = [os.path.join(cfg, "alpe", "design-sicherung", "20261101-000000", "kwinrc"),
+                         os.path.join(cfg, "alpe", "umzug-1.1", "sicherung.tar.gz"),
+                         os.path.join(cfg, "alpe", "plugins.beiseite", "20261101-000000", "alpeSport", "plugin.json"),
+                         os.path.join(cfg, "alpe", "settings.json.bak"),
+                         os.path.join(heim, ".cache", "alpe", "layout.vorher.json"),
+                         os.path.join(cfg, "fastfetch", "config.jsonc.vor-alpe"),
+                         os.path.join(cfg, "hypr", ".alpe-backups", "2026-11-01_12-00-00", "hyprland.lua")]
+    for pfad in sicherungen_alles:
+        schreiben(pfad, 'require("alpe.colors")\n' if pfad.endswith(".lua") else "sicherung %s\n" % os.path.basename(pfad))
+    schreiben(os.path.join(cfg, "fastfetch", "config.jsonc.vor-alpe"), '{"logo": "eigenes"}\n')
+    summen_alles = {p: summe(p) for p in sicherungen_alles}
+    weg_alles = [os.path.join(cfg, "alpe", "settings.json"), os.path.join(heim, ".local", "state", "alpe", "session.json"),
+                 os.path.join(heim, ".cache", "alpe", "bilder", "berg.jpg"), os.path.join(cfg, "fastfetch", "alpe-logo.txt")]
+    for pfad in weg_alles:
+        schreiben(pfad, "von Alpe\n")
+    schreiben(os.path.join(cfg, "fastfetch", "config.jsonc"), '{"logo": "alpe"}\n')
+    schreiben(os.path.join(cfg, "hypr", "alpe", "colors.lua"), "-- von Alpe\n")
+    schreiben(os.path.join(cfg, "hypr", "hyprland.lua"), 'require("alpe.colors")\n')
+    schreiben(os.path.join(cfg, "alpe", "pakete"), "kitty\nfastfetch\n")
     aus, aufrufe = entfernen("--alles", "--ja")
     check(aus.returncode == 0 and [a for a in aufrufe if a.startswith(("pacman", "sudo"))]
-          == ["pacman -Q kitty", "pacman -Q fastfetch", "pacman -Rs --print kitty fastfetch"],
-          "--alles --ja: Pakete nur abgefragt und gezeigt – kein sudo, kein pacman -Rns", [aus.returncode, aufrufe])
-    check("Alpe entfernt keine Pakete. Zum Entfernen selbst: sudo pacman -Rns kitty fastfetch" in aus.stdout,
+          == ["pacman -Q alpe-shell", "pacman -Q kitty", "pacman -Q fastfetch", "pacman -Rs --print alpe-shell kitty fastfetch"],
+          "--alles --ja: Pakete samt alpe-shell nur abgefragt und gezeigt – kein sudo, kein pacman -Rns", [aus.returncode, aufrufe])
+    check("Alpe entfernt keine Pakete. Zum Entfernen selbst: sudo pacman -Rns alpe-shell kitty fastfetch" in aus.stdout,
           "--alles --ja: nennt den Befehl zum Entfernen, ohne ihn auszuführen", aus.stdout[-600:])
+    check(all(os.path.isfile(p) for p in sicherungen_alles) and {p: summe(p) for p in sicherungen_alles} == summen_alles,
+          "E4.15c: --alles: alle Sicherungen liegen noch und sind bytegleich",
+          [p for p in sicherungen_alles if not os.path.isfile(p)])
+    check(not [p for p in weg_alles if os.path.exists(p)] and not os.path.exists(os.path.join(cfg, "alpe", "pakete"))
+          and not os.path.exists(os.path.join(heim, ".local", "state", "alpe")),
+          "E4.15c: --alles: übriger Inhalt von ~/.config/alpe, ~/.local/state/alpe, ~/.cache/alpe und alpe-logo.txt weg",
+          [p for p in weg_alles if os.path.exists(p)])
+    check(open(os.path.join(cfg, "fastfetch", "config.jsonc")).read() == '{"logo": "eigenes"}\n'
+          and "zurück: fastfetch/config.jsonc" in aus.stdout,
+          "E4.15c: --alles ohne programme/fastfetch: config.jsonc aus der .vor-alpe zurück, Sicherung bleibt", aus.stdout[-800:])
+    check("bleibt (Sicherung): ~/.config/alpe/design-sicherung" in aus.stdout
+          and "bleibt (Sicherung): ~/.config/alpe/umzug-1.1" in aus.stdout
+          and "bleibt (Sicherung): ~/.config/alpe/plugins.beiseite" in aus.stdout
+          and "bleibt (Sicherung): ~/.cache/alpe/layout.vorher.json" in aus.stdout,
+          "E4.15c: --alles nennt die Sicherungen, die bleiben", aus.stdout[-1200:])
+    check(os.path.isfile(os.path.join(cfg, "hypr", "alpe", "colors.lua"))
+          and "bleibt: ~/.config/hypr/alpe – eingebunden von ~/.config/hypr/hyprland.lua" in aus.stdout,
+          "E4.15c: ~/.config/hypr/alpe bleibt, solange hyprland.lua es einbindet (Sicherung zählt nicht)", aus.stdout[-800:])
     check(os.path.isfile(skript_kopie), "--alles --ja: der Temp-Baum (ohne .git und bootstrap.sh) bleibt")
+
+    # Zweiter Lauf: die Einbindung ist auskommentiert, keine Merkliste mehr – ~/.config/hypr/alpe geht, die Sicherung
+    # darunter bleibt; gezeigt wird nur alpe-shell
+    schreiben(os.path.join(cfg, "hypr", "hyprland.lua"), '-- require("alpe.colors")\n')
+    aus, aufrufe = entfernen("--alles", "--ja")
+    check(aus.returncode == 0 and not os.path.exists(os.path.join(cfg, "hypr", "alpe"))
+          and os.path.isfile(os.path.join(cfg, "hypr", ".alpe-backups", "2026-11-01_12-00-00", "hyprland.lua")),
+          "E4.15c: ~/.config/hypr/alpe weg, wenn nichts es mehr einbindet; .alpe-backups bleibt", aus.stdout[-800:])
+    check([a for a in aufrufe if a.startswith("pacman")] == ["pacman -Q alpe-shell", "pacman -Rs --print alpe-shell"]
+          and "gezeigt wird nur alpe-shell" in aus.stdout,
+          "E4.15c: ohne Merkliste wird nur alpe-shell gezeigt", [aufrufe, aus.stdout[-600:]])
+    check(all(os.path.isfile(p) for p in sicherungen_alles) and {p: summe(p) for p in sicherungen_alles} == summen_alles,
+          "E4.15c: zweiter Lauf mit --alles: Sicherungen weiter bytegleich", [p for p in sicherungen_alles if not os.path.isfile(p)])
 
     # Statisch: keine Paketentfernung im Skript (ausser im Text einer Meldung), kein sudo als Befehl
     zeilen = open(QUELLE, encoding="utf-8").read().splitlines()

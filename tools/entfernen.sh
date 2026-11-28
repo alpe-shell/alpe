@@ -4,13 +4,18 @@
 #   alpe entfernen [--check]           Alpe weg, KDE/Hyprland wie vorher; DMS-Paket und
 #                                      DMS-Einstellungen bleiben, ebenso ~/.config/alpe (Sicherungen)
 #   alpe entfernen --alles [--check]   dazu: Einstellungen von DMS, kitty und fastfetch (soweit sie
-#                                      erst mit Alpe kamen), ~/.config/alpe und ~/alpe; die Pakete, die
-#                                      get.sh installiert hat, werden nur gezeigt (pacman -Rs --print),
-#                                      entfernt werden sie nie – den Befehl dazu nennt das Skript
+#                                      erst mit Alpe kamen), ~/.config/alpe, ~/.local/state/alpe,
+#                                      ~/.cache/alpe, ~/.config/hypr/alpe (nur wenn die eigene
+#                                      Hyprland-Konfiguration sie nicht mehr einbindet) und ~/alpe; das Paket
+#                                      alpe-shell und die Pakete, die get.sh installiert hat, werden nur
+#                                      gezeigt (pacman -Rs --print), entfernt werden sie nie – den Befehl
+#                                      dazu nennt das Skript
 #   --ja                               ohne Rückfragen
 #
 # Zurückgespielt wird die älteste Sicherung unter ~/.config/alpe/design-sicherung: der Stand
 # unmittelbar vor dem ersten «alpe design apply» (KWin, Sperrbildschirm, kitty, fastfetch …).
+# Sicherungen bleiben immer liegen, auch mit --alles (design-sicherung, umzug-1.1, plugins.beiseite,
+# layout.vorher.json, *.vor-alpe*, *.vor-umzug, *.bak, .alpe-backups …); das Skript nennt sie.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
@@ -20,13 +25,25 @@ STATE="${XDG_STATE_HOME:-$HOME/.local/state}"
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"
 
+# Hilfe = der Kopf dieser Datei bis zur ersten Zeile ohne «#» (E4.15c: unabhängig von seiner Länge)
+hilfe() {
+    local z
+    while IFS= read -r z; do
+        case "$z" in
+            '#!'*) ;;
+            '#'*) z="${z#\#}"; printf '%s\n' "${z# }" ;;
+            *) break ;;
+        esac
+    done <"${BASH_SOURCE[0]}"
+}
+
 CHECK=0; ALL=0; YES=0
 for arg in "$@"; do
     case "$arg" in
         --check) CHECK=1 ;;
         --alles) ALL=1 ;;
         --ja) YES=1 ;;
-        *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+        *) hilfe; exit 2 ;;
     esac
 done
 
@@ -49,6 +66,42 @@ ask() {
 }
 kde() { case "${XDG_CURRENT_DESKTOP:-}" in *KDE*|*kwin*|*KWIN*) return 0 ;; esac; return 1; }
 kwrite() { command -v "$KWRITECONFIG" >/dev/null && run "$KWRITECONFIG" "$@"; }
+
+# E4.15c (Plan 0.8 Nr. 57, Entscheid vom 28.11.2026 zu 3.1): Sicherungen werden nie gelöscht, auch nicht mit --alles.
+# Namen wie in Plan 7.4 Schritt 6 und 0.8 Nr. 149 (3), dazu die Ordner unter ~/.config/alpe und layout.vorher.json.
+# alpe-namen-ausnahme: umzug-ende
+# Die Namen von 1.0 (.dms-backups, *.dms-backup) bleiben bis Umzug-Ende in der Liste.
+SICHERUNGEN=(design-sicherung umzug-1.1 plugins.beiseite layout.vorher.json .alpe-backups .dms-backups
+             '*.vor-alpe' '*.vor-alpe-*' '*.vor-umzug' '*.bak' '*.dms-backup' '*.alpe-backup')
+# alpe-namen-ausnahme: umzug-ende
+sicherung() { local m n="${1##*/}"; for m in "${SICHERUNGEN[@]}"; do [[ $n == $m ]] && return 0; done; return 1; }
+enthaelt_sicherung() {
+    local m args=()
+    for m in "${SICHERUNGEN[@]}"; do args+=(-o -name "$m"); done
+    [ -n "$(find "$1" -mindepth 1 \( "${args[@]:1}" \) -print -quit 2>/dev/null)" ]
+}
+# liegt PFAD in einer Sicherung (ein Teil des Pfads unterhalb von ~/.config trägt einen Sicherungsnamen)?
+in_sicherung() {
+    local teil rest="${1#"$CONFIG"/}"
+    while [ -n "$rest" ]; do
+        teil="${rest%%/*}"
+        sicherung "$teil" && return 0
+        [ "$rest" = "$teil" ] && break
+        rest="${rest#*/}"
+    done
+    return 1
+}
+# Ordner wegnehmen, Sicherungen darin stehen lassen und nennen
+leeren() {
+    local d="$1" p
+    [ -e "$d" ] || [ -L "$d" ] || return 0
+    if sicherung "$d"; then say "bleibt (Sicherung): ${d/#"$HOME"/\~}"; return 0; fi
+    if [ -L "$d" ] || [ ! -d "$d" ] || ! enthaelt_sicherung "$d"; then gone "$d"; return 0; fi
+    for p in "$d"/* "$d"/.[!.]* "$d"/..?*; do
+        [ -e "$p" ] || [ -L "$p" ] || continue
+        leeren "$p"
+    done
+}
 
 [ "$CHECK" = 1 ] && printf '\nProbelauf – nichts wird verändert.\n'
 if [ "$CHECK" = 0 ] && [ "$YES" = 0 ]; then
@@ -73,15 +126,29 @@ fi
 # ganz am Schluss: Programme aus dem Starter der Shell (etwa das Terminal, in dem dieses Skript läuft) liegen in ihrer
 # Kontrollgruppe und endeten mit ihr.
 # Nur wenn es die Unit gibt (sie kommt mit dem Paket; eine Einrichtung aus 1.0 hat sie nicht) – lesende Abfrage, auch
-# unter --check.
+# unter --check. E4.15c: LoadState und ActiveState zusammen; eine maskierte oder nicht mehr gefundene Unit, die noch
+# läuft, wird am Schluss trotzdem angehalten (ausschalten lässt sie sich nicht); ohne Antwort (Benutzerbus) eine eigene
+# Meldung.
 unit=0
-[ "$("$SYSTEMCTL" --user show -p LoadState --value alpe.service 2>/dev/null)" = loaded ] && unit=1
-if [ "$unit" = 0 ]; then
-    say "alpe.service gibt es hier nicht – nichts auszuschalten"
-elif run "$SYSTEMCTL" --user disable alpe.service 2>/dev/null; then
-    [ "$CHECK" = 1 ] || say "alpe.service ausgeschaltet (startet nicht mehr mit der Sitzung)"
+zustand="$("$SYSTEMCTL" --user show -p LoadState -p ActiveState alpe.service 2>/dev/null)"
+load="$(printf '%s\n' "$zustand" | sed -n 's/^LoadState=//p')"
+aktiv="$(printf '%s\n' "$zustand" | sed -n 's/^ActiveState=//p')"
+if [ -z "$load" ]; then
+    say "Zustand von alpe.service nicht lesbar (Benutzerbus?) – von Hand: systemctl --user disable --now alpe.service"
+elif [ "$load" = loaded ]; then
+    unit=1
+    if run "$SYSTEMCTL" --user disable alpe.service 2>/dev/null; then
+        [ "$CHECK" = 1 ] || say "alpe.service ausgeschaltet (startet nicht mehr mit der Sitzung)"
+    else
+        say "alpe.service nicht ausgeschaltet – von Hand: systemctl --user disable alpe.service"
+    fi
 else
-    say "alpe.service nicht ausgeschaltet – von Hand: systemctl --user disable alpe.service"
+    case "$aktiv" in
+        active|activating|reloading|deactivating|refreshing)
+            unit=1
+            say "alpe.service ist «$load», läuft aber noch – wird am Schluss angehalten" ;;
+        *) say "alpe.service gibt es hier nicht – nichts auszuschalten" ;;
+    esac
 fi
 [ -f "$HERE/tools/kopfleiste.py" ] && run python3 "$HERE/tools/kopfleiste.py" aus | sed 's/^/   /'
 
@@ -102,7 +169,9 @@ if [ -n "$oldest" ]; then
         if [ -d "$oldest/programme/$app" ]; then
             gone "$CONFIG/$app"; run cp -r "$oldest/programme/$app" "$CONFIG/$app"; say "zurück: $app"
         elif [ "$ALL" = 1 ]; then
-            gone "$CONFIG/$app"       # kam erst mit dem Design
+            # kam erst mit dem Design; E4.15c: Sicherungen darin (fastfetch/config.json*.vor-alpe) bleiben, unten
+            # spielt die Schleife sie zurück
+            leeren "$CONFIG/$app"
         fi
     done
 else
@@ -130,6 +199,40 @@ bold "Start der Shell"
 gone "$CONFIG/systemd/user/dms.service.d/alpe.conf" "$CONFIG/systemd/user/dms.service.d/zz-alpe-name.conf" \
      "$CONFIG/systemd/user/dms.service.d/zz-alpe-backend.conf"
 rmdir "$CONFIG/systemd/user/dms.service.d" 2>/dev/null
+# E4.15c: hyprland-session.target schreibt der Dienst für Hyprland vor 0.57 selbst
+# (core/internal/config/hyprland_session_target.go). Weg nur, wenn die Datei genau einer seiner Fassungen gleicht und
+# ausser alpe.service nichts die Unit mehr will; der leere Ordner .wants geht mit. Sonst bleibt beides und wird genannt.
+ziel="$CONFIG/systemd/user/hyprland-session.target"
+andere=()
+if [ -d "$ziel.wants" ]; then
+    for p in "$ziel.wants"/* "$ziel.wants"/.[!.]*; do
+        [ -e "$p" ] || [ -L "$p" ] || continue
+        [ "${p##*/}" = alpe.service ] || andere+=("${p##*/}")
+    done
+fi
+eigenes_ziel() {
+    local f
+    for f in 'BindsTo=graphical-session.target\nWants=graphical-session-pre.target\nAfter=graphical-session-pre.target\nPropagatesStopTo=graphical-session.target' \
+             'Requires=graphical-session.target\nAfter=graphical-session.target' \
+             'BindsTo=graphical-session.target\nBefore=graphical-session.target\nWants=graphical-session-pre.target\nAfter=graphical-session-pre.target'; do
+        cmp -s "$ziel" <(printf "[Unit]\nDescription=Hyprland Session Target\n$f\n") && return 0
+    done
+    return 1
+}
+if [ "${#andere[@]}" -gt 0 ]; then
+    say "bleibt: ~/.config/systemd/user/hyprland-session.target – gewünscht von: ${andere[*]}"
+elif [ -e "$ziel" ] || [ -d "$ziel.wants" ]; then
+    if [ -d "$ziel.wants" ]; then
+        if [ "$CHECK" = 1 ]; then say "würde: rmdir $ziel.wants"
+        else rmdir "$ziel.wants" 2>/dev/null && say "entfernt: ~/.config/systemd/user/hyprland-session.target.wants (leer)"; fi
+    fi
+    if [ ! -e "$ziel" ]; then :
+    elif [ "$CHECK" = 0 ] && [ -e "$ziel.wants" ]; then
+        say "bleibt: ~/.config/systemd/user/hyprland-session.target – .wants nicht leer (alpe.service nicht ausgeschaltet?)"
+    elif eigenes_ziel; then gone "$ziel"
+    else say "bleibt: ~/.config/systemd/user/hyprland-session.target (nicht die Fassung von Alpe)"
+    fi
+fi
 run "$SYSTEMCTL" --user daemon-reload 2>/dev/null
 
 # ---------------------------------------------------------------- Dateien
@@ -147,17 +250,36 @@ fi
 
 if [ "$ALL" = 1 ]; then
     bold "Alles übrige"
-    # «--alles» nimmt auch die Ordner von DMS weg, in denen Alpe 1.0 seine Einstellungen hielt.
-    gone "$CONFIG/dms" "$STATE/dms" "$CACHE/dms" "$CONFIG/alpe"
+    # «--alles» nimmt auch die Ordner von DMS weg, in denen Alpe 1.0 seine Einstellungen hielt. E4.15c (Plan 6.6): dazu
+    # die Ordner von 1.1; Sicherungen darin bleiben (oben).
+    for d in "$CONFIG/dms" "$STATE/dms" "$CACHE/dms" "$CONFIG/alpe" "$STATE/alpe" "$CACHE/alpe"; do leeren "$d"; done
+    # ~/.config/hypr/alpe nur, wenn keine eigene Hyprland-Datei (ausser Sicherungen) sie noch einbindet – sonst fände
+    # Hyprland beim nächsten Start die Teile nicht (hyprland.lua von «alpe-dienst setup» holt sie mit require("alpe.…")).
+    if [ -e "$CONFIG/hypr/alpe" ]; then
+        bindet=()
+        while IFS= read -r f; do
+            in_sicherung "$f" || bindet+=("${f/#"$HOME"/\~}")
+        done < <(grep -rlsE "^[[:space:]]*(require[[:space:]]*\(?[[:space:]]*[\"']alpe[./]|source[[:space:]]*=.*hypr/alpe/)" \
+                     --exclude-dir=alpe "$CONFIG/hypr")
+        if [ "${#bindet[@]}" -gt 0 ]; then
+            say "bleibt: ~/.config/hypr/alpe – eingebunden von ${bindet[*]} (eigene Fassung davor: ~/.config/hypr/.alpe-backups)"
+        else
+            leeren "$CONFIG/hypr/alpe"
+        fi
+    fi
 else
     say "bleibt: ~/.config/alpe (Sicherungen), Einstellungen von DMS – ganz weg mit «alpe entfernen --alles»"
 fi
 
 # ---------------------------------------------------------------- Pakete
-if [ "$ALL" = 1 ] && [ "${#pkgs[@]}" -gt 0 ]; then
+if [ "$ALL" = 1 ]; then
     bold "Pakete, die Alpe installiert hat"
+    # E4.15c (0.8 Nr. 149 (7)): das Paket alpe-shell zuerst, dann die Merkliste von get.sh
+    kandidaten=(alpe-shell)
+    for p in "${pkgs[@]}"; do [ "$p" = alpe-shell ] || kandidaten+=("$p"); done
+    [ "${#pkgs[@]}" -gt 0 ] || say "Keine Liste der von get.sh installierten Pakete (~/.config/alpe/pakete) – gezeigt wird nur alpe-shell."
     present=()
-    for p in "${pkgs[@]}"; do
+    for p in "${kandidaten[@]}"; do
         if command -v "$PACMAN" >/dev/null; then "$PACMAN" -Q "$p" >/dev/null 2>&1 && present+=("$p")
         elif command -v "$RPM" >/dev/null; then "$RPM" -q "$p" >/dev/null 2>&1 && present+=("$p"); fi
     done
@@ -171,8 +293,6 @@ if [ "$ALL" = 1 ] && [ "${#pkgs[@]}" -gt 0 ]; then
     else
         say "zum Entfernen: sudo dnf remove ${present[*]}"
     fi
-elif [ "$ALL" = 1 ]; then
-    say "Keine Liste der von Alpe installierten Pakete (~/.config/alpe/pakete) – Pakete bleiben."
 fi
 
 # ---------------------------------------------------------------- Repository
@@ -185,15 +305,31 @@ bold "Fertig"
 if [ "$CHECK" = 1 ]; then say "Probelauf – nichts verändert."
 else
     say "Einmal ab- und wieder anmelden, dann ist der Rechner wie vor Alpe."
-    # E4.15b: Alpe 1.1 startet über alpe.service, nicht über exec-once; die Zeile nennen, nur wenn es sie gibt (1.0)
-    if ! kde && grep -Eqs '^[[:space:]]*exec-once[[:space:]]*=[[:space:]]*dms run' "$CONFIG/hypr/hyprland.conf"; then
-        say "Hyprland: die Zeile «exec-once = dms run» in der eigenen hyprland.conf bleibt – sie gehört zu DMS."
+    # E4.15b: Alpe 1.1 startet über alpe.service, nicht über exec-once; die Zeilen nennen, nur wenn es sie gibt (1.0).
+    # E4.15c: Muster wie bootstrap.sh (rekursiv unter ~/.config/hypr, mit Optionen, auch Lua), ohne Sicherungen und
+    # ohne auskommentierte Zeilen («#», «--»).
+    if ! kde; then
+        starts=()
+        while IFS= read -r z; do
+            f="${z%%:*}"
+            in_sicherung "$f" && continue
+            [[ ${z#*:*:} =~ ^[[:space:]]*(#|--) ]] && continue
+            starts+=("${z/#"$HOME"/\~}")
+        # alpe-namen-ausnahme: umzug-ende
+        done < <(grep -rnsE '\bdms( +-[a-z-]+)* +run' "$CONFIG/hypr")
+        # alpe-namen-ausnahme: umzug-ende
+        if [ "${#starts[@]}" -gt 0 ]; then
+            say "Hyprland: diese Zeilen mit «dms run» bleiben, das gehört zu DMS:"
+            printf '      %s\n' "${starts[@]}"
+        fi
     fi
 fi
 # E4.15a: alpe.service als Letztes anhalten – danach kann dieses Skript selbst enden (siehe oben).
 if [ "$unit" = 1 ]; then
     [ "$CHECK" = 1 ] || say "Alpe wird jetzt angehalten (ein Terminal aus dem Starter von Alpe schliesst sich dabei)."
-    run "$SYSTEMCTL" --user stop alpe.service 2>/dev/null
+    # E4.15c: scheitert das Anhalten, lebt das Skript noch und sagt es
+    run "$SYSTEMCTL" --user stop alpe.service 2>/dev/null \
+        || say "alpe.service nicht angehalten – von Hand: systemctl --user stop alpe.service"
 fi
 # Rückgabewert wie vor E4.15a (dort endete das Skript mit einer Meldung); das «stop» am Schluss soll ihn nicht bestimmen.
 exit 0
