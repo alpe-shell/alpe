@@ -28,6 +28,7 @@ sich nichts.
 """
 import hashlib
 import os
+import pty
 import re
 import shutil
 import subprocess
@@ -80,11 +81,17 @@ try:
                          '[ -n "${ATTRAPPE_LEER-}" ] && exit 1; '
                          'echo "LoadState=${ATTRAPPE_LOADSTATE-loaded}"; echo "ActiveState=${ATTRAPPE_ACTIVESTATE-active}" ;; '
                          '*"disable alpe.service"*) rm -f "$XDG_CONFIG_HOME/systemd/user/hyprland-session.target.wants/alpe.service" ;; '
+                         # alpe-namen-ausnahme: umzug-ende – Unit von 1.0 läuft nur mit ATTRAPPE_DMS_AKTIV=1 (E4.15a-2)
+                         '*"is-active --quiet dms.service"*) [ -n "${ATTRAPPE_DMS_AKTIV-}" ] || exit 3 ;; '
+                         # alpe-namen-ausnahme: umzug-ende
                          'esac\n')
     for name in ("systemctl", "kwriteconfig6", "qdbus6", "pacman", "rpm", "sudo"):
         skript(os.path.join(stubs, name), 'echo "%s $*" >> "%s"\n%sexit 0\n'
                % (name, liste, {"pacman": antwort_pacman, "systemctl": antwort_systemctl}.get(name, "")))
     abfrage = "systemctl --user show -p LoadState -p ActiveState alpe.service"
+    # alpe-namen-ausnahme: umzug-ende
+    abfrage_alt = "systemctl --user is-active --quiet dms.service"
+    # alpe-namen-ausnahme: umzug-ende
     for name in ("systemctl", "kwriteconfig6", "qdbus6", "pacman", "rpm", "sudo", "dnf", "kreadconfig6", "loginctl"):
         skript(os.path.join(fallen, name), 'echo "FALLE %s $*" >> "%s"\nexit 1\n' % (name, liste))
 
@@ -167,11 +174,61 @@ try:
     check(not os.path.exists(os.path.join(heim, ".local/share/alpe")) and os.path.isdir(os.path.join(heim, ".config/alpe")),
           "KDE: Dateien von Alpe im Temp-HOME weg, ~/.config/alpe bleibt (wie vorher)")
 
-    # Hyprland: alpe.service aus (E4.15a, Plan 6.6), keine Unit von 1.0 angehalten
+    # Hyprland: alpe.service aus (E4.15a, Plan 6.6); E4.15a-2: die Unit von 1.0 wird abgefragt, läuft hier aber nicht
     aus, aufrufe = entfernen("--ja")
     check(aus.returncode == 0 and aufrufe == [abfrage, "systemctl --user disable alpe.service", "systemctl --user daemon-reload",
-                                              "systemctl --user stop alpe.service"],
-          "Hyprland: alpe.service ausgeschaltet, daemon-reload, angehalten als Letztes, sonst kein Aufruf von systemctl", aufrufe)
+                                              abfrage_alt, "systemctl --user stop alpe.service"],
+          "Hyprland: alpe.service ausgeschaltet, daemon-reload, Unit von 1.0 abgefragt, angehalten als Letztes", aufrufe)
+
+    # E4.15a-2 (Plan 0.8 Nr. 149 (5)): Läuft die Unit von 1.0, hält Hyprland sie am Schluss mit an – im selben Aufruf
+    # wie alpe.service; unter KDE nicht (das macht kde-sitzung.sh); --check nennt es nur
+    # alpe-namen-ausnahme: umzug-ende
+    aus, aufrufe = entfernen("--ja", ATTRAPPE_DMS_AKTIV="1")
+    check(aus.returncode == 0 and aufrufe[-2:] == [abfrage_alt, "systemctl --user stop alpe.service dms.service"]
+          and "Alpe 1.0 läuft noch (dms.service)" in aus.stdout,
+          "E4.15a-2: Hyprland, 1.0 läuft: beide Units in einem stop als Letztes, Meldung", [aufrufe, aus.stdout[-400:]])
+    aus, aufrufe = entfernen("--ja", ATTRAPPE_DMS_AKTIV="1", ATTRAPPE_LOADSTATE="not-found", ATTRAPPE_ACTIVESTATE="inactive")
+    check(aus.returncode == 0 and aufrufe[-1] == "systemctl --user stop dms.service"
+          and "systemctl --user disable alpe.service" not in aufrufe,
+          "E4.15a-2: Hyprland, nur 1.0 (ohne alpe.service): nur dms.service angehalten", aufrufe)
+    aus, aufrufe = entfernen("--ja", ATTRAPPE_DMS_AKTIV="1", XDG_CURRENT_DESKTOP="KDE")
+    check(abfrage_alt not in aufrufe and aufrufe[-1] == "systemctl --user stop alpe.service" and "Alpe 1.0" not in aus.stdout,
+          "E4.15a-2: KDE: keine Abfrage und kein Anhalten der Unit von 1.0 in entfernen.sh", aufrufe)
+    aus, aufrufe = entfernen("--check", ATTRAPPE_DMS_AKTIV="1")
+    check(aus.stdout.rstrip().endswith("würde: %s --user stop alpe.service dms.service" % basis["ALPE_SYSTEMCTL"])
+          and not [a for a in aufrufe if " stop " in a] and "Enter drücken" not in aus.stdout,
+          "E4.15a-2: --check nennt das Anhalten beider Units nur, keine Rückfrage", aus.stdout[-400:])
+    # alpe-namen-ausnahme: umzug-ende
+
+    # E4.15a-2: Rückfrage «Enter drücken» nur ohne --ja und mit einem Terminal an stdin, und vor dem stop
+    def mit_terminal(*args):
+        if os.path.exists(liste):
+            os.remove(liste)
+        herr, knecht = pty.openpty()
+        # zwei Antworten: ohne --ja liest erst «Weiter?» (über /dev/tty, hier das Pseudo-Terminal), dann «Enter drücken»
+        os.write(herr, b"\n\n")
+        try:
+            aus = subprocess.run(["bash", skript_kopie, *args], capture_output=True, text=True, env=dict(basis),
+                                 timeout=60, stdin=knecht, start_new_session=True)
+        finally:
+            os.close(knecht)
+            os.close(herr)
+        aufrufe = open(liste, encoding="utf-8").read().splitlines() if os.path.exists(liste) else []
+        check(not [a for a in aufrufe if a.startswith("FALLE ")],
+              "entfernen.sh %s mit Terminal: kein Aufruf erreicht ein echtes Programm" % " ".join(args), aufrufe)
+        return aus, aufrufe
+
+    aus, aufrufe = mit_terminal()
+    check(aus.returncode == 0 and "Enter drücken, um Alpe anzuhalten" in aus.stdout
+          and aus.stdout.index("Enter drücken") > aus.stdout.index("jetzt angehalten")
+          and aufrufe[-1] == "systemctl --user stop alpe.service",
+          "E4.15a-2: ohne --ja, Terminal an stdin: Rückfrage nach der Meldung, danach stop", [aufrufe, aus.stdout[-400:]])
+    aus, aufrufe = mit_terminal("--ja")
+    check(aus.returncode == 0 and "Enter drücken" not in aus.stdout and aufrufe[-1] == "systemctl --user stop alpe.service",
+          "E4.15a-2: mit --ja keine Rückfrage, auch mit Terminal", aus.stdout[-400:])
+    aus, aufrufe = entfernen()
+    check(aus.returncode == 0 and "Enter drücken" not in aus.stdout and aufrufe[-1] == "systemctl --user stop alpe.service",
+          "E4.15a-2: ohne --ja, aber ohne Terminal an stdin: keine Rückfrage", aus.stdout[-400:])
 
     # Scheitert «disable» (Unit da, jeder andere Aufruf rc 1), sagt das Skript es und endet trotzdem mit 0; E4.15c:
     # «stop» kommt trotzdem als Letztes, sein Scheitern wird gemeldet
@@ -191,7 +248,8 @@ try:
         aus, aufrufe = entfernen(*optionen, ATTRAPPE_LOADSTATE="not-found", ATTRAPPE_ACTIVESTATE="inactive",
                                  XDG_CURRENT_DESKTOP=desktop)
         check(aus.returncode == 0 and abfrage in aufrufe
-              and not [a for a in aufrufe if a.startswith("systemctl") and a not in (abfrage, "systemctl --user daemon-reload")]
+              and not [a for a in aufrufe if a.startswith("systemctl")
+                       and a not in (abfrage, abfrage_alt, "systemctl --user daemon-reload")]
               and "alpe.service gibt es hier nicht" in aus.stdout and "jetzt angehalten" not in aus.stdout
               and "alpe.service ausgeschaltet" not in aus.stdout and "nicht ausgeschaltet" not in aus.stdout,
               "ohne alpe.service (%s, %s): Meldung, kein disable, kein stop, rc 0" % (desktop or "Hyprland", " ".join(optionen) or "ohne --ja"),
@@ -203,7 +261,7 @@ try:
           and aufrufe[-1] == "systemctl --user stop alpe.service" and "«masked», läuft aber noch" in aus.stdout,
           "E4.15c: maskierte, laufende Unit: kein disable, stop als Letztes, Meldung", [aufrufe, aus.stdout[-400:]])
     aus, aufrufe = entfernen("--ja", ATTRAPPE_LEER="1")
-    check(aus.returncode == 0 and aufrufe == [abfrage, "systemctl --user daemon-reload"]
+    check(aus.returncode == 0 and aufrufe == [abfrage, "systemctl --user daemon-reload", abfrage_alt]
           and "Zustand von alpe.service nicht lesbar" in aus.stdout and "gibt es hier nicht" not in aus.stdout,
           "E4.15c: ohne Antwort von systemctl: eigene Meldung, kein disable, kein stop", [aufrufe, aus.stdout[-400:]])
 
@@ -223,7 +281,7 @@ try:
     # --alles --check: Pakete über ALPE_PACMAN abfragen und nur zeigen, kein sudo
     aus, aufrufe = entfernen("--alles", "--check")
     check(aus.returncode == 0 and aufrufe == [abfrage, "pacman -Q alpe-shell", "pacman -Q kitty", "pacman -Q fastfetch",
-                                              "pacman -Rs --print alpe-shell kitty fastfetch"]
+                                              "pacman -Rs --print alpe-shell kitty fastfetch", abfrage_alt]
           and "kitty-1.0" in aus.stdout and "alpe-shell-1.0" in aus.stdout and "Probelauf – nichts verändert." in aus.stdout,
           "--alles --check: pacman über ALPE_PACMAN, Liste mit alpe-shell (E4.15c) gezeigt, nichts entfernt, kein sudo",
           [aufrufe, aus.stdout])
@@ -233,7 +291,7 @@ try:
 
     # Ohne pacman: rpm über ALPE_RPM, Hinweis auf dnf (Text wie vorher)
     aus, aufrufe = entfernen("--alles", "--check", ALPE_PACMAN=os.path.join(tmp, "gibt-es-nicht"))
-    check(aus.returncode == 0 and aufrufe == [abfrage, "rpm -q alpe-shell", "rpm -q kitty", "rpm -q fastfetch"]
+    check(aus.returncode == 0 and aufrufe == [abfrage, "rpm -q alpe-shell", "rpm -q kitty", "rpm -q fastfetch", abfrage_alt]
           and "zum Entfernen: sudo dnf remove alpe-shell kitty fastfetch" in aus.stdout,
           "ohne pacman: rpm über ALPE_RPM, Hinweis auf dnf", [aufrufe, aus.stdout])
 
@@ -434,7 +492,9 @@ try:
 
     # Statisch: keine Paketentfernung im Skript (ausser im Text einer Meldung), kein sudo als Befehl
     zeilen = open(QUELLE, encoding="utf-8").read().splitlines()
-    roh = [z for z in zeilen if (re.search(r"\bsudo\b", z) or "-Rns" in z or "$SUDO" in z or "ALPE_SUDO" in z)
+    # «-Rns» nur in Zeilen mit pacman (Auflage zu E4.15c N1: «grep -RnsE» traf die Prüfung)
+    roh = [z for z in zeilen if (re.search(r"\bsudo\b", z) or ("-Rns" in z and re.search(r"pacman|PACMAN", z))
+                                 or "$SUDO" in z or "ALPE_SUDO" in z)
            and "say " not in z and not z.lstrip().startswith("#")]
     check(not roh, "keine Paketentfernung und kein sudo als Befehl (nur in Meldungen)", roh)
     roh = [z for z in zeilen if re.search(r"(^|[\s;&|(])(systemctl|kwriteconfig6|qdbus6|pacman|rpm) ", z)

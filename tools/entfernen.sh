@@ -352,11 +352,29 @@ else
     fi
 fi
 # E4.15a: alpe.service als Letztes anhalten – danach kann dieses Skript selbst enden (siehe oben).
-if [ "$unit" = 1 ]; then
-    [ "$CHECK" = 1 ] || say "Alpe wird jetzt angehalten (ein Terminal aus dem Starter von Alpe schliesst sich dabei)."
+# E4.15a-2 (Plan 0.8 Nr. 149 (5)): unter Hyprland auch die Unit von 1.0, nur wenn sie läuft (lesende Abfrage, auch unter
+# --check). Beide in einem Aufruf: systemd nimmt die Aufträge zusammen an, auch wenn das Terminal mit diesem Skript in
+# der Kontrollgruppe einer der beiden liegt und mit ihr endet. Unter KDE hält kde-sitzung.sh die Unit von 1.0 an.
+halten=()
+[ "$unit" = 1 ] && halten+=(alpe.service)
+# Unit von 1.0 bis Umzug-Ende. Marken «umzug-ende» folgen mit E4.18: heute deckt die Ausnahme «tools/*» für die Unit
+# von 1.0 (Frist E4, tools/namen-ausnahmen.txt) diese Zeilen, eine Marke ohne Fundstelle lehnt die Namensprüfung ab.
+if ! kde && "$SYSTEMCTL" --user is-active --quiet dms.service 2>/dev/null; then
+    halten+=(dms.service)
+    say "Alpe 1.0 läuft noch (dms.service) – wird mit angehalten."
+fi
+if [ "${#halten[@]}" -gt 0 ]; then
+    if [ "$CHECK" = 0 ]; then
+        say "Alpe wird jetzt angehalten (ein Terminal aus dem Starter von Alpe schliesst sich dabei)."
+        # E4.15a-2: ohne --ja und mit einem Terminal an stdin erst nach Enter – die Ausgabe oben bleibt lesbar
+        if [ "$YES" = 0 ] && [ -t 0 ]; then
+            printf '   Enter drücken, um Alpe anzuhalten '
+            read -r _ || true
+        fi
+    fi
     # E4.15c: scheitert das Anhalten, lebt das Skript noch und sagt es
-    run "$SYSTEMCTL" --user stop alpe.service 2>/dev/null \
-        || say "alpe.service nicht angehalten – von Hand: systemctl --user stop alpe.service"
+    run "$SYSTEMCTL" --user stop "${halten[@]}" 2>/dev/null \
+        || say "nicht angehalten – von Hand: systemctl --user stop ${halten[*]}"
 fi
 # Rückgabewert wie vor E4.15a (dort endete das Skript mit einer Meldung); das «stop» am Schluss soll ihn nicht bestimmen.
 exit 0
