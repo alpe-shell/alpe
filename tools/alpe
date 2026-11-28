@@ -250,17 +250,39 @@ cmd_backup() {
     printf '  %s\n' "${present[@]}"
 }
 
+# Sicherungen unter ~/.config/alpe (relativ zu ~): restore entpackt nie darüber, auch nicht neue Dateien hinein
+# (E4.8d, Plan 0.8 Nr. 57; design.py legt design-sicherung/ an, der Umzug umzug-1.1/). Abgleich wie «tar --exclude»
+# ohne Anker: der Pfad darf an jeder Stelle eines Namens beginnen (auch nach «./»).
+RESTORE_SKIP=(.config/alpe/design-sicherung .config/alpe/umzug-1.1)
+
+restore_skipped() {
+    local name="$1" p
+    for p in "${RESTORE_SKIP[@]}"; do
+        case "/$name/" in */"$p"/*) return 0 ;; esac
+    done
+    return 1
+}
+
 cmd_restore() {
-    local archive="${1:-}" answer
+    local archive="${1:-}" answer name p shown=() skipped=() excludes=()
     [ -f "$archive" ] || { say "Aufruf: alpe restore ARCHIV"; exit 1; }
+    while IFS= read -r name; do
+        case "$name" in */) continue ;; esac
+        if restore_skipped "$name"; then skipped+=("$name"); else shown+=("$name"); fi
+    done < <(tar tzf "$archive")
     say "Enthält:"
-    tar tzf "$archive" | grep -v '/$' | sed 's/^/  ~\//'
+    for name in "${shown[@]}"; do say "  ~/${name#./}"; done
+    if [ ${#skipped[@]} -gt 0 ]; then
+        say "Bleibt unberührt (Sicherungen unter ~/.config/alpe werden nie überschrieben):"
+        for name in "${skipped[@]}"; do say "  ~/${name#./}"; done
+    fi
     say ""
     say "Vorher wird der jetzige Stand gesichert."
     read -r -p "Zurückspielen? [j/N] " answer
     case "$answer" in j|J|ja|Ja) ;; *) say "abgebrochen"; exit 0 ;; esac
     cmd_backup "$HOME/alpe-sicherung-vor-restore-$(date +%Y%m%d-%H%M%S).tar.gz" >/dev/null && say "jetziger Stand gesichert"
-    tar xzf "$archive" -C "$HOME" || exit 1
+    for p in "${RESTORE_SKIP[@]}"; do excludes+=("--exclude=$p"); done
+    tar xzf "$archive" -C "$HOME" --no-anchored "${excludes[@]}" || exit 1
     say "zurückgespielt. Shell neu starten: alpe restart (KWin-Einstellungen: ab- und anmelden)"
 }
 

@@ -14,9 +14,14 @@ die eigene Instanz über «alpe-dienst restart» (Plan 6.8), und bricht ab, wenn
 nicht «active» ist (E4.1b); «alpe log» liest das Journal von alpe.service; «alpe lock» unter KDE über logind;
 übrige Befehle gehen an den Dienst – aus ALPE_DIENST, sonst neben dem eigenen Ort (<PREFIX>/bin, wenn das Werkzeug aus
 <PREFIX>/share/alpe läuft), nie an den Dienst von 1.0. «alpe test» meldet im Paket (ohne tools/test.sh daneben) «nur im
-Repository» mit Rückgabewert ungleich 0 (E4.4, Plan 0.8 Nr. 125 (2)).
+Repository» mit Rückgabewert ungleich 0 (E4.4, Plan 0.8 Nr. 125 (2)), auch beim Aufruf über <PREFIX>/bin/alpe. «alpe
+restore» entpackt nie über die Sicherungen unter ~/.config/alpe (design-sicherung/, umzug-1.1/), legt dort auch nichts
+neu an und nennt die ausgelassenen Pfade (E4.8d, Plan 0.8 Nr. 57).
 """
+import hashlib
+import io
 import os
+import tarfile
 import shutil
 import subprocess
 import sys
@@ -81,10 +86,11 @@ try:
                  ALPE_SYSTEMCTL=os.path.join(stubs, "systemctl"), ALPE_JOURNALCTL=os.path.join(stubs, "journalctl"),
                  ALPE_LOGINCTL=os.path.join(stubs, "loginctl"))
 
-    def alpe(*args, skript_pfad=ALPE, **extra):
+    def alpe(*args, skript_pfad=ALPE, eingabe="", **extra):
         if os.path.exists(liste):
             os.remove(liste)
-        aus = subprocess.run(["bash", skript_pfad, *args], capture_output=True, text=True, env=dict(basis, **extra), timeout=60)
+        aus = subprocess.run(["bash", skript_pfad, *args], capture_output=True, text=True, env=dict(basis, **extra), timeout=60,
+                             input=eingabe)
         aufrufe = open(liste, encoding="utf-8").read().splitlines() if os.path.exists(liste) else []
         check(not [a for a in aufrufe if a.startswith("FALLE ")],
               "alpe %s: kein Aufruf erreicht ein echtes Programm" % " ".join(args), aufrufe)
@@ -153,6 +159,12 @@ try:
     aus, aufrufe = alpe("test", skript_pfad=kopie, ALPE_DIENST=dienst)
     check(aus.returncode != 0 and "nur im Repository" in aus.stdout and aufrufe == [],
           "test im Paket (ohne tools/test.sh): «nur im Repository», rc ≠ 0, kein Aufruf", [aus.returncode, aus.stdout, aus.stderr, aufrufe])
+    # Wie im Paket über den Verweis <PREFIX>/bin/alpe -> ../share/alpe/tools/alpe (Plan 6.1)
+    verweis = os.path.join(prefix, "bin", "alpe")
+    os.symlink("../share/alpe/tools/alpe", verweis)
+    aus, aufrufe = alpe("test", skript_pfad=verweis, ALPE_DIENST=dienst)
+    check(aus.returncode != 0 and "nur im Repository" in aus.stdout and aufrufe == [],
+          "test über <PREFIX>/bin/alpe im Paket: «nur im Repository», rc ≠ 0, kein Aufruf", [aus.returncode, aus.stdout, aus.stderr, aufrufe])
     # Im Repository: tools/test.sh neben dem Befehl läuft, mit ALPE_SHELL_DIR auf die Oberfläche daneben
     klon = os.path.join(tmp, "klon")
     os.makedirs(os.path.join(klon, "tools"))
@@ -167,8 +179,65 @@ try:
     # alpe-namen-ausnahme: umzug-ende – Namen von 1.0, die nicht mehr vorkommen dürfen
     check("/usr/bin/dms" not in text and "dms.service" not in text.split("cmd_doctor()", 1)[0]
           and "restart dms.service" not in text and "-u dms.service" not in text,
-          "tools/alpe: kein Dienst von 1.0 in backend(), restart und log (/usr/bin/dms, dms.service)")
+          "tools/alpe: kein Dienst von 1.0 in backend() und log, kein Neustart der Unit von 1.0 (restart fragt sie nur ab)")
     # alpe-namen-ausnahme: umzug-ende
+
+    # E4.8d (Plan 0.8 Nr. 57): «alpe restore» entpackt nie über die Sicherungen unter ~/.config/alpe
+    konf = os.path.join(heim, ".config")
+    heute = {
+        "alpe/settings.json": "heute\n",
+        "alpe/design-sicherung/20260101-000000/settings.json": "sicherung von heute\n",
+        "alpe/umzug-1.1/protokoll.json": "protokoll von heute\n",
+    }
+    for name, inhalt in heute.items():
+        os.makedirs(os.path.dirname(os.path.join(konf, name)), exist_ok=True)
+        with open(os.path.join(konf, name), "w", encoding="utf-8") as handle:
+            handle.write(inhalt)
+
+    def summen():
+        werte = {}
+        for ordner in ("alpe/design-sicherung", "alpe/umzug-1.1"):
+            for basis_ordner, _dirs, namen in os.walk(os.path.join(konf, ordner)):
+                for n in namen:
+                    p = os.path.join(basis_ordner, n)
+                    werte[p] = hashlib.sha256(open(p, "rb").read()).hexdigest()
+        return werte
+
+    vorher_summen = summen()
+    archiv = os.path.join(tmp, "sicherung.tar.gz")
+    with tarfile.open(archiv, "w:gz") as tar:
+        for name, inhalt in (
+                (".config/alpe/settings.json", "aus dem archiv\n"),
+                (".config/kwinrulesrc", "[General]\ncount=0\n"),
+                (".config/alpe/design-sicherung/20260101-000000/settings.json", "sicherung aus dem archiv\n"),
+                (".config/alpe/design-sicherung/20250101-000000/neu.json", "neu aus dem archiv\n"),
+                ("./.config/alpe/umzug-1.1/protokoll.json", "protokoll aus dem archiv\n"),
+                ("./.config/alpe/umzug-1.1/fertig", "")):
+            daten = inhalt.encode("utf-8")
+            info = tarfile.TarInfo(name)
+            info.size = len(daten)
+            tar.addfile(info, io.BytesIO(daten))
+
+    aus, aufrufe = alpe("restore", archiv, eingabe="n\n", ALPE_DIENST=dienst)
+    check(aus.returncode == 0 and "abgebrochen" in aus.stdout
+          and open(os.path.join(konf, "alpe/settings.json")).read() == "heute\n" and summen() == vorher_summen,
+          "restore, Antwort «n»: nichts entpackt", [aus.returncode, aus.stdout])
+    check("Bleibt unberührt" in aus.stdout and "~/.config/alpe/design-sicherung/20260101-000000/settings.json" in aus.stdout
+          and "~/.config/alpe/umzug-1.1/protokoll.json" in aus.stdout
+          and aus.stdout.index("~/.config/alpe/settings.json") < aus.stdout.index("Bleibt unberührt"),
+          "restore nennt die ausgelassenen Sicherungen getrennt vom Inhalt, der zurückkommt", aus.stdout)
+
+    aus, aufrufe = alpe("restore", archiv, eingabe="j\n", ALPE_DIENST=dienst)
+    check(aus.returncode == 0 and "zurückgespielt" in aus.stdout, "restore, Antwort «j»: zurückgespielt", [aus.returncode, aus.stdout, aus.stderr])
+    check(open(os.path.join(konf, "alpe/settings.json")).read() == "aus dem archiv\n"
+          and open(os.path.join(konf, "kwinrulesrc")).read() == "[General]\ncount=0\n",
+          "restore: Einstellungen aus dem Archiv zurück")
+    check(summen() == vorher_summen, "restore: Sicherungen unter ~/.config/alpe bytegleich, nichts darin neu angelegt",
+          sorted(set(summen()) ^ set(vorher_summen)))
+    check(not os.path.exists(os.path.join(konf, "alpe/design-sicherung/20250101-000000"))
+          and not os.path.exists(os.path.join(konf, "alpe/umzug-1.1/fertig")),
+          "restore: keine neuen Ordner oder Marken in den Sicherungen (auch nicht mit «./» im Namen)")
+    check(any(n.startswith("alpe-sicherung-vor-restore-") for n in os.listdir(heim)), "restore: jetziger Stand vorher gesichert")
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 
