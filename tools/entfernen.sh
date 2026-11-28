@@ -72,7 +72,13 @@ fi
 # in hyprland-session.target.wants von «alpe-dienst systemd enable» (man systemctl, «disable»). Angehalten wird sie erst
 # ganz am Schluss: Programme aus dem Starter der Shell (etwa das Terminal, in dem dieses Skript läuft) liegen in ihrer
 # Kontrollgruppe und endeten mit ihr.
-if run "$SYSTEMCTL" --user disable alpe.service 2>/dev/null; then
+# Nur wenn es die Unit gibt (sie kommt mit dem Paket; eine Einrichtung aus 1.0 hat sie nicht) – lesende Abfrage, auch
+# unter --check.
+unit=0
+[ "$("$SYSTEMCTL" --user show -p LoadState --value alpe.service 2>/dev/null)" = loaded ] && unit=1
+if [ "$unit" = 0 ]; then
+    say "alpe.service gibt es hier nicht – nichts auszuschalten"
+elif run "$SYSTEMCTL" --user disable alpe.service 2>/dev/null; then
     [ "$CHECK" = 1 ] || say "alpe.service ausgeschaltet (startet nicht mehr mit der Sitzung)"
 else
     say "alpe.service nicht ausgeschaltet – von Hand: systemctl --user disable alpe.service"
@@ -183,5 +189,8 @@ else
     kde || say "Hyprland: eine Zeile «exec-once = dms run» in der eigenen hyprland.conf bleibt – sie gehört zu DMS."
 fi
 # E4.15a: alpe.service als Letztes anhalten – danach kann dieses Skript selbst enden (siehe oben).
-[ "$CHECK" = 1 ] || say "Alpe wird jetzt angehalten (ein Terminal aus dem Starter von Alpe schliesst sich dabei)."
-run "$SYSTEMCTL" --user stop alpe.service 2>/dev/null
+if [ "$unit" = 1 ]; then
+    [ "$CHECK" = 1 ] || say "Alpe wird jetzt angehalten (ein Terminal aus dem Starter von Alpe schliesst sich dabei)."
+    run "$SYSTEMCTL" --user stop alpe.service 2>/dev/null
+fi
+exit 0

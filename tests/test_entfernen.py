@@ -63,9 +63,13 @@ try:
 
     # pacman: «-Q PAKET» = installiert, «-Rs --print …» nennt die Pakete; rpm: «-q PAKET» = installiert
     antwort_pacman = 'case "$1" in -Rs) shift 2; for p in "$@"; do echo "$p-1.0"; done ;; esac\n'
+    # systemctl: «show -p LoadState --value alpe.service» gibt $ATTRAPPE_LOADSTATE aus (Vorgabe loaded)
+    antwort_systemctl = ('case "$*" in *"show -p LoadState --value alpe.service"*) '
+                         'echo "${ATTRAPPE_LOADSTATE-loaded}" ;; esac\n')
     for name in ("systemctl", "kwriteconfig6", "qdbus6", "pacman", "rpm", "sudo"):
         skript(os.path.join(stubs, name), 'echo "%s $*" >> "%s"\n%sexit 0\n'
-               % (name, liste, antwort_pacman if name == "pacman" else ""))
+               % (name, liste, {"pacman": antwort_pacman, "systemctl": antwort_systemctl}.get(name, "")))
+    abfrage = "systemctl --user show -p LoadState --value alpe.service"
     for name in ("systemctl", "kwriteconfig6", "qdbus6", "pacman", "rpm", "sudo", "dnf", "kreadconfig6", "loginctl"):
         skript(os.path.join(fallen, name), 'echo "FALLE %s $*" >> "%s"\nexit 1\n' % (name, liste))
 
@@ -130,7 +134,7 @@ try:
           "E4.8a: ~/.local/bin/alpe aus alpe.vorher zurück (ausführbar), Verweis weg, Meldung", aus.stdout)
     # E4.15a: «disable» früh, «stop» als allerletzter Aufruf (Programme aus dem Starter liegen in der Kontrollgruppe
     # von alpe.service, auch das Terminal mit diesem Skript)
-    check(aus.returncode == 0 and aufrufe == ["systemctl --user disable alpe.service",
+    check(aus.returncode == 0 and aufrufe == [abfrage, "systemctl --user disable alpe.service",
                                               "kwriteconfig6 --file kscreenlockerrc --group Daemon --key LockOnStart --delete",
                                               "qdbus6 org.kde.KWin /KWin reconfigure",
                                               "systemctl --user daemon-reload",
@@ -144,19 +148,27 @@ try:
 
     # Hyprland: alpe.service aus (E4.15a, Plan 6.6), keine Unit von 1.0 angehalten
     aus, aufrufe = entfernen("--ja")
-    check(aus.returncode == 0 and aufrufe == ["systemctl --user disable alpe.service", "systemctl --user daemon-reload",
+    check(aus.returncode == 0 and aufrufe == [abfrage, "systemctl --user disable alpe.service", "systemctl --user daemon-reload",
                                               "systemctl --user stop alpe.service"],
           "Hyprland: alpe.service ausgeschaltet, daemon-reload, angehalten als Letztes, sonst kein Aufruf von systemctl", aufrufe)
 
-    # Scheitert «disable», sagt das Skript es
-    skript(os.path.join(tmp, "systemctl-scheitert"), 'echo "systemctl $*" >> "%s"\nexit 1\n' % liste)
+    # Scheitert «disable» (Unit da, jeder andere Aufruf rc 1), sagt das Skript es und endet trotzdem mit 0
+    skript(os.path.join(tmp, "systemctl-scheitert"), 'echo "systemctl $*" >> "%s"\n%sexit 1\n'
+           % (liste, 'case "$*" in *"show -p LoadState"*) echo loaded; exit 0 ;; esac\n'))
     aus, aufrufe = entfernen("--ja", ALPE_SYSTEMCTL=os.path.join(tmp, "systemctl-scheitert"))
-    check("alpe.service nicht ausgeschaltet" in aus.stdout and "alpe.service ausgeschaltet (" not in aus.stdout,
-          "disable scheitert: Meldung «nicht ausgeschaltet»", aus.stdout)
+    check(aus.returncode == 0 and "alpe.service nicht ausgeschaltet" in aus.stdout and "alpe.service ausgeschaltet (" not in aus.stdout,
+          "disable scheitert: Meldung «nicht ausgeschaltet», Rückgabewert 0", [aus.returncode, aus.stdout[-400:]])
+
+    # Ohne alpe.service (Einrichtung aus 1.0, LoadState not-found): Meldung, weder disable noch stop, Rückgabewert 0
+    aus, aufrufe = entfernen("--ja", ATTRAPPE_LOADSTATE="not-found")
+    check(aus.returncode == 0 and aufrufe == [abfrage, "systemctl --user daemon-reload"]
+          and "alpe.service gibt es hier nicht" in aus.stdout and "jetzt angehalten" not in aus.stdout
+          and "alpe.service ausgeschaltet" not in aus.stdout and "nicht ausgeschaltet" not in aus.stdout,
+          "ohne alpe.service: Meldung, kein disable, kein stop, rc 0", [aus.returncode, aufrufe, aus.stdout[-400:]])
 
     # --alles --check: Pakete über ALPE_PACMAN abfragen und nur zeigen, kein sudo
     aus, aufrufe = entfernen("--alles", "--check")
-    check(aus.returncode == 0 and aufrufe == ["pacman -Q kitty", "pacman -Q fastfetch", "pacman -Rs --print kitty fastfetch"]
+    check(aus.returncode == 0 and aufrufe == [abfrage, "pacman -Q kitty", "pacman -Q fastfetch", "pacman -Rs --print kitty fastfetch"]
           and "kitty-1.0" in aus.stdout and "Probelauf – nichts verändert." in aus.stdout,
           "--alles --check: pacman über ALPE_PACMAN, Liste gezeigt, nichts entfernt, kein sudo", [aufrufe, aus.stdout])
     check("würde: %s --user daemon-reload" % basis["ALPE_SYSTEMCTL"] in aus.stdout,
@@ -165,7 +177,7 @@ try:
 
     # Ohne pacman: rpm über ALPE_RPM, Hinweis auf dnf (Text wie vorher)
     aus, aufrufe = entfernen("--alles", "--check", ALPE_PACMAN=os.path.join(tmp, "gibt-es-nicht"))
-    check(aus.returncode == 0 and aufrufe == ["rpm -q kitty", "rpm -q fastfetch"]
+    check(aus.returncode == 0 and aufrufe == [abfrage, "rpm -q kitty", "rpm -q fastfetch"]
           and "zum Entfernen: sudo dnf remove kitty fastfetch" in aus.stdout,
           "ohne pacman: rpm über ALPE_RPM, Hinweis auf dnf", [aufrufe, aus.stdout])
 
