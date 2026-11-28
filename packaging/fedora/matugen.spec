@@ -4,9 +4,10 @@
 # (rust-matugen). Gebaut wird das Release 4.2.0.
 #
 # Kein Netz im Bau: Die Crates kommen aus Source1, einem Archiv des Ordners vendor/, das
-# packaging/fedora/matugen-vendor.sh mit «cargo vendor --locked» aus Source0 erzeugt (reproduzierbar gepackt; Weg in
-# packaging/fedora/LIESMICH.md). Beide Archive werden vor dem Entpacken gegen ihre sha256 geprüft; gebaut wird mit
-# «cargo build --release --locked --offline». Damit enthält das SRPM den Quelltext aller gelinkten Crates (P19).
+# packaging/fedora/matugen-vendor.sh mit «cargo vendor-filterer» für x86_64 und aarch64 (linux-gnu) aus Source0 erzeugt
+# (P23: ohne vorgebaute Windows-Bibliotheken; reproduzierbar gepackt; Weg in packaging/fedora/LIESMICH.md). Beide
+# Archive werden vor dem Entpacken gegen ihre sha256 geprüft; gebaut wird mit «cargo build --release --locked
+# --offline». Damit enthält das SRPM den Quelltext aller gelinkten Crates (P19).
 #
 # Lizenzfeld: GPL-2.0-or-later für matugen selbst (Cargo.toml, README, LICENSE = GPL-2.0-Text), dazu die Lizenzen der
 # 187 Crates, die für aarch64 und x86_64 gleich gelinkt werden – ermittelt im mock-Chroot mit
@@ -20,8 +21,8 @@
 # Release über dem matugen 4.2.0-1 eines fremden COPR (Nachtlauf vom 28.11.2026, Punkt 2.3, «Für den Plan»).
 
 %global quelle_sha256 82044ab8ac3e793b2b94f8f75917b348b4038585133a77c07f5de59c88d65244
-# Source1 aus packaging/fedora/matugen-vendor.sh (Nachtlauf vom 29.11.2026, Punkt 2.1; zweimal erzeugt, bytegleich)
-%global vendor_sha256 5c5ffd861dbb9f31a3f2c08e79439f5abaaf40175b1813fb514b6bdaaf0d55d4
+# Source1 aus packaging/fedora/matugen-vendor.sh (Nachtlauf vom 30.11.2026, Punkt 2.1; zweimal erzeugt, bytegleich)
+%global vendor_sha256 7ff1e94782b4f052ba3e35a1ca69a06ea18ed3c890fa3535b760f230b40e6180
 
 Name:           matugen
 Version:        4.2.0
