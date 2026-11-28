@@ -29,6 +29,15 @@ for arg in "$@"; do
     esac
 done
 
+# Fremde Programme über Variablen (Tests setzen Attrappen ein, Muster tests/data/kwinstub; E4.15-0, Nachtlauf vom
+# 27.11.2026, 3.1); ohne Variable wie bisher.
+SYSTEMCTL="${ALPE_SYSTEMCTL:-systemctl}"
+KWRITECONFIG="${ALPE_KWRITECONFIG:-kwriteconfig6}"
+QDBUS="${ALPE_QDBUS:-qdbus6}"
+PACMAN="${ALPE_PACMAN:-pacman}"
+RPM="${ALPE_RPM:-rpm}"
+SUDO="${ALPE_SUDO:-sudo}"
+
 say() { printf '   %s\n' "$*"; }
 bold() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 run() { if [ "$CHECK" = 1 ]; then say "würde: $*"; else "$@"; fi; }
@@ -39,7 +48,7 @@ ask() {
     case "${answer:-j}" in j|J|ja|y|Y) return 0 ;; *) return 1 ;; esac
 }
 kde() { case "${XDG_CURRENT_DESKTOP:-}" in *KDE*|*kwin*|*KWIN*) return 0 ;; esac; return 1; }
-kwrite() { command -v kwriteconfig6 >/dev/null && run kwriteconfig6 "$@"; }
+kwrite() { command -v "$KWRITECONFIG" >/dev/null && run "$KWRITECONFIG" "$@"; }
 
 [ "$CHECK" = 1 ] && printf '\nProbelauf – nichts wird verändert.\n'
 if [ "$CHECK" = 0 ] && [ "$YES" = 0 ]; then
@@ -59,7 +68,7 @@ if kde; then
     [ -f "$HERE/tools/kde-sitzung.sh" ] && run bash "$HERE/tools/kde-sitzung.sh" aus --jetzt | sed 's/^/   /'
     [ -f "$HERE/tools/lockscreen.sh" ] && run bash "$HERE/tools/lockscreen.sh" use kde | sed 's/^/   /'
 else
-    run systemctl --user stop dms.service 2>/dev/null
+    run "$SYSTEMCTL" --user stop dms.service 2>/dev/null
 fi
 [ -f "$HERE/tools/kopfleiste.py" ] && run python3 "$HERE/tools/kopfleiste.py" aus | sed 's/^/   /'
 
@@ -93,7 +102,7 @@ if kde; then
         run env ALPE_SHELL_DIR="$SHELL_DIR" python3 "$HERE/tools/titelleisten.py" an | sed 's/^/   /'
         run env ALPE_SHELL_DIR="$SHELL_DIR" python3 "$HERE/tools/kuerzel.py" zurueck
     fi
-    command -v qdbus6 >/dev/null && run qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1
+    command -v "$QDBUS" >/dev/null && run "$QDBUS" org.kde.KWin /KWin reconfigure >/dev/null 2>&1
 fi
 # fastfetch.py legt vor dem Umbau eine eigene Sicherung an
 for b in "$CONFIG"/fastfetch/config.json*.vor-alpe; do
@@ -107,7 +116,7 @@ bold "Start der Shell"
 gone "$CONFIG/systemd/user/dms.service.d/alpe.conf" "$CONFIG/systemd/user/dms.service.d/zz-alpe-name.conf" \
      "$CONFIG/systemd/user/dms.service.d/zz-alpe-backend.conf"
 rmdir "$CONFIG/systemd/user/dms.service.d" 2>/dev/null
-run systemctl --user daemon-reload 2>/dev/null
+run "$SYSTEMCTL" --user daemon-reload 2>/dev/null
 
 # ---------------------------------------------------------------- Dateien
 bold "Dateien von Alpe"
@@ -133,16 +142,16 @@ if [ "$ALL" = 1 ] && [ "${#pkgs[@]}" -gt 0 ]; then
     bold "Pakete, die Alpe installiert hat"
     present=()
     for p in "${pkgs[@]}"; do
-        if command -v pacman >/dev/null; then pacman -Q "$p" >/dev/null 2>&1 && present+=("$p")
-        elif command -v rpm >/dev/null; then rpm -q "$p" >/dev/null 2>&1 && present+=("$p"); fi
+        if command -v "$PACMAN" >/dev/null; then "$PACMAN" -Q "$p" >/dev/null 2>&1 && present+=("$p")
+        elif command -v "$RPM" >/dev/null; then "$RPM" -q "$p" >/dev/null 2>&1 && present+=("$p"); fi
     done
     if [ "${#present[@]}" -eq 0 ]; then
         say "keine mehr installiert"
-    elif command -v pacman >/dev/null; then
+    elif command -v "$PACMAN" >/dev/null; then
         say "würde entfernt (mit nicht mehr gebrauchten Abhängigkeiten):"
-        pacman -Rs --print "${present[@]}" 2>&1 | sed 's/^/      /'
+        "$PACMAN" -Rs --print "${present[@]}" 2>&1 | sed 's/^/      /'
         if [ "$CHECK" = 0 ] && ask "Diese Pakete entfernen?"; then
-            sudo pacman -Rns "${present[@]}" </dev/tty
+            "$SUDO" "$PACMAN" -Rns "${present[@]}" </dev/tty
         fi
     else
         say "zum Entfernen: sudo dnf remove ${present[*]}"
