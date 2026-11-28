@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Alpe: tools/lockscreen.sh – fremde Programme über Variablen (E4.11-0; Nachtlauf vom 27.11.2026, 3.1).
+"""Alpe: tools/lockscreen.sh – fremde Programme über Variablen (E4.11-0), Sicherung des Layouts (E4.8c).
 
     python3 tests/test_lockscreen.py
 
@@ -8,10 +8,16 @@ XDG_RUNTIME_DIR, ohne Session-Bus und Display. kreadconfig6, kwriteconfig6 und k
 ALPE_KREADCONFIG, ALPE_KWRITECONFIG und ALPE_GREETER als Attrappen, die jeden Aufruf in eine Liste schreiben. Vorne im
 PATH liegen Fallen unter den echten Namen (kreadconfig6, kwriteconfig6, kscreenlocker_greet, qdbus6, systemctl, sudo,
 pacman, dnf): Erreicht ein Aufruf eine Falle, ist der Test rot. Ohne ALPE_GREETER sucht das Skript den Greeter unter
-festen Pfaden; die Läufe, die ihn starten, laufen darum nur, wenn das Skript ALPE_GREETER kennt (sonst rot, ohne Lauf).
-Das Verhalten bleibt dasselbe wie vorher (E4.11-0 ändert nur den Weg zu den Programmen).
+festen Pfaden (dort hilft keine Falle); die Läufe, die ihn starten, laufen darum nur, wenn greeter() im Zweig für
+ALPE_GREETER vor der Suche mit «return 1» endet (statische Prüfung, auch ohne echten Greeter trennscharf; sonst rot,
+ohne Lauf). Das Verhalten bleibt dasselbe wie vorher (E4.11-0 ändert nur den Weg zu den Programmen).
+
+E4.8c (Plan 0.8 Nr. 57): «hyprlock DATEI» legt ~/.cache/alpe/layout.vorher.json nur an, wenn es sie noch nicht gibt
+(auch nicht als Verweis); ein zweiter Aufruf lässt sie bytegleich und sagt das.
 """
+import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -102,8 +108,19 @@ try:
           "install (ohne Probe): Paket im Temp-HOME, Stil über ALPE_KWRITECONFIG, kein Greeter", [aus.stdout, aufrufe])
 
     text = open(SKRIPT, encoding="utf-8").read()
-    if "ALPE_GREETER" not in text:
-        check(False, "lockscreen.sh kennt ALPE_GREETER nicht – Läufe mit dem Greeter nicht gestartet (sonst liefe der echte)")
+    # Statisch: greeter() endet im Zweig für ALPE_GREETER mit «return 1», bevor es die festen Pfade durchsucht
+    rumpf = re.search(r"^greeter\(\) \{\n(.*?)^\}", text, re.S | re.M)
+    zweig = re.search(r'if \[ -n "\$\{ALPE_GREETER:-\}" \]; then\n(.*?)\n\s*fi\n', rumpf.group(1), re.S) if rumpf else None
+    sicher = bool(zweig and re.search(r"^\s*return 1\s*$", zweig.group(1), re.M)
+                  and rumpf.group(1).index(zweig.group(0)) < rumpf.group(1).index("for candidate"))
+    check(sicher, "greeter(): mit ALPE_GREETER «return 1» vor der Suche unter den festen Pfaden",
+          rumpf.group(0) if rumpf else "greeter() nicht gefunden")
+    # Statisch: kreadconfig6/kwriteconfig6 nur über die Variablen (ausser in Meldungen und Kommentaren)
+    roh = [z for z in text.splitlines() if re.search(r"(^|[\s;&|($])k(read|write)config6 ", z)
+           and "say " not in z and not z.lstrip().startswith("#")]
+    check(not roh, "kreadconfig6/kwriteconfig6 nur über ALPE_KREADCONFIG/ALPE_KWRITECONFIG", roh)
+    if not sicher:
+        check(False, "Läufe mit dem Greeter nicht gestartet (ohne sicheren Zweig liefe womöglich der echte)")
     else:
         aus, aufrufe = lock("use", "alpe")
         check(aus.returncode == 0 and "kscreenlocker_greet --testing --shell org.alpe.desktop" in aufrufe
@@ -127,6 +144,51 @@ try:
     aufrufe = open(liste, encoding="utf-8").read().splitlines() if os.path.exists(liste) else []
     check(aufrufe == ["FALLE kwriteconfig6 --file plasmashellrc --group Shell --key ShellPackage --delete"],
           "ohne ALPE_KWRITECONFIG: kwriteconfig6 aus dem PATH wie vorher (hier die Falle)", aufrufe)
+
+    # E4.8c: layout.vorher.json nur anlegen, wenn es sie nicht gibt
+    beispiel = os.path.join(REPO, "tests", "data", "hyprlock-beispiel.conf")
+    gesichert = os.path.join(heim, ".cache", "alpe", "layout.vorher.json")
+
+    def summe(pfad):
+        return hashlib.sha256(open(pfad, "rb").read()).hexdigest()
+
+    aus, aufrufe = lock("hyprlock", beispiel)
+    check(aus.returncode == 0 and not os.path.exists(gesichert) and "gesichert" not in aus.stdout,
+          "hyprlock ohne bisheriges Layout: keine Sicherung", [aus.stdout, aufrufe])
+    layout_schreiben = [a for a in aufrufe if a.startswith("kwriteconfig6 --file kscreenlockerrc --group Greeter --group LnF "
+                                                           "--group General --key Layout {")]
+    # (das Layout ist mehrzeiliges JSON; die Liste hat darum mehr Zeilen als Aufrufe)
+    check(len(layout_schreiben) == 1
+          and "kwriteconfig6 --file kscreenlockerrc --group Greeter --group LnF --group General --key Style hyprlock" in aufrufe,
+          "hyprlock: Layout und Stil über ALPE_KWRITECONFIG geschrieben", aufrufe)
+
+    aus, aufrufe = lock("hyprlock", beispiel, ATTRAPPE_LAYOUT='{"erstes": 1}')
+    check(aus.returncode == 0 and os.path.isfile(gesichert) and open(gesichert).read() == '{"erstes": 1}\n'
+          and "bisheriges Layout gesichert" in aus.stdout,
+          "hyprlock mit bisherigem Layout: Sicherung angelegt", [aus.stdout, aufrufe])
+    vorher_summe = summe(gesichert)
+
+    aus, aufrufe = lock("hyprlock", beispiel, ATTRAPPE_LAYOUT='{"zweites": 2}')
+    check(aus.returncode == 0 and summe(gesichert) == vorher_summe and "bleibt, wie sie ist" in aus.stdout
+          and "bisheriges Layout gesichert" not in aus.stdout,
+          "zweites hyprlock: Sicherung bytegleich, Meldung «bleibt»", [aus.stdout, aufrufe])
+    check(len([a for a in aufrufe if "--key Layout {" in a]) == 1, "zweites hyprlock: neues Layout trotzdem übernommen", aufrufe)
+
+    # Sicherung als Verweis: nicht durch den Verweis schreiben
+    ziel = os.path.join(tmp, "fremd.json")
+    with open(ziel, "w", encoding="utf-8") as handle:
+        handle.write("fremd\n")
+    os.remove(gesichert)
+    os.symlink(ziel, gesichert)
+    aus, aufrufe = lock("hyprlock", beispiel, ATTRAPPE_LAYOUT='{"drittes": 3}')
+    check(os.path.islink(gesichert) and open(ziel).read() == "fremd\n" and "bleibt, wie sie ist" in aus.stdout,
+          "Sicherung als Verweis: nicht durch den Verweis geschrieben, Meldung «bleibt»", [aus.stdout, open(ziel).read()])
+    os.remove(gesichert)
+    os.symlink(os.path.join(tmp, "gibt-es-nicht.json"), gesichert)
+    aus, aufrufe = lock("hyprlock", beispiel, ATTRAPPE_LAYOUT='{"viertes": 4}')
+    check(os.path.islink(gesichert) and not os.path.exists(os.path.join(tmp, "gibt-es-nicht.json"))
+          and "bleibt, wie sie ist" in aus.stdout,
+          "verwaister Verweis als Sicherung: kein Ziel angelegt", aus.stdout)
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

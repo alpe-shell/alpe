@@ -262,9 +262,16 @@ hyprlock)
     [ -f "${2:-}" ] || { say "Aufruf: bash $0 hyprlock /pfad/hyprlock.conf"; exit 1; }
     json="$(python3 -I "$HERE/tools/hyprlock2qml.py" "$2" --json)" || { say "Umsetzen fehlgeschlagen"; exit 1; }
     old="$(lnf Layout)"
+    # E4.8c (Plan 0.8 Nr. 57): Die Sicherung entsteht nur, wenn es sie noch nicht gibt (auch nicht als Verweis) –
+    # sie hält das Layout vor der ersten Übernahme und wird nie überschrieben.
+    saved="$(dirname "$LOG")/layout.vorher.json"
     if [ -n "$old" ]; then
-        mkdir -p "$(dirname "$LOG")"; printf '%s\n' "$old" > "$(dirname "$LOG")/layout.vorher.json"
-        say "   bisheriges Layout gesichert: $(dirname "$LOG")/layout.vorher.json"
+        if [ -e "$saved" ] || [ -L "$saved" ]; then
+            say "   Sicherung des früheren Layouts bleibt, wie sie ist: $saved"
+        else
+            mkdir -p "$(dirname "$LOG")"; printf '%s\n' "$old" > "$saved"
+            say "   bisheriges Layout gesichert: $saved"
+        fi
     fi
     set_lnf Layout "$json"
     set_lnf Style hyprlock
