@@ -128,20 +128,31 @@ try:
     check(not os.path.islink(alpe_jetzt) and open(alpe_jetzt).read() == "#!/bin/sh\necho eigenes alpe\n"
           and os.access(alpe_jetzt, os.X_OK) and "alpe.vorher bleibt liegen" in aus.stdout,
           "E4.8a: ~/.local/bin/alpe aus alpe.vorher zurück (ausführbar), Verweis weg, Meldung", aus.stdout)
-    check(aus.returncode == 0 and aufrufe == ["systemctl --user disable --now alpe.service",
+    # E4.15a: «disable» früh, «stop» als allerletzter Aufruf (Programme aus dem Starter liegen in der Kontrollgruppe
+    # von alpe.service, auch das Terminal mit diesem Skript)
+    check(aus.returncode == 0 and aufrufe == ["systemctl --user disable alpe.service",
                                               "kwriteconfig6 --file kscreenlockerrc --group Daemon --key LockOnStart --delete",
                                               "qdbus6 org.kde.KWin /KWin reconfigure",
-                                              "systemctl --user daemon-reload"],
-          "KDE: alpe.service aus (E4.15a), dann kwriteconfig6, qdbus6 und systemctl über die Variablen, in dieser Reihenfolge",
+                                              "systemctl --user daemon-reload",
+                                              "systemctl --user stop alpe.service"],
+          "KDE: alpe.service ausgeschaltet, kwriteconfig6, qdbus6 und systemctl über die Variablen, angehalten erst am Schluss",
           [aus.returncode, aufrufe, aus.stdout])
-    check("alpe.service ausgeschaltet" in aus.stdout, "KDE: Meldung «alpe.service ausgeschaltet»", aus.stdout)
+    check("alpe.service ausgeschaltet" in aus.stdout and aus.stdout.rstrip().endswith("schliesst sich dabei)."),
+          "KDE: Meldungen «ausgeschaltet» und, als letzte Zeile, das Anhalten", aus.stdout[-400:])
     check(not os.path.exists(os.path.join(heim, ".local/share/alpe")) and os.path.isdir(os.path.join(heim, ".config/alpe")),
           "KDE: Dateien von Alpe im Temp-HOME weg, ~/.config/alpe bleibt (wie vorher)")
 
     # Hyprland: alpe.service aus (E4.15a, Plan 6.6), keine Unit von 1.0 angehalten
     aus, aufrufe = entfernen("--ja")
-    check(aus.returncode == 0 and aufrufe == ["systemctl --user disable --now alpe.service", "systemctl --user daemon-reload"],
-          "Hyprland: alpe.service ausgeschaltet und angehalten, daemon-reload, sonst kein Aufruf von systemctl", aufrufe)
+    check(aus.returncode == 0 and aufrufe == ["systemctl --user disable alpe.service", "systemctl --user daemon-reload",
+                                              "systemctl --user stop alpe.service"],
+          "Hyprland: alpe.service ausgeschaltet, daemon-reload, angehalten als Letztes, sonst kein Aufruf von systemctl", aufrufe)
+
+    # Scheitert «disable», sagt das Skript es
+    skript(os.path.join(tmp, "systemctl-scheitert"), 'echo "systemctl $*" >> "%s"\nexit 1\n' % liste)
+    aus, aufrufe = entfernen("--ja", ALPE_SYSTEMCTL=os.path.join(tmp, "systemctl-scheitert"))
+    check("alpe.service nicht ausgeschaltet" in aus.stdout and "alpe.service ausgeschaltet (" not in aus.stdout,
+          "disable scheitert: Meldung «nicht ausgeschaltet»", aus.stdout)
 
     # --alles --check: Pakete über ALPE_PACMAN abfragen und nur zeigen, kein sudo
     aus, aufrufe = entfernen("--alles", "--check")
@@ -158,9 +169,10 @@ try:
           and "zum Entfernen: sudo dnf remove kitty fastfetch" in aus.stdout,
           "ohne pacman: rpm über ALPE_RPM, Hinweis auf dnf", [aufrufe, aus.stdout])
 
-    check("würde: %s --user disable --now alpe.service" % basis["ALPE_SYSTEMCTL"] in aus.stdout
-          and "alpe.service ausgeschaltet" not in aus.stdout,
-          "--check: alpe.service nur als «würde» genannt, keine Meldung «ausgeschaltet»", aus.stdout)
+    check("würde: %s --user disable alpe.service" % basis["ALPE_SYSTEMCTL"] in aus.stdout
+          and aus.stdout.rstrip().endswith("würde: %s --user stop alpe.service" % basis["ALPE_SYSTEMCTL"])
+          and "alpe.service ausgeschaltet" not in aus.stdout and "jetzt angehalten" not in aus.stdout,
+          "--check: disable und (als Letztes) stop nur als «würde» genannt, keine Meldungen", aus.stdout[-400:])
 
     # KDE mit den Unterskripten im Temp-Baum (kde-sitzung.sh, lockscreen.sh, titelleisten.py, kuerzel.py samt
     # shell/scripts/alpe-kwin.py): Sie erben die Variablen; kein Aufruf erreicht ein echtes Programm. busctl kommt über
@@ -187,7 +199,7 @@ try:
           "KDE mit Unterskripten: kein Aufruf erreicht ein echtes Programm", [a for a in aufrufe if a.startswith("FALLE ")])
     check(aus.returncode == 0 and "kwriteconfig6 --file plasmashellrc --group Shell --key ShellPackage --delete" in aufrufe
           and "systemctl --user unmask plasma-plasmashell.service" in aufrufe
-          and "systemctl --user disable --now alpe.service" in aufrufe,
+          and "systemctl --user disable alpe.service" in aufrufe and aufrufe[-1] == "systemctl --user stop alpe.service",
           "KDE mit Unterskripten: lockscreen.sh use kde, kde-sitzung.sh aus und alpe.service aus über die Attrappen",
           [aus.returncode, aufrufe[:20], aus.stdout[-800:]])
     # titelleisten.py «an» findet im Temp-HOME keine Regel und schreibt nichts; kuerzel.py fragt kglobalaccel ab

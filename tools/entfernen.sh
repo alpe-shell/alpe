@@ -69,8 +69,14 @@ if kde; then
     [ -f "$HERE/tools/lockscreen.sh" ] && run bash "$HERE/tools/lockscreen.sh" use kde | sed 's/^/   /'
 fi
 # E4.15a (Plan 6.6): alpe.service aus, unter KDE und Hyprland. «disable» entfernt alle Verweise auf die Unit, auch den
-# in hyprland-session.target.wants von «alpe-dienst systemd enable» (man systemctl, «disable»); «--now» hält sie an.
-run "$SYSTEMCTL" --user disable --now alpe.service 2>/dev/null && { [ "$CHECK" = 1 ] || say "alpe.service ausgeschaltet"; }
+# in hyprland-session.target.wants von «alpe-dienst systemd enable» (man systemctl, «disable»). Angehalten wird sie erst
+# ganz am Schluss: Programme aus dem Starter der Shell (etwa das Terminal, in dem dieses Skript läuft) liegen in ihrer
+# Kontrollgruppe und endeten mit ihr.
+if run "$SYSTEMCTL" --user disable alpe.service 2>/dev/null; then
+    [ "$CHECK" = 1 ] || say "alpe.service ausgeschaltet (startet nicht mehr mit der Sitzung)"
+else
+    say "alpe.service nicht ausgeschaltet – von Hand: systemctl --user disable alpe.service"
+fi
 [ -f "$HERE/tools/kopfleiste.py" ] && run python3 "$HERE/tools/kopfleiste.py" aus | sed 's/^/   /'
 
 # ---------------------------------------------------------------- Einstellungen von vorher
@@ -176,3 +182,6 @@ else
     say "Einmal ab- und wieder anmelden, dann ist der Rechner wie vor Alpe."
     kde || say "Hyprland: eine Zeile «exec-once = dms run» in der eigenen hyprland.conf bleibt – sie gehört zu DMS."
 fi
+# E4.15a: alpe.service als Letztes anhalten – danach kann dieses Skript selbst enden (siehe oben).
+[ "$CHECK" = 1 ] || say "Alpe wird jetzt angehalten (ein Terminal aus dem Starter von Alpe schliesst sich dabei)."
+run "$SYSTEMCTL" --user stop alpe.service 2>/dev/null
