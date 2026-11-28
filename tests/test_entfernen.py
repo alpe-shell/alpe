@@ -8,9 +8,12 @@ Baum; die Kopie liegt darum allein unter <tmp>/baum/tools, ohne .git und bootstr
 System: eigenes HOME und XDG_*, eigenes XDG_RUNTIME_DIR, ohne Session-Bus und Display. systemctl, kwriteconfig6,
 qdbus6, pacman, rpm und sudo kommen über ALPE_SYSTEMCTL, ALPE_KWRITECONFIG, ALPE_QDBUS, ALPE_PACMAN, ALPE_RPM und
 ALPE_SUDO als Attrappen, die jeden Aufruf in eine Liste schreiben. Vorne im PATH liegen Fallen unter den echten Namen
-(dazu dnf, kreadconfig6, loginctl): Erreicht ein Aufruf eine Falle, ist der Test rot. Mit --alles läuft es nur mit
---check (Pakete werden dabei abgefragt, nicht entfernt). Das Verhalten bleibt dasselbe wie vorher (E4.15-0 ändert nur
-den Weg zu den Programmen); den Aufruf von sudo prüft der Test nur am Text, weil er an /dev/tty hängt.
+(dazu dnf, kreadconfig6, loginctl): Erreicht ein Aufruf eine Falle, ist der Test rot. E4.15-0 änderte nur den Weg zu
+den Programmen. E4.15a (Plan 6.6): alpe.service früh nur «disable», «stop» als letzter Aufruf, beides nur, wenn
+LoadState «loaded» ist; Rückgabewert 0. E4.15b (Nachtlauf vom 28.11.2026, 3.4): Pakete werden nur gezeigt (pacman -Rs
+--print), nie entfernt – kein sudo, kein -Rns, auch nicht mit --alles --ja; die exec-once-Zeile aus 1.0 nennt das
+Skript nur, wenn es sie gibt. Der Lauf mit --alles --ja kommt zuletzt und legt nicht fest, was mit ~/.config/alpe
+geschieht (E4.15c).
 
 E4.8a (Plan 0.8 Nr. 57): Die Sicherungen von fastfetch.py (config.json*.vor-alpe) und install.sh
 (~/.local/bin/alpe.vorher) werden zurückkopiert, nicht verschoben – sie bleiben bytegleich liegen; mit --check ändert
@@ -219,12 +222,32 @@ try:
           "KDE mit Unterskripten: kuerzel.py lief bis zu busctl (Attrappe über ALPE_BUSCTL)", aufrufe[:30])
     check(os.path.isfile(os.path.join(baum2, "tools", "entfernen.sh")), "KDE mit Unterskripten: der Temp-Baum bleibt (ohne --alles)")
 
-    # sudo nur über ALPE_SUDO (am Text; der Aufruf liest von /dev/tty)
+    # E4.15b: die Zeile zu exec-once nur, wenn es sie in der eigenen hyprland.conf gibt (Hyprland, ohne --check)
+    aus, aufrufe = entfernen("--ja")
+    check("exec-once" not in aus.stdout, "Hyprland ohne hyprland.conf: keine Meldung zu exec-once", aus.stdout[-400:])
+    # alpe-namen-ausnahme: umzug-ende – Zeile einer Einrichtung aus 1.0
+    schreiben(os.path.join(heim, ".config", "hypr", "hyprland.conf"), "exec-once = dms run\n")
+    aus, aufrufe = entfernen("--ja")
+    check("die Zeile «exec-once = dms run» in der eigenen hyprland.conf bleibt" in aus.stdout,
+          "Hyprland mit der Zeile aus 1.0: Meldung, dass sie bleibt", aus.stdout[-400:])
+    # alpe-namen-ausnahme: umzug-ende
+
+    # E4.15b: --alles --ja ohne --check (zuletzt; was mit ~/.config/alpe geschieht, legt der Test nicht fest – E4.15c).
+    # Die Merkliste vorher neu schreiben, falls ein früherer Lauf sie verbraucht hat.
+    schreiben(os.path.join(heim, ".config/alpe/pakete"), "kitty\nfastfetch\n")
+    aus, aufrufe = entfernen("--alles", "--ja")
+    check(aus.returncode == 0 and [a for a in aufrufe if a.startswith(("pacman", "sudo"))]
+          == ["pacman -Q kitty", "pacman -Q fastfetch", "pacman -Rs --print kitty fastfetch"],
+          "--alles --ja: Pakete nur abgefragt und gezeigt – kein sudo, kein pacman -Rns", [aus.returncode, aufrufe])
+    check("Alpe entfernt keine Pakete. Zum Entfernen selbst: sudo pacman -Rns kitty fastfetch" in aus.stdout,
+          "--alles --ja: nennt den Befehl zum Entfernen, ohne ihn auszuführen", aus.stdout[-600:])
+    check(os.path.isfile(skript_kopie), "--alles --ja: der Temp-Baum (ohne .git und bootstrap.sh) bleibt")
+
+    # Statisch: keine Paketentfernung im Skript (ausser im Text einer Meldung), kein sudo als Befehl
     zeilen = open(QUELLE, encoding="utf-8").read().splitlines()
-    roh = [z for z in zeilen if re.search(r"\bsudo\b", z) and "$SUDO" not in z and "say " not in z
-           and not z.lstrip().startswith("#") and "ALPE_SUDO" not in z]
-    check('"$SUDO" "$PACMAN" -Rns' in "\n".join(zeilen) and not roh,
-          "sudo nur über ALPE_SUDO (ausser in Meldungen)", roh)
+    roh = [z for z in zeilen if (re.search(r"\bsudo\b", z) or "-Rns" in z or "$SUDO" in z or "ALPE_SUDO" in z)
+           and "say " not in z and not z.lstrip().startswith("#")]
+    check(not roh, "keine Paketentfernung und kein sudo als Befehl (nur in Meldungen)", roh)
     roh = [z for z in zeilen if re.search(r"(^|[\s;&|(])(systemctl|kwriteconfig6|qdbus6|pacman|rpm) ", z)
            and "say " not in z and not z.lstrip().startswith("#")]
     check(not roh, "systemctl, kwriteconfig6, qdbus6, pacman, rpm nur über die Variablen (ausser in Meldungen)", roh)

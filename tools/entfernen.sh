@@ -4,9 +4,10 @@
 #   alpe entfernen [--check]           Alpe weg, KDE/Hyprland wie vorher; DMS-Paket und
 #                                      DMS-Einstellungen bleiben, ebenso ~/.config/alpe (Sicherungen)
 #   alpe entfernen --alles [--check]   dazu: Einstellungen von DMS, kitty und fastfetch (soweit sie
-#                                      erst mit Alpe kamen), ~/.config/alpe, die Pakete, die get.sh
-#                                      installiert hat (Liste zuerst mit pacman --print), und ~/alpe
-#   --ja                               ohne Rückfragen (Pakete werden trotzdem erst gezeigt)
+#                                      erst mit Alpe kamen), ~/.config/alpe und ~/alpe; die Pakete, die
+#                                      get.sh installiert hat, werden nur gezeigt (pacman -Rs --print),
+#                                      entfernt werden sie nie – den Befehl dazu nennt das Skript
+#   --ja                               ohne Rückfragen
 #
 # Zurückgespielt wird die älteste Sicherung unter ~/.config/alpe/design-sicherung: der Stand
 # unmittelbar vor dem ersten «alpe design apply» (KWin, Sperrbildschirm, kitty, fastfetch …).
@@ -36,7 +37,6 @@ KWRITECONFIG="${ALPE_KWRITECONFIG:-kwriteconfig6}"
 QDBUS="${ALPE_QDBUS:-qdbus6}"
 PACMAN="${ALPE_PACMAN:-pacman}"
 RPM="${ALPE_RPM:-rpm}"
-SUDO="${ALPE_SUDO:-sudo}"
 
 say() { printf '   %s\n' "$*"; }
 bold() { printf '\n\033[1m%s\033[0m\n' "$*"; }
@@ -52,7 +52,7 @@ kwrite() { command -v "$KWRITECONFIG" >/dev/null && run "$KWRITECONFIG" "$@"; }
 
 [ "$CHECK" = 1 ] && printf '\nProbelauf – nichts wird verändert.\n'
 if [ "$CHECK" = 0 ] && [ "$YES" = 0 ]; then
-    printf '\nAlpe wird entfernt%s.\n' "$([ "$ALL" = 1 ] && echo ' – mit allen Einstellungen und den von Alpe installierten Paketen')"
+    printf '\nAlpe wird entfernt%s.\n' "$([ "$ALL" = 1 ] && echo ' – mit allen Einstellungen; die von Alpe installierten Pakete werden nur angezeigt')"
     ask "Weiter?" || exit 0
 fi
 
@@ -164,11 +164,10 @@ if [ "$ALL" = 1 ] && [ "${#pkgs[@]}" -gt 0 ]; then
     if [ "${#present[@]}" -eq 0 ]; then
         say "keine mehr installiert"
     elif command -v "$PACMAN" >/dev/null; then
+        # E4.15b (Nachtlauf vom 28.11.2026, 3.4): Paketentfernung wird nur angezeigt, nie ausgeführt.
         say "würde entfernt (mit nicht mehr gebrauchten Abhängigkeiten):"
         "$PACMAN" -Rs --print "${present[@]}" 2>&1 | sed 's/^/      /'
-        if [ "$CHECK" = 0 ] && ask "Diese Pakete entfernen?"; then
-            "$SUDO" "$PACMAN" -Rns "${present[@]}" </dev/tty
-        fi
+        say "Alpe entfernt keine Pakete. Zum Entfernen selbst: sudo pacman -Rns ${present[*]}"
     else
         say "zum Entfernen: sudo dnf remove ${present[*]}"
     fi
@@ -186,11 +185,15 @@ bold "Fertig"
 if [ "$CHECK" = 1 ]; then say "Probelauf – nichts verändert."
 else
     say "Einmal ab- und wieder anmelden, dann ist der Rechner wie vor Alpe."
-    kde || say "Hyprland: eine Zeile «exec-once = dms run» in der eigenen hyprland.conf bleibt – sie gehört zu DMS."
+    # E4.15b: Alpe 1.1 startet über alpe.service, nicht über exec-once; die Zeile nennen, nur wenn es sie gibt (1.0)
+    if ! kde && grep -Eqs '^[[:space:]]*exec-once[[:space:]]*=[[:space:]]*dms run' "$CONFIG/hypr/hyprland.conf"; then
+        say "Hyprland: die Zeile «exec-once = dms run» in der eigenen hyprland.conf bleibt – sie gehört zu DMS."
+    fi
 fi
 # E4.15a: alpe.service als Letztes anhalten – danach kann dieses Skript selbst enden (siehe oben).
 if [ "$unit" = 1 ]; then
     [ "$CHECK" = 1 ] || say "Alpe wird jetzt angehalten (ein Terminal aus dem Starter von Alpe schliesst sich dabei)."
     run "$SYSTEMCTL" --user stop alpe.service 2>/dev/null
 fi
+# Rückgabewert wie vor E4.15a (dort endete das Skript mit einer Meldung); das «stop» am Schluss soll ihn nicht bestimmen.
 exit 0
