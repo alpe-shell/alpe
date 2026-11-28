@@ -60,8 +60,8 @@ Das Skript prüft die Quelle, holt die Crates mit `cargo vendor-filterer --versi
 --platform=x86_64-unknown-linux-gnu --platform=aarch64-unknown-linux-gnu` und packt reproduzierbar (Namen sortiert,
 Zeit von `Cargo.lock`, Besitzer 0/0, `gzip -n`); am Ende stehen Grösse und sha256. `cargo vendor-filterer` ersetzt
 Crates, die für keines der zwei Ziele gebraucht werden, durch leere Stubs (nur `Cargo.toml`, leeres `src/lib.rs`,
-`.cargo-checksum.json`), damit `cargo build --locked --offline` alle Einträge von `Cargo.lock` findet. Es kennt kein
-`--locked`; das Skript bricht darum ab, wenn sich `Cargo.lock` dabei ändert. Im Nachtlauf vom 30.11.2026 mit cargo
+`.cargo-checksum.json`), damit `cargo build --locked --offline` alle Einträge von `Cargo.lock` findet. Es kennt in
+0.5.18 (Fedora 45) kein `--locked`; das Skript bricht darum ab, wenn sich `Cargo.lock` dabei ändert. Im Nachtlauf vom 30.11.2026 mit cargo
 1.100.0, cargo-vendor-filterer 0.5.18, tar 1.35 und gzip 1.14 aus Fedora 45 zweimal erzeugt, bytegleich:
 **21 099 202 Byte**, sha256 `7ff1e94782b4f052ba3e35a1ca69a06ea18ed3c890fa3535b760f230b40e6180` (= `vendor_sha256`);
 381 Crates, davon 137 als Stub. Mit einer anderen Fassung von cargo oder cargo-vendor-filterer kann die Summe
@@ -72,7 +72,7 @@ und `quelle_sha256` im Skript und in der Spec gemeinsam ändern, das Archiv neu 
 Vorgebaute Dateien: Das ungefilterte Archiv (`cargo vendor`) enthielt 2838 Dateien `.lib/.a/.dll/.so/.exe/.o`
 (206 MB unkomprimiert, fast alle Windows-Bibliotheken aus `winapi-*-windows-gnu` und `windows_*`). Im gefilterten
 Archiv bleibt eine: `vendor/psm-0.1.25/src/arch/wasm32.o` (389 Byte), die `build.rs` von `psm` nur für das Ziel
-`wasm32` nimmt; für die zwei Linux-Ziele wird sie weder gebaut noch gelinkt. Fedoras Packaging Guidelines verlangen,
+`wasm32` nimmt; für die zwei Linux-Ziele wird sie weder benutzt noch gelinkt. Fedoras Packaging Guidelines verlangen,
 vorgebaute Programme und Bibliotheken in `%prep` vor dem Bau zu entfernen («Remove all pre-built program binaries and
 program libraries in %prep»); für ein COPR ist das nicht bindend. Ein Löschen in `%prep` bräche die Prüfsummen in
 `.cargo-checksum.json`; ob die Datei bleibt, ist offen.

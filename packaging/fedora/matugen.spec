@@ -5,8 +5,9 @@
 #
 # Kein Netz im Bau: Die Crates kommen aus Source1, einem Archiv des Ordners vendor/, das
 # packaging/fedora/matugen-vendor.sh mit «cargo vendor-filterer» für x86_64 und aarch64 (linux-gnu) aus Source0 erzeugt
-# (P23: ohne vorgebaute Windows-Bibliotheken; reproduzierbar gepackt; Weg in packaging/fedora/LIESMICH.md). Beide Archive werden vor dem Entpacken gegen ihre sha256 geprüft; gebaut wird mit
-# «cargo build --release --locked --offline». Damit enthält das SRPM den Quelltext aller gelinkten Crates (P19).
+# (P23: ohne vorgebaute Windows-Bibliotheken; reproduzierbar gepackt; Weg in packaging/fedora/LIESMICH.md). Beide
+# Archive werden vor dem Entpacken gegen ihre sha256 geprüft; gebaut wird mit «cargo build --release --locked
+# --offline». Damit enthält das SRPM den Quelltext aller gelinkten Crates (P19).
 #
 # Lizenzfeld: GPL-2.0-or-later für matugen selbst (Cargo.toml, README, LICENSE = GPL-2.0-Text), dazu die Lizenzen der
 # 187 Crates, die für aarch64 und x86_64 gleich gelinkt werden – ermittelt im mock-Chroot mit

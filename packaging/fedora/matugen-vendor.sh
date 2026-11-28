@@ -7,15 +7,15 @@
 # geprüft. Das Skript entpackt es in einen Temp-Ordner und holt mit «cargo vendor-filterer --versioned-dirs» die
 # Crates aus Cargo.lock, gefiltert auf die Ziele x86_64-unknown-linux-gnu und aarch64-unknown-linux-gnu (P23: ohne die
 # vorgebauten Windows-Bibliotheken der Crates winapi-*-windows-gnu und windows_*; braucht Netz, als einziger Schritt).
-# cargo vendor-filterer kennt kein --locked; darum muss Cargo.lock danach bytegleich sein, sonst Abbruch. Dann packt
+# cargo vendor-filterer kennt in 0.5.18 (Fedora 45) kein --locked; darum muss Cargo.lock danach bytegleich sein, sonst Abbruch. Dann packt
 # das Skript den Ordner vendor/ reproduzierbar nach
 # ZIELORDNER/matugen-<Version>-vendor.tar.gz: Namen sortiert, alle Zeiten gleich der Zeit von Cargo.lock im
 # Quellarchiv, Besitzer 0/0 numerisch, Modi ohne Schreibrecht für Gruppe und andere, gzip ohne Name und Zeit.
 # Am Ende stehen Grösse und sha256 – die sha256 gehört ins Makro vendor_sha256 der Spec.
 #
-# Gedacht für einen Chroot von Fedora (mock) mit cargo, cargo-vendor-filterer, tar, gzip; CARGO_HOME liegt im Temp-Ordner, nichts geht ins
-# Home des Aufrufers. Ein bestehendes Archiv wird nicht überschrieben. Das Archiv kommt nicht ins Repository
-# (packaging/fedora/LIESMICH.md).
+# Gedacht für einen Chroot von Fedora (mock) mit cargo, cargo-vendor-filterer, tar, gzip; CARGO_HOME liegt im
+# Temp-Ordner, nichts geht ins Home des Aufrufers. Ein bestehendes Archiv wird nicht überschrieben. Das Archiv kommt
+# nicht ins Repository (packaging/fedora/LIESMICH.md).
 set -euo pipefail
 umask 022
 export LC_ALL=C TZ=UTC
