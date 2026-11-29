@@ -422,6 +422,11 @@ BACKUP_PATHS=(
 # E4.16 (Auftrag vom 02.12.2026, 1.3): Die Sicherungsordner unter ~/.config/alpe sind selbst Sicherungen – sie kommen
 # nicht ins Archiv (restore entpackt ohnehin nie darüber, E4.8d) und bleiben, wo sie sind; backup nennt sie.
 BACKUP_SKIP=(.config/alpe/design-sicherung .config/alpe/umzug-1.1 .config/alpe/plugins.beiseite)
+# N1 (Plan 0.8 Nr. 151 (3)): Der Drop-in von «alpe entwicklung ein» gehört zum Entwicklungsmodus dieses Rechners (er
+# zeigt auf einen Bau unter ~/.local/lib/alpe, den kein Archiv enthält) – nicht ins Archiv, backup nennt ihn. Die
+# Sicherungen des Sperr-Layouts (layout.vorher*.json, E4.8c-2) kommen nirgends ins Archiv.
+ENTW_DROPIN_REL=.config/systemd/user/alpe.service.d/entwicklung.conf
+LAYOUT_SICHERUNG='layout.vorher*.json'
 
 cmd_backup() {
     local out="${1:-$HOME/alpe-sicherung-$(date +%Y%m%d-%H%M%S).tar.gz}" present=() p excludes=() skipped=()
@@ -431,13 +436,18 @@ cmd_backup() {
         excludes+=("--exclude=$p")
         { [ -e "$HOME/$p" ] || [ -L "$HOME/$p" ]; } && skipped+=("$p")
     done
-    # --anchored: genau diese Ordner unter ~/.config/alpe, nicht gleichnamige anderswo
-    tar czf "$out" -C "$HOME" --anchored "${excludes[@]}" "${present[@]}" || exit 1
+    excludes+=("--exclude=$ENTW_DROPIN_REL")
+    # --anchored: genau diese Pfade unter ~/.config, nicht gleichnamige anderswo; die Layout-Sicherungen überall
+    tar czf "$out" -C "$HOME" --anchored "${excludes[@]}" --no-anchored "--exclude=$LAYOUT_SICHERUNG" "${present[@]}" || exit 1
     say "gesichert: $out"
     printf '  %s\n' "${present[@]}"
     if [ ${#skipped[@]} -gt 0 ]; then
         say "nicht eingepackt (selbst Sicherungen, sie bleiben, wo sie sind):"
         printf '  ~/%s\n' "${skipped[@]}"
+    fi
+    if [ -e "$HOME/$ENTW_DROPIN_REL" ] || [ -L "$HOME/$ENTW_DROPIN_REL" ]; then
+        say "nicht eingepackt (Entwicklungsmodus dieses Rechners, «alpe entwicklung ein»):"
+        say "  ~/$ENTW_DROPIN_REL"
     fi
 }
 
@@ -447,10 +457,13 @@ cmd_backup() {
 # E4.8d-2 (Plan 0.8 Nr. 149 (3)): dazu plugins.beiseite/ und überall die Namensmuster aus Plan 7.4 Schritt 6 – ein
 # Pfadteil, der so heisst, lässt den ganzen Eintrag aus (wie «tar --exclude», das auch führende Ordner trifft).
 # *.vor-alpe-* umfasst *.vor-alpe-1.1 und die Sicherungen von fastfetch.py mit Zeitstempel.
-RESTORE_SKIP=(.config/alpe/design-sicherung .config/alpe/umzug-1.1 .config/alpe/plugins.beiseite)
+# N1 (Plan 0.8 Nr. 151 (3)): dazu der Drop-in des Entwicklungsmodus (ein Archiv von vor N1 kann ihn enthalten) und die
+# Sicherungen des Sperr-Layouts layout.vorher*.json (E4.8c-2, wie SICHERUNGEN in entfernen.sh).
+RESTORE_SKIP=(.config/alpe/design-sicherung .config/alpe/umzug-1.1 .config/alpe/plugins.beiseite "$ENTW_DROPIN_REL")
 # alpe-namen-ausnahme: umzug-ende – die Marke gilt nur der Namensprüfung (.dms-backups, *.dms-backup); die Liste bleibt
 # auch nach Umzug-Ende, denn Sicherungen von 1.0 liegen weiter auf den Rechnern
-RESTORE_SKIP_NAMEN=(.alpe-backups .dms-backups '*.vor-alpe' '*.vor-alpe-*' '*.vor-umzug' '*.bak' '*.dms-backup' '*.alpe-backup')
+RESTORE_SKIP_NAMEN=(.alpe-backups .dms-backups '*.vor-alpe' '*.vor-alpe-*' '*.vor-umzug' '*.bak' '*.dms-backup' '*.alpe-backup'
+    "$LAYOUT_SICHERUNG")
 # alpe-namen-ausnahme: umzug-ende
 
 restore_skipped() {
@@ -478,7 +491,7 @@ cmd_restore() {
     say "Enthält:"
     for name in "${shown[@]}"; do say "  ~/${name#./}"; done
     if [ ${#skipped[@]} -gt 0 ]; then
-        say "Bleibt unberührt (Sicherungen werden nie überschrieben):"
+        say "Bleibt unberührt (Sicherungen und der Entwicklungsmodus dieses Rechners werden nie überschrieben):"
         for name in "${skipped[@]}"; do say "  ~/${name#./}"; done
     fi
     say ""
@@ -488,6 +501,8 @@ cmd_restore() {
     cmd_backup "$HOME/alpe-sicherung-vor-restore-$(date +%Y%m%d-%H%M%S).tar.gz" >/dev/null && say "jetziger Stand gesichert"
     for p in "${RESTORE_SKIP[@]}" "${RESTORE_SKIP_NAMEN[@]}"; do excludes+=("--exclude=$p"); done
     tar xzf "$archive" -C "$HOME" --no-anchored "${excludes[@]}" || exit 1
+    # N1 (Plan 0.8 Nr. 151 (3)): Drop-ins von alpe.service aus dem Archiv liest systemd erst nach daemon-reload
+    "$SYSTEMCTL" --user daemon-reload >/dev/null 2>&1 || warn "systemctl --user daemon-reload ging nicht – bitte von Hand"
     say "zurückgespielt. Shell neu starten: alpe restart (KWin-Einstellungen: ab- und anmelden)"
 }
 

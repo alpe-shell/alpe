@@ -21,7 +21,8 @@ neu an und nennt die ausgelassenen Pfade (E4.8d, Plan 0.8 Nr. 57). «alpe start�
 1.0 und ohne ~/.config/alpe/settings.json erst «tools/umzug.py --nur-dateien», ohne Umzug oder bei Fehlschlag rc 78.
 Seit E4.8d-2 lässt «alpe restore» auch plugins.beiseite/ und überall die Sicherungsnamen aus 7.4 Schritt 6 aus (mit
 echtem tar). «alpe backup» (E4.16) nimmt die Orte von 1.1 mit und packt die Sicherungsordner unter ~/.config/alpe nicht
-ein. «alpe entwicklung ein|aus» (E4.9): make über ALPE_MAKE als Attrappe; Bau in einen neuen Ordner, Drop-in nur mit
+ein; seit N1 (Plan 0.8 Nr. 151 (3)) auch alpe.service.d/entwicklung.conf und layout.vorher*.json nicht, «alpe restore»
+entpackt nie darüber und ruft danach daemon-reload. «alpe entwicklung ein|aus» (E4.9): make über ALPE_MAKE als Attrappe; Bau in einen neuen Ordner, Drop-in nur mit
 Environment=, Nutzerkopie des Sperrpakets nur über make sperrpaket, kein Neustart.
 """
 import hashlib
@@ -515,6 +516,78 @@ try:
     check(os.path.isfile(os.path.join(konf, "alpe", "design-sicherung", "20260101-000000", "kwinrc")),
           "E4.16: die Sicherungsordner bleiben, wo sie sind")
     # (umzug-1.1/ und plugins.beiseite/ stammen aus den Restore-Fällen davor im selben Temp-HOME)
+
+    # N1 (Plan 0.8 Nr. 151 (3)): backup packt entwicklung.conf und layout.vorher*.json nicht ein (nennt den Drop-in),
+    # restore entpackt nie darüber, legt sie nicht neu an und ruft nach dem Entpacken daemon-reload
+    dropin_d = os.path.join(konf, "systemd", "user", "alpe.service.d")
+    entw_conf = os.path.join(dropin_d, "entwicklung.conf")
+    zustand_alpe = os.path.join(zustand, "alpe")
+    for pfad, inhalt in ((entw_conf, "# entwicklung von heute\n"), (os.path.join(dropin_d, "kde.conf"), "[Service]\n# heute\n"),
+                         (os.path.join(zustand_alpe, "layout.vorher.json"), "{\"heute\": 1}\n")):
+        os.makedirs(os.path.dirname(pfad), exist_ok=True)
+        with open(pfad, "w", encoding="utf-8") as handle:
+            handle.write(inhalt)
+    archiv4 = os.path.join(tmp, "backup-n1.tar.gz")
+    aus, aufrufe = alpe("backup", archiv4, ALPE_DIENST=dienst)
+    namen = []
+    if os.path.isfile(archiv4):
+        with tarfile.open(archiv4) as tar:
+            namen = tar.getnames()
+    check(aus.returncode == 0 and ".config/systemd/user/alpe.service.d/kde.conf" in namen
+          and not [n for n in namen if n.endswith("entwicklung.conf") or "layout.vorher" in n],
+          "N1: backup packt den übrigen Drop-in-Ordner ein, entwicklung.conf und layout.vorher*.json nicht",
+          [aus.stdout[-600:], namen])
+    check("nicht eingepackt (Entwicklungsmodus" in aus.stdout
+          and "~/.config/systemd/user/alpe.service.d/entwicklung.conf" in aus.stdout,
+          "N1: backup nennt den Drop-in des Entwicklungsmodus, den es nicht einpackt", aus.stdout[-600:])
+    check(open(entw_conf, encoding="utf-8").read() == "# entwicklung von heute\n", "N1: backup lässt entwicklung.conf, wo sie ist")
+
+    # Archiv von vor N1 (mit entwicklung.conf) und mit Sicherungen des Sperr-Layouts
+    archiv5 = os.path.join(tmp, "sicherung-n1.tar.gz")
+    with tarfile.open(archiv5, "w:gz") as tar:
+        for name, inhalt in ((".config/systemd/user/alpe.service.d/entwicklung.conf", "# entwicklung aus dem archiv\n"),
+                             (".config/systemd/user/alpe.service.d/kde.conf", "[Service]\n# aus dem archiv\n"),
+                             ("./.local/state/alpe/layout.vorher.json", "{\"archiv\": 1}\n"),
+                             (".local/state/alpe/layout.vorher-20260101-000000.json", "{\"archiv\": 2}\n"),
+                             (".local/state/alpe/session.json", "{\"archiv\": 3}\n")):
+            daten = inhalt.encode("utf-8")
+            info = tarfile.TarInfo(name)
+            info.size = len(daten)
+            tar.addfile(info, io.BytesIO(daten))
+    aus, aufrufe = alpe("restore", archiv5, eingabe="n\n", ALPE_DIENST=dienst)
+    check(aus.returncode == 0 and "systemctl --user daemon-reload" not in aufrufe
+          and open(os.path.join(dropin_d, "kde.conf"), encoding="utf-8").read() == "[Service]\n# heute\n",
+          "N1: restore, Antwort «n»: nichts entpackt, kein daemon-reload", [aus.stdout[-600:], aufrufe])
+    aus, aufrufe = alpe("restore", archiv5, eingabe="j\n", ALPE_DIENST=dienst)
+    check(aus.returncode == 0 and "zurückgespielt" in aus.stdout
+          and open(os.path.join(dropin_d, "kde.conf"), encoding="utf-8").read() == "[Service]\n# aus dem archiv\n"
+          and open(os.path.join(zustand_alpe, "session.json"), encoding="utf-8").read() == "{\"archiv\": 3}\n",
+          "N1: restore spielt den übrigen Drop-in und session.json zurück", [aus.stdout[-800:], aus.stderr[-400:]])
+    check(open(entw_conf, encoding="utf-8").read() == "# entwicklung von heute\n"
+          and open(os.path.join(zustand_alpe, "layout.vorher.json"), encoding="utf-8").read() == "{\"heute\": 1}\n"
+          and not os.path.lexists(os.path.join(zustand_alpe, "layout.vorher-20260101-000000.json")),
+          "N1: restore entpackt nie über entwicklung.conf und layout.vorher*.json und legt keine neue an",
+          sorted(os.listdir(zustand_alpe)))
+    gezeigt = aus.stdout.split("Bleibt unberührt", 1)
+    check(len(gezeigt) == 2 and all(n in gezeigt[1] for n in ("~/.config/systemd/user/alpe.service.d/entwicklung.conf",
+                                                              "~/.local/state/alpe/layout.vorher.json",
+                                                              "~/.local/state/alpe/layout.vorher-20260101-000000.json")),
+          "N1: restore nennt entwicklung.conf und die Layout-Sicherungen unter «Bleibt unberührt»", aus.stdout[-1000:])
+    reload_nach = [i for i, a in enumerate(aufrufe) if a == "systemctl --user daemon-reload"]
+    check(len(reload_nach) == 1 and not [a for a in aufrufe if " restart" in a or " start " in a or " stop " in a],
+          "N1: restore ruft nach dem Entpacken genau einmal daemon-reload, startet nichts", aufrufe)
+    # ohne entwicklung.conf auf dem Rechner entsteht auch keine aus dem Archiv
+    os.remove(entw_conf)
+    aus, aufrufe = alpe("restore", archiv5, eingabe="j\n", ALPE_DIENST=dienst)
+    check(aus.returncode == 0 and not os.path.lexists(entw_conf),
+          "N1: restore legt entwicklung.conf auch dann nicht an, wenn es keine gibt", [aus.stdout[-600:], os.listdir(dropin_d)])
+    # Stand wie nach E4.16 für die Fälle danach
+    for pfad, inhalt in ((os.path.join(dropin_d, "kde.conf"), "[Service]\n"), (os.path.join(zustand_alpe, "session.json"), "{}\n")):
+        with open(pfad, "w", encoding="utf-8") as handle:
+            handle.write(inhalt)
+    for pfad in (entw_conf, os.path.join(zustand_alpe, "layout.vorher.json")):
+        if os.path.lexists(pfad):
+            os.remove(pfad)
 
     # E4.9 (Plan 6.5, 6.7; Aufteilung vom 27.11.2026, Zeile E4.9; Auftrag vom 02.12.2026, 1.3): alpe entwicklung ein|aus.
     # make als Attrappe über ALPE_MAKE (hält den Aufruf fest; «dienst» legt BUILD/alpe-dienst an, «sperrpaket»
