@@ -164,14 +164,15 @@ try:
               and "#compdef alpe-dienst" in open(os.path.join(usr, "share", "zsh", "site-functions", "_alpe-dienst"), encoding="utf-8").read()
               and "complete -c alpe-dienst" in open(os.path.join(usr, "share", "fish", "vendor_completions.d", "alpe-dienst.fish"), encoding="utf-8").read(),
               "Vervollständigungen aus dem gebauten Dienst (bash, zsh, fish)")
-    # Mit anderem PREFIX zeigen Unit und Desktop-Datei auf den Baum unter PREFIX.
+    # Mit anderem PREFIX zeigt die Unit auf den Baum unter PREFIX. Die Desktop-Datei startet seit E4.3b «alpe start» aus
+    # dem PATH (wie Notizblock und alpe-open «alpe-dienst»); die Oberfläche löst «alpe start» selbst auf (E4.2/E4.3).
     anders = os.path.join(tmp, "wurzel-opt")
     out = make("install", "BUILD=" + bau, "DESTDIR=" + anders, "PREFIX=/opt/alpe", env=env)
     opt = os.path.join(anders, "opt", "alpe")
     check(out.returncode == 0
           and "ExecStart=/opt/alpe/bin/alpe start --session" in open(os.path.join(opt, "lib", "systemd", "user", "alpe.service"), encoding="utf-8").read()
-          and "Exec=alpe-dienst run -c /opt/alpe/share/alpe/shell" in open(os.path.join(opt, "share", "applications", appid + ".desktop"), encoding="utf-8").read(),
-          "PREFIX=/opt/alpe: ExecStart und Exec zeigen auf /opt/alpe", out)
+          and "\nExec=alpe start\n" in open(os.path.join(opt, "share", "applications", appid + ".desktop"), encoding="utf-8").read(),
+          "PREFIX=/opt/alpe: ExecStart zeigt auf /opt/alpe, die Desktop-Datei startet «alpe start»", out)
     check(all(os.path.isfile(os.path.join(usr, "share", "licenses", "alpe-shell", f)) for f in ("LICENSE", "NOTICE")),
           "/usr/share/licenses/alpe-shell/{LICENSE,NOTICE}")
     gpl_paket = os.path.join(usr, "share", "licenses", "alpe-shell", "GPL-3.0-only.txt")

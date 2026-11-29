@@ -68,8 +68,11 @@ check(namen == ["alpe-open.desktop", APPID + ".Notepad.desktop", APPID + ".deskt
 eintraege = {n: lies_ini(os.path.join(ordner, n))["Desktop Entry"] for n in namen}
 check(all(e["Icon"] == APPID and e["NoDisplay"] == "true" and e["Type"] == "Application" for e in eintraege.values()),
       "alle drei: Icon=%s, NoDisplay=true" % APPID)
-check(eintraege[APPID + ".desktop"]["Exec"] == "alpe-dienst run -c /usr/share/alpe/shell",
-      "Shell: Exec=alpe-dienst run -c /usr/share/alpe/shell (Dienst ohne eingebettete Oberfläche)")
+check(eintraege[APPID + ".desktop"]["Exec"] == "alpe start",
+      "Shell: Exec=alpe start – derselbe Weg wie ExecStart von alpe.service, mit dem Haken für 1.0 (E4.3b, Plan 0.8 Nr. 125 (1))")
+check("alpe start" in open(os.path.join(REPO, "tools", "alpe"), encoding="utf-8").read().split("start)", 1)[0]
+      and "start)" in open(os.path.join(REPO, "tools", "alpe"), encoding="utf-8").read(),
+      "tools/alpe kennt «alpe start» (Kopf und Befehl), auf den die Desktop-Datei zeigt")
 ipc = open(os.path.join(SHELL, "ShellIpc.qml"), encoding="utf-8").read()
 block = re.search(r'IpcHandler \{((?:(?!IpcHandler \{).)*?)target: "notepad"', ipc, re.S)
 check(eintraege[APPID + ".Notepad.desktop"]["Exec"] == "alpe-dienst ipc call notepad openFile %f"
