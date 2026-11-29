@@ -327,9 +327,11 @@ try:
     sperr_kopie = os.path.join(heim, ".local", "share", "plasma", "shells", "org.alpe.desktop")
     os.makedirs(sperr_kopie)
     aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active")
-    check("Entwicklungsmodus: Oberfläche aus /srv/klon/shell" in aus.stdout
+    # seit N3 (Befund zu N4): fehlt die Oberfläche aus dem Drop-in, kein ✓ «Entwicklungsmodus» neben dem ✗ darunter
+    check("Entwicklungsmodus: Oberfläche aus /srv/klon/shell" not in aus.stdout
           and "Nutzerkopie des Sperrpakets ohne Marke unter ~/.local/share/plasma/shells/org.alpe.desktop" in aus.stdout,
-          "doctor dienst: Entwicklungsmodus aus dem Drop-in, Nutzerkopie ohne Marke (aus 1.0)", aus.stdout)
+          "doctor dienst: Drop-in mit fehlender Oberfläche ohne ✓ «Entwicklungsmodus», Nutzerkopie ohne Marke (aus 1.0)",
+          aus.stdout)
     with open(os.path.join(sperr_kopie, "alpe-sperrpaket"), "w", encoding="utf-8") as handle:
         handle.write("Alpe 1.1\n")
     aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active")
@@ -355,6 +357,16 @@ try:
     aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active")
     check("eigen.conf: ALPE_DIENST=/srv/weg/alpe-dienst fehlt" in aus.stdout,
           "N4: doctor dienst prüft jeden Drop-in von alpe.service", aus.stdout)
+    # Befund zu N4 (mit N3): Hinweis je Drop-in – fremder: anpassen oder entfernen; eigener entwicklung.conf (Kopfzeile von
+    # «alpe entwicklung ein»): «alpe entwicklung ein PFAD oder alpe entwicklung aus»
+    with open(dropin, "w", encoding="utf-8") as handle:
+        handle.write("# Angelegt von «alpe entwicklung ein», entfernt von «alpe entwicklung aus» (Alpe, Plan 6.5)\n"
+                     "[Service]\nEnvironment=ALPE_SHELL_DIR=/srv/klon/shell ALPE_DIENST=%s\n" % da_bau)
+    aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active")
+    check("eigen.conf: ALPE_DIENST=/srv/weg/alpe-dienst fehlt – Drop-in anpassen oder entfernen" in aus.stdout
+          and "entwicklung.conf: ALPE_SHELL_DIR=/srv/klon/shell fehlt – alpe entwicklung ein PFAD oder alpe entwicklung aus"
+          in aus.stdout,
+          "N3/N4: doctor dienst: Hinweis je Drop-in (fremder: anpassen oder entfernen; eigener: alpe entwicklung)", aus.stdout)
     shutil.rmtree(os.path.join(heim, ".local", "share", "plasma"))
     shutil.rmtree(os.path.join(heim, ".config", "systemd"))
     # Rümpfe von doctor und den Funktionen, die es aufruft (Auflage der Prüfung zu E4.14a N1: auch cmd_ram)
@@ -645,7 +657,8 @@ try:
           [aus.stdout, aufrufe])
     aus, aufrufe = alpe("entwicklung", "ein", repo, **entw)
     soll = ("# Angelegt von «alpe entwicklung ein», entfernt von «alpe entwicklung aus» (Alpe, Plan 6.5)\n[Service]\n"
-            "Environment=ALPE_SHELL_DIR=%s/shell ALPE_DIENST=%s\n" % (os.path.realpath(repo), bau_e))
+            "Environment=ALPE_SHELL_DIR=%s/shell ALPE_DIENST=%s\nEnvironment=ALPE_DISABLE_HOT_RELOAD=0\n"
+            % (os.path.realpath(repo), bau_e))
     make_aufrufe = [a for a in aufrufe if a.startswith("make ")]
     check(aus.returncode == 0 and lies(dropin_e) == soll and os.access(bau_e, os.X_OK) and lies(bau_e) == "#!/bin/sh\necho neu\n"
           and len(make_aufrufe) == 1
@@ -657,6 +670,26 @@ try:
           "Environment=ALPE_SHELL_DIR/ALPE_DIENST; daemon-reload, kein Neustart; kein Bauordner übrig",
           [aus.stdout, lies(dropin_e), aufrufe])
     check(not os.path.exists(sperr_e), "E4.9: ohne KDE keine Nutzerkopie des Sperrpakets")
+    # N3 (Plan 0.8 Nr. 151 (2)): die Unit setzt ALPE_DISABLE_HOT_RELOAD=1, entwicklung.conf hebt es wieder auf. Wie systemd:
+    # Environment= der Unit, dann der Drop-ins in ihrer Reihenfolge, die letzte Zuweisung gilt; shell.qml schaltet Hot
+    # Reload nur bei «1» oder «true» ab.
+    def wirksam(*texte):
+        werte = {}
+        for t in texte:
+            for zeile in (t or "").splitlines():
+                if zeile.startswith("Environment="):
+                    for paar in zeile[len("Environment="):].split():
+                        k, _, v = paar.partition("=")
+                        werte[k] = v
+        return werte
+    unit_text = open(os.path.join(REPO, "packaging", "systemd", "alpe.service"), encoding="utf-8").read()
+    shell_qml = open(os.path.join(REPO, "shell", "shell.qml"), encoding="utf-8").read()
+    abschalten = re.search(r'disableHotReload: Quickshell\.env\("ALPE_DISABLE_HOT_RELOAD"\) === "1" \|\| '
+                           r'Quickshell\.env\("ALPE_DISABLE_HOT_RELOAD"\) === "true"', shell_qml)
+    check(wirksam(unit_text).get("ALPE_DISABLE_HOT_RELOAD") == "1"
+          and wirksam(unit_text, lies(dropin_e)).get("ALPE_DISABLE_HOT_RELOAD") == "0" and abschalten,
+          "N3: alpe.service schaltet Hot Reload ab, entwicklung.conf hebt den Wert wieder auf (0 = Hot Reload an)",
+          [wirksam(unit_text), wirksam(unit_text, lies(dropin_e)), bool(abschalten)])
     # doctor liest den Drop-in so, wie E4.14a ihn erwartet
     dir_doctor = re.search(r'ALPE_SHELL_DIR=([^ "]*)', lies(dropin_e) or "")
     check(dir_doctor is not None and dir_doctor.group(1) == os.path.realpath(repo) + "/shell",
@@ -755,6 +788,9 @@ try:
     aus, aufrufe = alpe("update", skript_pfad=paket_alpe, **upd)
     check(aus.returncode == 0 and aufrufe == ["paru -S alpe-shell", "einrichten "] and "alpe restart" in aus.stdout,
           "E4.10: Paket (Arch): paru -S alpe-shell, danach alpe einrichten, kein Neustart", [aus.stdout, aufrufe])
+    letzte = aus.stdout.rstrip().splitlines()[-1] if aus.stdout.strip() else ""
+    check(letzte == "Die laufende Shell lädt die neue Fassung nicht von selbst – danach: alpe restart",
+          "N3: update im Paketweg nennt zuletzt «alpe restart» (Hot Reload in alpe.service aus)", aus.stdout[-400:])
     aus, aufrufe = alpe("update", skript_pfad=paket_alpe, ATTRAPPE_PARU_FEHLER="1", **upd)
     check(aus.returncode == 1 and aufrufe == ["paru -S alpe-shell"], "E4.10: paru scheitert: kein einrichten, Rückgabewert 1", aufrufe)
     aus, aufrufe = alpe("update", skript_pfad=paket_alpe, ATTRAPPE_EINRICHTEN="1", **upd)

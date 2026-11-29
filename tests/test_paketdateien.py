@@ -53,6 +53,9 @@ check({"QS_DISABLE_CRASH_HANDLER=1", "MALLOC_ARENA_MAX=2"} <= set(umgebung), "Un
 session = open(os.path.join(SHELL, "Services", "SessionService.qml"), encoding="utf-8").read()
 check("ALPE_SHELL_ARENA=1" in umgebung and 'Quickshell.env("ALPE_SHELL_ARENA") === "1"' in session,
       "Unit: ALPE_SHELL_ARENA=1 – die Shell gibt MALLOC_ARENA_MAX nicht an gestartete Programme weiter (wie 1.0)")
+# N3 (Plan 0.8 Nr. 101, 151 (2)): kein Hot Reload aus alpe.service – eine Paketaktualisierung ersetzt den laufenden Baum
+check("ALPE_DISABLE_HOT_RELOAD=1" in umgebung,
+      "Unit: ALPE_DISABLE_HOT_RELOAD=1 – die Shell lädt einen halb ersetzten Baum nicht nach (Nr. 151 (2))")
 check(unit["Service"]["ExecStart"] == "/usr/bin/alpe start --session", "Unit: ExecStart=/usr/bin/alpe start --session")
 check(unit["Service"].get("RestartPreventExitStatus") == "78" and unit["Service"]["Restart"] == "on-failure",
       "Unit: RestartPreventExitStatus=78 – «alpe start» ohne übernommene Einstellungen von 1.0 startet nicht neu (E4.3)")

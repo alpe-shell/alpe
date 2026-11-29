@@ -171,20 +171,27 @@ doctor_dienst() {
     dropin="$konf/systemd/user/alpe.service.d/entwicklung.conf"
     if [ -f "$dropin" ]; then
         dir="$(sed -n 's/.*ALPE_SHELL_DIR=\([^ "]*\).*/\1/p' "$dropin" | head -1)"
-        ok "Entwicklungsmodus: Oberfläche aus ${dir:-?} (zurück: alpe entwicklung aus)"
+        # fehlt die Oberfläche, meldet das die Prüfung darunter (Befund zu N4: kein ✓ neben dem ✗)
+        [ -n "$dir" ] && [ ! -f "$dir/shell.qml" ] || ok "Entwicklungsmodus: Oberfläche aus ${dir:-?} (zurück: alpe entwicklung aus)"
     fi
     # N4 (Plan 0.8 Nr. 151 (4)): ein Drop-in von alpe.service, dessen ALPE_DIENST oder ALPE_SHELL_DIR nicht existiert,
     # liesse «alpe start» scheitern (etwa nach «alpe entfernen» oder einem gelöschten Repository)
-    local d var wert
+    local d var wert rat
     for d in "$konf/systemd/user/alpe.service.d"/*.conf; do
         [ -f "$d" ] || continue
+        # Hinweis je Drop-in: den eigenen nimmt «alpe entwicklung» zurück, einen fremden nicht (Befund zu N4)
+        if [ "${d##*/}" = entwicklung.conf ] && [ "$(head -1 "$d")" = "$ENTW_KOPF" ]; then
+            rat="alpe entwicklung ein PFAD oder alpe entwicklung aus"
+        else
+            rat="Drop-in anpassen oder entfernen, dann systemctl --user daemon-reload"
+        fi
         for var in ALPE_DIENST ALPE_SHELL_DIR; do
             wert="$(sed -n "s/^Environment=.*$var=\\([^ \"]*\\).*/\\1/p" "$d" | tail -1)"
             [ -n "$wert" ] || continue
             if [ "$var" = ALPE_DIENST ] && [ ! -x "$wert" ]; then
-                bad "Drop-in ${d/#"$HOME"/\~}: ALPE_DIENST=$wert fehlt – alpe entwicklung ein PFAD oder alpe entwicklung aus"
+                bad "Drop-in ${d/#"$HOME"/\~}: ALPE_DIENST=$wert fehlt – $rat"
             elif [ "$var" = ALPE_SHELL_DIR ] && [ ! -f "$wert/shell.qml" ]; then
-                bad "Drop-in ${d/#"$HOME"/\~}: ALPE_SHELL_DIR=$wert fehlt – alpe entwicklung ein PFAD oder alpe entwicklung aus"
+                bad "Drop-in ${d/#"$HOME"/\~}: ALPE_SHELL_DIR=$wert fehlt – $rat"
             fi
         done
     done
@@ -397,7 +404,8 @@ update_paket() {
     fi
     say "== alpe einrichten"
     bash "$ALPE_DIR/tools/einrichten.sh" || { say "«alpe einrichten» meldete einen Fehler (oben) – das Paket ist aktualisiert."; exit 1; }
-    say "Neue Fassung wirksam nach «alpe restart»."
+    # N3 (Plan 0.8 Nr. 151 (2)): alpe.service lädt den ersetzten Baum nicht selbst nach (ALPE_DISABLE_HOT_RELOAD=1)
+    say "Die laufende Shell lädt die neue Fassung nicht von selbst – danach: alpe restart"
 }
 
 cmd_update() {
@@ -600,7 +608,9 @@ entwicklung_ein() {
     ok "Dienst: $ENTW_DIENST"
     case "${XDG_CURRENT_DESKTOP:-}" in *KDE*|*kwin*|*KWIN*) entwicklung_sperrpaket "$repo" ;; esac
     mkdir -p "$(dirname "$ENTW_DROPIN")" || exit 1
-    printf '%s\n[Service]\nEnvironment=ALPE_SHELL_DIR=%s ALPE_DIENST=%s\n' "$ENTW_KOPF" "$repo/shell" "$ENTW_DIENST" \
+    # N3 (Plan 0.8 Nr. 151 (2)): die Unit setzt ALPE_DISABLE_HOT_RELOAD=1, im Entwicklungsmodus gilt wieder Hot Reload
+    printf '%s\n[Service]\nEnvironment=ALPE_SHELL_DIR=%s ALPE_DIENST=%s\nEnvironment=ALPE_DISABLE_HOT_RELOAD=0\n' \
+        "$ENTW_KOPF" "$repo/shell" "$ENTW_DIENST" \
         >"$ENTW_DROPIN.neu" && mv -f "$ENTW_DROPIN.neu" "$ENTW_DROPIN" || exit 1
     "$SYSTEMCTL" --user daemon-reload >/dev/null 2>&1 || warn "systemctl --user daemon-reload ging nicht – bitte von Hand"
     if [ -n "${ENTW_AUS_UPDATE:-}" ]; then
