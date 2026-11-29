@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Alpe: Umzug 1.0 → 1.1 (F1; Plan 7, 7.9, 7.10, 0.8 Nr. 152).
 
-    python3 tests/test_umzug.py
+    bash tools/test.sh                      (gibt dem Test ein eigenes Temp-HOME)
+    env HOME="$(mktemp -d)" python3 tests/test_umzug.py
 
 Nie gegen das laufende System. Als Erstes, bevor irgendetwas angelegt wird, prüft der Test sein eigenes HOME: Liegt es
 nicht unter einem Temp-Ordner oder ist es das echte Home (bzw. liegt darin), bricht er mit Rückgabewert 2 ab (Auftrag
@@ -91,15 +92,20 @@ try:
     check(probe.returncode == 2 and "ABBRUCH" in probe.stdout and "weiter" not in probe.stdout,
           "Wächter: mit dem echten Home bricht der Lauf sofort ab (Rückgabewert 2), bevor etwas geschieht",
           probe.stdout + probe.stderr)
+    # Fallen unter den echten Namen – vor jedem Kindprozess angelegt, auch für die Selbstprobe (Auftrag 2.2)
+    fallen = os.path.join(tmp, "fallen")
+    fallen_protokoll = os.path.join(tmp, "fallen.txt")
+    baeume.fallen_anlegen(fallen, fallen_protokoll)
     # Der Test selbst mit dem echten Home (bzw. einem HOME ausserhalb des Temp-Ordners): Abbruch als Erstes, nichts angelegt
     vorher_temp = sorted(n for n in os.listdir(baeume.TEMP) if n.startswith("alpe-test-umzug-"))
     for fremd in (echt, "/var/empty"):
         selbst = subprocess.run([sys.executable, "-I", os.path.abspath(__file__)], capture_output=True, text=True,
-                                timeout=30, env={"HOME": fremd, "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8",
-                                                 "ALPE_UMZUG_SELBSTPROBE": "1"})
+                                timeout=30, env={"HOME": fremd, "PATH": fallen + os.pathsep + "/usr/bin:/bin",
+                                                 "LANG": "C.UTF-8", "ALPE_UMZUG_SELBSTPROBE": "1"})
         check(selbst.returncode == 2 and selbst.stdout.startswith("ABBRUCH") and "ok    " not in selbst.stdout
-              and sorted(n for n in os.listdir(baeume.TEMP) if n.startswith("alpe-test-umzug-")) == vorher_temp,
-              "Test mit HOME=%s: bricht als Erstes ab (Rückgabewert 2), legt nichts an" % fremd,
+              and sorted(n for n in os.listdir(baeume.TEMP) if n.startswith("alpe-test-umzug-")) == vorher_temp
+              and not os.path.exists(fallen_protokoll),
+              "Test mit HOME=%s: bricht als Erstes ab (Rückgabewert 2), legt nichts an, ruft nichts" % fremd,
               selbst.stdout + selbst.stderr)
 
     # --- Attrappen -----------------------------------------------------------------------------------------------
@@ -118,9 +124,6 @@ try:
           (a1.stdout, a2.stdout, a2.returncode))
 
     # --- Aufbau ohne fremde Programme ----------------------------------------------------------------------------
-    fallen = os.path.join(tmp, "fallen")
-    fallen_protokoll = os.path.join(tmp, "fallen.txt")
-    baeume.fallen_anlegen(fallen, fallen_protokoll)
     falle = subprocess.run(["systemctl", "--version"], capture_output=True, text=True, timeout=30,
                            env={"PATH": fallen + os.pathsep + "/usr/bin:/bin"})
     check(falle.returncode == 97 and "FALLE: systemctl --version" in open(fallen_protokoll, encoding="utf-8").read(),
@@ -289,6 +292,231 @@ try:
     zeile = os.path.join(kde, zeile_rel)
     probe_aenderung("Verweis statt Datei", lambda: (os.remove(zeile), os.symlink("/dev/null", zeile)), "geändert (Art",
                     zeile_rel)
+
+    # ==== F1.1: Grundgerüst tools/umzug.py (Schritt 1 «Prüfen», Protokoll, Sperre, Fortsetzen, Generationen) ======
+    import fcntl
+    import importlib.util
+
+    UMZUG = os.path.join(REPO, "tools", "umzug.py")
+    spec = importlib.util.spec_from_file_location("umzug_werkzeug", UMZUG)
+    werkzeug = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(werkzeug)
+    attrappen_vorher = open(attrappen_protokoll, encoding="utf-8").read()
+    wurzel = os.path.join(tmp, "wurzel")                       # Dateien des Pakets alpe-shell (Plan 7.2 Schritt 3)
+    for p in ("usr/bin/alpe", "usr/lib/systemd/user/alpe.service"):
+        baeume.datei(wurzel, p, "Attrappe des Pakets\n")
+    heime = []
+
+    def baum(art, mit_umzug_ordner=True):
+        heim = baeume.neues_heim("alpe-test-umzug-f11-%s-" % art)
+        heime.append(heim)
+        sich = (baeume.baue_kde if art == "kde" else baeume.baue_hyprland)(heim, mit_umzug_ordner=mit_umzug_ordner)
+        return heim, sich
+
+    def lauf(heim, desktop, *args, extra=None, ueber_alpe=False):
+        """Ein Lauf des Umzugs – prüft als Erstes, dass HEIM unter dem Temp-Ordner liegt (sonst Abbruch, rc 2)."""
+        baeume.heim_pruefen(heim)
+        zusatz = dict(attrappen)
+        zusatz.update({"ALPE_UMZUG_NUR_TEMP": "1", "ALPE_UMZUG_WURZEL": wurzel})
+        zusatz.update(extra or {})
+        env = baeume.umgebung(heim, desktop, pfad_vorne=[fallen], extra=zusatz)
+        befehl = (["bash", os.path.join(REPO, "tools", "alpe"), "umzug"] if ueber_alpe else [sys.executable, "-I", UMZUG])
+        return subprocess.run(befehl + list(args), capture_output=True, text=True, timeout=120, env=env,
+                              stdin=subprocess.DEVNULL, cwd=heim)
+
+    def ohne_eigene(st):
+        """Stand ohne die eigenen Dateien des Umzugs unter umzug-1.1/ (Ausnahme der Schutzliste, Plan 7.10)."""
+        aus = {}
+        for k, v in st.items():
+            if k == ".config/alpe/umzug-1.1" or (k.startswith(".config/alpe/umzug-1.1/")
+                                                 and k != ".config/alpe/umzug-1.1/notiz-des-nutzers.txt"):
+                continue
+            aus[k] = v
+        return aus
+
+    def protokoll(heim, gen=""):
+        with open(os.path.join(heim, ".config/alpe/umzug-1.1", gen, "protokoll.json"), encoding="utf-8") as handle:
+            return json.load(handle)
+
+    # Schutzliste: eine Stelle im Werkzeug, gleich der Erwartung aus Plan 7.10
+    check(tuple(werkzeug.SCHUTZ_NAMEN) == tuple(baeume.SCHUTZ_NAMEN),
+          "Schutzliste im Werkzeug gleich der Liste aus Plan 7.10 (%d Namen)" % len(werkzeug.SCHUTZ_NAMEN),
+          sorted(set(werkzeug.SCHUTZ_NAMEN) ^ set(baeume.SCHUTZ_NAMEN)))
+    alle_sich = sorted(set(kde_sich) | set(hyp_sich))
+    check(all(werkzeug.ist_geschuetzt(s) and werkzeug.ist_geschuetzt(s + "/innen/datei") for s in alle_sich),
+          "Schutzliste: jede Sicherung beider Bäume und alles darunter gilt als geschützt (%d)" % len(alle_sich),
+          [s for s in alle_sich if not werkzeug.ist_geschuetzt(s)])
+    frei_von_schutz = (".config/dms/settings.json", ".config/alpe/aus", ".local/bin/alpe", ".config/hypr/dms/binds.lua",
+                       ".config/hypr/hyprlock.conf", ".config/kitty/kitty.conf", ".local/state/dms/session.json")
+    check(not any(werkzeug.ist_geschuetzt(s) for s in frei_von_schutz),
+          "Schutzliste: gewöhnliche Dateien von 1.0 sind nicht geschützt",
+          [s for s in frei_von_schutz if werkzeug.ist_geschuetzt(s)])
+
+    # Ohne Einrichtung von 1.0: nichts zu tun, nichts geschrieben
+    leer = baeume.neues_heim("alpe-test-umzug-f11-leer-")
+    heime.append(leer)
+    st0 = baeume.stand(leer)
+    r1, r2 = lauf(leer, "KDE", "--check"), lauf(leer, "KDE")
+    check(r1.returncode == 0 and r2.returncode == 0 and "Keine Einrichtung von Alpe 1.0" in r1.stdout + r2.stdout
+          and baeume.unterschiede(st0, baeume.stand(leer)) == [],
+          "ohne 1.0: Probelauf und Umzug melden «nichts umzuziehen», Rückgabewert 0, nichts geschrieben", r1.stdout + r2.stdout)
+
+    # Probelauf und Schritt 1 auf beiden Bäumen; der Probelauf lässt den ganzen Baum unverändert (auch mtime)
+    for art, desktop, name in (("kde", "KDE", "KDE Plasma mit KWin"), ("hyprland", "Hyprland", "Hyprland")):
+        heim, sich = baum(art)
+        st0 = baeume.stand(heim)
+        pr = lauf(heim, desktop, "--check")
+        check(pr.returncode == 0 and "System: %s" % name in pr.stdout and "Schritt 1 – Prüfen: offen" in pr.stdout
+              and "Drop-ins an der Unit von 1.0" in pr.stdout and "Paket alpe-shell: installiert" in pr.stdout
+              and baeume.unterschiede(st0, baeume.stand(heim)) == [],
+              "%s: Probelauf zeigt System, Funde, Paket, Schritte und ändert nichts (ganzer Baum, auch mtime)" % art,
+              pr.stdout + pr.stderr + str(baeume.unterschiede(st0, baeume.stand(heim))))
+        ohne_desktop = lauf(heim, "", "--check")
+        check("System: %s" % name in ohne_desktop.stdout,
+              "%s: ohne XDG_CURRENT_DESKTOP erkennt der Umzug das System am wants-Verweis von dms.service" % art)
+        ru = lauf(heim, desktop)
+        st1 = baeume.stand(heim)
+        p = protokoll(heim) if ru.returncode == 0 else {}
+        check(ru.returncode == 0 and "Schritt 1 – Prüfen: fertig" in ru.stdout
+              and p.get("schritte", {}).get("pruefen", {}).get("status") == "fertig"
+              and p["schritte"]["pruefen"]["daten"]["system"] == art and p.get("status") == "laeuft",
+              "%s: Schritt 1 läuft, Protokoll ~/.config/alpe/umzug-1.1/protokoll.json mit «fertig»" % art,
+              ru.stdout + ru.stderr)
+        check(baeume.unterschiede(ohne_eigene(st0), ohne_eigene(st1)) == [],
+              "%s: nach Schritt 1 ist der Baum unverändert bis auf die eigenen Dateien unter umzug-1.1/ (Sicherungen "
+              "samt notiz-des-nutzers.txt bytegleich, gleicher Inode, gleiche mtime)" % art,
+              baeume.unterschiede(ohne_eigene(st0), ohne_eigene(st1)))
+        check(sorted(os.listdir(os.path.join(heim, ".config/alpe/umzug-1.1")))
+              == ["notiz-des-nutzers.txt", "protokoll.json", "sperre"],
+              "%s: unter umzug-1.1/ nur eigene Dateien (protokoll.json, sperre) neben dem Bestehenden, keine Temp-Reste" % art,
+              os.listdir(os.path.join(heim, ".config/alpe/umzug-1.1")))
+        pr2 = lauf(heim, desktop, "--check")
+        nochmal = lauf(heim, desktop)
+        check(pr2.returncode == 0 and "Schritt 1 – Prüfen: fertig" in pr2.stdout and nochmal.returncode == 0
+              and "schon erledigt" in nochmal.stdout and baeume.unterschiede(st1, baeume.stand(heim)) == [],
+              "%s: Probelauf und zweiter Lauf nach dem Umzug ändern nichts (fertiger Schritt läuft nicht noch einmal)" % art,
+              nochmal.stdout + str(baeume.unterschiede(st1, baeume.stand(heim))))
+
+    # Probelauf beim ersten Umzug (kein umzug-1.1/): legt auch den Ordner nicht an
+    for art, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
+        heim, sich = baum(art, mit_umzug_ordner=False)
+        st0 = baeume.stand(heim)
+        pr = lauf(heim, desktop, "--check")
+        check(pr.returncode == 0 and not os.path.lexists(os.path.join(heim, ".config/alpe/umzug-1.1"))
+              and baeume.unterschiede(st0, baeume.stand(heim)) == [],
+              "%s, erster Umzug: Probelauf ändert nichts, legt umzug-1.1/ nicht an" % art,
+              baeume.unterschiede(st0, baeume.stand(heim)))
+
+    # Platz zu knapp: Schritt 1 hält an (Status im Protokoll), der nächste Aufruf setzt fort
+    heim, sich = baum("kde")
+    knapp = lauf(heim, "KDE", extra={"ALPE_UMZUG_FREI": "1000"})
+    check(knapp.returncode == 1 and "zu wenig Platz" in knapp.stdout
+          and protokoll(heim)["schritte"]["pruefen"]["status"] == "fehler",
+          "zu wenig Platz: Rückgabewert 1, Schritt 1 im Protokoll «angehalten»", knapp.stdout)
+    weiter = lauf(heim, "KDE")
+    check(weiter.returncode == 0 and protokoll(heim)["schritte"]["pruefen"]["status"] == "fertig"
+          and "meldung" not in protokoll(heim)["schritte"]["pruefen"],
+          "danach setzt «alpe umzug» fort und Schritt 1 wird fertig", weiter.stdout)
+
+    # Sperre: genau eine (umzug-1.1/sperre); hält ein anderer Lauf sie, bricht der zweite ab, der Probelauf meldet es
+    sperre = os.open(os.path.join(heim, ".config/alpe/umzug-1.1/sperre"), os.O_RDWR)
+    fcntl.flock(sperre, fcntl.LOCK_EX)
+    try:
+        st1 = baeume.stand(heim)
+        gesperrt = lauf(heim, "KDE")
+        pr = lauf(heim, "KDE", "--check")
+        zr = lauf(heim, "KDE", "--zurueck")
+        check(gesperrt.returncode == 75 and "anderer Umzug läuft" in gesperrt.stdout and zr.returncode == 75
+              and pr.returncode == 0 and "Ein Umzug läuft gerade" in pr.stdout
+              and baeume.unterschiede(st1, baeume.stand(heim)) == [],
+              "Sperre gehalten: Umzug und Rückweg brechen mit 75 ab, der Probelauf meldet den Lauf; nichts geändert",
+              gesperrt.stdout + pr.stdout + zr.stdout)
+    finally:
+        os.close(sperre)
+
+    # Abbruch an jeder Stelle: der nächste Aufruf setzt fort, ohne Temp-Reste, Sicherungen unverändert
+    stellen = 0
+    for n in range(1, 40):
+        heim, sich = baum("hyprland", mit_umzug_ordner=(n % 2 == 0))
+        st_sich = baeume.stand(heim, sich)
+        ab = lauf(heim, "Hyprland", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode == 0:
+            break
+        stellen += 1
+        fort = lauf(heim, "Hyprland")
+        reste = [x for x in os.listdir(os.path.join(heim, ".config/alpe/umzug-1.1")) if x.endswith(".neu")]
+        check(ab.returncode == 99 and fort.returncode == 0
+              and protokoll(heim)["schritte"]["pruefen"]["status"] == "fertig" and not reste
+              and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+              "Abbruch an Stelle %d (%s): der nächste Aufruf setzt fort, Schritt 1 fertig, keine Temp-Reste, "
+              "Sicherungen unverändert" % (n, ab.stdout.strip().splitlines()[-1] if ab.stdout.strip() else "?"),
+              ab.stdout + fort.stdout + str(reste))
+    check(stellen >= 4, "Abbruchstellen im Ablauf von Schritt 1 erzwungen: %d" % stellen)
+
+    # Rückweg und Generationen (Nr. 152 (12)): Rückweg nimmt Schritt 1 zurück, ein neuer Umzug legt eine zweite
+    # Generation an, die erste bleibt unverändert; die Sperre bleibt die eine unter umzug-1.1/
+    heim, sich = baum("kde")
+    st0 = baeume.stand(heim)
+    lauf(heim, "KDE")
+    st1 = baeume.stand(heim)
+    zc = lauf(heim, "KDE", "--zurueck", "--check")
+    check(zc.returncode == 0 and "würde zurückgenommen" in zc.stdout and baeume.unterschiede(st1, baeume.stand(heim)) == [],
+          "Rückweg mit --check: zeigt nur, ändert nichts", zc.stdout)
+    zr = lauf(heim, "KDE", "--zurueck")
+    p1 = protokoll(heim)
+    check(zr.returncode == 0 and p1["status"] == "zurueckgenommen"
+          and p1["schritte"]["pruefen"]["status"] == "zurueckgenommen"
+          and baeume.unterschiede(ohne_eigene(st0), ohne_eigene(baeume.stand(heim))) == [],
+          "Rückweg: Schritt 1 zurückgenommen, Baum wie vorher bis auf die eigenen Dateien des Umzugs (Plan 7.7)",
+          zr.stdout + str(baeume.unterschiede(ohne_eigene(st0), ohne_eigene(baeume.stand(heim)))))
+    erste = baeume.stand(heim, [".config/alpe/umzug-1.1/protokoll.json"])
+    zweit = lauf(heim, "KDE")
+    gens = sorted(n for n in os.listdir(os.path.join(heim, ".config/alpe/umzug-1.1"))
+                  if os.path.isfile(os.path.join(heim, ".config/alpe/umzug-1.1", n, "protokoll.json")))
+    check(zweit.returncode == 0 and "Neue Generation" in zweit.stdout and len(gens) == 1
+          and protokoll(heim, gens[0] if gens else "")["schritte"]["pruefen"]["status"] == "fertig"
+          and baeume.unterschiede(erste, baeume.stand(heim, [".config/alpe/umzug-1.1/protokoll.json"])) == []
+          and not any(os.path.exists(os.path.join(heim, ".config/alpe/umzug-1.1", g, "sperre")) for g in gens),
+          "neuer Umzug nach dem Rückweg: zweite Generation umzug-1.1/<Zeitstempel>/, die erste unverändert, eine Sperre",
+          zweit.stdout + str(gens))
+    zr2 = lauf(heim, "KDE", "--zurueck")
+    dritt = lauf(heim, "KDE")
+    gens2 = sorted(n for n in os.listdir(os.path.join(heim, ".config/alpe/umzug-1.1"))
+                   if os.path.isfile(os.path.join(heim, ".config/alpe/umzug-1.1", n, "protokoll.json")))
+    check(zr2.returncode == 0 and gens and protokoll(heim, gens[0])["status"] == "zurueckgenommen" and dritt.returncode == 0
+          and len(gens2) == 2 and baeume.unterschiede(erste, baeume.stand(heim, [".config/alpe/umzug-1.1/protokoll.json"])) == [],
+          "zweiter Rückweg nimmt die jüngste Generation zurück, ein dritter Umzug legt eine dritte an", gens2)
+    leer_zr = lauf(leer, "KDE", "--zurueck")
+    check(leer_zr.returncode == 1 and "Kein Umzug zum Zurücknehmen" in leer_zr.stdout,
+          "Rückweg ohne Umzug: Rückgabewert 1, nichts geändert")
+
+    # Noch nicht verfügbare Teile, Wächter im Werkzeug, Aufruf über «alpe umzug», Makefile
+    heim, sich = baum("kde")
+    st0 = baeume.stand(heim)
+    nd, af = lauf(heim, "KDE", "--nur-dateien"), lauf(heim, "KDE", "aufraeumen")
+    check(nd.returncode == 3 and af.returncode == 3 and baeume.unterschiede(st0, baeume.stand(heim)) == [],
+          "--nur-dateien und aufraeumen: noch nicht verfügbar (Rückgabewert 3, «alpe start» endet dann mit 78), nichts geändert",
+          nd.stdout + af.stdout)
+    nur_temp = subprocess.run([sys.executable, "-I", UMZUG, "--check"], capture_output=True, text=True, timeout=30,
+                              stdin=subprocess.DEVNULL, env={"HOME": "/var/empty", "ALPE_UMZUG_NUR_TEMP": "1",
+                                                             "PATH": fallen + os.pathsep + "/usr/bin:/bin"})
+    check(nur_temp.returncode == 2 and "ABBRUCH" in nur_temp.stdout,
+          "Werkzeug mit ALPE_UMZUG_NUR_TEMP und HOME ausserhalb des Temp-Ordners: Abbruch (Rückgabewert 2)", nur_temp.stdout)
+    ueber = lauf(heim, "KDE", "--check", ueber_alpe=True)
+    check(ueber.returncode == 0 and ueber.stdout == lauf(heim, "KDE", "--check").stdout,
+          "«alpe umzug --check» ruft tools/umzug.py auf", ueber.stdout + ueber.stderr)
+    with open(os.path.join(REPO, "Makefile"), encoding="utf-8") as handle:
+        make = handle.read()
+    check("umzug.py" in make.split("TOOLS :=", 1)[1].split("\n\n", 1)[0],
+          "Makefile: tools/umzug.py in TOOLS (kommt ins Paket, Nr. 150 (8))")
+    with open(os.path.join(REPO, "tools", "alpe"), encoding="utf-8") as handle:
+        check("#   alpe umzug" in handle.read(), "tools/alpe: «alpe umzug» in der Hilfe")
+
+    check(not os.path.exists(fallen_protokoll) and open(attrappen_protokoll, encoding="utf-8").read() == attrappen_vorher,
+          "F1.1: kein fremdes Programm aufgerufen (keine Falle, keine Attrappe)",
+          open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")
+    for h in heime:
+        shutil.rmtree(h, ignore_errors=True)
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
     for art in ("kde", "hyprland"):

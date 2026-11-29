@@ -100,7 +100,9 @@ def umgebung(heim, desktop, pfad_vorne=(), extra=None):
     return env
 
 
-# Attrappen: Name des Programms → ALPE_*-Variable, über die das Werkzeug es aufruft (wie tools/alpe, tools/entfernen.sh)
+# Attrappen: Name des Programms → ALPE_*-Variable, über die tools/umzug.py es aufruft (dieselben Namen wie in tools/alpe
+# und tools/entfernen.sh, wo es sie gibt; ALPE_BUSCTL und ALPE_HYPRCTL neu für den Umzug, ALPE_KREADCONFIG wie in
+# tools/kde-sitzung.sh; ALPE_LOGINCTL, ALPE_JOURNALCTL, ALPE_SYSTEMD_RUN kommen dazu, sobald der Umzug sie braucht)
 ATTRAPPEN = {"systemctl": "ALPE_SYSTEMCTL", "kwriteconfig6": "ALPE_KWRITECONFIG", "kreadconfig6": "ALPE_KREADCONFIG",
              "busctl": "ALPE_BUSCTL", "qdbus6": "ALPE_QDBUS", "pacman": "ALPE_PACMAN", "paru": "ALPE_PARU",
              "dnf": "ALPE_DNF", "rpm": "ALPE_RPM", "hyprctl": "ALPE_HYPRCTL", "sudo": "ALPE_SUDO"}

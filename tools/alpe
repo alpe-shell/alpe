@@ -24,6 +24,8 @@
 #   alpe entwicklung ein [PFAD] | aus
 #                           Entwicklungsmodus: Dienst aus dem Repository bauen, Oberfläche von dort (nach «alpe restart»)
 #   alpe einrichten [--check] Alpe für diesen Benutzer einrichten (Plugins, Sperrbildschirm …; schaltet nie um)
+#   alpe umzug [--check|--zurueck]
+#                           Umzug von Alpe 1.0 auf 1.1 (fortsetzbar; --check: nur zeigen; --zurueck: Rückweg)
 #   alpe entfernen [--alles] Alpe entfernen (--alles: auch Einstellungen und ~/alpe; Pakete nur gezeigt; --check)
 #   alpe help               diese Übersicht
 set -uo pipefail
@@ -660,6 +662,8 @@ kde) shift; exec bash "$ALPE_DIR/tools/kde-sitzung.sh" "$@" ;;
 kuerzel) shift; ALPE_SHELL_DIR="$SHELL_DIR" exec python3 "$ALPE_DIR/tools/kuerzel.py" "$@" ;;
 entfernen) shift; ALPE_SHELL_DIR="$SHELL_DIR" exec bash "$ALPE_DIR/tools/entfernen.sh" "$@" ;;
 einrichten) shift; ALPE_SHELL_DIR="$SHELL_DIR" exec bash "$ALPE_DIR/tools/einrichten.sh" "$@" ;;
+# F1.1 (Plan 7, 7.10): Umzug von 1.0 auf 1.1 – den vollen Umzug löst nur dieser Befehl aus (0.8 Nr. 152 (2))
+umzug) shift; exec python3 "$ALPE_DIR/tools/umzug.py" "$@" ;;
 design) shift; ALPE_SHELL_DIR="$SHELL_DIR" exec python3 "$ALPE_DIR/tools/design.py" "$@" ;;
 # E4.3 (Plan 6.6, 0.8 Nr. 100, 125 (1)): «alpe start» geht per exec in «alpe-dienst -c <Oberfläche> run ARGS» über –
 # gleiche PID, sonst passte NotifyAccess=main in alpe.service nicht. Den Pfad löst «alpe-dienst shell-path» auf wie doctor

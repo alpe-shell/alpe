@@ -252,9 +252,19 @@ try:
     if os.path.exists(neue_settings):
         gerettet = open(neue_settings, encoding="utf-8").read()
         os.remove(neue_settings)
-    pid, rc, stdout, aufrufe = start("--session")
+    # Ohne tools/umzug.py (eigener Baum nur mit tools/alpe): Abbruch mit Hinweis auf «alpe umzug»
+    baum_ohne = os.path.join(tmp, "baum-ohne-umzug")
+    os.makedirs(os.path.join(baum_ohne, "tools"))
+    shutil.copy2(ALPE, os.path.join(baum_ohne, "tools", "alpe"))
+    pid, rc, stdout, aufrufe = start("--session", skript_pfad=os.path.join(baum_ohne, "tools", "alpe"))
     check(rc == 78 and aufrufe == [] and "zuerst «alpe umzug»" in stdout,
-          "start mit Einstellungen von 1.0, ~/.config/alpe ohne settings.json (Nr. 100): Abbruch mit rc 78, kein run",
+          "start mit Einstellungen von 1.0, ~/.config/alpe ohne settings.json (Nr. 100), ohne tools/umzug.py: Abbruch "
+          "mit rc 78, kein run", [rc, aufrufe, stdout])
+    # Mit dem echten tools/umzug.py des Repositorys (F1.1: «--nur-dateien» kommt erst mit F1.3, endet mit 3): rc 78
+    pid, rc, stdout, aufrufe = start("--session")
+    check(rc == 78 and aufrufe == [] and "Umzug der Einstellungen von 1.0 gescheitert" in stdout
+          and not os.path.exists(neue_settings),
+          "start mit Einstellungen von 1.0 und dem echten tools/umzug.py (vor F1.3): Abbruch mit rc 78, kein run",
           [rc, aufrufe, stdout])
     # Mit dem Umzug (tools/umzug.py im eigenen Baum): erst «--nur-dateien», dann der Start; scheitert er: rc 78
     baum_start = os.path.join(tmp, "baum-start")

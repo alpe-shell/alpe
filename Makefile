@@ -42,7 +42,7 @@ SHARE := $(DESTDIR)$(PREFIX)/share/alpe
 # Entwicklungsskripte (test.sh, test-commit.sh, node-tests.py, namen-*, werte-*, neue-dateien-pruefen.sh,
 # release-pruefen.sh, standbild.py, build-basemap.py, radar-probe.py, backend.sh) kommen nicht ins Paket.
 TOOLS := alpe activate-plugins.py design.py einrichten.sh entfernen.sh fastfetch.py hyprlock2qml.py kde-sitzung.sh \
-	kopfleiste.py kuerzel.py lockscreen.sh maclock.sh titelleisten.py
+	kopfleiste.py kuerzel.py lockscreen.sh maclock.sh titelleisten.py umzug.py
 
 # Was aus shell/ und plugins/ nicht ins Paket gehört: Tests und Testdaten (dieselbe Liste wie beim Einbetten,
 # core/shell-test-excludes.txt), Werkzeuge der Entwicklung, Zwischendateien.
