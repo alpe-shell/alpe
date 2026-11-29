@@ -45,7 +45,7 @@ SCHUTZ_NAMEN = (
 # Fremde Programme, die der Umzug nie selbst erreichen darf (wie der Fallenordner der Nachtläufe, dazu kquitapp6)
 FALLEN_NAMEN = ("systemctl", "systemd-run", "journalctl", "loginctl", "busctl", "qdbus6", "kwriteconfig6",
                 "kreadconfig6", "pacman", "paru", "dnf", "rpm", "sudo", "pkexec", "hyprctl", "plasmashell", "kquitapp6",
-                "make", "go")
+                "make", "go", "yay", "dnf5", "makepkg", "run0")
 
 
 def echtes_home():
@@ -279,6 +279,17 @@ def _gemeinsam(heim, art, mit_umzug_ordner):
           "[templates.eigene]\ninput_path = \"~/.config/matugen/templates/eigene.conf\"\n"
           "output_path = \"~/.config/beispielprogramm/farben.conf\"\n")
     datei(heim, ".config/matugen/templates/eigene.conf", "akzent = {{dank16.color4}}\n")
+    # weitere Ausgabedateien unter den alten Namen (core/internal/matugen/altnamen.go) samt Einbindung (Plan 7.6)
+    datei(heim, ".config/alacritty/alacritty.toml", "[general]\nimport = [\"~/.config/alacritty/dank-theme.toml\"]\n")
+    datei(heim, ".config/alacritty/dank-theme.toml", "[colors.primary]\nbackground = \"#1e1e2e\"\n")
+    datei(heim, ".config/ghostty/config", "theme = dankcolors\n")
+    datei(heim, ".config/ghostty/themes/dankcolors", "background = 1e1e2e\n")
+    datei(heim, ".config/zed/settings.json", '{"theme": {"light": "Dynamic Base16 DankShell", "dark": "Dynamic Base16 DankShell"}}\n')
+    datei(heim, ".config/zed/themes/dank-zed-theme.json", '{"name": "Dynamic Base16 DankShell"}\n')
+    datei(heim, ".config/emacs/init.el", "(load-theme 'dank-emacs t)\n")
+    datei(heim, ".config/emacs/themes/dank-emacs-theme.el", "(deftheme dank-emacs)\n")
+    datei(heim, ".local/share/fcitx5/themes/dms/theme.conf", "[Metadata]\nName=DMS\n")
+    datei(heim, ".cache/wal/dank-pywalfox.json", '{"wallpaper": ""}\n')
     datei(heim, ".config/kitty/dank-theme.conf", "foreground #e0e0e0\n")
     datei(heim, ".config/kitty/dank-tabs.conf", "tab_bar_style powerline\n")
     datei(heim, ".config/mimeapps.list", "[Default Applications]\napplication/zip=dms-open.desktop\n")

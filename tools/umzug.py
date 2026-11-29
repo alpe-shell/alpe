@@ -9,7 +9,8 @@
     Option --jetzt             Units sofort umschalten (nur an einem Terminal und nach Rückfrage; kommt mit F1.7)
 
 Aufbau (Plan 7.10): ein Schritt je Funktion mit Probelauf (probe), Ausführung (aus) und Rückweg (zurueck). Das Protokoll
-~/.config/alpe/umzug-1.1/protokoll.json hält je Schritt den Status («begonnen», «fertig», «zurückgenommen») und wird
+~/.config/alpe/umzug-1.1/protokoll.json hält je Schritt den Status (begonnen, fertig, fehler – angezeigt «angehalten»,
+wartet – angezeigt «wartet auf Paket», zurueckgenommen) und wird
 nach jeder Änderung atomar geschrieben (Temp-Datei im selben Ordner, dann umbenennen); ein abgebrochener Umzug setzt
 beim ersten nicht fertigen Schritt fort. Genau eine Sperre (flock auf umzug-1.1/sperre) für alle Generationen
 verhindert zwei Läufe. Nach einem Rückweg legt ein neuer Umzug eine weitere Generation umzug-1.1/<Zeitstempel>/ mit
@@ -342,8 +343,10 @@ BILDER = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg", ".mp4", ".we
 
 def archiv_quellen():
     """Orte, die Schritt 2 sichert (nur, was es gibt): die Liste aus Plan 7.2 Schritt 2, ergänzt um hypr/, die
-    wants-Verweise, Autostart-Drop-ins, mimeapps.list, kdeglobals, Farbdateien und Einbindungen aus 7.6, ~/.local/bin/
-    {alpe,dms} (Verweise als Verweise) und matugen/environment.d."""
+    wants-Verweise, Autostart-Drop-ins, mimeapps.list, kdeglobals, die Einbindungen aus 7.6 (samt qtengine und
+    ~/.emacs.d/early-init.el), alle Ausgabedateien unter den alten Namen aus core/internal/matugen/altnamen.go (Farbschemata,
+    gtk, kitty, alacritty, wezterm, ghostty, foot, Discord-Clients, zed, emacs, fcitx5/themes/dms, wal/dank-pywalfox.json),
+    ~/.local/bin/{alpe,dms} (Verweise als Verweise), net.local.*.desktop, matugen/ und environment.d/."""
     systemd = os.path.join(KONF, "systemd", "user")
     orte = [os.path.join(KONF, "dms"), os.path.join(STATE, "dms"), os.path.join(STATE, "DankMaterialShell"),
             os.path.join(CACHE, "dms", "clipboard"), os.path.join(CACHE, "dms", "notification_history.json"),
@@ -367,12 +370,18 @@ def archiv_quellen():
               "zed/settings.json", "ghostty/config", "alacritty/alacritty.toml", "foot/foot.ini", "wezterm/wezterm.lua",
               "emacs/init.el", "emacs/early-init.el", "fcitx5/conf/classicui.conf", "equibop/settings/settings.json",
               "vesktop/settings/settings.json", "Vencord/settings/settings.json",
-              "wireplumber/wireplumber.conf.d/51-dms-audio-aliases.conf"):
+              "wireplumber/wireplumber.conf.d/51-dms-audio-aliases.conf", "qtengine",
+              # Ausgabedateien unter den alten Namen (core/internal/matugen/altnamen.go, Basis ~/.config)
+              "alacritty/dank-theme.toml", "wezterm/colors/dank-theme.toml", "ghostty/themes/dankcolors",
+              "foot/dank-colors.ini", "equibop/themes/dank-discord.css", "vesktop/themes/dank-discord.css",
+              "Vencord/themes/dank-discord.css", "zed/themes/dank-zed-theme.json", "emacs/themes/dank-emacs-theme.el"):
         orte.append(os.path.join(KONF, n))
-    orte += [os.path.join(HOME, n) for n in (".wezterm.lua", ".emacs", ".emacs.d/init.el", ".local/bin/alpe",
+    orte += [os.path.join(HOME, n) for n in (".wezterm.lua", ".emacs", ".emacs.d/init.el", ".emacs.d/early-init.el",
+                                             ".emacs.d/themes/dank-emacs-theme.el", ".local/bin/alpe",
                                              ".local/bin/dms", ".local/lib/alpe")]
     orte += [os.path.join(DATEN, "plasma", "shells", "org.alpe.desktop"),
-             os.path.join(DATEN, "applications", "dev.duxlabs.shell.desktop")]
+             os.path.join(DATEN, "applications", "dev.duxlabs.shell.desktop"),
+             os.path.join(DATEN, "fcitx5", "themes", "dms"), os.path.join(CACHE, "wal", "dank-pywalfox.json")]
     for unter, praefix in (("color-schemes", "DankMatugen"), ("applications", "net.local.")):
         try:
             orte += [os.path.join(DATEN, unter, n) for n in sorted(os.listdir(os.path.join(DATEN, unter)))
@@ -533,14 +542,19 @@ def paket_da():
 def paket_befehle():
     """Die Befehle zum Installieren je Distribution, nach os-release unter der Wurzel (nur gelesen)."""
     werte = {}
-    for zeile in _lies(os.path.join(WURZEL, "etc", "os-release")).splitlines():
-        if "=" in zeile:
+    # os-release(5): zuerst /etc/os-release, fehlt sie, dann /usr/lib/os-release; Werte mit "…" oder '…'
+    inhalt = _lies(os.path.join(WURZEL, "etc", "os-release")) or _lies(os.path.join(WURZEL, "usr", "lib", "os-release"))
+    for zeile in inhalt.splitlines():
+        if "=" in zeile and not zeile.lstrip().startswith("#"):
             k, v = zeile.split("=", 1)
-            werte[k.strip()] = v.strip().strip('"')
+            v = v.strip()
+            if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+                v = v[1:-1]
+            werte[k.strip()] = v
     familie = " ".join((werte.get("ID", ""), werte.get("ID_LIKE", ""))).split()
-    if "fedora" in familie:
+    if "fedora" in familie or "fedora-asahi-remix" in familie:
         return ["sudo dnf copr enable alpe-shell/alpe", "sudo dnf install alpe-shell"]
-    if "arch" in familie:
+    if "arch" in familie or "cachyos" in familie:          # CachyOS ohne ID_LIKE (bei manchen Installationen)
         return ["paru -S alpe-shell"]
     return ["Paket alpe-shell über die Paketverwaltung installieren (Arch: paru -S alpe-shell; Fedora: COPR "
             "alpe-shell/alpe, dann sudo dnf install alpe-shell)"]

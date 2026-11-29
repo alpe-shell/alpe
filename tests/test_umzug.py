@@ -689,7 +689,12 @@ try:
         ".config/gtk-3.0/dank-colors.css", ".config/gtk-4.0/gtk.css", ".config/matugen/templates/eigene.conf",
         ".config/wireplumber/wireplumber.conf.d/51-dms-audio-aliases.conf",
         ".local/share/color-schemes/DankMatugen.colors", ".local/share/applications/dev.duxlabs.shell.desktop",
-        ".local/bin/alpe", ".local/bin/dms", ".local/lib/alpe/alpe", ".local/lib/alpe/alpe.prev"]
+        ".local/bin/alpe", ".local/bin/dms", ".local/lib/alpe/alpe", ".local/lib/alpe/alpe.prev",
+        # C1 (Prüfer zu F1.2): alle Ausgabedateien unter den alten Namen (altnamen.go) samt Einbindungen (7.6)
+        ".config/alacritty/alacritty.toml", ".config/alacritty/dank-theme.toml", ".config/ghostty/config",
+        ".config/ghostty/themes/dankcolors", ".config/zed/settings.json", ".config/zed/themes/dank-zed-theme.json",
+        ".config/emacs/init.el", ".config/emacs/themes/dank-emacs-theme.el", ".local/share/fcitx5/themes/dms/theme.conf",
+        ".cache/wal/dank-pywalfox.json"]
     nur_im_archiv = {
         "kde": [".config/systemd/user/graphical-session.target.wants/dms.service",
                 ".config/systemd/user/dms.service.d/thema.conf", ".config/systemd/user/dms.service.d/zz-alpe-backend.conf",
@@ -725,9 +730,10 @@ try:
               and m[".local/bin/alpe"].linkname == os.path.join(heim, "alpe/tools/alpe"),
               "%s: Verweise als Verweise im Archiv (~/.local/bin/alpe, DankMaterialShell, wants)" % art)
         with tarfile.open(archiv, "r:gz") as tar:
-            gleich = all(tar.extractfile(m[n]).read() == open(os.path.join(heim, n), "rb").read()
+            gleich = all(n in m and tar.extractfile(m[n]).read() == open(os.path.join(heim, n), "rb").read()
                          and m[n].mtime == baeume.ALT_NS // 10**9 and m[n].mode == os.stat(os.path.join(heim, n)).st_mode & 0o7777
-                         for n in (".config/dms/settings.json", ".local/lib/alpe/alpe", gemeinsam_im_archiv[-7]))
+                         for n in (".config/dms/settings.json", ".local/lib/alpe/alpe",
+                                   ".config/wireplumber/wireplumber.conf.d/51-dms-audio-aliases.conf"))
         p = protokoll(heim)["schritte"]["sichern"]
         check(gleich and p["status"] == "fertig" and p["daten"]["eintraege"] == len(m)
               and p["daten"]["sha256"] == baeume._eintrag(archiv)[1] and p["daten"]["archiv"] == "sicherung.tar.gz",
@@ -851,6 +857,55 @@ try:
               "%s: Schritt 3 ändert nichts am Baum (nur das Protokoll), Sicherungen unverändert" % art)
         for d in werkzeug.PAKET_DATEIEN:
             os.remove(os.path.join(w, d))
+    # Abbruch an jeder Stelle des Wegs «wartet auf Paket»: der nächste Aufruf wartet wieder, ohne Reste
+    stellen = 0
+    for n in range(1, 40):
+        heim, sich = baum("kde")
+        ab = lauf(heim, "KDE", extra={"ALPE_UMZUG_WURZEL": w_arch, "ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode == 4:
+            break
+        stellen += 1
+        atomar = atomar_belegt(heim, ab)
+        fort = lauf(heim, "KDE", extra={"ALPE_UMZUG_WURZEL": w_arch})
+        check(ab.returncode == 99 and atomar and fort.returncode == 4
+              and protokoll(heim)["schritte"]["paket"]["status"] == "wartet" and not alle_reste(heim),
+              "«wartet», Abbruch an Stelle %d (%s): der nächste Aufruf hält wieder bei Schritt 3, keine Reste"
+              % (n, ab.stdout.strip().splitlines()[-1] if ab.stdout.strip() else "?"), ab.stdout + fort.stdout)
+    check(stellen >= 4, "Abbruchstellen im Weg «wartet auf Paket» erzwungen: %d" % stellen)
+
+    # os-release nach os-release(5): /etc/os-release, sonst /usr/lib/os-release; ID oder ID_LIKE; "…" und '…'
+    faelle = (("asahi", {"etc/os-release": 'ID=fedora-asahi-remix\nID_LIKE="fedora"\n'}, "dnf"),
+              ("fedora", {"etc/os-release": "ID=fedora\n"}, "dnf"),
+              ("fedora-einfach", {"etc/os-release": "ID='fedora'\n"}, "dnf"),
+              ("cachyos-ohne-like", {"etc/os-release": "ID=cachyos\n"}, "paru"),
+              ("nur-usr-lib", {"usr/lib/os-release": "ID=arch\n"}, "paru"),
+              ("keine", {}, "allgemein"))
+    ergebnisse = {}
+    for name, dateien, _erwartet in faelle:
+        w = os.path.join(tmp, "wurzel-os-" + name)
+        os.makedirs(w, exist_ok=True)
+        for d, inhalt in dateien.items():
+            baeume.datei(w, d, inhalt)
+        heim_os = baeume.neues_heim("alpe-test-umzug-os-")
+        heime.append(heim_os)
+        env = baeume.umgebung(heim_os, "KDE", pfad_vorne=[fallen],
+                              extra={"ALPE_UMZUG_NUR_TEMP": "1", "ALPE_UMZUG_WURZEL": w})
+        r = subprocess.run([sys.executable, "-I", "-c",
+                            "import importlib.util, json; s = importlib.util.spec_from_file_location('u', %r); "
+                            "u = importlib.util.module_from_spec(s); s.loader.exec_module(u); "
+                            "print(json.dumps(u.paket_befehle()))" % UMZUG],
+                           capture_output=True, text=True, timeout=60, env=env, stdin=subprocess.DEVNULL)
+        try:
+            befehle = json.loads(r.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            befehle = []
+        ergebnisse[name] = ("dnf" if befehle[-1:] == ["sudo dnf install alpe-shell"] else
+                            "paru" if befehle == ["paru -S alpe-shell"] else
+                            "allgemein" if len(befehle) == 1 and "über die Paketverwaltung" in befehle[0] else "?")
+    check(all(ergebnisse[n] == e for n, _d, e in faelle),
+          "os-release: Fedora Asahi Remix (ID_LIKE=fedora), fedora, '…', CachyOS ohne ID_LIKE, nur /usr/lib/os-release, "
+          "keine Datei → richtiger Befehl bzw. allgemeiner Text", ergebnisse)
+
     # Rückweg aus «wartet auf Paket»
     heim, sich = baum("kde")
     st0 = baeume.stand(heim)
