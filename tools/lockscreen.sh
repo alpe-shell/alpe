@@ -75,11 +75,12 @@ shell_dir() {
     done
     return 1
 }
-# Nutzerkopie nennen: mit der Marke von «make sperrpaket» (alpe entwicklung) oder ohne (wohl aus Alpe 1.0)
+# Nutzerkopie nennen: mit der Marke von «make sperrpaket» (Weg ohne Paket, PREFIX=~/.local, oder alpe entwicklung) oder
+# ohne (wohl aus Alpe 1.0)
 nutzerkopie_hinweis() {
     [ -e "$NUTZERKOPIE" ] || [ -L "$NUTZERKOPIE" ] || return 0
     if [ -f "$NUTZERKOPIE/alpe-sperrpaket" ]; then
-        say "   HINWEIS: Nutzerkopie $NUTZERKOPIE (von «make sperrpaket», Entwicklung) verdeckt das Paket"
+        say "   HINWEIS: Nutzerkopie $NUTZERKOPIE (von «make sperrpaket»: Weg ohne Paket oder Entwicklung) – geht einem Systempaket vor"
     else
         say "   HINWEIS: Nutzerkopie $NUTZERKOPIE ohne Marke (wohl aus Alpe 1.0) verdeckt das Paket – der Umzug räumt sie ab"
     fi

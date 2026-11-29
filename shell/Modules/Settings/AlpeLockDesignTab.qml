@@ -493,7 +493,7 @@ Item {
 
             SettingsNoteRow {
                 visible: preview.status === Loader.Error
-                text: "Die Ansicht fehlt im Shell-Code (Modules/Lock/Alpe). «bash ~/alpe/install.sh» spielt sie ein."
+                text: "Die Ansicht fehlt im Shell-Code (Modules/Lock/Alpe) – sie kommt mit dem Paket alpe-shell."
             }
 
             SettingsRow {

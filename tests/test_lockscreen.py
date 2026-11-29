@@ -141,7 +141,7 @@ try:
           "E4.11: eine Nutzerkopie ohne Marke wird genannt (sie verdeckt das Paket) und bleibt unverändert", aus.stdout)
     open(os.path.join(kopie, "alpe-sperrpaket"), "w").write("Alpe\n")
     aus, aufrufe = lock("status")
-    check("Nutzerkopie " + kopie + " (von «make sperrpaket», Entwicklung)" in aus.stdout,
+    check("Nutzerkopie " + kopie + " (von «make sperrpaket»: Weg ohne Paket oder Entwicklung)" in aus.stdout,
           "E4.11: eine Nutzerkopie mit Marke heisst «von make sperrpaket»", aus.stdout)
     shutil.rmtree(nutzer_shells)
     # Eine eigene ~/.config/alpe/hyprlock.conf (1.0) liest der KDE-Sperrbildschirm nicht mehr – nur genannt
@@ -190,6 +190,45 @@ try:
     aufrufe = open(liste, encoding="utf-8").read().splitlines() if os.path.exists(liste) else []
     check(aufrufe == ["FALLE kwriteconfig6 --file plasmashellrc --group Shell --key ShellPackage --delete"],
           "ohne ALPE_KWRITECONFIG: kwriteconfig6 aus dem PATH wie vorher (hier die Falle)", aufrufe)
+
+    # E4.11, Nachbesserung 1: die Erkennung in AlpeLockTab.qml (sh -c) findet das Paket wie Plasma – Nutzerkopie unter
+    # XDG_DATA_HOME, dann jeder Eintrag von XDG_DATA_DIRS (getrennt erst nach dem Zusammensetzen in einer Variablen;
+    # «${A}:${B}» ungetrennt verschmolz XDG_DATA_HOME mit dem ersten Eintrag)
+    qml = open(os.path.join(REPO, "shell", "Modules", "Settings", "AlpeLockTab.qml"), encoding="utf-8").read()
+    erkennung = next((m.group(1) for m in re.finditer(r'command: \["sh", "-c", \'(.*?)\'\]', qml) if "echo alpe=" in m.group(1)), None)
+    check(erkennung is not None, "AlpeLockTab.qml: Befehl der Erkennung gefunden")
+    if erkennung is not None:
+        qh = os.path.join(tmp, "qml-heim")
+        q_sys = os.path.join(tmp, "qml-sys")
+
+        def paket(wurzel):
+            pfad = os.path.join(wurzel, "plasma", "shells", "org.alpe.desktop", "contents", "lockscreen")
+            os.makedirs(pfad, exist_ok=True)
+            open(os.path.join(pfad, "LockScreen.qml"), "w").write("// Attrappe\n")
+
+        def erkannt(**umgebung):
+            env = {k: v for k, v in basis.items() if k not in ("XDG_DATA_HOME", "XDG_DATA_DIRS")}
+            env.update(HOME=qh, PATH=stubs + ":" + basis["PATH"], **umgebung)
+            aus = subprocess.run(["sh", "-c", erkennung], capture_output=True, text=True, env=env, timeout=30)
+            return [z for z in aus.stdout.splitlines() if z.startswith("alpe=")]
+
+        os.makedirs(qh)
+        paket(os.path.join(qh, ".local", "share"))
+        check(erkannt(XDG_DATA_DIRS=os.path.join(tmp, "leer") + ":" + os.path.join(tmp, "leer2")) == ["alpe=1"],
+              "E4.11 N1: AlpeLockTab erkennt die Nutzerkopie unter ~/.local/share (XDG_DATA_HOME nicht gesetzt)")
+        shutil.rmtree(os.path.join(qh, ".local"))
+        paket(q_sys)
+        check(erkannt(XDG_DATA_HOME=os.path.join(qh, "d"), XDG_DATA_DIRS=q_sys) == ["alpe=1"],
+              "E4.11 N1: AlpeLockTab erkennt das Systempaket bei XDG_DATA_DIRS mit einem Eintrag")
+        check(erkannt(XDG_DATA_HOME=os.path.join(qh, "d"), XDG_DATA_DIRS=os.path.join(tmp, "leer") + ":" + q_sys) == ["alpe=1"],
+              "E4.11 N1: AlpeLockTab erkennt das Systempaket im zweiten Eintrag von XDG_DATA_DIRS")
+        check(erkannt(XDG_DATA_HOME=os.path.join(qh, "d"), XDG_DATA_DIRS=os.path.join(tmp, "leer")) == ["alpe=0"],
+              "E4.11 N1: AlpeLockTab ohne Paket: alpe=0")
+        # XDG_DATA_DIRS nicht gesetzt: /usr/local/share und /usr/share (nur gelesen; erwartet wie auf diesem Rechner)
+        da = any(os.path.isfile(os.path.join(d, "plasma", "shells", "org.alpe.desktop", "contents", "lockscreen", "LockScreen.qml"))
+                 for d in ("/usr/local/share", "/usr/share"))
+        check(erkannt(XDG_DATA_HOME=os.path.join(qh, "d")) == ["alpe=%d" % da],
+              "E4.11 N1: AlpeLockTab ohne XDG_DATA_DIRS sucht unter /usr/local/share und /usr/share")
 
     # E4.8c: layout.vorher.json nur anlegen, wenn es sie nicht gibt
     beispiel = os.path.join(REPO, "tests", "data", "hyprlock-beispiel.conf")

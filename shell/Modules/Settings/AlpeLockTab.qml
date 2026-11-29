@@ -160,7 +160,7 @@ Item {
 
     Process {
         running: true
-        command: ["sh", "-c", 'command -v kreadconfig6 >/dev/null 2>&1 || exit 0; printf "shell=%s\n" "$(kreadconfig6 --file plasmashellrc --group Shell --key ShellPackage)"; a=0; IFS=:; for d in ${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do [ -n "$d" ] && [ -e "$d/plasma/shells/org.alpe.desktop/contents/lockscreen/LockScreen.qml" ] && a=1; done; unset IFS; echo alpe=$a; printf "blur=%s\n" "$(kreadconfig6 --file kscreenlockerrc --group Greeter --group LnF --group General --key Blur)"; printf "dim=%s\n" "$(kreadconfig6 --file kscreenlockerrc --group Greeter --group LnF --group General --key Dim)"; printf "style=%s\n" "$(kreadconfig6 --file kscreenlockerrc --group Greeter --group LnF --group General --key Style)"']
+        command: ["sh", "-c", 'command -v kreadconfig6 >/dev/null 2>&1 || exit 0; printf "shell=%s\n" "$(kreadconfig6 --file plasmashellrc --group Shell --key ShellPackage)"; p="${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"; a=0; IFS=:; for d in $p; do [ -n "$d" ] && [ -e "$d/plasma/shells/org.alpe.desktop/contents/lockscreen/LockScreen.qml" ] && a=1; done; unset IFS; echo alpe=$a; printf "blur=%s\n" "$(kreadconfig6 --file kscreenlockerrc --group Greeter --group LnF --group General --key Blur)"; printf "dim=%s\n" "$(kreadconfig6 --file kscreenlockerrc --group Greeter --group LnF --group General --key Dim)"; printf "style=%s\n" "$(kreadconfig6 --file kscreenlockerrc --group Greeter --group LnF --group General --key Style)"']
         stdout: StdioCollector {
             onStreamFinished: {
                 for (const line of text.split("\n")) {
