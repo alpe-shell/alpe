@@ -147,6 +147,11 @@ try:
           and not any(f.endswith(".py") for f in os.listdir(os.path.join(share, "shell", "translations"))),
           "Oberfläche und Plugins ohne Tests und ohne Übersetzungswerkzeuge")
     check(os.path.isfile(os.path.join(share, "design", "kde", "bilder", "jagged-peaks-wolkenzug.jpg")), "Design mit Standbild der Sperre")
+    # E4.11 (Plan 6.1; Frage 3 vom 27.11.2026, Option (a)): unter share/alpe/lockscreen nur die Vorlage, kein Doppelgänger
+    vorlage = os.path.join(share, "lockscreen", "hyprlock.conf")
+    check(os.listdir(os.path.join(share, "lockscreen")) == ["hyprlock.conf"]
+          and open(vorlage, "rb").read() == open(os.path.join(REPO, "lockscreen", "hyprlock.conf"), "rb").read(),
+          "E4.11: /usr/share/alpe/lockscreen enthält nur die Vorlage hyprlock.conf (kein org.alpe.desktop)")
     sperr = os.path.join(usr, "share", "plasma", "shells", "org.alpe.desktop")
     check(all(os.path.isfile(os.path.join(sperr, *p)) for p in (("metadata.json",), ("contents", "lockscreen", "LockScreen.qml"),
                                                                 ("contents", "lockscreen", "HyprlockView.qml"), ("contents", "lockscreen", "layout.js")))
@@ -181,6 +186,30 @@ try:
           and os.path.isfile(os.path.join(alt_sperr, "contents", "lockscreen", "Alt.qml"))
           and '"1.0"' in open(os.path.join(alt_sperr, "metadata.json"), encoding="utf-8").read(),
           "Sperrpaket ohne Marke unter PREFIX: Abbruch mit Meldung, nichts installiert, die Kopie bleibt unverändert", out)
+    # E4.11 (Auflage zu E4.7): ALT_SPERRPAKET aus der Umgebung gilt nicht – nur auf der Befehlszeile
+    out = make("install", "BUILD=" + bau, "DESTDIR=" + alt_wurzel, "PREFIX=/usr", env=dict(env, ALT_SPERRPAKET="ueberschreiben"))
+    check(out.returncode != 0 and "aus der Umgebung gilt nicht" in out.stdout + out.stderr
+          and sorted(os.listdir(os.path.join(alt_wurzel, "usr"))) == ["share"]
+          and os.path.isfile(os.path.join(alt_sperr, "contents", "lockscreen", "Alt.qml")),
+          "E4.11: ALT_SPERRPAKET=ueberschreiben aus der Umgebung: Abbruch wie ohne, die Kopie bleibt", out)
+    # E4.11 (Auflage zu E4.7): scheitert ein Schritt vor dem Sperrpaket (hier: eine Datei, wo «install -d» den Ordner
+    # share/alpe/assets anlegen will), bleibt die alte Kopie ganz erhalten – gelöscht wird sie erst direkt vor dem
+    # Installieren des neuen Pakets
+    alt_dateien = sorted(os.path.relpath(os.path.join(d, f), alt_sperr) for d, _, fs in os.walk(alt_sperr) for f in fs)
+    hindernis = os.path.join(alt_wurzel, "usr", "share", "alpe", "assets")
+    os.makedirs(os.path.dirname(hindernis), exist_ok=True)
+    if os.path.isdir(hindernis):   # (nur gegen einen alten Stand, der vorher schon installierte)
+        shutil.rmtree(hindernis)
+    with open(hindernis, "w", encoding="utf-8") as handle:
+        handle.write("kein Ordner\n")
+    try:
+        out = make("install", "BUILD=" + bau, "DESTDIR=" + alt_wurzel, "PREFIX=/usr", "ALT_SPERRPAKET=ueberschreiben", env=env)
+    finally:
+        os.remove(hindernis)
+    check(out.returncode != 0
+          and sorted(os.path.relpath(os.path.join(d, f), alt_sperr) for d, _, fs in os.walk(alt_sperr) for f in fs) == alt_dateien
+          and '"1.0"' in open(os.path.join(alt_sperr, "metadata.json"), encoding="utf-8").read(),
+          "E4.11: ALT_SPERRPAKET=ueberschreiben, Abbruch vor dem Sperrpaket: die alte Kopie bleibt ganz", out)
     out = make("install", "BUILD=" + bau, "DESTDIR=" + alt_wurzel, "PREFIX=/usr", "ALT_SPERRPAKET=ueberschreiben", env=env)
     check(out.returncode == 0 and os.path.isfile(os.path.join(alt_sperr, "alpe-sperrpaket"))
           and not os.path.exists(os.path.join(alt_sperr, "contents", "lockscreen", "Alt.qml"))

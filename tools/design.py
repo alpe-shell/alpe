@@ -866,7 +866,7 @@ def in_alpe_service():
 
 
 def apply(variant):
-    # Nur wenn apply den Dienst anhält – mit ALPE_DESIGN_NO_SERVICE (Tests, Paketbau) wird nichts angehalten
+    # Nur wenn apply den Dienst anhält – mit ALPE_DESIGN_NO_SERVICE (Tests, Ladeprüfung) wird nichts angehalten
     if not os.environ.get("ALPE_DESIGN_NO_SERVICE") and in_alpe_service():
         say("Abbruch: «alpe design apply» läuft in alpe.service (etwa in einem Terminal aus dem Starter von Alpe).")
         say("Das Einspielen hält Alpe an – dieses Terminal endete dabei mit, bevor das Design geschrieben wäre.")

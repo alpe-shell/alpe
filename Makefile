@@ -54,8 +54,9 @@ EXCLUDES := --exclude-from=core/shell-test-excludes.txt --exclude=.qmlls.ini --e
 # Sperrpaket für den KDE-Sperrbildschirm, beim Bau zusammengesetzt (Plan 6.1, 0.8 Nr. 86)
 SPERR := $(BUILD_ABS)/plasma/org.alpe.desktop
 SPERR_MARKE := alpe-sperrpaket
-# Liegt unter PREFIX ein Sperrpaket ohne Marke, bricht «install» ab; ALT_SPERRPAKET=ueberschreiben ersetzt es (E4.7)
-ALT_SPERRPAKET ?=
+# Liegt unter PREFIX ein Sperrpaket ohne Marke, bricht «install» ab; ALT_SPERRPAKET=ueberschreiben ersetzt es (E4.7).
+# Nur von der Befehlszeile (E4.11, Auflage zu E4.7): eine liegengebliebene Umgebungsvariable löst das Ersetzen nie aus.
+ALT_SPERRPAKET_BEFEHL := $(if $(filter command line,$(origin ALT_SPERRPAKET)),$(ALT_SPERRPAKET))
 LOCKVIEW := shell/Modules/Lock/Alpe
 
 all: build
@@ -85,8 +86,9 @@ $(KOMPL)/alpe-dienst.fish:
 	$(MAKE) --no-print-directory vervollstaendigung
 
 # Das Paket aus lockscreen/org.alpe.desktop, dazu die Ansicht aus shell/Modules/Lock/Alpe (HyprlockView.qml,
-# layout.js und der ganze Ordner fonts) – dieselben Schritte wie «lockscreen.sh install» ins Home. Die Version in
-# metadata.json kommt aus Brand.qml wie die des Dienstes (Plan 0.8 Nr. 86; tests/test_version.py).
+# layout.js und der ganze Ordner fonts) – der einzige Weg zu einem Sperrpaket (seit E4.11 kopiert «lockscreen.sh
+# install» nichts mehr ins Home, Plan 0.8 Nr. 86 Variante A). Die Version in metadata.json kommt aus Brand.qml wie
+# die des Dienstes (Plan 0.8 Nr. 86; tests/test_version.py).
 sperrpaket:
 	@test -n "$(VERSION)" || { echo "Version aus $(BRAND_QML) nicht lesbar"; exit 1; }
 	rm -rf $(SPERR) $(SPERR).neu
@@ -97,7 +99,7 @@ sperrpaket:
 	sed 's/"Version": *"[^"]*"/"Version": "$(VERSION)"/' lockscreen/org.alpe.desktop/metadata.json > $(SPERR).neu/metadata.json
 	@grep -q '"Version": "$(VERSION)"' $(SPERR).neu/metadata.json || { echo "Version in metadata.json nicht gesetzt"; exit 1; }
 	# Marke (E4.7, Plan 0.8 Nr. 139 (2)): eine eigene Datei, metadata.json bleibt, wie es ist. «install» erkennt daran
-	# ein Sperrpaket von 1.1; eine Kopie ohne Marke stammt aus 1.0 (lockscreen.sh install).
+	# ein Sperrpaket von 1.1; eine Kopie ohne Marke stammt aus «lockscreen.sh install» von 1.0 (oder von 1.1 vor E4.11).
 	printf 'Alpe %s – zusammengesetzt von «make sperrpaket» (Plan 0.8 Nr. 139 (2))\n' '$(VERSION)' > $(SPERR).neu/$(SPERR_MARKE)
 	# erst vollständig, dann an seinen Ort – ein abgebrochener Zusammenbau gilt für «install» nicht als fertig
 	mv $(SPERR).neu $(SPERR)
@@ -112,14 +114,17 @@ $(SPERR)/$(SPERR_MARKE):
 install: $(BUILD_ABS)/alpe-dienst $(SPERR)/$(SPERR_MARKE) $(KOMPL)/alpe-dienst.fish
 	@# E4.7 (Plan 0.8 Nr. 139 (2)): vor allem anderen – liegt unter PREFIX ein Sperrpaket ohne die Marke von «make
 	@# sperrpaket» (die Kopie aus 1.0, etwa ~/.local/share/plasma/shells beim Weg ohne Paket), Abbruch ohne eine Datei
-	@# zu schreiben; mit ALT_SPERRPAKET=ueberschreiben wird es ersetzt. Ein Paketbau in ein leeres DESTDIR trifft keines an.
+	@# zu schreiben; mit ALT_SPERRPAKET=ueberschreiben (nur auf der Befehlszeile) wird es ersetzt – gelöscht wird die alte
+	@# Kopie erst direkt vor dem Installieren des neuen Pakets (E4.11, Auflage zu E4.7: scheitert ein Schritt davor,
+	@# bleibt sie, und plasmashellrc zeigt nicht ins Leere). Ein Paketbau in ein leeres DESTDIR trifft keines an.
 	@ziel='$(DESTDIR)$(PREFIX)/share/plasma/shells/org.alpe.desktop'; \
 	if { [ -e "$$ziel" ] || [ -L "$$ziel" ]; } && [ ! -f "$$ziel/$(SPERR_MARKE)" ]; then \
-		if [ '$(ALT_SPERRPAKET)' = ueberschreiben ]; then \
-			echo "ersetze das Sperrpaket ohne Marke unter $$ziel (ALT_SPERRPAKET=ueberschreiben)"; rm -rf "$$ziel" || exit 1; \
+		if [ '$(ALT_SPERRPAKET_BEFEHL)' = ueberschreiben ]; then \
+			echo "das Sperrpaket ohne Marke unter $$ziel wird ersetzt (ALT_SPERRPAKET=ueberschreiben)"; \
 		else \
 			echo "Abbruch: unter $$ziel liegt ein Sperrpaket ohne die Marke von «make sperrpaket» (Kopie aus Alpe 1.0?)."; \
-			echo "Nichts installiert. Ersetzen mit: make install ALT_SPERRPAKET=ueberschreiben"; exit 1; \
+			echo "Nichts installiert. Ersetzen mit: make install ALT_SPERRPAKET=ueberschreiben (auf der Befehlszeile)"; \
+			[ '$(origin ALT_SPERRPAKET)' = environment ] && echo "(ALT_SPERRPAKET aus der Umgebung gilt nicht)"; exit 1; \
 		fi; \
 	fi
 	install -Dm755 $(BUILD_ABS)/alpe-dienst $(DESTDIR)$(PREFIX)/bin/alpe-dienst
@@ -129,10 +134,16 @@ install: $(BUILD_ABS)/alpe-dienst $(SPERR)/$(SPERR_MARKE) $(KOMPL)/alpe-dienst.f
 	tar -C shell $(EXCLUDES) -cf - . | tar -C $(SHARE)/shell --no-same-owner -xf -
 	tar -C plugins $(EXCLUDES) -cf - . | tar -C $(SHARE)/plugins --no-same-owner -xf -
 	tar -C design --exclude=__pycache__ -cf - . | tar -C $(SHARE)/design --no-same-owner -xf -
-	tar -C lockscreen -cf - . | tar -C $(SHARE)/lockscreen --no-same-owner -xf -
+	# E4.11 (Plan 6.1, Frage 3 vom 27.11.2026, Option (a)): unter share/alpe/lockscreen nur die neutrale Vorlage, die
+	# lockscreen.sh liest; das Sperrpaket selbst liegt einmal unter share/plasma/shells (kein Doppelgänger)
+	install -m644 lockscreen/hyprlock.conf $(SHARE)/lockscreen/hyprlock.conf
 	for t in $(TOOLS); do \
 		if [ -x tools/$$t ]; then install -m755 tools/$$t $(SHARE)/tools/$$t; else install -m644 tools/$$t $(SHARE)/tools/$$t; fi || exit 1; \
 	done
+	@ziel='$(DESTDIR)$(PREFIX)/share/plasma/shells/org.alpe.desktop'; \
+	if { [ -e "$$ziel" ] || [ -L "$$ziel" ]; } && [ ! -f "$$ziel/$(SPERR_MARKE)" ] && [ '$(ALT_SPERRPAKET_BEFEHL)' = ueberschreiben ]; then \
+		echo "rm -rf $$ziel (Sperrpaket ohne Marke, ALT_SPERRPAKET=ueberschreiben)"; rm -rf "$$ziel" || exit 1; \
+	fi
 	install -d $(DESTDIR)$(PREFIX)/share/plasma/shells/org.alpe.desktop
 	tar -C $(SPERR) -cf - . | tar -C $(DESTDIR)$(PREFIX)/share/plasma/shells/org.alpe.desktop --no-same-owner -xf -
 	install -d $(DESTDIR)$(PREFIX)/bin

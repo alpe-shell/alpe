@@ -15,6 +15,10 @@ ohne Lauf). Das Verhalten bleibt dasselbe wie vorher (E4.11-0 ändert nur den We
 E4.8c (Plan 0.8 Nr. 57): «hyprlock DATEI» legt ~/.cache/alpe/layout.vorher.json nur an, wenn es sie noch nicht gibt
 (auch nicht als Verweis); ein zweiter Aufruf lässt sie bytegleich und sagt das. (Die Wartungsseite löscht beim Leeren
 des Caches auch diese Datei – offen, nicht Teil dieses Tests.)
+
+E4.11 (Plan 0.8 Nr. 86, Variante A): «install» kopiert nichts mehr nach ~/.local/share/plasma/shells; das Sperrpaket
+kommt aus XDG_DATA_DIRS (hier ein Temp-Baum als «/usr/share»), ohne es brechen «install» und «use alpe» ab. Eine
+Nutzerkopie wird genannt (mit oder ohne Marke), nie angefasst; eine eigene ~/.config/alpe/hyprlock.conf wird nur genannt.
 """
 import hashlib
 import os
@@ -68,7 +72,11 @@ try:
     basis = {k: v for k, v in os.environ.items() if k not in ("DBUS_SESSION_BUS_ADDRESS", "WAYLAND_DISPLAY", "DISPLAY",
                                                               "ALPE_SHELL_DIR", "ALPE_GREETER", "ALPE_KREADCONFIG",
                                                               "ALPE_KWRITECONFIG", "ALPE_LOCK_PROBE")}
+    # E4.11: ein Temp-Baum als «/usr/share» über XDG_DATA_DIRS – nie das Sperrpaket des Rechners
+    sys_share = os.path.join(tmp, "sys", "share")
+    os.makedirs(sys_share)
     basis.update(HOME=heim, XDG_CONFIG_HOME=heim + "/.config", XDG_DATA_HOME=heim + "/.local/share",
+                 XDG_DATA_DIRS=os.path.join(tmp, "leer") + ":" + sys_share,
                  XDG_STATE_HOME=heim + "/.local/state", XDG_CACHE_HOME=heim + "/.cache", XDG_RUNTIME_DIR=lauf,
                  PATH=fallen + ":" + os.environ.get("PATH", ""),
                  ALPE_KREADCONFIG=os.path.join(stubs, "kreadconfig6"),
@@ -100,13 +108,50 @@ try:
     check(aufrufe == ["kwriteconfig6 --file kscreenlockerrc --group Greeter --group LnF --group General --key Layout --delete"],
           "vorlage: eigenes Layout über ALPE_KWRITECONFIG gelöscht", aufrufe)
 
-    # install ohne Probe: kopiert ins Temp-XDG_DATA_HOME, stellt den Stil einmalig auf hyprlock
+    # E4.11 (Plan 0.8 Nr. 86, Variante A): install kopiert nichts ins Home; ohne Systempaket Abbruch, nichts eingeschaltet
+    nutzer_shells = os.path.join(heim, ".local/share/plasma/shells")
     aus, aufrufe = lock("install", ALPE_LOCK_PROBE="0")
-    ziel = os.path.join(heim, ".local/share/plasma/shells/org.alpe.desktop")
-    check(aus.returncode == 0 and os.path.isdir(ziel)
+    check(aus.returncode == 1 and "Sperrpaket von Alpe ist nicht installiert" in aus.stdout
+          and not os.path.exists(nutzer_shells) and not [a for a in aufrufe if a.startswith("kwriteconfig6")],
+          "E4.11: install ohne Systempaket: Abbruch mit Meldung, nichts kopiert, nichts geschrieben", [aus.stdout, aufrufe])
+    aus, aufrufe = lock("use", "alpe")
+    check(aus.returncode == 1 and "nicht installiert" in aus.stdout and not [a for a in aufrufe if "ShellPackage org.alpe" in a],
+          "E4.11: use alpe ohne Systempaket: Abbruch, nichts eingeschaltet", [aus.stdout, aufrufe])
+    system_paket = os.path.join(sys_share, "plasma", "shells", "org.alpe.desktop")
+    os.makedirs(os.path.join(system_paket, "contents", "lockscreen"))
+    open(os.path.join(system_paket, "alpe-sperrpaket"), "w").write("Alpe\n")
+    # install ohne Probe: das Systempaket aus XDG_DATA_DIRS, nichts im Home, Stil einmalig auf hyprlock
+    aus, aufrufe = lock("install", ALPE_LOCK_PROBE="0")
+    check(aus.returncode == 0 and "Alpe-Design: " + system_paket in aus.stdout and not os.path.exists(nutzer_shells)
           and "kwriteconfig6 --file kscreenlockerrc --group Greeter --group LnF --group General --key Style hyprlock" in aufrufe
           and not [a for a in aufrufe if a.startswith("kscreenlocker_greet")],
-          "install (ohne Probe): Paket im Temp-HOME, Stil über ALPE_KWRITECONFIG, kein Greeter", [aus.stdout, aufrufe])
+          "E4.11: install (ohne Probe): Systempaket gefunden, nichts nach ~/.local/share/plasma/shells, Stil über "
+          "ALPE_KWRITECONFIG, kein Greeter", [aus.stdout, aufrufe])
+    aus, aufrufe = lock("status")
+    check(aus.returncode == 0 and "Alpe-Design installiert: " + system_paket in aus.stdout and "Nutzerkopie" not in aus.stdout,
+          "E4.11: status nennt das Systempaket", aus.stdout)
+    # Eine Nutzerkopie (aus 1.0, ohne Marke) verdeckt das Paket: genannt, nie angefasst
+    kopie = os.path.join(nutzer_shells, "org.alpe.desktop")
+    shutil.rmtree(nutzer_shells, ignore_errors=True)   # (nur gegen einen alten Stand, der dorthin kopierte)
+    os.makedirs(os.path.join(kopie, "contents"))
+    open(os.path.join(kopie, "metadata.json"), "w").write("{}\n")
+    aus, aufrufe = lock("install", ALPE_LOCK_PROBE="0")
+    check(aus.returncode == 0 and "Nutzerkopie " + kopie + " ohne Marke" in aus.stdout
+          and sorted(os.listdir(kopie)) == ["contents", "metadata.json"] and "Alpe-Design: " + kopie in aus.stdout,
+          "E4.11: eine Nutzerkopie ohne Marke wird genannt (sie verdeckt das Paket) und bleibt unverändert", aus.stdout)
+    open(os.path.join(kopie, "alpe-sperrpaket"), "w").write("Alpe\n")
+    aus, aufrufe = lock("status")
+    check("Nutzerkopie " + kopie + " (von «make sperrpaket», Entwicklung)" in aus.stdout,
+          "E4.11: eine Nutzerkopie mit Marke heisst «von make sperrpaket»", aus.stdout)
+    shutil.rmtree(nutzer_shells)
+    # Eine eigene ~/.config/alpe/hyprlock.conf (1.0) liest der KDE-Sperrbildschirm nicht mehr – nur genannt
+    eigene = os.path.join(heim, ".config", "alpe", "hyprlock.conf")
+    os.makedirs(os.path.dirname(eigene), exist_ok=True)
+    open(eigene, "w").write("# eigene\n")
+    aus, aufrufe = lock("status")
+    check(eigene + " wird nicht mehr gelesen" in aus.stdout and "Layout: Vorlage " + os.path.join(REPO, "lockscreen", "hyprlock.conf") in aus.stdout,
+          "E4.11: eigene hyprlock.conf genannt, als Vorlage gilt die neutrale im Baum", aus.stdout)
+    os.remove(eigene)
 
     text = open(SKRIPT, encoding="utf-8").read()
     # Statisch: greeter() endet im Zweig für ALPE_GREETER mit «return 1», bevor es die festen Pfade durchsucht
