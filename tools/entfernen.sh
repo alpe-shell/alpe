@@ -16,7 +16,8 @@
 # unmittelbar vor dem ersten «alpe design apply» (KWin, Sperrbildschirm, kitty, fastfetch …).
 # Sicherungen bleiben liegen, auch mit --alles (design-sicherung, umzug-1.1, plugins.beiseite,
 # layout.vorher.json, *.vor-alpe*, *.vor-umzug, *.bak, .alpe-backups …); das Skript nennt sie.
-# fastfetch kommt aus der eigenen Sicherung von vor Alpe zurück, solange Alpe es angepasst hat.
+# fastfetch kommt aus der eigenen Sicherung von vor Alpe zurück, solange Alpe es angepasst hat; hatte es vor
+# Alpe keine Einstellung, geht die config.jsonc von Alpe.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
@@ -131,9 +132,15 @@ oldest="${oldest%/}"
 # (config.json*.vor-alpe, Stand vor Alpe) zurück, und sie gehen dem Ordner programme/fastfetch der ältesten
 # design-sicherung vor (die entstand erst nach install.sh und hält schon die Fassung von Alpe). Festgestellt, bevor
 # --alles den Ordner leert.
+# E4.8a-3 (Plan 0.8 Nr. 150 (6)): Gibt es dabei keine Sicherung von fastfetch.py (auch keine mit Zeitstempel,
+# config.json*.vor-alpe-*), hatte fastfetch vor Alpe keine Einstellung – fastfetch.py legte config.jsonc neu an. Dann
+# wird programme/fastfetch der Sicherung übergangen (schon die Fassung von Alpe) und die config.jsonc von Alpe entfernt.
 ff_vor=()
+ff_ohne=0
 if [ -e "$CONFIG/fastfetch/alpe-logo.txt" ]; then
     for b in "$CONFIG"/fastfetch/config.json*.vor-alpe; do [ -f "$b" ] && ff_vor+=("$b"); done
+    ff_ohne=1
+    for b in "$CONFIG"/fastfetch/config.json*.vor-alpe*; do [ -e "$b" ] && ff_ohne=0; done
 fi
 
 # ---------------------------------------------------------------- Oberfläche
@@ -192,6 +199,9 @@ if [ -n "$oldest" ]; then
         if [ "$app" = fastfetch ] && [ "${#ff_vor[@]}" -gt 0 ]; then
             # E4.8a-2: die Sicherung von vor Alpe geht vor (unten); der Ordner bleibt, auch mit --alles
             [ -d "$oldest/programme/$app" ] && say "fastfetch: programme/fastfetch der Sicherung übergangen – die eigene Sicherung von vor Alpe geht vor"
+        elif [ "$app" = fastfetch ] && [ "$ff_ohne" = 1 ]; then
+            # E4.8a-3: fastfetch hatte vor Alpe keine Einstellung (unten)
+            [ -d "$oldest/programme/$app" ] && say "fastfetch: programme/fastfetch der Sicherung übergangen – fastfetch hatte vor Alpe keine Einstellung"
         elif [ -d "$oldest/programme/$app" ]; then
             # E4.8a-2: Sicherungen im Ordner bleiben (leeren) und werden nicht überschrieben (--update=none)
             leeren "$CONFIG/$app"
@@ -220,7 +230,16 @@ fi
 for b in "${ff_vor[@]}"; do
     run cp -p -- "$b" "${b%.vor-alpe}" && say "zurück: fastfetch/$(basename "${b%.vor-alpe}")"
 done
+# E4.8a-3: ohne Einstellung von vor Alpe geht die von fastfetch.py neu angelegte config.jsonc, und der Ordner, wenn er
+# danach leer ist (fastfetch.py legte ihn an)
+if [ "$ff_ohne" = 1 ]; then
+    say "fastfetch hatte vor Alpe keine Einstellung – die config.jsonc von Alpe geht"
+    gone "$CONFIG/fastfetch/config.jsonc"
+fi
 gone "$CONFIG/fastfetch/alpe-logo.txt"
+if [ "$ff_ohne" = 1 ] && [ "$CHECK" = 0 ] && rmdir "$CONFIG/fastfetch" 2>/dev/null; then
+    say "entfernt: leerer Ordner ~/.config/fastfetch"
+fi
 
 # ---------------------------------------------------------------- Start der Shell
 bold "Start der Shell"
@@ -301,7 +320,9 @@ if [ "$ALL" = 1 ]; then
     for d in "$CONFIG/dms" "$STATE/dms" "$CACHE/dms" "$CONFIG/alpe" "$STATE/alpe" "$CACHE/alpe"; do leeren "$d"; done
     # ~/.config/hypr/alpe nur, wenn keine eigene Hyprland-Datei (ausser Sicherungen) sie noch einbindet – sonst fände
     # Hyprland beim nächsten Start die Teile nicht (hyprland.lua von «alpe-dienst setup» holt sie mit require("alpe.…")).
-    # Auslegung von 6.6 bis zum Entscheid (Nachtlauf vom 01.12.2026, «Geparkt»).
+    # So entschieden (Plan 0.8 Nr. 150 (1)). Bleibt der Ordner, nennt das Skript die älteste Sicherung der hyprland.lua
+    # von «alpe-dienst setup» (~/.config/hypr/.alpe-backups/<Zeitstempel>/hyprland.lua, Zeitstempel sortierbar) zum
+    # Zurückspielen von Hand; es spielt sie nicht selbst zurück.
     if [ -e "$CONFIG/hypr/alpe" ]; then
         bindet=()
         while IFS= read -r z; do
@@ -310,7 +331,17 @@ if [ "$ALL" = 1 ]; then
         done < <(hypr_zeilen "(require[[:space:]]*\(?[[:space:]]*[\"']alpe[./]|source[[:space:]]*=.*hypr/alpe/)" \
                      --exclude-dir=alpe)
         if [ "${#bindet[@]}" -gt 0 ]; then
-            say "bleibt: ~/.config/hypr/alpe – eingebunden von ${bindet[*]} (eigene Fassung davor: ~/.config/hypr/.alpe-backups)"
+            say "bleibt: ~/.config/hypr/alpe – eingebunden von ${bindet[*]}"
+            hl_alt=""
+            for b in "$CONFIG"/hypr/.alpe-backups/*/hyprland.lua; do
+                [ -f "$b" ] && { [ -z "$hl_alt" ] || [[ $b < $hl_alt ]]; } && hl_alt="$b"
+            done
+            if [ -n "$hl_alt" ]; then
+                say "eigene hyprland.lua von vor Alpe (älteste Sicherung): ${hl_alt/#"$HOME"/\~}"
+                say "zurückspielen von Hand: cp ${hl_alt/#"$HOME"/\~} ~/.config/hypr/hyprland.lua – danach nochmals «alpe entfernen --alles»"
+            else
+                say "keine Sicherung einer hyprland.lua unter ~/.config/hypr/.alpe-backups – die Einbindung von Hand entfernen"
+            fi
         else
             leeren "$CONFIG/hypr/alpe"
         fi

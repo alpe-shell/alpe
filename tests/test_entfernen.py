@@ -24,7 +24,9 @@ einbindet, und zeigt auch das Paket alpe-shell.
 
 E4.8a (Plan 0.8 Nr. 57): Die Sicherungen von fastfetch.py (config.json*.vor-alpe) und install.sh
 (~/.local/bin/alpe.vorher) werden zurückkopiert, nicht verschoben – sie bleiben bytegleich liegen; mit --check ändert
-sich nichts.
+sich nichts. E4.8a-3 (Plan 0.8 Nr. 150 (6)): Ohne jede Sicherung von fastfetch.py (fastfetch hatte vor Alpe keine
+Einstellung) wird programme/fastfetch übergangen und die config.jsonc von Alpe entfernt. Nr. 150 (1): Bleibt
+~/.config/hypr/alpe mit --alles, nennt das Skript die älteste hyprland.lua unter ~/.config/hypr/.alpe-backups.
 """
 import hashlib
 import os
@@ -132,7 +134,10 @@ try:
         with open(pfad, "w", encoding="utf-8") as handle:
             handle.write(inhalt)
 
+    # Auflage zu E4.8a-2: eine fehlende Datei meldet sich als None (der Vergleich wird rot), statt den Test abzubrechen
     def summe(pfad):
+        if not os.path.isfile(pfad):
+            return None
         return hashlib.sha256(open(pfad, "rb").read()).hexdigest()
 
     ff = os.path.join(heim, ".config", "fastfetch")
@@ -289,7 +294,7 @@ try:
     aus, aufrufe = entfernen("--unbekannt")
     check(aus.returncode == 2 and aus.stdout.splitlines() == kopf and aufrufe == [] and len(kopf) > 10
           and "--alles" in aus.stdout and "--ja" in aus.stdout and "das Skript nennt sie." in aus.stdout
-          and "solange Alpe es angepasst hat." in kopf[-1],
+          and "Alpe keine Einstellung, geht die config.jsonc von Alpe." in kopf[-1],
           "E4.15c: unbekannte Option: ganzer Kopf (%d Zeilen) als Hilfe, rc 2, kein Aufruf" % len(kopf),
           [aus.returncode, aus.stdout[-600:], kopf[-2:]])
 
@@ -479,7 +484,8 @@ try:
           and {p: summe(p) for p in vorrang_sicher} == summen_vorrang,
           "E4.8a-2: programme/kitty zurück, übriger Inhalt weg, Sicherungen im Ordner bytegleich (nicht überschrieben)",
           [aus.stdout[-800:], [p for p in vorrang_sicher if summe(p) != summen_vorrang[p]]])
-    # Ohne eigene .vor-alpe (fastfetch hatte vor Alpe keine Einstellung): programme/fastfetch wie bisher
+    # Ohne config.jsonc.vor-alpe, aber mit einer Sicherung mit Zeitstempel: fastfetch hatte vor Alpe eine Einstellung –
+    # programme/fastfetch wie bisher (E4.8a-3 greift nur ohne jede Sicherung von fastfetch.py)
     os.remove(os.path.join(ff, "config.jsonc.vor-alpe"))
     schreiben(os.path.join(ff, "config.jsonc"), '{"logo": "später"}\n')
     schreiben(os.path.join(ff, "alpe-logo.txt"), "logo\n")
@@ -488,6 +494,31 @@ try:
           and summe(os.path.join(ff, "config.jsonc.vor-alpe-20261101-120000")) == summen_vorrang[vorrang_sicher[1]],
           "E4.8a-2: ohne config.jsonc.vor-alpe kommt programme/fastfetch zurück, die Sicherung mit Zeitstempel bleibt",
           aus.stdout[-600:])
+    # E4.8a-3 (Plan 0.8 Nr. 150 (6)): keine Sicherung von fastfetch.py überhaupt, alpe-logo.txt da – fastfetch hatte vor
+    # Alpe keine Einstellung: programme/fastfetch übergangen, config.jsonc von Alpe weg, der leere Ordner auch
+    os.remove(os.path.join(ff, "config.jsonc.vor-alpe-20261101-120000"))
+    schreiben(os.path.join(ff, "config.jsonc"), '{"logo": "alpe"}\n')
+    schreiben(os.path.join(ff, "alpe-logo.txt"), "logo\n")
+    aus, aufrufe = entfernen("--check")
+    check(aus.returncode == 0 and os.path.isfile(os.path.join(ff, "config.jsonc")) and os.path.isfile(os.path.join(ff, "alpe-logo.txt"))
+          and "programme/fastfetch der Sicherung übergangen – fastfetch hatte vor Alpe keine Einstellung" in aus.stdout,
+          "E4.8a-3: --check ohne Sicherung von fastfetch.py ändert nichts und nennt das Übergehen", aus.stdout[-600:])
+    aus, aufrufe = entfernen("--ja")
+    check(aus.returncode == 0 and not os.path.exists(ff)
+          and "programme/fastfetch der Sicherung übergangen – fastfetch hatte vor Alpe keine Einstellung" in aus.stdout
+          and "die config.jsonc von Alpe geht" in aus.stdout and "zurück: fastfetch" not in aus.stdout
+          and os.path.isfile(os.path.join(alt_sich, "programme", "fastfetch", "config.jsonc")),
+          "E4.8a-3: ohne Sicherung von fastfetch.py: programme/fastfetch übergangen, config.jsonc und leerer Ordner weg, "
+          "die design-sicherung bleibt", aus.stdout[-800:])
+    # Liegt sonst etwas im Ordner (eigene Datei), bleibt er; nur config.jsonc und alpe-logo.txt gehen
+    schreiben(os.path.join(ff, "config.jsonc"), '{"logo": "alpe"}\n')
+    schreiben(os.path.join(ff, "alpe-logo.txt"), "logo\n")
+    schreiben(os.path.join(ff, "eigenes-logo.txt"), "eigenes\n")
+    aus, aufrufe = entfernen("--ja")
+    check(aus.returncode == 0 and sorted(os.listdir(ff)) == ["eigenes-logo.txt"],
+          "E4.8a-3: eine eigene Datei im Ordner bleibt, der Ordner auch", [aus.stdout[-600:], os.listdir(ff) if os.path.isdir(ff) else None])
+    if os.path.exists(os.path.join(ff, "eigenes-logo.txt")):
+        os.remove(os.path.join(ff, "eigenes-logo.txt"))
     shutil.rmtree(alt_sich)
 
     # E4.15b/E4.15c: --alles --ja ohne --check (zuletzt). Sicherungen bleiben überall und werden genannt (Plan 0.8
@@ -501,7 +532,9 @@ try:
                          os.path.join(cfg, "alpe", "settings.json.bak"),
                          os.path.join(heim, ".cache", "alpe", "layout.vorher.json"),
                          os.path.join(cfg, "fastfetch", "config.jsonc.vor-alpe"),
-                         os.path.join(cfg, "hypr", ".alpe-backups", "2026-11-01_12-00-00", "hyprland.lua")]
+                         os.path.join(cfg, "hypr", ".alpe-backups", "2026-11-01_12-00-00", "hyprland.lua"),
+                         os.path.join(cfg, "hypr", ".alpe-backups", "2026-10-15_09-00-00", "hyprland.lua"),
+                         os.path.join(cfg, "hypr", ".alpe-backups", "2026-10-01_08-00-00", "alpe", "binds.lua")]
     for pfad in sicherungen_alles:
         schreiben(pfad, 'require("alpe.colors")\n' if pfad.endswith(".lua") else "sicherung %s\n" % os.path.basename(pfad))
     schreiben(os.path.join(cfg, "fastfetch", "config.jsonc.vor-alpe"), '{"logo": "eigenes"}\n')
@@ -542,6 +575,12 @@ try:
           and "bleibt: ~/.config/hypr/alpe – eingebunden von ~/.config/hypr/hyprland.lua" in aus.stdout,
           "E4.15c: ~/.config/hypr/alpe bleibt, solange hyprland.lua (Verweis, require mitten in der Zeile) es einbindet "
           "(Sicherung zählt nicht)", aus.stdout[-800:])
+    aelteste = "~/.config/hypr/.alpe-backups/2026-10-15_09-00-00/hyprland.lua"
+    check("eigene hyprland.lua von vor Alpe (älteste Sicherung): " + aelteste in aus.stdout
+          and "zurückspielen von Hand: cp %s ~/.config/hypr/hyprland.lua" % aelteste in aus.stdout
+          and open(dotfiles2, encoding="utf-8").read() == 'local farben = require("alpe.colors")\n',
+          "Nr. 150 (1): bleibt ~/.config/hypr/alpe, nennt das Skript die älteste hyprland.lua unter .alpe-backups "
+          "(ein älterer Ordner nur mit binds.lua zählt nicht) und spielt sie nicht zurück", aus.stdout[-800:])
     check(os.path.isfile(skript_kopie), "--alles --ja: der Temp-Baum (ohne .git und bootstrap.sh) bleibt")
 
     # Zweiter Lauf: die Einbindung ist auskommentiert, keine Merkliste mehr – ~/.config/hypr/alpe geht, die Sicherung
