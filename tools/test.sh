@@ -34,7 +34,11 @@ step "Namensprüfung (streng seit D7.8: jeder Fund ausserhalb der Ausnahmeliste 
 run bash tools/namen-pruefen.sh --streng
 
 step "Skripte (bash -n)"
-run bash -n get.sh install.sh bootstrap.sh tools/*.sh tools/alpe
+# V2 (Plan 0.8 Nr. 149 (1)): je Datei ein Aufruf – «bash -n a b» prüft nur a (b wäre ein Argument); dazu die Skripte
+# unter packaging/
+for f in get.sh install.sh bootstrap.sh tools/*.sh tools/alpe packaging/*/*.sh; do
+    run bash -n "$f"
+done
 run python3 tools/hyprlock2qml.py lockscreen/hyprlock.conf --json >/dev/null
 
 step "Einstellungsseiten laden (QML)"
