@@ -73,15 +73,21 @@ try:
                          'esac\n')
     # pacman: «-Q dux-shell» nach ATTRAPPE_DUX (0 = installiert, Vorgabe 1); pgrep nach ATTRAPPE_PGREP (Vorgabe 1)
     antwort_pacman = ('case "$*" in *"-Q dux-shell"*) exit "${ATTRAPPE_DUX:-1}" ;; *"-Q dux-gop"*) exit "${ATTRAPPE_GOP:-1}" ;; '
+                      # E4.14b: Symbolthemen da (Vorgabe) und Herkunft (-Qm: kora fremd, breeze aus dem Repository)
+                      '*"-Q kora-icon-theme"*) exit "${ATTRAPPE_KORA:-0}" ;; *"-Q breeze-icons"*) exit "${ATTRAPPE_BREEZE:-0}" ;; '
+                      '*"-Qm kora-icon-theme"*) exit "${ATTRAPPE_KORA_FREMD:-0}" ;; *"-Qm breeze-icons"*) exit 1 ;; '
                       'esac\n')
+    # dnf: «repoquery --installed --qf %{from_repo}» gibt ATTRAPPE_HERKUNFT aus
+    antwort_dnf = 'echo "${ATTRAPPE_HERKUNFT-}"\n'
     # rpm: «-q PAKET» ist installiert, wenn PAKET in ATTRAPPE_RPM_ALT steht (Leerzeichen-Liste)
     antwort_rpm = 'case " ${ATTRAPPE_RPM_ALT-} " in *" $2 "*) exit 0 ;; esac\nexit 1\n'
     antwort_pgrep = 'exit "${ATTRAPPE_PGREP:-1}"\n'
     # alpe-namen-ausnahme: umzug-ende
-    for name in ("systemctl", "journalctl", "loginctl", "alpe-dienst", "pacman", "pgrep", "rpm"):
+    for name in ("systemctl", "journalctl", "loginctl", "alpe-dienst", "pacman", "pgrep", "rpm", "dnf"):
         skript(os.path.join(stubs, name),
                'echo "%s $*" >> "%s"\n' % (name, liste)
-               + {"systemctl": antwort_systemctl, "pacman": antwort_pacman, "pgrep": antwort_pgrep, "rpm": antwort_rpm}.get(name, "")
+               + {"systemctl": antwort_systemctl, "pacman": antwort_pacman, "pgrep": antwort_pgrep, "rpm": antwort_rpm,
+                  "dnf": antwort_dnf}.get(name, "")
                + "exit 0\n")
     # alpe-namen-ausnahme: umzug-ende – Falle unter dem Namen des Dienstes von 1.0
     for name in ("systemctl", "journalctl", "loginctl", "qdbus6", "pacman", "dnf", "sudo", "alpe-dienst", "dms", "pgrep", "rpm"):
@@ -326,11 +332,36 @@ try:
           "doctor dienst: Nutzerkopie mit Marke genannt", aus.stdout)
     shutil.rmtree(os.path.join(heim, ".local", "share", "plasma"))
     shutil.rmtree(os.path.join(heim, ".config", "systemd"))
-    rumpf = text.split("cmd_doctor()", 1)[1].split("\n}\n", 1)[0] + text.split("doctor_dienst()", 1)[1].split("\n}\n", 1)[0]
+    # Rümpfe von doctor und den Funktionen, die es aufruft (Auflage der Prüfung zu E4.14a N1: auch cmd_ram)
+    rumpf = "".join(text.split(f + "()", 1)[1].split("\n}\n", 1)[0]
+                    for f in ("cmd_doctor", "doctor_dienst", "doctor_pakete", "cmd_ram", "cmd_device") if f + "()" in text)
     # alpe-namen-ausnahme: umzug-ende – Desktop-Datei von 1.0, die nicht mehr vorkommen darf
     check("dev.duxlabs.shell.desktop" not in rumpf and "backend.sh" not in rumpf and "install.sh" not in rumpf,
           "doctor: keine Prüfung auf die Desktop-Datei von 1.0, keine Verweise auf backend.sh oder install.sh")
     # alpe-namen-ausnahme: umzug-ende
+
+    # E4.14b (Plan 0.8 Nr. 91, 99, 105): «alpe doctor pakete» – kora und breeze da und woher, nur abgefragt
+    aus, aufrufe = alpe("doctor", "pakete", ALPE_DIENST=doc_dienst)
+    check(aus.returncode == 0 and "kora-icon-theme (nicht aus einem Repository: AUR oder von Hand)" in aus.stdout
+          and "breeze-icons (aus einem Repository)" in aus.stdout and "fehlt" not in aus.stdout
+          and all(a.startswith(("pacman -Q ", "pacman -Qm ")) for a in aufrufe),
+          "doctor pakete (Arch): kora aus dem AUR, breeze aus dem Repository, pacman nur abgefragt", [aus.stdout, aufrufe])
+    aus, aufrufe = alpe("doctor", "pakete", ALPE_DIENST=doc_dienst, ATTRAPPE_KORA="1")
+    check("kora-icon-theme fehlt – das Design zeigt dann andere Symbole (installieren: paru -S kora-icon-theme)" in aus.stdout,
+          "doctor pakete (Arch): fehlendes kora mit Hinweis", aus.stdout)
+    fedora = dict(ALPE_DIENST=doc_dienst, ALPE_PACMAN=os.path.join(tmp, "kein-pacman"), ALPE_RPM=os.path.join(stubs, "rpm"),
+                  ALPE_DNF=os.path.join(stubs, "dnf"))
+    aus, aufrufe = alpe("doctor", "pakete", ATTRAPPE_RPM_ALT="kora-icon-theme breeze-icon-theme",
+                        ATTRAPPE_HERKUNFT="copr:copr.fedorainfracloud.org:alpe-shell:alpe", **fedora)
+    check("kora-icon-theme (aus copr:copr.fedorainfracloud.org:alpe-shell:alpe)" in aus.stdout and "fremd" not in aus.stdout
+          and "dnf repoquery --installed --qf %{from_repo}\\n kora-icon-theme" in aufrufe,
+          "doctor pakete (Fedora): Herkunft über dnf5 %{from_repo}, eigenes COPR", [aus.stdout, aufrufe])
+    aus, aufrufe = alpe("doctor", "pakete", ATTRAPPE_RPM_ALT="kora-icon-theme",
+                        ATTRAPPE_HERKUNFT="copr:copr.fedorainfracloud.org:jemand:ricing", **fedora)
+    check("kora-icon-theme aus einem fremden COPR (copr:copr.fedorainfracloud.org:jemand:ricing)" in aus.stdout
+          and "breeze-icon-theme fehlt" in aus.stdout and not [a for a in aufrufe if " install" in a or " remove" in a],
+          "doctor pakete (Fedora): kora aus fremdem COPR genannt (Nr. 99), fehlendes breeze, nichts installiert", [aus.stdout, aufrufe])
+    check("doctor_pakete" in text.split("cmd_doctor()", 1)[1].split("\n}\n", 1)[0], "doctor ruft den Teil «Pakete» auf")
 
     # Hilfe (Auflage der Prüfung zu E4.3): jede Zeile des Kopfs, auch «alpe entfernen» und «alpe help»
     kopf_alpe = []

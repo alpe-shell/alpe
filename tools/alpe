@@ -3,7 +3,8 @@
 # (eigener Bau ~/.local/lib/alpe/alpe, sonst alpe-dienst aus dem Paket), etwa «alpe ipc call …».
 #
 #   alpe version [--short]  Alpe, Shell-Stand, Hintergrunddienst (--short: eine Zeile, für fastfetch)
-#   alpe doctor [dienst]    prüft die Einrichtung und nennt, was fehlt (dienst: nur Dienst, Version, Alpe 1.0)
+#   alpe doctor [dienst|pakete] prüft die Einrichtung und nennt, was fehlt (dienst: nur Dienst, Version,
+#                           Alpe 1.0; pakete: nur Symbolthemen kora und breeze und ihre Herkunft)
 #   alpe ram                Speicher und Rechenzeit der Shell (RSS, PSS, privat)
 #   alpe fastfetch          fastfetch mit Alpe-Logo und Version (immer aktuell)
 #   alpe kopfleiste [MODUS] Proton VPN: Kopfleiste schlank|weg|aus|status
@@ -33,6 +34,7 @@ LOGINCTL="${ALPE_LOGINCTL:-loginctl}"
 PGREP="${ALPE_PGREP:-pgrep}"
 PACMAN="${ALPE_PACMAN:-pacman}"
 RPM="${ALPE_RPM:-rpm}"
+DNF="${ALPE_DNF:-dnf}"
 
 say() { printf '%s\n' "$*"; }
 ok() { printf '  \033[32m✓\033[0m %s\n' "$*"; }
@@ -172,6 +174,39 @@ doctor_dienst() {
     fi
 }
 
+# E4.14b (Plan 0.8 Nr. 91, 99, 105; Entscheid (a) vom 28.11.2026 zu 3.1): Teil «Pakete» von doctor – die Symbolthemen
+# kora und breeze: da oder nicht (Hinweis), und woher. Arch: kora kommt aus dem AUR (pacman -Qm = fremd, erwartet).
+# Fedora: Herkunft über dnf5 (%{from_repo}); kora aus einem fremden COPR bleibt bei gleicher Priorität bestehen, wenn
+# sein Release höher zählt (Nr. 99) – das wird genannt. Nur Abfragen, nie Installieren.
+doctor_pakete() {
+    local p herkunft
+    say "Pakete"
+    if command -v "$PACMAN" >/dev/null 2>&1; then
+        for p in kora-icon-theme breeze-icons; do
+            if ! "$PACMAN" -Q "$p" >/dev/null 2>&1; then
+                warn "$p fehlt – das Design zeigt dann andere Symbole (installieren: paru -S $p)"
+            elif "$PACMAN" -Qm "$p" >/dev/null 2>&1; then
+                ok "$p (nicht aus einem Repository: AUR oder von Hand)"
+            else
+                ok "$p (aus einem Repository)"
+            fi
+        done
+    elif command -v "$RPM" >/dev/null 2>&1; then
+        for p in kora-icon-theme breeze-icon-theme; do
+            if ! "$RPM" -q "$p" >/dev/null 2>&1; then
+                warn "$p fehlt – das Design zeigt dann andere Symbole (installieren: sudo dnf install $p)"
+                continue
+            fi
+            herkunft="$("$DNF" repoquery --installed --qf '%{from_repo}\n' "$p" 2>/dev/null | head -1)"
+            case "$p:$herkunft" in
+                kora-icon-theme:*copr*alpe-shell*alpe*|breeze-icon-theme:*) ok "$p (aus ${herkunft:-unbekannt})" ;;
+                kora-icon-theme:*copr*) warn "$p aus einem fremden COPR ($herkunft) – nicht aus alpe-shell/alpe (Plan 0.8 Nr. 99)" ;;
+                *) ok "$p (aus ${herkunft:-unbekannt})" ;;
+            esac
+        done
+    fi
+}
+
 cmd_doctor() {
     local v b missing
     say "Alpe $(alpe_version || echo '?') – Prüfung"
@@ -187,6 +222,8 @@ cmd_doctor() {
     fi
     say ""
     doctor_dienst
+    say ""
+    doctor_pakete
     say ""
     say "Werkzeuge"
     for t in python3 ffmpeg git; do have "$t" && ok "$t" || warn "$t fehlt"; done
@@ -339,7 +376,7 @@ version|--version|-v) shift; cmd_version "${1:-}" ;;
 fastfetch) shift; exec python3 "$ALPE_DIR/tools/fastfetch.py" "$@" ;;
 kopfleiste) shift; exec python3 "$ALPE_DIR/tools/kopfleiste.py" "$@" ;;
 titelleisten) shift; ALPE_SHELL_DIR="$SHELL_DIR" exec python3 "$ALPE_DIR/tools/titelleisten.py" "$@" ;;
-doctor) if [ "${2:-}" = dienst ]; then doctor_dienst; else cmd_doctor; fi ;;
+doctor) case "${2:-}" in dienst) doctor_dienst ;; pakete) doctor_pakete ;; *) cmd_doctor ;; esac ;;
 ram) cmd_ram ;;
 update) shift; cmd_update "${1:-}" ;;
 backup) shift; cmd_backup "${1:-}" ;;
