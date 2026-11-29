@@ -17,6 +17,9 @@ Column {
         const override = root.page.value("launcherLogoColorOverride");
         return root.logoShown && override !== "" && override !== "primary" && override !== "surface";
     }
+    // Auftrag vom 29.11.2026, 2.2: Helligkeit und Kontrast nur bei den Modi «os» und «custom» (Bilddateien); die Symbole
+    // der übrigen Modi färbt die Farbwahl allein
+    readonly property bool toneSliders: root.colorCustom && ["os", "custom"].includes(root.page.value("launcherLogoMode"))
 
     width: parent?.width ?? 0
     spacing: Theme.spacingL
@@ -120,7 +123,7 @@ Column {
             resetStore: root.page
             resetKeys: ["launcherLogoBrightness"]
             text: I18n.tr("Brightness")
-            visible: root.colorCustom
+            visible: root.toneSliders
             value: Math.round(root.page.value("launcherLogoBrightness") * 100)
             minimum: 0
             maximum: 100
@@ -131,7 +134,7 @@ Column {
             resetStore: root.page
             resetKeys: ["launcherLogoContrast"]
             text: I18n.tr("Contrast")
-            visible: root.colorCustom
+            visible: root.toneSliders
             value: Math.round(root.page.value("launcherLogoContrast") * 100)
             minimum: 0
             maximum: 200
