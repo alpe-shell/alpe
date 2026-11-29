@@ -189,15 +189,15 @@ try:
     out = make("install", "BUILD=" + bau, "DESTDIR=" + alt_wurzel, "PREFIX=/usr", env=env)
     check(out.returncode == 0, "zweites make install über ein Sperrpaket mit Marke läuft ohne Schalter durch", out)
 
-    # Mit anderem PREFIX zeigt die Unit auf den Baum unter PREFIX. Die Desktop-Datei startet seit E4.3b «alpe start» aus
-    # dem PATH (wie Notizblock und alpe-open «alpe-dienst»); die Oberfläche löst «alpe start» selbst auf (E4.2/E4.3).
+    # Mit anderem PREFIX zeigen die Unit und seit E4.3c (Plan 0.8 Nr. 150 (3)) auch die Shell-Desktop-Datei auf den Baum
+    # unter PREFIX (fester Pfad wie ExecStart); Notizblock und alpe-open rufen alpe-dienst aus dem PATH.
     anders = os.path.join(tmp, "wurzel-opt")
     out = make("install", "BUILD=" + bau, "DESTDIR=" + anders, "PREFIX=/opt/alpe", env=env)
     opt = os.path.join(anders, "opt", "alpe")
     check(out.returncode == 0
           and "ExecStart=/opt/alpe/bin/alpe start --session" in open(os.path.join(opt, "lib", "systemd", "user", "alpe.service"), encoding="utf-8").read()
-          and "\nExec=alpe start\n" in open(os.path.join(opt, "share", "applications", appid + ".desktop"), encoding="utf-8").read(),
-          "PREFIX=/opt/alpe: ExecStart zeigt auf /opt/alpe, die Desktop-Datei startet «alpe start»", out)
+          and "\nExec=/opt/alpe/bin/alpe start\n" in open(os.path.join(opt, "share", "applications", appid + ".desktop"), encoding="utf-8").read(),
+          "PREFIX=/opt/alpe: ExecStart und Exec der Desktop-Datei zeigen auf /opt/alpe/bin/alpe start", out)
     check(all(os.path.isfile(os.path.join(usr, "share", "licenses", "alpe-shell", f)) for f in ("LICENSE", "NOTICE")),
           "/usr/share/licenses/alpe-shell/{LICENSE,NOTICE}")
     gpl_paket = os.path.join(usr, "share", "licenses", "alpe-shell", "GPL-3.0-only.txt")

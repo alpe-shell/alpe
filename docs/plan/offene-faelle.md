@@ -907,7 +907,8 @@ bleibt: **nie die migrierte `session.json` (Version 8) oder `settings.json` (Ver
   anpassen (Vorschlag der Gegenprüfung: `Exec=alpe start` – **entschieden am 25.11.2026, Plan 0.8 Nr. 125 (1)**,
   zusammen mit einer gemeinsamen Pfadauflösung für `alpe start` und `doctor`); `tests/test_paketdateien.py` legt den heutigen Wert fest
   und wird dann rot – gewollt. **Umgesetzt im Nachtlauf vom 01.12.2026:** Pfadauflösung E4.2 (`alpe-dienst
-  shell-path`), `alpe start` E4.3, `Exec=alpe start` E4.3b; der Test verlangt jetzt `alpe start`. Dazu `alpe doctor`: prüft weiter `dev.duxlabs.shell.desktop` im Home und empfiehlt
+  shell-path`), `alpe start` E4.3, `Exec=alpe start` E4.3b; **seit E4.3c** (Nachtlauf vom 02.12.2026, Plan 0.8
+  Nr. 150 (3)) `Exec=/usr/bin/alpe start`, vom Makefile auf `PREFIX/bin/` umgeschrieben; der Test verlangt das. Dazu `alpe doctor`: prüft weiter `dev.duxlabs.shell.desktop` im Home und empfiehlt
   `install.sh` (nach dem Umzug eine falsche Warnung). Die Unit landet mit `PREFIX=$HOME/.local` unter
   `~/.local/lib/systemd/user`, das nicht im Suchpfad der Benutzer-Units liegt; 6.4 kopiert sie selbst nach
   `~/.config/systemd/user/`.

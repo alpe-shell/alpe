@@ -137,13 +137,14 @@ install: $(BUILD_ABS)/alpe-dienst $(SPERR)/$(SPERR_MARKE) $(KOMPL)/alpe-dienst.f
 	tar -C $(SPERR) -cf - . | tar -C $(DESTDIR)$(PREFIX)/share/plasma/shells/org.alpe.desktop --no-same-owner -xf -
 	install -d $(DESTDIR)$(PREFIX)/bin
 	ln -sfn ../share/alpe/tools/alpe $(DESTDIR)$(PREFIX)/bin/alpe
-	# Unit: Pfade auf PREFIX umgeschrieben (im Repository stehen sie für PREFIX=/usr). Die Desktop-Dateien enthalten
-	# seit E4.3b keinen Pfad mehr (Programme aus dem PATH); die Ersetzung bleibt für den Fall, dass wieder einer dazukommt.
+	# Unit und Desktop-Dateien: Pfade auf PREFIX umgeschrieben (im Repository stehen sie für PREFIX=/usr). Seit E4.3c
+	# (Plan 0.8 Nr. 150 (3)) startet die Shell-Desktop-Datei /usr/bin/alpe start mit festem Pfad wie ExecStart der Unit;
+	# Notizblock und alpe-open rufen alpe-dienst weiter aus dem PATH.
 	install -d $(DESTDIR)$(PREFIX)/lib/systemd/user $(DESTDIR)$(PREFIX)/share/applications
 	sed 's#/usr/bin/#$(PREFIX)/bin/#g' packaging/systemd/alpe.service > $(DESTDIR)$(PREFIX)/lib/systemd/user/alpe.service
 	chmod 644 $(DESTDIR)$(PREFIX)/lib/systemd/user/alpe.service
 	for d in io.github.alpe_shell.Alpe io.github.alpe_shell.Alpe.Notepad alpe-open; do \
-		sed 's#/usr/share/alpe/#$(PREFIX)/share/alpe/#g' packaging/desktop/$$d.desktop > $(DESTDIR)$(PREFIX)/share/applications/$$d.desktop \
+		sed -e 's#/usr/share/alpe/#$(PREFIX)/share/alpe/#g' -e 's#/usr/bin/#$(PREFIX)/bin/#g' packaging/desktop/$$d.desktop > $(DESTDIR)$(PREFIX)/share/applications/$$d.desktop \
 			&& chmod 644 $(DESTDIR)$(PREFIX)/share/applications/$$d.desktop || exit 1; \
 	done
 	# Symbol der App-ID: das Alpe-Zeichen (CC-BY-SA-4.0, Alpe-Projekt; NOTICE «Logo und Name», Plan 0.8 Nr. 142)

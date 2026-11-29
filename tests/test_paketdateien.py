@@ -68,11 +68,14 @@ check(namen == ["alpe-open.desktop", APPID + ".Notepad.desktop", APPID + ".deskt
 eintraege = {n: lies_ini(os.path.join(ordner, n))["Desktop Entry"] for n in namen}
 check(all(e["Icon"] == APPID and e["NoDisplay"] == "true" and e["Type"] == "Application" for e in eintraege.values()),
       "alle drei: Icon=%s, NoDisplay=true" % APPID)
-check(eintraege[APPID + ".desktop"]["Exec"] == "alpe start",
-      "Shell: Exec=alpe start – derselbe Weg wie ExecStart von alpe.service, mit dem Haken für 1.0 (E4.3b, Plan 0.8 Nr. 125 (1))")
-check("alpe start" in open(os.path.join(REPO, "tools", "alpe"), encoding="utf-8").read().split("start)", 1)[0]
-      and "start)" in open(os.path.join(REPO, "tools", "alpe"), encoding="utf-8").read(),
-      "tools/alpe kennt «alpe start» (Kopf und Befehl), auf den die Desktop-Datei zeigt")
+check(eintraege[APPID + ".desktop"]["Exec"] == "/usr/bin/alpe start",
+      "Shell: Exec=/usr/bin/alpe start – fester Pfad wie ExecStart von alpe.service, mit dem Haken für 1.0; kein alpe aus "
+      "dem PATH (etwa ~/.local/bin/alpe von 1.0) kommt dazwischen (E4.3c, Plan 0.8 Nr. 150 (3))")
+# Die Zeile «start)» genau (Auflage zu E4.3b): «restart)» enthält «start)» auch.
+alpe_text = open(os.path.join(REPO, "tools", "alpe"), encoding="utf-8").read()
+start_zweig = re.search(r"^start\)$", alpe_text, re.M)
+check(start_zweig is not None and "alpe start" in alpe_text[:start_zweig.start()].split("\n\n", 1)[0],
+      "tools/alpe kennt «alpe start» (Kopf und die Zeile «start)» des Befehls), auf den die Desktop-Datei zeigt")
 ipc = open(os.path.join(SHELL, "ShellIpc.qml"), encoding="utf-8").read()
 block = re.search(r'IpcHandler \{((?:(?!IpcHandler \{).)*?)target: "notepad"', ipc, re.S)
 check(eintraege[APPID + ".Notepad.desktop"]["Exec"] == "alpe-dienst ipc call notepad openFile %f"
