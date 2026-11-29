@@ -262,12 +262,16 @@ try:
     check(rc == 78 and aufrufe == [] and "zuerst «alpe umzug»" in stdout,
           "start mit Einstellungen von 1.0, ~/.config/alpe ohne settings.json (Nr. 100), ohne tools/umzug.py: Abbruch "
           "mit rc 78, kein run", [rc, aufrufe, stdout])
-    # Mit dem echten tools/umzug.py des Repositorys (F1.1: «--nur-dateien» kommt erst mit F1.3, endet mit 3): rc 78
+    # Mit dem echten tools/umzug.py des Repositorys (seit F1.3a): «--nur-dateien» übernimmt settings.json, dann der Start
     pid, rc, stdout, aufrufe = start("--session")
-    check(rc == 78 and aufrufe == [] and "Umzug der Einstellungen von 1.0 gescheitert" in stdout
-          and not os.path.exists(neue_settings),
-          "start mit Einstellungen von 1.0 und dem echten tools/umzug.py (vor F1.3): Abbruch mit rc 78, kein run",
-          [rc, aufrufe, stdout])
+    check(rc == 0 and aufrufe == ["alpe-dienst shell-path", "alpe-dienst pid=%d -c /srv/alpe/shell run --session" % pid]
+          and os.path.isfile(neue_settings) and open(neue_settings, encoding="utf-8").read() == "{}\n"
+          and "Einstellungen übernommen" in stdout,
+          "start mit Einstellungen von 1.0 und dem echten tools/umzug.py: erst --nur-dateien (settings.json übernommen), "
+          "dann exec in run", [rc, aufrufe, stdout])
+    # aufräumen für die folgenden Fälle: die Kopie und der Umzugsordner im Temp-HOME dieses Tests
+    os.remove(neue_settings)
+    shutil.rmtree(os.path.join(konf_start, "alpe", "umzug-1.1"), ignore_errors=True)
     # Mit dem Umzug (tools/umzug.py im eigenen Baum): erst «--nur-dateien», dann der Start; scheitert er: rc 78
     baum_start = os.path.join(tmp, "baum-start")
     os.makedirs(os.path.join(baum_start, "tools"))

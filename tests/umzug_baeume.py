@@ -42,7 +42,8 @@ SCHUTZ_NAMEN = (
     "*.vor-d7", "~/.local/bin/alpe.vorher", "~/.local/bin/dms.vor-alpe",
 )
 
-# Fremde Programme, die der Umzug nie selbst erreichen darf (wie der Fallenordner der Nachtläufe, dazu kquitapp6)
+# Fremde Programme, die der Umzug nie selbst erreichen darf: die 16 des Fallenordners der Nachtläufe, dazu kquitapp6,
+# make, go und – seit dem Nachtrag zu F1.2b – yay, dnf5, makepkg, run0
 FALLEN_NAMEN = ("systemctl", "systemd-run", "journalctl", "loginctl", "busctl", "qdbus6", "kwriteconfig6",
                 "kreadconfig6", "pacman", "paru", "dnf", "rpm", "sudo", "pkexec", "hyprctl", "plasmashell", "kquitapp6",
                 "make", "go", "yay", "dnf5", "makepkg", "run0")
