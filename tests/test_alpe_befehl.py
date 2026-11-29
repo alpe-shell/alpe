@@ -68,15 +68,19 @@ try:
                          '*"show -p ActiveState --value alpe.service"*) echo "${ATTRAPPE_ZUSTAND-inactive}" ;;\n'
                          '*"is-active --quiet dms.service"*) exit "${ATTRAPPE_ALT:-3}" ;;\n'
                          '*is-active*) exit "${ATTRAPPE_AKTIV:-3}" ;;\n'
+                         '*is-enabled*) exit "${ATTRAPPE_AN:-0}" ;;\n'
                          'esac\n')
+    # pacman: «-Q dux-shell» nach ATTRAPPE_DUX (0 = installiert, Vorgabe 1); pgrep nach ATTRAPPE_PGREP (Vorgabe 1)
+    antwort_pacman = 'case "$*" in *"-Q dux-shell"*) exit "${ATTRAPPE_DUX:-1}" ;; esac\n'
+    antwort_pgrep = 'exit "${ATTRAPPE_PGREP:-1}"\n'
     # alpe-namen-ausnahme: umzug-ende
-    for name in ("systemctl", "journalctl", "loginctl", "alpe-dienst"):
+    for name in ("systemctl", "journalctl", "loginctl", "alpe-dienst", "pacman", "pgrep"):
         skript(os.path.join(stubs, name),
                'echo "%s $*" >> "%s"\n' % (name, liste)
-               + (antwort_systemctl if name == "systemctl" else "")
+               + {"systemctl": antwort_systemctl, "pacman": antwort_pacman, "pgrep": antwort_pgrep}.get(name, "")
                + "exit 0\n")
     # alpe-namen-ausnahme: umzug-ende – Falle unter dem Namen des Dienstes von 1.0
-    for name in ("systemctl", "journalctl", "loginctl", "qdbus6", "pacman", "dnf", "sudo", "alpe-dienst", "dms"):
+    for name in ("systemctl", "journalctl", "loginctl", "qdbus6", "pacman", "dnf", "sudo", "alpe-dienst", "dms", "pgrep", "rpm"):
         skript(os.path.join(fallen, name), 'echo "FALLE %s $*" >> "%s"\nexit 1\n' % (name, liste))
     # alpe-namen-ausnahme: umzug-ende
 
@@ -86,7 +90,8 @@ try:
                  XDG_STATE_HOME=heim + "/.local/state", XDG_CACHE_HOME=heim + "/.cache", XDG_RUNTIME_DIR=lauf,
                  PATH=fallen + ":" + os.environ.get("PATH", ""),
                  ALPE_SYSTEMCTL=os.path.join(stubs, "systemctl"), ALPE_JOURNALCTL=os.path.join(stubs, "journalctl"),
-                 ALPE_LOGINCTL=os.path.join(stubs, "loginctl"))
+                 ALPE_LOGINCTL=os.path.join(stubs, "loginctl"), ALPE_PACMAN=os.path.join(stubs, "pacman"),
+                 ALPE_PGREP=os.path.join(stubs, "pgrep"), ALPE_RPM=os.path.join(tmp, "kein-rpm"))
 
     def alpe(*args, skript_pfad=ALPE, eingabe="", **extra):
         if os.path.exists(liste):
@@ -179,7 +184,7 @@ try:
     # Ohne ALPE_DIENST und ohne Dienst neben sich: aus dem PATH – nie der Dienst von 1.0
     text = open(ALPE, encoding="utf-8").read()
     # alpe-namen-ausnahme: umzug-ende – Namen von 1.0, die nicht mehr vorkommen dürfen
-    check("/usr/bin/dms" not in text and "dms.service" not in text.split("cmd_doctor()", 1)[0]
+    check("/usr/bin/dms" not in text and "dms.service" not in text.split("doctor_dienst()", 1)[0]
           and "restart dms.service" not in text and "-u dms.service" not in text,
           "tools/alpe: kein Dienst von 1.0 in backend() und log, kein Neustart der Unit von 1.0 (restart fragt sie nur ab)")
     # alpe-namen-ausnahme: umzug-ende
@@ -258,6 +263,70 @@ try:
     check(rc == 0 and aufrufe[-1] == "alpe-dienst pid=%d -c /srv/alpe/shell run --session" % pid,
           "start mit ~/.config/alpe/settings.json: kein Haken, exec in run", [rc, aufrufe])
     os.remove(alt_settings)
+
+    # E4.14a (Plan 6.6, 0.8 Nr. 125 (3)): «alpe doctor dienst» – Unit, Dienst = Oberfläche, Alpe 1.0, Entwicklungsmodus,
+    # Nutzerkopie des Sperrpakets
+    oberflaeche = os.path.join(tmp, "oberflaeche")
+    os.makedirs(os.path.join(oberflaeche, "Common"))
+    with open(os.path.join(oberflaeche, "Common", "Brand.qml"), "w", encoding="utf-8") as handle:
+        handle.write('    readonly property string version: "1.1"\n')
+    doc_dienst = os.path.join(stubs, "alpe-dienst-doctor")
+    skript(doc_dienst, 'echo "alpe-dienst $*" >> "%s"\ncase "$1" in version) echo "alpe-dienst ${ATTRAPPE_VERSION:-1.1}" ;; '
+           'shell-path) echo "%s" ;; esac\nexit 0\n' % (liste, oberflaeche))
+
+    def doctor(**extra):
+        return alpe("doctor", "dienst", **dict({"ALPE_DIENST": doc_dienst}, **extra))
+
+    aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active")
+    check(aus.returncode == 0 and "alpe.service läuft" in aus.stdout and "Dienst und Oberfläche passen: alpe-dienst 1.1" in aus.stdout
+          and "Alpe 1.0" not in aus.stdout and "alpe-dienst shell-path" in aufrufe,
+          "doctor dienst: Unit läuft, Dienst = Oberfläche (Pfad über shell-path), kein Hinweis auf 1.0", [aus.stdout, aufrufe])
+    aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", ATTRAPPE_VERSION="1.0.9")
+    check("Dienst: alpe-dienst 1.0.9, Oberfläche: 1.1" in aus.stdout, "doctor dienst: verschiedene Stände genannt", aus.stdout)
+    # alpe-namen-ausnahme: umzug-ende – Paket von 1.0
+    aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", ATTRAPPE_ALT="0", ATTRAPPE_DUX="0")
+    check("Alpe 1.0 läuft noch" in aus.stdout and "Paket dux-shell (Alpe 1.0) ist noch installiert" in aus.stdout
+          and not [a for a in aufrufe if a.startswith("pacman") and "-Q dux-shell" not in a],
+          "doctor dienst: laufende Unit und Paket von 1.0 genannt (pacman nur abgefragt)", [aus.stdout, aufrufe])
+    # alpe-namen-ausnahme: umzug-ende
+    aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="inactive", ATTRAPPE_PGREP="0")
+    check("Shell läuft (nicht als Dienst; alpe.service: inactive)" in aus.stdout, "doctor dienst: Shell ausserhalb der Unit", aus.stdout)
+    aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="failed", ATTRAPPE_AN="1")
+    check("Shell läuft nicht (alpe.service: failed)" in aus.stdout and "nicht eingeschaltet" in aus.stdout,
+          "doctor dienst: Shell läuft nicht, Unit nicht eingeschaltet", aus.stdout)
+    dropin = os.path.join(heim, ".config", "systemd", "user", "alpe.service.d", "entwicklung.conf")
+    os.makedirs(os.path.dirname(dropin))
+    with open(dropin, "w", encoding="utf-8") as handle:
+        handle.write("[Service]\nEnvironment=ALPE_SHELL_DIR=/srv/klon/shell ALPE_DIENST=/srv/bau/alpe-dienst\n")
+    sperr_kopie = os.path.join(heim, ".local", "share", "plasma", "shells", "org.alpe.desktop")
+    os.makedirs(sperr_kopie)
+    aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active")
+    check("Entwicklungsmodus: Oberfläche aus /srv/klon/shell" in aus.stdout
+          and "Nutzerkopie des Sperrpakets ohne Marke unter ~/.local/share/plasma/shells/org.alpe.desktop" in aus.stdout,
+          "doctor dienst: Entwicklungsmodus aus dem Drop-in, Nutzerkopie ohne Marke (aus 1.0)", aus.stdout)
+    with open(os.path.join(sperr_kopie, "alpe-sperrpaket"), "w", encoding="utf-8") as handle:
+        handle.write("Alpe 1.1\n")
+    aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active")
+    check("Nutzerkopie des Sperrpakets unter ~/.local/share/plasma/shells/org.alpe.desktop (Weg ohne Paket" in aus.stdout,
+          "doctor dienst: Nutzerkopie mit Marke genannt", aus.stdout)
+    shutil.rmtree(os.path.join(heim, ".local", "share", "plasma"))
+    shutil.rmtree(os.path.join(heim, ".config", "systemd"))
+    rumpf = text.split("cmd_doctor()", 1)[1].split("\n}\n", 1)[0] + text.split("doctor_dienst()", 1)[1].split("\n}\n", 1)[0]
+    # alpe-namen-ausnahme: umzug-ende – Desktop-Datei von 1.0, die nicht mehr vorkommen darf
+    check("dev.duxlabs.shell.desktop" not in rumpf and "backend.sh" not in rumpf and "install.sh" not in rumpf,
+          "doctor: keine Prüfung auf die Desktop-Datei von 1.0, keine Verweise auf backend.sh oder install.sh")
+    # alpe-namen-ausnahme: umzug-ende
+
+    # Hilfe (Auflage der Prüfung zu E4.3): jede Zeile des Kopfs, auch «alpe entfernen» und «alpe help»
+    kopf_alpe = []
+    for zeile in text.splitlines()[1:]:
+        if not zeile.startswith("#"):
+            break
+        kopf_alpe.append(zeile[2:] if zeile.startswith("# ") else zeile[1:])
+    aus, aufrufe = alpe("help", ALPE_DIENST=os.path.join(tmp, "gibt-es-nicht"))
+    check(aus.returncode == 0 and aus.stdout.splitlines()[:len(kopf_alpe)] == kopf_alpe
+          and any("alpe entfernen" in z for z in kopf_alpe) and any("alpe help" in z for z in kopf_alpe),
+          "help: der ganze Kopf, mit «alpe entfernen» und «alpe help» (%d Zeilen)" % len(kopf_alpe), aus.stdout[-500:])
 
     # E4.8d (Plan 0.8 Nr. 57): «alpe restore» entpackt nie über die Sicherungen unter ~/.config/alpe
     konf = os.path.join(heim, ".config")

@@ -3,7 +3,7 @@
 # (eigener Bau ~/.local/lib/alpe/alpe, sonst alpe-dienst aus dem Paket), etwa «alpe ipc call …».
 #
 #   alpe version [--short]  Alpe, Shell-Stand, Hintergrunddienst (--short: eine Zeile, für fastfetch)
-#   alpe doctor             prüft die Einrichtung und nennt, was fehlt
+#   alpe doctor [dienst]    prüft die Einrichtung und nennt, was fehlt (dienst: nur Dienst, Version, Alpe 1.0)
 #   alpe ram                Speicher und Rechenzeit der Shell (RSS, PSS, privat)
 #   alpe fastfetch          fastfetch mit Alpe-Logo und Version (immer aktuell)
 #   alpe kopfleiste [MODUS] Proton VPN: Kopfleiste schlank|weg|aus|status
@@ -30,6 +30,9 @@ SHELL_DIR="${ALPE_SHELL_DIR:-$ALPE_DIR/shell}"
 SYSTEMCTL="${ALPE_SYSTEMCTL:-systemctl}"
 JOURNALCTL="${ALPE_JOURNALCTL:-journalctl}"
 LOGINCTL="${ALPE_LOGINCTL:-loginctl}"
+PGREP="${ALPE_PGREP:-pgrep}"
+PACMAN="${ALPE_PACMAN:-pacman}"
+RPM="${ALPE_RPM:-rpm}"
 
 say() { printf '%s\n' "$*"; }
 ok() { printf '  \033[32m✓\033[0m %s\n' "$*"; }
@@ -115,6 +118,54 @@ cmd_device() {
     [ -n "$lid" ] && ok "Zuklappen: $lid (Alpe)" || say "  · Zuklappen: Vorgabe des Systems"
 }
 
+# E4.14a (Plan 6.6, 0.8 Nr. 125 (3)): Teil «Dienst» von doctor – alpe.service, Dienst und Oberfläche aus demselben Stand
+# (Pfad wie «alpe-dienst shell-path», E4.2), Hinweise auf Alpe 1.0 (laufende Unit, Paket), Entwicklungsmodus (Drop-in
+# alpe.service.d/entwicklung.conf, E4.9) und eine Nutzerkopie des Sperrpakets, die der aus dem Paket vorgeht.
+# Keine Prüfung mehr auf die Desktop-Datei von 1.0, keine Verweise auf backend.sh oder install.sh.
+doctor_dienst() {
+    local b v ui want state dropin dir sperr
+    local konf="${XDG_CONFIG_HOME:-$HOME/.config}" daten="${XDG_DATA_HOME:-$HOME/.local/share}"
+    say "Dienst"
+    state="$("$SYSTEMCTL" --user show -p ActiveState --value alpe.service 2>/dev/null)"
+    case "$state" in
+        active) ok "alpe.service läuft" ;;
+        "") warn "Zustand von alpe.service nicht lesbar (Benutzerbus?)" ;;
+        *)
+            if "$PGREP" -u "$USER" -f 'alpe-dienst run' >/dev/null 2>&1; then ok "Shell läuft (nicht als Dienst; alpe.service: $state)"
+            else bad "Shell läuft nicht (alpe.service: $state) – alpe restart"; fi ;;
+    esac
+    if "$SYSTEMCTL" --user is-enabled --quiet alpe.service 2>/dev/null; then ok "alpe.service startet mit der Sitzung"
+    else warn "alpe.service ist nicht eingeschaltet (KDE: alpe kde ein, Hyprland: alpe-dienst systemd enable)"; fi
+    # Alpe 1.0 (bis Umzug-Ende)
+    "$SYSTEMCTL" --user is-active --quiet dms.service 2>/dev/null && warn "Alpe 1.0 läuft noch (dms.service) – zuerst alpe umzug"
+    if command -v "$PACMAN" >/dev/null 2>&1; then
+        "$PACMAN" -Q dux-shell >/dev/null 2>&1 && warn "Paket dux-shell (Alpe 1.0) ist noch installiert – nach dem Umzug selbst entfernen: sudo pacman -Rns dux-shell"
+    elif command -v "$RPM" >/dev/null 2>&1; then
+        "$RPM" -q dux-shell >/dev/null 2>&1 && warn "Paket dux-shell (Alpe 1.0) ist noch installiert – nach dem Umzug selbst entfernen: sudo dnf remove dux-shell"
+    fi
+    if b="$(backend)"; then
+        v="$("$b" version 2>/dev/null | head -1)"
+        ui="$("$b" shell-path 2>/dev/null)"
+        want="$(sed -n 's/.*property string version: "\([^"]*\)".*/\1/p' "$ui/Common/Brand.qml" 2>/dev/null | head -1)"
+        if [ -z "$ui" ]; then bad "keine Oberfläche gefunden (alpe-dienst shell-path)"
+        elif [ -n "$want" ] && [ "$v" = "alpe-dienst $want" ]; then ok "Dienst und Oberfläche passen: $v ($ui)"
+        else warn "Dienst: ${v:-?}, Oberfläche: ${want:-?} ($ui) – beide gehören zum selben Stand (alpe update)"; fi
+    else bad "kein Hintergrunddienst gefunden"; fi
+    dropin="$konf/systemd/user/alpe.service.d/entwicklung.conf"
+    if [ -f "$dropin" ]; then
+        dir="$(sed -n 's/.*ALPE_SHELL_DIR=\([^ "]*\).*/\1/p' "$dropin" | head -1)"
+        ok "Entwicklungsmodus: Oberfläche aus ${dir:-?} (zurück: alpe entwicklung aus)"
+    fi
+    sperr="$daten/plasma/shells/org.alpe.desktop"
+    if [ -e "$sperr" ] || [ -L "$sperr" ]; then
+        if [ -f "$sperr/alpe-sperrpaket" ]; then
+            say "  · Nutzerkopie des Sperrpakets unter ${sperr/#"$HOME"/\~} (Weg ohne Paket oder Entwicklungsmodus) – sie geht der aus dem Paket vor"
+        else
+            warn "Nutzerkopie des Sperrpakets ohne Marke unter ${sperr/#"$HOME"/\~} – vermutlich aus Alpe 1.0; sie geht der aus dem Paket vor"
+        fi
+    fi
+}
+
 cmd_doctor() {
     local v b missing
     say "Alpe $(alpe_version || echo '?') – Prüfung"
@@ -129,16 +180,7 @@ cmd_doctor() {
         bad "$SHELL_DIR/shell.qml fehlt – Alpe ist unvollständig"
     fi
     say ""
-    say "Dienst"
-    if systemctl --user is-active --quiet dms.service 2>/dev/null; then ok "dms.service läuft"
-    elif pgrep -u "$USER" -x quickshell >/dev/null || pgrep -u "$USER" -f 'alpe-dienst run|dms run' >/dev/null; then ok "Shell läuft (nicht als Dienst)"  # «dms run»: Alpe 1.0
-    else bad "Shell läuft nicht"; fi
-    if b="$(backend)"; then
-        v="$("$b" version 2>/dev/null | head -1)"
-        want="$(sed -n 's/.*property string version: "\([^"]*\)".*/\1/p' "$SHELL_DIR/Common/Brand.qml" 2>/dev/null | head -1)"
-        # «dms <Version>» meldet der Dienst aus dem Paket von Alpe 1.0.
-        case "$v" in "alpe-dienst $want"|"dms $want") ok "Hintergrunddienst passt: $v" ;; *) warn "Hintergrunddienst: $v (Oberfläche $want) – bash $ALPE_DIR/tools/backend.sh status" ;; esac
-    else bad "kein Hintergrunddienst gefunden"; fi
+    doctor_dienst
     say ""
     say "Werkzeuge"
     for t in python3 ffmpeg git; do have "$t" && ok "$t" || warn "$t fehlt"; done
@@ -148,10 +190,9 @@ cmd_doctor() {
         if out="$(timeout 60 "$sport" selftest --text 2>&1)"; then ok "Sport: alle Quellen erreichbar"
         else warn "Sport: nicht alle Quellen erreichbar"; fi
         printf '%s\n' "$out" | sed 's/^/      /'
-    else warn "Sport-Plugin fehlt – bash $ALPE_DIR/install.sh"; fi
+    else warn "Sport-Plugin fehlt – alpe einrichten"; fi
     # Alpe: Mitteilungen des Sport-Hintergrunddiensts
     have notify-send && ok "notify-send (Sport-Mitteilungen)" || ok "Sport-Mitteilungen über gdbus (notify-send fehlt, geht auch so)"
-    [ -e "${XDG_DATA_HOME:-$HOME/.local/share}/applications/dev.duxlabs.shell.desktop" ] && ok "Prozessname «Alpe»" || warn "Prozessanzeigen nennen die Shell «Dux Modular Shell» – bash $ALPE_DIR/install.sh"
     ff="${XDG_CONFIG_HOME:-$HOME/.config}/fastfetch"
     if [ -e "$ff/config.jsonc" ] || [ -e "$ff/config.json" ]; then
         grep -qs "alpe version --short" "$ff/config.jsonc" "$ff/config.json" && ok "fastfetch zeigt die Version selbst" || warn "fastfetch ohne Alpe-Zeile – alpe fastfetch"
@@ -292,7 +333,7 @@ version|--version|-v) shift; cmd_version "${1:-}" ;;
 fastfetch) shift; exec python3 "$ALPE_DIR/tools/fastfetch.py" "$@" ;;
 kopfleiste) shift; exec python3 "$ALPE_DIR/tools/kopfleiste.py" "$@" ;;
 titelleisten) shift; ALPE_SHELL_DIR="$SHELL_DIR" exec python3 "$ALPE_DIR/tools/titelleisten.py" "$@" ;;
-doctor) cmd_doctor ;;
+doctor) if [ "${2:-}" = dienst ]; then doctor_dienst; else cmd_doctor; fi ;;
 ram) cmd_ram ;;
 update) shift; cmd_update "${1:-}" ;;
 backup) shift; cmd_backup "${1:-}" ;;
@@ -349,7 +390,8 @@ test)
     say "alpe test: nur im Repository – die Prüfungen laufen in einem Klon von Alpe (bash tools/test.sh)."
     exit 1 ;;
 help|-h|--help)
-    sed -n '2,22p' "$(readlink -f "${BASH_SOURCE[0]}")" | sed 's/^# \{0,1\}//'
+    # der ganze Kopf bis zur ersten Zeile ohne «#», unabhängig von seiner Länge (Auflage der Prüfung zu E4.3)
+    sed -n '2,/^[^#]/{/^#/p}' "$(readlink -f "${BASH_SOURCE[0]}")" | sed 's/^# \{0,1\}//'
     if b="$(backend)"; then say ""; say "Übrige Befehle gehen an $b:"; "$b" --help 2>/dev/null | sed -n '/Available Commands/,/^$/p' | sed 's/^/  /'; fi ;;
 *)
     b="$(backend)" || { say "kein Hintergrunddienst gefunden"; exit 1; }
