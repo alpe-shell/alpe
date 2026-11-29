@@ -139,7 +139,9 @@ fi
 # ---------------------------------------------------------------- Oberfläche
 if kde; then
     bold "KDE Plasma"
-    [ -f "$HERE/tools/kde-sitzung.sh" ] && run bash "$HERE/tools/kde-sitzung.sh" aus --jetzt | sed 's/^/   /'
+    # E4.12a: hier nur zurückschalten (ab der nächsten Anmeldung); Alpe anhalten und Plasma starten erst am Schluss
+    # (kde-sitzung.sh plasma-jetzt) – vorher endete ein Terminal aus dem Starter samt Skript, bevor etwas zurückgespielt war
+    [ -f "$HERE/tools/kde-sitzung.sh" ] && run bash "$HERE/tools/kde-sitzung.sh" aus | sed 's/^/   /'
     [ -f "$HERE/tools/lockscreen.sh" ] && run bash "$HERE/tools/lockscreen.sh" use kde | sed 's/^/   /'
 fi
 # E4.15a (Plan 6.6): alpe.service aus, unter KDE und Hyprland. «disable» entfernt alle Verweise auf die Unit, auch den
@@ -379,18 +381,26 @@ if ! kde && "$SYSTEMCTL" --user is-active --quiet dms.service 2>/dev/null; then
     halten+=(dms.service)
     say "Alpe 1.0 läuft noch (dms.service) – wird mit angehalten."
 fi
-if [ "${#halten[@]}" -gt 0 ]; then
+# E4.12a: Unter KDE schaltet kde-sitzung.sh plasma-jetzt um – Alpe (und die Unit von 1.0) anhalten, danach plasmashell
+# starten, in einer eigenen kurzlebigen Unit, die das Ende dieses Skripts überlebt; nie laufen beide zugleich.
+umschalten=0
+kde && [ -f "$HERE/tools/kde-sitzung.sh" ] && umschalten=1
+if [ "$umschalten" = 1 ] || [ "${#halten[@]}" -gt 0 ]; then
     if [ "$CHECK" = 0 ]; then
-        say "Alpe wird jetzt angehalten (ein Terminal aus dem Starter von Alpe schliesst sich dabei)."
+        [ "$umschalten" = 1 ] || say "Alpe wird jetzt angehalten (ein Terminal aus dem Starter von Alpe schliesst sich dabei)."
         # E4.15a-2: ohne --ja und mit einem Terminal an stdin erst nach Enter – die Ausgabe oben bleibt lesbar
         if [ "$YES" = 0 ] && [ -t 0 ]; then
             printf '   Enter drücken, um Alpe anzuhalten '
             read -r _ || true
         fi
     fi
-    # E4.15c: scheitert das Anhalten, lebt das Skript noch und sagt es
-    run "$SYSTEMCTL" --user stop "${halten[@]}" 2>/dev/null \
-        || say "nicht angehalten – von Hand: systemctl --user stop ${halten[*]}"
+    if [ "$umschalten" = 1 ]; then
+        run bash "$HERE/tools/kde-sitzung.sh" plasma-jetzt | sed 's/^/   /'
+    else
+        # E4.15c: scheitert das Anhalten, lebt das Skript noch und sagt es
+        run "$SYSTEMCTL" --user stop "${halten[@]}" 2>/dev/null \
+            || say "nicht angehalten – von Hand: systemctl --user stop ${halten[*]}"
+    fi
 fi
 # Rückgabewert wie vor E4.15a (dort endete das Skript mit einer Meldung); das «stop» am Schluss soll ihn nicht bestimmen.
 exit 0

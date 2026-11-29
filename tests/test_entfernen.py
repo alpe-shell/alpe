@@ -92,7 +92,11 @@ try:
     # alpe-namen-ausnahme: umzug-ende
     abfrage_alt = "systemctl --user is-active --quiet dms.service"
     # alpe-namen-ausnahme: umzug-ende
-    for name in ("systemctl", "kwriteconfig6", "qdbus6", "pacman", "rpm", "sudo", "dnf", "kreadconfig6", "loginctl"):
+    # E4.12a: systemd-run (kde-sitzung.sh plasma-jetzt) – Aufruf festhalten, dann den Befehl nach den Optionen ausführen
+    skript(os.path.join(stubs, "systemd-run"),
+           'echo "systemd-run $*" >> "%s"\nwhile [ $# -gt 0 ] && [ "${1#-}" != "$1" ]; do shift; done\nexec "$@"\n' % liste)
+    for name in ("systemctl", "kwriteconfig6", "qdbus6", "pacman", "rpm", "sudo", "dnf", "kreadconfig6", "loginctl",
+                 "systemd-run"):
         skript(os.path.join(fallen, name), 'echo "FALLE %s $*" >> "%s"\nexit 1\n' % (name, liste))
 
     basis = {k: v for k, v in os.environ.items()
@@ -102,7 +106,8 @@ try:
                  XDG_STATE_HOME=heim + "/.local/state", XDG_CACHE_HOME=heim + "/.cache", XDG_RUNTIME_DIR=lauf,
                  PATH=fallen + ":" + os.environ.get("PATH", ""))
     for name, variable in (("systemctl", "ALPE_SYSTEMCTL"), ("kwriteconfig6", "ALPE_KWRITECONFIG"), ("qdbus6", "ALPE_QDBUS"),
-                           ("pacman", "ALPE_PACMAN"), ("rpm", "ALPE_RPM"), ("sudo", "ALPE_SUDO")):
+                           ("pacman", "ALPE_PACMAN"), ("rpm", "ALPE_RPM"), ("sudo", "ALPE_SUDO"),
+                           ("systemd-run", "ALPE_SYSTEMD_RUN")):
         basis[variable] = os.path.join(stubs, name)
     # Ordner mit mitgelieferten Units: im Temp-Ordner, leer (sonst hinge der Test an /usr/lib/systemd/user des Rechners)
     paket_leer = os.path.join(tmp, "paket-leer")
@@ -333,11 +338,20 @@ try:
     aufrufe = open(liste, encoding="utf-8").read().splitlines() if os.path.exists(liste) else []
     check(not [a for a in aufrufe if a.startswith("FALLE ")],
           "KDE mit Unterskripten: kein Aufruf erreicht ein echtes Programm", [a for a in aufrufe if a.startswith("FALLE ")])
+    # E4.12a: früh nur «kde-sitzung.sh aus» (kein Anhalten, kein Start), am Schluss «plasma-jetzt» über systemd-run –
+    # erst Alpe (und die Unit von 1.0) anhalten, dann plasmashell starten; kein direktes «stop alpe.service» mehr
+    # alpe-namen-ausnahme: umzug-ende
+    schluss = ["systemctl --user stop alpe.service dms.service", "systemctl --user start plasma-plasmashell.service"]
+    # alpe-namen-ausnahme: umzug-ende
+    erster_halt = min([i for i, a in enumerate(aufrufe)
+                       if (" stop " in a or " start " in a) and not a.startswith("systemd-run ")] or [len(aufrufe)])
     check(aus.returncode == 0 and "kwriteconfig6 --file plasmashellrc --group Shell --key ShellPackage --delete" in aufrufe
           and "systemctl --user unmask plasma-plasmashell.service" in aufrufe
-          and "systemctl --user disable alpe.service" in aufrufe and aufrufe[-1] == "systemctl --user stop alpe.service",
-          "KDE mit Unterskripten: lockscreen.sh use kde, kde-sitzung.sh aus und alpe.service aus über die Attrappen",
-          [aus.returncode, aufrufe[:20], aus.stdout[-800:]])
+          and "systemctl --user disable alpe.service" in aufrufe and aufrufe[-2:] == schluss
+          and erster_halt == len(aufrufe) - 2 and [a for a in aufrufe if a.startswith("systemd-run --user --no-block")]
+          and "systemctl --user stop alpe.service" not in aufrufe,
+          "KDE mit Unterskripten: lockscreen.sh use kde, kde-sitzung.sh aus früh, am Schluss über systemd-run erst Alpe "
+          "anhalten, dann plasmashell starten (E4.12a)", [aus.returncode, aufrufe[-12:], aus.stdout[-800:]])
     # titelleisten.py «an» findet im Temp-HOME keine Regel und schreibt nichts; kuerzel.py fragt kglobalaccel ab
     check(any(a.startswith("busctl --user") for a in aufrufe),
           "KDE mit Unterskripten: kuerzel.py lief bis zu busctl (Attrappe über ALPE_BUSCTL)", aufrufe[:30])

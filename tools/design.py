@@ -791,16 +791,18 @@ def available():
 
 
 def service(action):
-    """dms.service anhalten bzw. wieder starten, damit die Shell die neuen Dateien nicht mit ihrem
-    Stand im Speicher überschreibt. Unter Hyprland ohne Dienst: nach dem Schreiben neu starten."""
-    if os.environ.get("ALPE_DESIGN_NO_SERVICE") or not shutil.which("systemctl"):
+    """alpe.service anhalten bzw. wieder starten, damit die Shell die neuen Dateien nicht mit ihrem
+    Stand im Speicher überschreibt. Unter Hyprland ohne Dienst: nach dem Schreiben neu starten.
+    E4.12a (Plan 6.6): die Unit von 1.1 statt der von 1.0; systemctl über ALPE_SYSTEMCTL (Tests setzen eine Attrappe)."""
+    systemctl = os.environ.get("ALPE_SYSTEMCTL") or "systemctl"
+    if os.environ.get("ALPE_DESIGN_NO_SERVICE") or not shutil.which(systemctl):
         return False
     if action == "stop":
-        active = subprocess.run(["systemctl", "--user", "is-active", "--quiet", "dms.service"], check=False).returncode == 0
+        active = subprocess.run([systemctl, "--user", "is-active", "--quiet", "alpe.service"], check=False).returncode == 0
         if active:
-            subprocess.run(["systemctl", "--user", "stop", "dms.service"], check=False)
+            subprocess.run([systemctl, "--user", "stop", "alpe.service"], check=False)
         return active
-    subprocess.run(["systemctl", "--user", "start", "dms.service"], check=False)
+    subprocess.run([systemctl, "--user", "start", "alpe.service"], check=False)
     return True
 
 

@@ -324,5 +324,52 @@ check(out.returncode == 0 and danach.get("cornerRadius") == 9 and {key: danach.g
       "Einspielen mit bestehenden Einstellungen: die vier Vorlagen bleiben, wie sie waren (auch fehlende Schlüssel), der Rest kommt vom Design\n%s"
       % {key: danach.get(key, "fehlt") for key in vier})
 
+# ---------------------------------------------------------------- E4.12a: service() hält alpe.service an und startet es
+# Bisher lief jeder Fall mit ALPE_DESIGN_NO_SERVICE=1; hier service() allein, systemctl als Attrappe über ALPE_SYSTEMCTL
+# (schreibt jeden Aufruf in eine Liste, «is-active» antwortet nach ATTRAPPE_AKTIV), nie das echte systemctl.
+liste = os.path.join(tmp, "systemctl-aufrufe.txt")
+attrappe = os.path.join(tmp, "systemctl-attrappe")
+write(attrappe, '#!/bin/sh\necho "$*" >> "%s"\ncase "$*" in *is-active*) exit "${ATTRAPPE_AKTIV:-3}" ;; esac\nexit 0\n' % liste)
+os.chmod(attrappe, 0o755)
+# Falle unter dem echten Namen vorne im PATH: ein Aufruf am Weg über ALPE_SYSTEMCTL vorbei erreicht nie das echte
+# systemctl (so lief die Gegenprobe gegen den alten Stand ins Leere statt an den Benutzerdienst)
+fallen = os.path.join(tmp, "fallen")
+write(os.path.join(fallen, "systemctl"), '#!/bin/sh\necho "FALLE systemctl $*" >> "%s"\nexit 1\n' % liste)
+os.chmod(os.path.join(fallen, "systemctl"), 0o755)
+
+
+def service_lauf(aktion, **extra):
+    if os.path.exists(liste):
+        os.remove(liste)
+    h = os.path.join(tmp, "service-heim")
+    os.makedirs(h, exist_ok=True)
+    env = {k: v for k, v in os.environ.items() if k != "ALPE_DESIGN_NO_SERVICE"}
+    env.update(HOME=h, XDG_CONFIG_HOME=os.path.join(h, ".config"), ALPE_SYSTEMCTL=attrappe,
+               PATH=fallen + ":" + os.environ.get("PATH", ""), XDG_RUNTIME_DIR=os.path.join(h, "run"), **extra)
+    env.pop("DBUS_SESSION_BUS_ADDRESS", None)
+    code = ("import importlib.util, sys\nspec = importlib.util.spec_from_file_location('design', %r)\n"
+            "m = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(m)\nprint(m.service(%r))\n" % (TOOL, aktion))
+    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
+    aufrufe = open(liste, encoding="utf-8").read().splitlines() if os.path.exists(liste) else []
+    return out.stdout.strip(), aufrufe
+
+
+ergebnis, aufrufe = service_lauf("stop", ATTRAPPE_AKTIV="0")
+check(not [a for a in aufrufe if a.startswith("FALLE ")], "E4.12a: service() erreicht nie das echte systemctl\n%s" % aufrufe)
+check(ergebnis == "True" and aufrufe == ["--user is-active --quiet alpe.service", "--user stop alpe.service"],
+      "E4.12a: service('stop') hält ein laufendes alpe.service an (über ALPE_SYSTEMCTL)\n%s %s" % (ergebnis, aufrufe))
+ergebnis, aufrufe = service_lauf("stop")
+check(ergebnis == "False" and aufrufe == ["--user is-active --quiet alpe.service"],
+      "E4.12a: service('stop') ohne laufende Shell: nur die Abfrage, kein stop\n%s %s" % (ergebnis, aufrufe))
+ergebnis, aufrufe = service_lauf("start")
+check(ergebnis == "True" and aufrufe == ["--user start alpe.service"], "E4.12a: service('start') startet alpe.service\n%s" % aufrufe)
+ergebnis, aufrufe = service_lauf("stop", ATTRAPPE_AKTIV="0", ALPE_DESIGN_NO_SERVICE="1")
+check(ergebnis == "False" and aufrufe == [], "E4.12a: mit ALPE_DESIGN_NO_SERVICE kein Aufruf von systemctl\n%s" % aufrufe)
+quelle = open(TOOL, encoding="utf-8").read()
+rumpf = quelle.split("def service(", 1)[1].split("\ndef ", 1)[0]
+# alpe-namen-ausnahme: umzug-ende – Name der Unit von 1.0, der nicht mehr vorkommen darf
+check("dms.service" not in rumpf and "alpe.service" in rumpf, "E4.12a: service() kennt nur alpe.service")
+# alpe-namen-ausnahme: umzug-ende
+
 print("\nalle Prüfungen bestanden" if failures == 0 else f"\n{failures} FEHLER")
 sys.exit(1 if failures else 0)
