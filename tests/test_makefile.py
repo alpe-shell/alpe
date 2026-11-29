@@ -164,6 +164,31 @@ try:
               and "#compdef alpe-dienst" in open(os.path.join(usr, "share", "zsh", "site-functions", "_alpe-dienst"), encoding="utf-8").read()
               and "complete -c alpe-dienst" in open(os.path.join(usr, "share", "fish", "vendor_completions.d", "alpe-dienst.fish"), encoding="utf-8").read(),
               "Vervollständigungen aus dem gebauten Dienst (bash, zsh, fish)")
+    # E4.7 (Plan 0.8 Nr. 139 (2)): Sperrpaket mit Marke; eine Kopie ohne Marke (aus 1.0) unter PREFIX → Abbruch, bevor
+    # irgendetwas geschrieben ist; ALT_SPERRPAKET=ueberschreiben ersetzt sie; eine Kopie mit Marke wird überschrieben.
+    check(os.path.isfile(os.path.join(sperr, "alpe-sperrpaket")), "Sperrpaket mit der Marke alpe-sperrpaket installiert")
+    alt_wurzel = os.path.join(tmp, "wurzel-alt")
+    alt_sperr = os.path.join(alt_wurzel, "usr", "share", "plasma", "shells", "org.alpe.desktop")
+    os.makedirs(os.path.join(alt_sperr, "contents", "lockscreen"))
+    for name, inhalt in (("metadata.json", '{"KPlugin": {"Id": "org.alpe.desktop", "Version": "1.0"}}\n'),
+                         ("contents/lockscreen/Alt.qml", "// aus 1.0\n")):
+        with open(os.path.join(alt_sperr, name), "w", encoding="utf-8") as handle:
+            handle.write(inhalt)
+    out = make("install", "BUILD=" + bau, "DESTDIR=" + alt_wurzel, "PREFIX=/usr", env=env)
+    check(out.returncode != 0 and "Sperrpaket ohne die Marke" in out.stdout + out.stderr
+          and "ALT_SPERRPAKET=ueberschreiben" in out.stdout + out.stderr
+          and sorted(os.listdir(alt_wurzel)) == ["usr"] and sorted(os.listdir(os.path.join(alt_wurzel, "usr"))) == ["share"]
+          and os.path.isfile(os.path.join(alt_sperr, "contents", "lockscreen", "Alt.qml"))
+          and '"1.0"' in open(os.path.join(alt_sperr, "metadata.json"), encoding="utf-8").read(),
+          "Sperrpaket ohne Marke unter PREFIX: Abbruch mit Meldung, nichts installiert, die Kopie bleibt unverändert", out)
+    out = make("install", "BUILD=" + bau, "DESTDIR=" + alt_wurzel, "PREFIX=/usr", "ALT_SPERRPAKET=ueberschreiben", env=env)
+    check(out.returncode == 0 and os.path.isfile(os.path.join(alt_sperr, "alpe-sperrpaket"))
+          and not os.path.exists(os.path.join(alt_sperr, "contents", "lockscreen", "Alt.qml"))
+          and '"Version": "%s"' % brand in open(os.path.join(alt_sperr, "metadata.json"), encoding="utf-8").read(),
+          "ALT_SPERRPAKET=ueberschreiben: die Kopie ohne Marke wird ersetzt (keine Datei aus 1.0 bleibt)", out)
+    out = make("install", "BUILD=" + bau, "DESTDIR=" + alt_wurzel, "PREFIX=/usr", env=env)
+    check(out.returncode == 0, "zweites make install über ein Sperrpaket mit Marke läuft ohne Schalter durch", out)
+
     # Mit anderem PREFIX zeigt die Unit auf den Baum unter PREFIX. Die Desktop-Datei startet seit E4.3b «alpe start» aus
     # dem PATH (wie Notizblock und alpe-open «alpe-dienst»); die Oberfläche löst «alpe start» selbst auf (E4.2/E4.3).
     anders = os.path.join(tmp, "wurzel-opt")

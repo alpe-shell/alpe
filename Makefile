@@ -53,6 +53,9 @@ EXCLUDES := --exclude-from=core/shell-test-excludes.txt --exclude=.qmlls.ini --e
 
 # Sperrpaket für den KDE-Sperrbildschirm, beim Bau zusammengesetzt (Plan 6.1, 0.8 Nr. 86)
 SPERR := $(BUILD_ABS)/plasma/org.alpe.desktop
+SPERR_MARKE := alpe-sperrpaket
+# Liegt unter PREFIX ein Sperrpaket ohne Marke, bricht «install» ab; ALT_SPERRPAKET=ueberschreiben ersetzt es (E4.7)
+ALT_SPERRPAKET ?=
 LOCKVIEW := shell/Modules/Lock/Alpe
 
 all: build
@@ -93,6 +96,9 @@ sperrpaket:
 	cp -R $(LOCKVIEW)/fonts/. $(SPERR).neu/contents/lockscreen/fonts/
 	sed 's/"Version": *"[^"]*"/"Version": "$(VERSION)"/' lockscreen/org.alpe.desktop/metadata.json > $(SPERR).neu/metadata.json
 	@grep -q '"Version": "$(VERSION)"' $(SPERR).neu/metadata.json || { echo "Version in metadata.json nicht gesetzt"; exit 1; }
+	# Marke (E4.7, Plan 0.8 Nr. 139 (2)): eine eigene Datei, metadata.json bleibt, wie es ist. «install» erkennt daran
+	# ein Sperrpaket von 1.1; eine Kopie ohne Marke stammt aus 1.0 (lockscreen.sh install).
+	printf 'Alpe %s – zusammengesetzt von «make sperrpaket» (Plan 0.8 Nr. 139 (2))\n' '$(VERSION)' > $(SPERR).neu/$(SPERR_MARKE)
 	# erst vollständig, dann an seinen Ort – ein abgebrochener Zusammenbau gilt für «install» nicht als fertig
 	mv $(SPERR).neu $(SPERR)
 	@echo "zusammengesetzt: $(BUILD)/plasma/org.alpe.desktop $(VERSION)"
@@ -100,10 +106,22 @@ sperrpaket:
 $(BUILD_ABS)/alpe-dienst:
 	$(MAKE) dienst
 
-$(SPERR)/metadata.json:
+$(SPERR)/$(SPERR_MARKE):
 	$(MAKE) sperrpaket
 
-install: $(BUILD_ABS)/alpe-dienst $(SPERR)/metadata.json $(KOMPL)/alpe-dienst.fish
+install: $(BUILD_ABS)/alpe-dienst $(SPERR)/$(SPERR_MARKE) $(KOMPL)/alpe-dienst.fish
+	@# E4.7 (Plan 0.8 Nr. 139 (2)): vor allem anderen – liegt unter PREFIX ein Sperrpaket ohne die Marke von «make
+	@# sperrpaket» (die Kopie aus 1.0, etwa ~/.local/share/plasma/shells beim Weg ohne Paket), Abbruch ohne eine Datei
+	@# zu schreiben; mit ALT_SPERRPAKET=ueberschreiben wird es ersetzt. Ein Paketbau in ein leeres DESTDIR trifft keines an.
+	@ziel='$(DESTDIR)$(PREFIX)/share/plasma/shells/org.alpe.desktop'; \
+	if { [ -e "$$ziel" ] || [ -L "$$ziel" ]; } && [ ! -f "$$ziel/$(SPERR_MARKE)" ]; then \
+		if [ '$(ALT_SPERRPAKET)' = ueberschreiben ]; then \
+			echo "ersetze das Sperrpaket ohne Marke unter $$ziel (ALT_SPERRPAKET=ueberschreiben)"; rm -rf "$$ziel" || exit 1; \
+		else \
+			echo "Abbruch: unter $$ziel liegt ein Sperrpaket ohne die Marke von «make sperrpaket» (Kopie aus Alpe 1.0?)."; \
+			echo "Nichts installiert. Ersetzen mit: make install ALT_SPERRPAKET=ueberschreiben"; exit 1; \
+		fi; \
+	fi
 	install -Dm755 $(BUILD_ABS)/alpe-dienst $(DESTDIR)$(PREFIX)/bin/alpe-dienst
 	install -d $(SHARE)/shell $(SHARE)/plugins $(SHARE)/tools $(SHARE)/design $(SHARE)/lockscreen $(SHARE)/assets
 	# Logo für fastfetch: tools/fastfetch.py liest ../assets/fastfetch-logo.txt (Baum spiegelt das Repo, Plan 1)
@@ -119,7 +137,8 @@ install: $(BUILD_ABS)/alpe-dienst $(SPERR)/metadata.json $(KOMPL)/alpe-dienst.fi
 	tar -C $(SPERR) -cf - . | tar -C $(DESTDIR)$(PREFIX)/share/plasma/shells/org.alpe.desktop --no-same-owner -xf -
 	install -d $(DESTDIR)$(PREFIX)/bin
 	ln -sfn ../share/alpe/tools/alpe $(DESTDIR)$(PREFIX)/bin/alpe
-	# Unit und Desktop-Dateien: Pfade auf PREFIX umgeschrieben (im Repository stehen sie für PREFIX=/usr)
+	# Unit: Pfade auf PREFIX umgeschrieben (im Repository stehen sie für PREFIX=/usr). Die Desktop-Dateien enthalten
+	# seit E4.3b keinen Pfad mehr (Programme aus dem PATH); die Ersetzung bleibt für den Fall, dass wieder einer dazukommt.
 	install -d $(DESTDIR)$(PREFIX)/lib/systemd/user $(DESTDIR)$(PREFIX)/share/applications
 	sed 's#/usr/bin/#$(PREFIX)/bin/#g' packaging/systemd/alpe.service > $(DESTDIR)$(PREFIX)/lib/systemd/user/alpe.service
 	chmod 644 $(DESTDIR)$(PREFIX)/lib/systemd/user/alpe.service
