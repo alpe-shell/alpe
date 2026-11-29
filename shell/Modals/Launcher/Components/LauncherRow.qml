@@ -276,6 +276,7 @@ AlpeListItem {
             anchors.verticalCenter: parent.verticalCenter
             source: root.item?.type === "app" ? (root.item.source || "") : ""
             glyphSize: Theme.iconSizeSmall
+            glyphColor: root.supportingContentColor
         }
     }
 }

@@ -10,7 +10,7 @@ go-qrcode/writer/standard einbindet; make dist und make install legen licenses/f
 yeqown/reedsolomon (MIT, am Ursprung belegt): NOTICE nennt Fassung, Lizenz mit Fundstelle und jede Datei, die
 go-qrcode/v2 einbindet. Klänge (1.4): NOTICE beschreibt genau die ausgelieferten Dateien unter shell/assets/sounds/.
 Zeichen Dritter und Code-Teile (1.5): NOTICE nennt genau die fremden SVG unter shell/assets/ (Flatpak CC BY 3.0,
-Snapcraft CC BY-SA 3.0; Hyprland seit dem 28.11.2026 ohne Zeichen, Symbol aus der Symbolschrift) und fzf.js, Hct.js, MaterialShapeData.js mit der Lizenz,
+Hyprland seit dem 28.11.2026 und Snapcraft seit dem Auftrag vom 29.11.2026 ohne Zeichen, je ein Symbol aus der Symbolschrift) und fzf.js, Hct.js, MaterialShapeData.js mit der Lizenz,
 die im Kopf der Datei steht.
 Logo und Zeichen von Alpe (Entscheid vom 28.11.2026, Plan 0.8 Nr. 142): NOTICE nennt CC BY-SA 4.0, «Alpe-Projekt», den
 Satz zu Name und Zeichen und jede Logo-Datei; die frühere eigene Kennung steht in keinem Lizenzfeld, in NOTICE, LICENSES/
@@ -182,7 +182,8 @@ if zeichen:
     check(fremd and fremd == genannt, "NOTICE nennt genau die Zeichen Dritter unter shell/assets/ (nur in NOTICE: %s; fehlt: %s)"
           % (sorted(genannt - fremd), sorted(fremd - genannt)))
     check("nur, um das jeweilige Programm oder" in zeichen.group(1), "NOTICE: Zeichen nur zur Bezeichnung")
-    # Simple Icons ist CC0, die Zeichen darin nicht (Nachbesserung zu 1.5): Flatpak CC BY 3.0, Snapcraft CC BY-SA 3.0.
+    # Simple Icons ist CC0, die Zeichen darin nicht (Nachbesserung zu 1.5): Flatpak CC BY 3.0. Snapcraft seit dem Auftrag
+    # vom 29.11.2026 (2.1) ohne Zeichen.
     eintraege = re.split(r"\n(?=  [\w/.-]+\.svg\s)", zeichen.group(1))
     def eintrag_zu(name):
         return next((e for e in eintraege if e.lstrip().startswith(name)), "")
@@ -192,8 +193,10 @@ if zeichen:
         return teil[1].split("(Simple Icons selbst", 1)[0] if len(teil) == 2 else ""
     check("(CC BY 3.0)" in lizenz_des_zeichens("package-sources/flatpak.svg") and "CC0" not in lizenz_des_zeichens("package-sources/flatpak.svg"),
           "NOTICE: flatpak.svg unter CC BY 3.0 (nicht CC0)")
-    check("(CC BY-SA 3.0)" in lizenz_des_zeichens("package-sources/snap.svg") and "CC0" not in lizenz_des_zeichens("package-sources/snap.svg"),
-          "NOTICE: snap.svg unter CC BY-SA 3.0 (nicht CC0)")
+    # Auftrag vom 29.11.2026, 2.1: Snapcraft neutral wie AppImage – Datei und Eintrag weg, Symbol aus der Symbolschrift
+    check(not os.path.exists(os.path.join(assets, "package-sources", "snap.svg")) and "snap.svg" not in zeichen.group(1)
+          and "für Snap ebenso das Symbol «package_2»" in " ".join(zeichen.group(1).split()),
+          "2.1: kein Zeichen von Snapcraft mehr (Datei und NOTICE-Eintrag weg), NOTICE nennt das Symbol «package_2»")
     # Entscheid vom 28.11.2026 (Plan 0.8 Nr. 143): Hyprland ohne fremdes Zeichen, Symbol aus der Symbolschrift
     check(not os.path.exists(os.path.join(assets, "hyprland.svg")) and "hyprland.svg" not in zeichen.group(1)
           and "«team_dashboard» aus derselben Schrift" in " ".join(zeichen.group(1).split()),
