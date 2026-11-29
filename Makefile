@@ -146,6 +146,9 @@ install: $(BUILD_ABS)/alpe-dienst $(SPERR)/$(SPERR_MARKE) $(KOMPL)/alpe-dienst.f
 	fi
 	install -d $(DESTDIR)$(PREFIX)/share/plasma/shells/org.alpe.desktop
 	tar -C $(SPERR) -cf - . | tar -C $(DESTDIR)$(PREFIX)/share/plasma/shells/org.alpe.desktop --no-same-owner -xf -
+	# N6 (Prüfer zu E4.9): tar entpackt über eine Entwicklungskopie (PREFIX=~/.local); deren Marke alpe-entwicklung
+	# bliebe liegen, und ein späteres «alpe entwicklung aus» löschte die Kopie vom Weg ohne Paket
+	rm -f $(DESTDIR)$(PREFIX)/share/plasma/shells/org.alpe.desktop/alpe-entwicklung
 	install -d $(DESTDIR)$(PREFIX)/bin
 	ln -sfn ../share/alpe/tools/alpe $(DESTDIR)$(PREFIX)/bin/alpe
 	# Unit und Desktop-Dateien: Pfade auf PREFIX umgeschrieben (im Repository stehen sie für PREFIX=/usr). Seit E4.3c

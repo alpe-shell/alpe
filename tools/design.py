@@ -983,7 +983,11 @@ def write_design(variant, source, base):
                                         os.path.join(base, "hyprlock.conf")], check=False).returncode == 0
         else:
             sperre_ok = True
-        if not sperre_ok:
+        if not sperre_ok and (data.get("sperrbildschirm") or {}).get("Layout"):
+            # N6 (Prüfer zu E4.17): das Layout aus dem Design steht schon in kscreenlockerrc, nur hyprlock.conf fehlt
+            say("   Sperrbildschirm: Layout aus dem Design eingetragen, Gestaltung aus hyprlock.conf nicht übernommen "
+                "(siehe Meldung oben)")
+        elif not sperre_ok:
             say("   Sperrbildschirm nicht gestaltet (siehe Meldung oben)")
         elif (data.get("sperrbildschirm") or {}).get("Layout") or os.path.isfile(conf):
             say("   Sperrbildschirm gestaltet")

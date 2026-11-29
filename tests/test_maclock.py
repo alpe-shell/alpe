@@ -211,8 +211,12 @@ check(open(os.path.join(hypr2, "hyprland.conf")).read() == umgestellt and "bleib
 check(summe(os.path.join(hypr2, "hyprland.conf.vor-alpe")) == bootstrap_summe, "bootstrap.sh: Sicherung bytegleich")
 check(os.path.islink(os.path.join(hypr2, "hypridle.conf")) and open(ziel).read() == files["hypridle.conf"]
       and "zurück: hypridle.conf" in aus.stdout, "Original als Verweis: zurück durch den Verweis, der Verweis bleibt", aus.stdout)
-check(open(os.path.join(hypr2, "binds.lua")).read() == binds_umgestellt and "binds.lua" not in aus.stdout
-      and open(os.path.join(cfg2, "fremd.lua")).read() == "-- fremd\n", "Sicherung als Verweis: nicht benutzt", aus.stdout)
+check(open(os.path.join(hypr2, "binds.lua")).read() == binds_umgestellt and "zurück: binds.lua" not in aus.stdout
+      and open(os.path.join(cfg2, "fremd.lua")).read() == "-- fremd\n"
+      and os.path.islink(os.path.join(hypr2, "binds.lua.vor-alpe")), "Sicherung als Verweis: nicht benutzt", aus.stdout)
+# N6 (Auflage zu E4.17): die Sicherung als Verweis wird genannt, nicht still übergangen
+check("Sicherung ist ein Verweis – nicht benutzt: binds.lua.vor-alpe" in aus.stdout and aus.returncode == 0,
+      "N6: Sicherung als Verweis: undo nennt sie («nicht benutzt»), rc 0", aus.stdout)
 
 shutil.rmtree(cfg2, ignore_errors=True)
 shutil.rmtree(cfg, ignore_errors=True)

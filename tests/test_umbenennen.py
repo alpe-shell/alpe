@@ -173,6 +173,14 @@ for pfad, name in (("tools/entfernen.sh", "SICHERUNGEN"), ("tools/alpe", "RESTOR
 umzug = {e[0] for e in echte if e[2] == "Umzug-Ende" and e[1] != "*"}
 check({"tools/alpe", "tools/entfernen.sh"} <= umzug and not [e for e in echte if e[0] == "tools/backend.sh"],
       "N5: Zeilen-Ausnahmen mit Frist Umzug-Ende für tools/alpe und tools/entfernen.sh bleiben, für tools/backend.sh nicht")
+# N6 (Auflage zu E4.18): E4 ist fertig – kein Eintrag der echten Ausnahmeliste trägt noch die Frist «E4» (auch nicht
+# «E4.x»), und keine Datei des Repositorys eine Marke mit Frist E4
+e4 = [e for e in echte if re.fullmatch(r"E4(\.\w+)?", e[2].strip())]
+check(not e4, "N6: keine Frist E4 mehr in tools/namen-ausnahmen.txt (%d gefunden)" % len(e4))
+marken_e4 = subprocess.run(["git", "-C", REPO, "grep", "-l", "-E", "alpe-namen-ausnahme:[[:space:]]*[Ee]4"],
+                           capture_output=True, text=True)
+check(marken_e4.returncode == 1 and not marken_e4.stdout.strip(),
+      "N6: keine Marke im Code mit Frist E4 im Repository " + marken_e4.stdout.strip())
 
 shutil.rmtree(tmp)
 print("alle Prüfungen bestanden" if failures == 0 else "%d Prüfung(en) fehlgeschlagen" % failures)

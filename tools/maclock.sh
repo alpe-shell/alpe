@@ -79,12 +79,16 @@ if mode == "undo":
     # E4.8b (0.8 Nr. 57): zurückkopieren statt verschieben, die Sicherung bleibt bytegleich liegen. E4.8b-2 (0.8 Nr.
     # 148 (1)): nur zurück, wenn die Datei heute genau dem Ergebnis von «apply» aus der Sicherung gleicht – sonst hat
     # der Nutzer sie seither geändert, oder die *.vor-alpe stammt nicht von hier; dann bleibt sie stehen und wird genannt.
-    found, bleibt = False, []
+    found, bleibt, verweise = False, [], []
     for base, dirs, files in os.walk(hypr):
         dirs[:] = sorted(d for d in dirs if d not in BACKUP_DIRS)
         for name in sorted(files):
             backup = os.path.join(base, name)
-            # wie vorher «find -type f»: nur echte Dateien, keine Verweise
+            # N6 (Auflage zu E4.17): eine Sicherung, die ein Verweis ist, wird nicht benutzt – aber genannt, statt still
+            # übergangen (wie vorher «find -type f»: zurückkopiert wird nur aus echten Dateien)
+            if name.endswith(SUFFIX) and os.path.islink(backup) and bearbeitet(name[: -len(SUFFIX)]):
+                verweise.append(os.path.relpath(backup, hypr))
+                continue
             if not name.endswith(SUFFIX) or os.path.islink(backup) or not os.path.isfile(backup):
                 continue
             path = backup[: -len(SUFFIX)]
@@ -108,7 +112,9 @@ if mode == "undo":
     for rel in bleibt:
         print("   bleibt stehen: " + rel + " – weicht vom Ergebnis von «apply» aus " + os.path.basename(rel) + SUFFIX
               + " ab (seither geändert oder nicht von maclock.sh umgestellt); die Sicherung liegt daneben")
-    if not found:
+    for rel in verweise:
+        print("   Sicherung ist ein Verweis – nicht benutzt: " + rel + " (zurück nur von Hand)")
+    if not found and not verweise:
         print("   keine Sicherungen gefunden")
     print("   lockAtStartup bleibt, wie es ist (Einstellungen → Sicherheit).")
     sys.exit(0)

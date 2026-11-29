@@ -35,11 +35,12 @@ def home(name):
     return h
 
 
-def run(h, *args, stdin=""):
+def run(h, *args, stdin="", **extra):
     env = dict(os.environ, HOME=h, XDG_CONFIG_HOME=os.path.join(h, ".config"), XDG_STATE_HOME=os.path.join(h, ".local", "state"),
                XDG_DATA_HOME=os.path.join(h, ".local", "share"), XDG_DATA_DIRS=os.path.join(h, "sys"),
                ALPE_SHELL_DIR=SHELL, ALPE_DESIGN_DIR=design, ALPE_KWRITECONFIG=os.path.join(STUB, "kwriteconfig6"),
-               ALPE_BUSCTL=os.path.join(STUB, "busctl"), ALPE_KWIN_VERSION="6.8.3", XDG_CURRENT_DESKTOP="KDE", ALPE_DESIGN_NO_SERVICE="1")
+               ALPE_BUSCTL=os.path.join(STUB, "busctl"), ALPE_KWIN_VERSION="6.8.3", XDG_CURRENT_DESKTOP="KDE", ALPE_DESIGN_NO_SERVICE="1",
+               **extra)
     return subprocess.run([sys.executable, TOOL] + list(args), env=env, input=stdin, capture_output=True, text=True)
 
 
@@ -225,6 +226,34 @@ out = run(e, "export", "--bilder", "fragen", stdin="n\nj\n")
 conf = open(os.path.join(design, "kde", "hyprlock.conf")).read()
 check("@DESIGN@/bilder/logo.png" in conf and "fremd" not in conf and conf.count("image {") == 1 and "blur_passes = 3" in conf and "label {" in conf,
       "eigene hyprlock-Vorlage: fremdes Bild samt Block weg, Hintergrund ohne Bild bleibt, eigenes umgeschrieben\n" + conf)
+# N6 (Auflage zu E4.8c-3/E4.17): apply wertet den Rückgabewert von «lockscreen.sh hyprlock» aus. Gelingt es, «gestaltet»;
+# kann lockscreen.sh die nötige Sicherung nicht anlegen (~/.local/state/alpe schreibgeschützt, E4.8c-3), endet es mit 1
+# und apply meldet «nicht gestaltet» statt «gestaltet». Ausgelöst über eine unlesbare Sicherung am alten Ort (Cache):
+# die Übernahme nach ~/.local/state/alpe scheitert (E4.8c-3), design.py selbst schreibt dort weiter. kreadconfig6 als
+# Attrappe über ALPE_KREADCONFIG (lockscreen.sh liest das bisherige Layout; leer = keines), nie das echte Programm.
+kread = os.path.join(tmp, "kreadconfig6-leer")
+write(kread, "#!/bin/sh\nexit 0\n")
+os.chmod(kread, 0o755)
+h_ok = home("sperre-ok")
+out = run(h_ok, "apply", "--ja", ALPE_KREADCONFIG=kread)
+check(out.returncode == 0 and "Sperrbildschirm gestaltet" in out.stdout and "nicht gestaltet" not in out.stdout,
+      "N6: lockscreen.sh hyprlock gelingt: «Sperrbildschirm gestaltet»\n" + out.stdout[-600:] + out.stderr[-400:])
+h_rot = home("sperre-rot")
+alt_ort = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(h_rot, ".cache"), "alpe", "layout.vorher.json")
+alt_da = os.path.lexists(alt_ort)
+if not alt_da:
+    write(alt_ort, "{}\n")
+    os.chmod(alt_ort, 0o000)
+try:
+    out = run(h_rot, "apply", "--ja", ALPE_KREADCONFIG=kread)
+finally:
+    if not alt_da:
+        os.chmod(alt_ort, 0o644)
+        os.remove(alt_ort)
+check("Sperrbildschirm nicht gestaltet (siehe Meldung oben)" in out.stdout and "Sperrbildschirm gestaltet" not in out.stdout
+      and "FEHLER" in out.stdout + out.stderr,
+      "N6: lockscreen.sh hyprlock endet mit 1 (keine Sicherung möglich): «nicht gestaltet», FEHLER-Zeile davor\n"
+      + out.stdout[-800:] + out.stderr[-400:])
 
 # ---------------------------------------------------------------- kitty und fastfetch
 f = home("autor3")

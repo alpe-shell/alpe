@@ -224,6 +224,15 @@ try:
           "ALT_SPERRPAKET=ueberschreiben: die Kopie ohne Marke wird ersetzt (keine Datei aus 1.0 bleibt)", out)
     out = make("install", "BUILD=" + bau, "DESTDIR=" + alt_wurzel, "PREFIX=/usr", env=env)
     check(out.returncode == 0, "zweites make install über ein Sperrpaket mit Marke läuft ohne Schalter durch", out)
+    # N6 (Prüfer zu E4.9): über einer Entwicklungskopie (Marken alpe-sperrpaket und alpe-entwicklung) entpackt tar ohne
+    # Aufräumen; die Marke alpe-entwicklung darf danach nicht liegen bleiben (sonst löschte «alpe entwicklung aus» die
+    # Kopie vom Weg ohne Paket)
+    with open(os.path.join(alt_sperr, "alpe-entwicklung"), "w", encoding="utf-8") as handle:
+        handle.write("Alpe – Nutzerkopie von «alpe entwicklung ein» aus /srv/klon\n")
+    out = make("install", "BUILD=" + bau, "DESTDIR=" + alt_wurzel, "PREFIX=/usr", env=env)
+    check(out.returncode == 0 and not os.path.lexists(os.path.join(alt_sperr, "alpe-entwicklung"))
+          and os.path.isfile(os.path.join(alt_sperr, "alpe-sperrpaket")),
+          "N6: make install über einer Entwicklungskopie entfernt die liegengebliebene Marke alpe-entwicklung", out)
 
     # Mit anderem PREFIX zeigen die Unit und seit E4.3c (Plan 0.8 Nr. 150 (3)) auch die Shell-Desktop-Datei auf den Baum
     # unter PREFIX (fester Pfad wie ExecStart); Notizblock und alpe-open rufen alpe-dienst aus dem PATH.
