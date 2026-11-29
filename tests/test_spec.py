@@ -69,6 +69,25 @@ else:
 lizenz = tags("License")[0] if tags("License") else ""
 check(" OR " not in lizenz and "FTL" in lizenz.split(" AND ") and "GPL-3.0-only" in lizenz.split(" AND "),
       "License: FTL (gewählt, nicht FTL OR GPL-2.0-or-later) und GPL-3.0-only (0.8 Nr. 113, 114)")
+# Seit das Snapcraft-Zeichen entfernt ist (Nachtlauf vom 03.12.2026, 2.1), liefert Alpe nichts mehr unter CC BY-SA 3.0
+# aus; die Kennung fiel im Nachtlauf vom 04.12.2026 (1.1) aus beiden Feldern und aus Plan 6.2.
+check("CC-BY-SA-3.0" not in lizenz.split(" AND ") and "CC-BY-SA-4.0" in lizenz.split(" AND "),
+      "License: ohne CC-BY-SA-3.0 (kein Snapcraft-Zeichen mehr), mit CC-BY-SA-4.0 (Logo, Harmony 2)")
+liesmich = open(os.path.join(REPO, "packaging", "fedora", "LIESMICH.md"), encoding="utf-8").read()
+# Eingeschaltet wird mit «alpe systemd enable» bzw. «alpe kde ein»; «alpe einrichten» schaltet nie um (0.8 Nr. 151 (1))
+for name, inhalt in (("%description", abschnitt("description")), ("Kopf der Spec", text.split("\nName:")[0]),
+                     ("LIESMICH.md", liesmich)):
+    flach = " ".join(inhalt.replace("#", " ").split())
+    check(re.search(r"[Ee]ingeschaltet wird[^.;]*alpe einrichten", flach) is None,
+          "%s: «eingeschaltet wird» nicht mit «alpe einrichten» (schaltet seit N2 nie um)" % name)
+    check("alpe systemd enable" in flach and "alpe kde ein" in flach,
+          "%s: nennt «alpe systemd enable» und «alpe kde ein» zum Einschalten" % name)
+# Logo-Code unter MIT (Nachtlauf vom 03.12.2026, 2.3): Kommentar am Lizenzfeld und LIESMICH nennen es
+kopf_lizenz = text.split("\nLicense:")[0].rsplit("\n\n", 1)[-1]
+check("LogoShape.js" in kopf_lizenz and "MIT" in kopf_lizenz,
+      "Kommentar am License-Feld: Code des Logos (LogoShape.js) unter MIT")
+check(re.search(r"LogoShape\.js.{0,80}?unter MIT", " ".join(liesmich.split())) is not None,
+      "LIESMICH.md: Code des Logos (LogoShape.js) unter MIT")
 
 # Kein Conflicts, Obsoletes oder Provides (Plan 6.2, 6.3: die Pakete teilen keine Datei)
 for t in ("Conflicts", "Obsoletes", "Provides", "Epoch"):

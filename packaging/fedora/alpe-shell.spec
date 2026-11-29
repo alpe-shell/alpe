@@ -3,7 +3,8 @@
 # Gebaut wird aus dem Quellarchiv von «make dist» (Go-Module vendort): ohne Netz, mit «make build», «go test» und
 # «make install DESTDIR». Kein Conflicts, Obsoletes oder Provides auf das Paket von Alpe 1.0: Die Pakete teilen keine
 # Datei, und das alte darf während des Umzugs als Rückweg installiert bleiben (Plan 6.2, 6.3). Das Paket aktiviert und
-# startet keine Unit (Plan 6.1: eingeschaltet wird je Compositor durch «alpe einrichten»/«alpe kde ein»).
+# startet keine Unit (Plan 6.1: eingeschaltet wird je Compositor durch «alpe systemd enable» unter Hyprland bzw.
+# «alpe kde ein» unter KDE; «alpe einrichten» schaltet nie um, 0.8 Nr. 151 (1)).
 #
 # Die Version folgt shell/Common/Brand.qml (wie pkgver im PKGBUILD; tests/test_spec.py prüft beides).
 
@@ -22,8 +23,8 @@ Summary:        Desktop-Shell für Linux, massgeschneidert für die Schweiz
 
 # Inhaltlich wie license=() im PKGBUILD (Plan 6.2, 0.8 Nr. 113–117, 126, 142; Einzelheiten in NOTICE), in der
 # SPDX-Schreibweise von Fedora mit AND. FTL statt (FTL OR GPL-2.0-or-later): Alpe hat die FTL gewählt (0.8 Nr. 114).
-# Logo und Zeichen von Alpe stehen unter CC-BY-SA-4.0 (0.8 Nr. 142).
-License:        MIT AND GPL-3.0-only AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND OFL-1.1 AND CC-BY-3.0 AND CC-BY-4.0 AND CC-BY-SA-3.0 AND CC-BY-SA-4.0 AND CC0-1.0 AND FTL
+# Logo und Zeichen von Alpe stehen unter CC-BY-SA-4.0 (0.8 Nr. 142), ihr Code (LogoShape.js, erzeugen.py) unter MIT.
+License:        MIT AND GPL-3.0-only AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND OFL-1.1 AND CC-BY-3.0 AND CC-BY-4.0 AND CC-BY-SA-4.0 AND CC0-1.0 AND FTL
 URL:            https://github.com/alpe-shell/alpe
 Source0:        %{url}/releases/download/v%{version}/%{quelle}.tar.gz
 
@@ -87,8 +88,8 @@ massgeschneidert für die Schweiz. Sie läuft unter KDE Plasma mit KWin
 und unter Hyprland. Das Paket liefert den Dienst alpe-dienst, die
 Oberfläche, Plugins, Werkzeuge (Befehl alpe), das Design, den
 KDE-Sperrbildschirm und die Benutzer-Unit alpe.service. Eingeschaltet
-wird Alpe pro Benutzer mit «alpe einrichten»; das Paket aktiviert keine
-Unit.
+wird Alpe pro Benutzer mit «alpe systemd enable» (Hyprland) bzw.
+«alpe kde ein» (KDE); das Paket aktiviert keine Unit.
 
 %prep
 %autosetup -n %{quelle}

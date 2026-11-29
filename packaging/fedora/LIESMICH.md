@@ -132,9 +132,12 @@ Die jeweils nächste Fassung kommt dazu, sobald Fedora Asahi Remix folgt.
 ## Lizenzen
 
 COPR nimmt nur Material unter Lizenzen aus Fedoras Liste (COPR-Doku, «What I can build in Copr?», Punkt b). Seit den
-Entscheiden vom 28.11.2026 erfüllt: Logo und Symbol von Alpe stehen unter CC-BY-SA-4.0 (das Lizenzfeld von
-`alpe-shell.spec` nennt nur Kennungen aus Fedoras Liste), und unter `shell/assets/` liegt kein Hyprland-Zeichen mehr
-(neutrales Symbol). `matugen` legt die Lizenz jedes gelinkten Crates in `LICENSE.dependencies` ab; `%check` bricht den
+Entscheiden vom 28.11.2026 erfüllt: Logo und Symbol von Alpe stehen unter CC-BY-SA-4.0, ihr Code (`LogoShape.js`,
+`erzeugen.py`) seit dem 29.11.2026 unter MIT wie der übrige Code (das Lizenzfeld von `alpe-shell.spec` nennt nur
+Kennungen aus Fedoras Liste), und unter `shell/assets/` liegt kein Hyprland-Zeichen mehr (neutrales Symbol). Seit
+das Snapcraft-Zeichen entfernt ist, steht `CC-BY-SA-3.0` nicht mehr im Feld. `matugen` legt die Lizenz jedes gelinkten Crates in `LICENSE.dependencies` ab; `%check` bricht den
 Bau, wenn das Lizenzfeld nicht mehr zu den Crates passt.
 
-Das Paket aktiviert und startet keine Unit; eingeschaltet wird Alpe pro Benutzer mit `alpe einrichten`.
+Das Paket aktiviert und startet keine Unit; eingeschaltet wird Alpe pro Benutzer mit `alpe systemd enable` (Hyprland)
+bzw. `alpe kde ein` (KDE). `alpe einrichten` richtet ein, schaltet die Sitzung aber nie um (Plan 0.8 Nr. 151 (1)); es
+zeigt den Zustand und nennt den Befehl.
