@@ -74,7 +74,8 @@ kwrite() { command -v "$KWRITECONFIG" >/dev/null && run "$KWRITECONFIG" "$@"; }
 # Sperr-Layouts (layout.vorher.json, seit E4.8c-2 auch layout.vorher-<Zeitstempel>.json, unter ~/.local/state/alpe und
 # bis Umzug-Ende ~/.cache/alpe).
 # alpe-namen-ausnahme: umzug-ende
-# Die Namen von 1.0 (.dms-backups, *.dms-backup) bleiben bis Umzug-Ende in der Liste.
+# Die Namen von 1.0 (.dms-backups, *.dms-backup) bleiben auch nach Umzug-Ende in der Liste – die Sicherungen von 1.0
+# liegen weiter auf den Rechnern (Nr. 57); die Marke gilt nur der Namensprüfung.
 SICHERUNGEN=(design-sicherung umzug-1.1 plugins.beiseite 'layout.vorher*.json' .alpe-backups .dms-backups
              '*.vor-alpe' '*.vor-alpe-*' '*.vor-umzug' '*.bak' '*.dms-backup' '*.alpe-backup')
 # alpe-namen-ausnahme: umzug-ende
