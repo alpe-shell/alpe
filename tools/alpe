@@ -15,6 +15,7 @@
 #   alpe design [BEFEHL]    Aussehen festhalten oder einspielen: status|export|apply (tools/design.py)
 #   alpe backup             Einstellungen sichern (Shell, Sperrbildschirm, KWin, hyprlock …)
 #   alpe restore ARCHIV     gesicherte Einstellungen zurückspielen (fragt vorher)
+#   alpe start [ARGS]       Shell starten (so startet sie alpe.service; ARGS gehen an «alpe-dienst run»)
 #   alpe restart            Shell neu starten
 #   alpe lock               jetzt sperren (KDE oder Sperre der Shell)
 #   alpe log                Protokoll der Shell verfolgen
@@ -300,6 +301,29 @@ kde) shift; exec bash "$ALPE_DIR/tools/kde-sitzung.sh" "$@" ;;
 kuerzel) shift; ALPE_SHELL_DIR="$SHELL_DIR" exec python3 "$ALPE_DIR/tools/kuerzel.py" "$@" ;;
 entfernen) shift; ALPE_SHELL_DIR="$SHELL_DIR" exec bash "$ALPE_DIR/tools/entfernen.sh" "$@" ;;
 design) shift; ALPE_SHELL_DIR="$SHELL_DIR" exec python3 "$ALPE_DIR/tools/design.py" "$@" ;;
+# E4.3 (Plan 6.6, 0.8 Nr. 100, 125 (1)): «alpe start» geht per exec in «alpe-dienst -c <Oberfläche> run ARGS» über –
+# gleiche PID, sonst passte NotifyAccess=main in alpe.service nicht. Den Pfad löst «alpe-dienst shell-path» auf wie doctor
+# (E4.2). Haken (Entscheid vom 28.11.2026, 3.1): Fehlt ~/.config/alpe/settings.json und gibt es die von 1.0, kommen erst
+# die Dateien von 1.0 herüber (alpe umzug --nur-dateien, F1); gibt es den Umzug noch nicht oder scheitert er: Abbruch mit
+# Rückgabewert 78 (EX_CONFIG) – alpe.service startet dann nicht neu (RestartPreventExitStatus=78). Ein Ordner
+# ~/.config/alpe mit «aus», plugins/ oder hyprlock.conf, aber ohne settings.json zählt nicht (Nr. 100).
+start)
+    shift
+    b="$(backend)" || { say "kein Hintergrunddienst gefunden"; exit 1; }
+    konf="${XDG_CONFIG_HOME:-$HOME/.config}"
+    # alpe-namen-ausnahme: umzug-ende – Einstellungen von 1.0
+    alt_einstellungen="$konf/dms/settings.json"
+    # alpe-namen-ausnahme: umzug-ende
+    if [ ! -f "$konf/alpe/settings.json" ] && [ -f "$alt_einstellungen" ]; then
+        if [ -f "$ALPE_DIR/tools/umzug.py" ]; then
+            python3 "$ALPE_DIR/tools/umzug.py" --nur-dateien || { say "alpe start: Umzug der Einstellungen von 1.0 gescheitert – alpe umzug"; exit 78; }
+        else
+            say "alpe start: Die Einstellungen von Alpe 1.0 sind noch nicht übernommen – zuerst «alpe umzug». Alpe 1.1 startet bis dahin nicht."
+            exit 78
+        fi
+    fi
+    p="$("$b" shell-path)" && [ -n "$p" ] || { say "alpe start: keine Oberfläche gefunden (alpe-dienst shell-path)"; exit 1; }
+    exec "$b" -c "$p" run "$@" ;;
 # Plan 6.8: Den Neustart der Unit übernimmt allein «alpe restart»; ist die Unit «inactive», startet «alpe-dienst
 # restart» die eigene Instanz neu (der Dienst selbst ruft nie systemctl auf). E4.1b (Entscheid vom 28.11.2026): neu
 # gestartet wird jeder andere Zustand (auch «failed», «activating»). Läuft noch die Shell von 1.0 und alpe.service nicht,
@@ -325,7 +349,7 @@ test)
     say "alpe test: nur im Repository – die Prüfungen laufen in einem Klon von Alpe (bash tools/test.sh)."
     exit 1 ;;
 help|-h|--help)
-    sed -n '2,21p' "$(readlink -f "${BASH_SOURCE[0]}")" | sed 's/^# \{0,1\}//'
+    sed -n '2,22p' "$(readlink -f "${BASH_SOURCE[0]}")" | sed 's/^# \{0,1\}//'
     if b="$(backend)"; then say ""; say "Übrige Befehle gehen an $b:"; "$b" --help 2>/dev/null | sed -n '/Available Commands/,/^$/p' | sed 's/^/  /'; fi ;;
 *)
     b="$(backend)" || { say "kein Hintergrunddienst gefunden"; exit 1; }

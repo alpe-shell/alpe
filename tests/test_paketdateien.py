@@ -54,6 +54,8 @@ session = open(os.path.join(SHELL, "Services", "SessionService.qml"), encoding="
 check("ALPE_SHELL_ARENA=1" in umgebung and 'Quickshell.env("ALPE_SHELL_ARENA") === "1"' in session,
       "Unit: ALPE_SHELL_ARENA=1 – die Shell gibt MALLOC_ARENA_MAX nicht an gestartete Programme weiter (wie 1.0)")
 check(unit["Service"]["ExecStart"] == "/usr/bin/alpe start --session", "Unit: ExecStart=/usr/bin/alpe start --session")
+check(unit["Service"].get("RestartPreventExitStatus") == "78" and unit["Service"]["Restart"] == "on-failure",
+      "Unit: RestartPreventExitStatus=78 – «alpe start» ohne übernommene Einstellungen von 1.0 startet nicht neu (E4.3)")
 check(unit["Install"]["WantedBy"] == "graphical-session.target", "Unit: WantedBy=graphical-session.target")
 check(not re.search(r"\bdms\b(?!\.service)", text.split("[Unit]", 1)[1]) and "/usr/bin/dms" not in text,
       "Unit: kein Befehl oder Pfad des Ursprungs (nur dms.service in Conflicts/After)")

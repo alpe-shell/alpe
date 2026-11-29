@@ -89,15 +89,18 @@ var shellPathCmd = &cobra.Command{
 		"_SHELL_DIR, the path of the running instance, the embedded UI, then the installed trees. With --source the " +
 		"stage follows after a tab. Exit status 1 if there is none.",
 	Args: cobra.NoArgs,
+	// Für Skripte (alpe start): im Fehlerfall keine Hilfe auf stderr, und den Fehler meldet nur main (log.Fatal)
+	SilenceUsage:  true,
+	SilenceErrors: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		path, source, err := resolveShellPath()
 		if err != nil {
 			return err
 		}
 		if shellPathSource {
-			fmt.Printf("%s\t%s\n", path, source)
+			fmt.Fprintf(cmd.OutOrStdout(), "%s\t%s\n", path, source)
 		} else {
-			fmt.Println(path)
+			fmt.Fprintln(cmd.OutOrStdout(), path)
 		}
 		return nil
 	},

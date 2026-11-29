@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -92,6 +93,40 @@ func TestResolveShellPathInvalidOverride(t *testing.T) {
 	*shellApp.CustomConfigVar() = leer
 	if got, _, err := resolveShellPath(); err == nil || got != "" {
 		t.Fatalf("invalid -c: got %q, %v; want an error", got, err)
+	}
+}
+
+// Der Unterbefehl selbst (Auflage der Prüfung zu E4.2): eine Zeile mit dem Pfad, mit --source Pfad<Tab>Stufe; im
+// Fehlerfall nichts auf stdout und ein Fehler (main beendet dann mit 1); keine Hilfe, kein zweites «Error:» von cobra.
+func TestShellPathCommand(t *testing.T) {
+	_, share, shell := shellPathTestDirs(t)
+	run := func(source bool) (string, error) {
+		t.Helper()
+		var out bytes.Buffer
+		shellPathCmd.SetOut(&out)
+		t.Cleanup(func() { shellPathCmd.SetOut(nil) })
+		alt := shellPathSource
+		shellPathSource = source
+		defer func() { shellPathSource = alt }()
+		err := shellPathCmd.RunE(shellPathCmd, nil)
+		return out.String(), err
+	}
+
+	if out, err := run(false); err == nil || out != "" {
+		t.Fatalf("without a UI tree: got %q, %v; want empty output and an error", out, err)
+	}
+	paket := shell(filepath.Join(share, "alpe", "shell"))
+	if out, err := run(false); err != nil || out != paket+"\n" {
+		t.Fatalf("got %q, %v; want %q", out, err, paket+"\n")
+	}
+	if out, err := run(true); err != nil || out != paket+"\t"+config.ShellStageInstalled+"\n" {
+		t.Fatalf("--source: got %q, %v", out, err)
+	}
+	if !shellPathCmd.SilenceUsage || !shellPathCmd.SilenceErrors {
+		t.Fatal("shell-path must not print usage or a second error line")
+	}
+	if shellPathCmd.Args == nil || shellPathCmd.Args(shellPathCmd, []string{"x"}) == nil {
+		t.Fatal("shell-path takes no arguments")
 	}
 }
 

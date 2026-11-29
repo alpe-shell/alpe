@@ -23,6 +23,8 @@ ExecStart=/usr/bin/alpe start --session
 ExecReload=/bin/kill -USR1 $MAINPID
 LimitNOFILE=16384:infinity
 Restart=on-failure
+# «alpe start» endet mit 78 (EX_CONFIG), solange die Einstellungen von 1.0 nicht übernommen sind (E4.3): kein Neustart.
+RestartPreventExitStatus=78
 RestartForceExitStatus=TEMPFAIL
 SuccessExitStatus=TEMPFAIL
 RestartSec=1.23

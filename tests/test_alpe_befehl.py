@@ -16,7 +16,9 @@ nicht «active» ist (E4.1b); «alpe log» liest das Journal von alpe.service; �
 <PREFIX>/share/alpe läuft), nie an den Dienst von 1.0. «alpe test» meldet im Paket (ohne tools/test.sh daneben) «nur im
 Repository» mit Rückgabewert ungleich 0 (E4.4, Plan 0.8 Nr. 125 (2)), auch beim Aufruf über <PREFIX>/bin/alpe. «alpe
 restore» entpackt nie über die Sicherungen unter ~/.config/alpe (design-sicherung/, umzug-1.1/), legt dort auch nichts
-neu an und nennt die ausgelassenen Pfade (E4.8d, Plan 0.8 Nr. 57).
+neu an und nennt die ausgelassenen Pfade (E4.8d, Plan 0.8 Nr. 57). «alpe start» (E4.3) holt den Pfad über
+«alpe-dienst shell-path» und geht per exec in «alpe-dienst -c PFAD run ARGS» über (gleiche PID); mit Einstellungen von
+1.0 und ohne ~/.config/alpe/settings.json erst «tools/umzug.py --nur-dateien», ohne Umzug oder bei Fehlschlag rc 78.
 """
 import hashlib
 import io
@@ -181,6 +183,81 @@ try:
           and "restart dms.service" not in text and "-u dms.service" not in text,
           "tools/alpe: kein Dienst von 1.0 in backend() und log, kein Neustart der Unit von 1.0 (restart fragt sie nur ab)")
     # alpe-namen-ausnahme: umzug-ende
+
+    # E4.3 (Plan 6.6, 0.8 Nr. 100, 125 (1)): «alpe start» – Pfad über «alpe-dienst shell-path», dann exec in
+    # «alpe-dienst -c PFAD run ARGS» (gleiche PID); Haken für die Einstellungen von 1.0 mit Rückgabewert 78
+    start_dienst = os.path.join(stubs, "alpe-dienst-start")
+    skript(start_dienst,
+           'if [ "$1" = shell-path ]; then echo "alpe-dienst shell-path" >> "%s"; '
+           '[ -n "${ATTRAPPE_KEINE_OBERFLAECHE-}" ] && exit 1; echo /srv/alpe/shell; exit 0; fi\n'
+           'echo "alpe-dienst pid=$$ $*" >> "%s"\nexit 0\n' % (liste, liste))
+
+    def start(*args, skript_pfad=ALPE, **extra):
+        if os.path.exists(liste):
+            os.remove(liste)
+        prozess = subprocess.Popen(["bash", skript_pfad, "start", *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   stdin=subprocess.DEVNULL, text=True,
+                                   env=dict(basis, **dict({"ALPE_DIENST": start_dienst}, **extra)))
+        stdout, stderr = prozess.communicate(timeout=60)
+        aufrufe = open(liste, encoding="utf-8").read().splitlines() if os.path.exists(liste) else []
+        check(not [a for a in aufrufe if a.startswith("FALLE ")],
+              "alpe start %s: kein Aufruf erreicht ein echtes Programm" % " ".join(args), aufrufe)
+        return prozess.pid, prozess.returncode, stdout, aufrufe
+
+    pid, rc, stdout, aufrufe = start("--session")
+    check(rc == 0 and aufrufe == ["alpe-dienst shell-path", "alpe-dienst pid=%d -c /srv/alpe/shell run --session" % pid],
+          "start: Pfad über shell-path, dann exec in «alpe-dienst -c PFAD run --session» mit derselben PID",
+          [rc, aufrufe, pid, stdout])
+    pid, rc, stdout, aufrufe = start("--session", ATTRAPPE_KEINE_OBERFLAECHE="1")
+    check(rc == 1 and aufrufe == ["alpe-dienst shell-path"] and "keine Oberfläche gefunden" in stdout,
+          "start ohne Oberfläche: Meldung, rc 1, kein run", [rc, aufrufe, stdout])
+    pid, rc, stdout, aufrufe = start(ALPE_DIENST=os.path.join(tmp, "gibt-es-nicht"))
+    check(rc == 1 and aufrufe == [] and "kein Hintergrunddienst gefunden" in stdout, "start ohne Dienst: Meldung, rc 1",
+          [rc, aufrufe, stdout])
+
+    konf_start = os.path.join(heim, ".config")
+    # alpe-namen-ausnahme: umzug-ende – Einstellungen von 1.0 im Temp-HOME
+    alt_settings = os.path.join(konf_start, "dms", "settings.json")
+    # alpe-namen-ausnahme: umzug-ende
+    os.makedirs(os.path.dirname(alt_settings), exist_ok=True)
+    with open(alt_settings, "w", encoding="utf-8") as handle:
+        handle.write("{}\n")
+    # Fall Nr. 100: ~/.config/alpe gibt es schon (aus, plugins/, hyprlock.conf), aber ohne settings.json
+    os.makedirs(os.path.join(konf_start, "alpe", "plugins"), exist_ok=True)
+    for name in ("aus", "hyprlock.conf"):
+        with open(os.path.join(konf_start, "alpe", name), "w", encoding="utf-8") as handle:
+            handle.write("\n")
+    neue_settings = os.path.join(konf_start, "alpe", "settings.json")
+    gerettet = None
+    if os.path.exists(neue_settings):
+        gerettet = open(neue_settings, encoding="utf-8").read()
+        os.remove(neue_settings)
+    pid, rc, stdout, aufrufe = start("--session")
+    check(rc == 78 and aufrufe == [] and "zuerst «alpe umzug»" in stdout,
+          "start mit Einstellungen von 1.0, ~/.config/alpe ohne settings.json (Nr. 100): Abbruch mit rc 78, kein run",
+          [rc, aufrufe, stdout])
+    # Mit dem Umzug (tools/umzug.py im eigenen Baum): erst «--nur-dateien», dann der Start; scheitert er: rc 78
+    baum_start = os.path.join(tmp, "baum-start")
+    os.makedirs(os.path.join(baum_start, "tools"))
+    shutil.copy2(ALPE, os.path.join(baum_start, "tools", "alpe"))
+    umzug = os.path.join(baum_start, "tools", "umzug.py")
+    with open(umzug, "w", encoding="utf-8") as handle:
+        handle.write("import os, sys\nopen(%r, 'a').write('umzug ' + ' '.join(sys.argv[1:]) + '\\n')\n"
+                     "sys.exit(int(os.environ.get('ATTRAPPE_UMZUG_RC', '0')))\n" % liste)
+    pid, rc, stdout, aufrufe = start("--session", skript_pfad=os.path.join(baum_start, "tools", "alpe"))
+    check(rc == 0 and aufrufe == ["umzug --nur-dateien", "alpe-dienst shell-path",
+                                  "alpe-dienst pid=%d -c /srv/alpe/shell run --session" % pid],
+          "start mit tools/umzug.py: erst «umzug --nur-dateien», dann exec in run", [rc, aufrufe, stdout])
+    pid, rc, stdout, aufrufe = start("--session", skript_pfad=os.path.join(baum_start, "tools", "alpe"), ATTRAPPE_UMZUG_RC="1")
+    check(rc == 78 and aufrufe == ["umzug --nur-dateien"] and "Umzug der Einstellungen von 1.0 gescheitert" in stdout,
+          "start, Umzug scheitert: rc 78, kein run", [rc, aufrufe, stdout])
+    # Mit settings.json von 1.1 startet es trotz der Datei von 1.0
+    with open(neue_settings, "w", encoding="utf-8") as handle:
+        handle.write(gerettet if gerettet is not None else "{}\n")
+    pid, rc, stdout, aufrufe = start("--session")
+    check(rc == 0 and aufrufe[-1] == "alpe-dienst pid=%d -c /srv/alpe/shell run --session" % pid,
+          "start mit ~/.config/alpe/settings.json: kein Haken, exec in run", [rc, aufrufe])
+    os.remove(alt_settings)
 
     # E4.8d (Plan 0.8 Nr. 57): «alpe restore» entpackt nie über die Sicherungen unter ~/.config/alpe
     konf = os.path.join(heim, ".config")
