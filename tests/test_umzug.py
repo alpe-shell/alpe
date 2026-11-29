@@ -361,8 +361,18 @@ try:
         ordner = set(d.get("ordnerzeiten", {})) | set(d.get("ordner_neu", []))
         if ".config/alpe/umzug-1.1" not in st0:
             ordner.add(".config/alpe")
+        # F1.3b: eigene Plugin-Kopien von ~/.config/alpe/plugins nach plugins.beiseite/<Zeit>/ (laut Protokoll)
+        plan = d.get("plugins_beiseite") or {}
+        weg_erlaubt = tuple(".config/alpe/plugins/%s" % i for i in plan.get("ids", []))
+        neu_erlaubt = (".config/alpe/plugins.beiseite/%s" % plan["zeit"],) if plan.get("zeit") else ()
+        if weg_erlaubt:
+            ordner |= {".config/alpe/plugins", ".config/alpe/plugins.beiseite"}
+
+        def unter(pfad, wurzeln):
+            return any(pfad == w or pfad.startswith(w + "/") for w in wurzeln)
         return [u for u in baeume.unterschiede(ohne_eigene(st0), ohne_eigene(st1))
-                if not (u.startswith("neu: ") and u[5:] in neu)
+                if not (u.startswith("neu: ") and (u[5:] in neu or unter(u[5:], neu_erlaubt)))
+                and not (u.startswith("weg: ") and unter(u[5:], weg_erlaubt))
                 and not (u.startswith("geändert (Änderungszeit): ") and u.split(": ", 1)[1] in ordner)]
 
     LAYOUT_NEU = ".local/state/alpe/layout.vorher.json"
@@ -370,8 +380,15 @@ try:
     def nach_rueckweg(st0, heim):
         """Nach dem Rückweg: wie vorher bis auf die eigenen Dateien des Umzugs und die Sicherung des Sperr-Layouts, die
         Schritt 4 einmal anlegt und die liegen bleibt (Nr. 149 (4), Plan 7.7)."""
+        # F1.3b: neue Unterordner unter plugins.beiseite/ bleiben (Sicherungen des Umzugs, 7.7); zurückkopierte Plugins
+        # unter ~/.config/alpe/plugins haben gleichen Inhalt, gleiche Rechte und Zeiten, aber neue Inodes
+        bestand = {k for k in st0 if k.startswith(".config/alpe/plugins.beiseite/")}
         return [u for u in baeume.unterschiede(ohne_eigene(st0), ohne_eigene(baeume.stand(heim)))
-                if u != "neu: " + LAYOUT_NEU]
+                if u != "neu: " + LAYOUT_NEU
+                and not (u.startswith("neu: .config/alpe/plugins.beiseite/") and u[5:] not in bestand)
+                and u != "geändert (Änderungszeit): .config/alpe/plugins.beiseite"
+                and u != "geändert (Änderungszeit): .config/alpe/plugins"
+                and not (u.startswith("geändert (Inode): .config/alpe/plugins/"))]
 
     # Schutzliste: eine Stelle im Werkzeug, gleich der Erwartung aus Plan 7.10
     check(tuple(werkzeug.SCHUTZ_NAMEN) == tuple(baeume.SCHUTZ_NAMEN),
@@ -1219,6 +1236,7 @@ try:
     st1 = baeume.stand(heim)
     nd = lauf(heim, "Hyprland", "--nur-dateien")
     check(nd.returncode == 1 and "fehlt aber seither" in nd.stdout and "übernommen (" not in nd.stdout
+          and "startet erst wieder" in nd.stdout
           and not os.path.exists(os.path.join(heim, ".config/alpe/settings.json"))
           and baeume.unterschiede(st1, baeume.stand(heim)) == [],
           "M2: Schritt 4 fertig, settings.json gelöscht: --nur-dateien übernimmt nichts, meldet das, Rückgabewert 1 "
@@ -1360,8 +1378,81 @@ try:
     check(ab.returncode == 99 and pr.returncode == 0 and "gibt es dort schon" not in pr.stdout,
           "G6: Probelauf nach einem Abbruch in Schritt 4 meldet keine Kollision für die schon kopierten Dateien", pr.stdout)
 
+    # ==== F1.3b: Plugins (Plan 7.2 Schritt 4, Nr. 32, 69; N3 zu F1.1) ================================================
+    PB = ".config/alpe/plugins.beiseite"
+    for art, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
+        heim, sich = baum(art)
+        st_dms = baeume.stand(heim, [".config/dms/plugins"])
+        st_sport = baeume.stand(heim, [".config/alpe/plugins/alpeSport"])
+        st_fremd = baeume.stand(heim, [".config/alpe/plugins/notizFremd", ".config/alpe/plugins/halbFremd"])
+        st_alt_b = baeume.stand(heim, [PB + "/20261021-091500"])
+        pr = lauf(heim, desktop, "--check")
+        check(pr.returncode == 0 and "plugins.beiseite/<Zeit>/: alpeSport" in pr.stdout
+              and "wetterFremd" in pr.stdout and "halbFremd" in pr.stdout,
+              "%s: Probelauf nennt die eigene Plugin-Kopie und die Plugins, die unter 1.1 nicht laden" % art, pr.stdout)
+        r = lauf(heim, desktop)
+        plan = juengstes(heim)["schritte"].get("dateien", {}).get("plugins_beiseite", {})
+        ziel = os.path.join(heim, PB, plan.get("zeit", "?"), "alpeSport")
+        verschoben = baeume.stand(heim, [PB + "/%s/alpeSport" % plan.get("zeit", "?")])
+        gleich_verschoben = (len(verschoben) == len(st_sport) and all(
+            a[:2] + a[3:] == b[:2] + b[3:] and a[2] == b[2]
+            for a, b in zip([st_sport[k] for k in sorted(st_sport)], [verschoben[k] for k in sorted(verschoben)])))
+        check(r.returncode == 0 and plan.get("status") == "beiseite" and plan.get("ids") == ["alpeSport"]
+              and not os.path.lexists(os.path.join(heim, ".config/alpe/plugins/alpeSport")) and os.path.isdir(ziel)
+              and gleich_verschoben,
+              "%s: die Nutzerkopie des mitgelieferten alpeSport geht nach plugins.beiseite/<Zeit>/ (verschoben: gleicher "
+              "Inhalt, gleiche Inodes und Zeiten)" % art, r.stdout + str(plan))
+        check(baeume.unterschiede(st_dms, baeume.stand(heim, [".config/dms/plugins"])) == []
+              and baeume.unterschiede(st_fremd, baeume.stand(heim, [".config/alpe/plugins/notizFremd",
+                                                                     ".config/alpe/plugins/halbFremd"])) == []
+              and baeume.unterschiede(st_alt_b, baeume.stand(heim, [PB + "/20261021-091500"])) == []
+              and not any(os.path.lexists(os.path.join(heim, ".config/alpe/plugins", n))
+                          for n in ("alpeRadar", "alpeMeteoSwiss", "claudeCodeUsage", "wetterFremd")),
+              "%s: ~/.config/dms/plugins unberührt, fremde und angepasste Plugins bleiben, der bestehende Unterordner "
+              "von plugins.beiseite bytegleich, nichts aus ~/.config/dms/plugins kopiert" % art)
+        meld = juengstes(heim)["schritte"].get("dateien", {}).get("plugin_meldungen", [])
+        check(any(m.startswith("wetterFremd") and "eingeschaltet" in m and "nicht ohne Anpassung" in m for m in meld)
+              and any(m.startswith("halbFremd") and "alte Namen" in m for m in meld)
+              and not any(m.startswith(("notizFremd", "alpe", "claude")) for m in meld)
+              and "Plugin wetterFremd" in r.stdout,
+              "%s: Meldungen – fremdes Plugin ohne Fassung für 1.1 (eingeschaltet), angepasste Fassung mit alten Namen; "
+              "keine für die angepasste ohne alte Namen und für mitgelieferte" % art, meld)
+        st_neu_b = baeume.stand(heim, [PB + "/" + plan.get("zeit", "?")])
+        zr = lauf(heim, desktop, "--zurueck")
+        zurueck = baeume.stand(heim, [".config/alpe/plugins/alpeSport"])
+        check(zr.returncode == 0 and all(a[:2] + a[3:] == b[:2] + b[3:] for a, b in zip(
+                  [st_sport[k] for k in sorted(st_sport)], [zurueck[k] for k in sorted(zurueck)]))
+              and len(zurueck) == len(st_sport)
+              and baeume.unterschiede(st_neu_b, baeume.stand(heim, [PB + "/" + plan.get("zeit", "?")])) == [],
+              "%s: Rückweg kopiert alpeSport zurück (Inhalt, Rechte, Zeiten); plugins.beiseite/<Zeit>/ bleibt bytegleich"
+              % art, zr.stdout)
+
+    # --nur-dateien legt die eigene Plugin-Kopie ebenfalls beiseite (Nr. 152 (8): «und die Plugins»)
+    heim, sich = baum("kde")
+    nd = lauf(heim, "KDE", "--nur-dateien")
+    plan = juengstes(heim)["schritte"].get("dateien", {}).get("plugins_beiseite", {})
+    check(nd.returncode == 0 and plan.get("status") == "beiseite"
+          and not os.path.lexists(os.path.join(heim, ".config/alpe/plugins/alpeSport")),
+          "--nur-dateien legt die Nutzerkopie des mitgelieferten Plugins beiseite", nd.stdout + str(plan))
+
+    # Abbruch beim Beiseitelegen, dann Rückweg: das Plugin kommt aus dem Aufbau-Ordner zurück, der Aufbau-Ordner geht
+    for n in range(1, 150):
+        heim, sich = baum("hyprland")
+        st0 = baeume.stand(heim)
+        ab = lauf(heim, "Hyprland", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if "nach dem Beiseitelegen von alpeSport" in ab.stdout or ab.returncode == 0:
+            break
+    aufbau = [x for x in os.listdir(os.path.join(heim, PB)) if x.endswith(".neu")]
+    zr = lauf(heim, "Hyprland", "--zurueck")
+    check(ab.returncode == 99 and len(aufbau) == 1 and zr.returncode == 0
+          and os.path.isdir(os.path.join(heim, ".config/alpe/plugins/alpeSport"))
+          and not [x for x in os.listdir(os.path.join(heim, PB)) if x.endswith(".neu")]
+          and nach_rueckweg(st0, heim) == [],
+          "Abbruch mitten im Beiseitelegen, dann Rückweg: Plugin zurück, Aufbau-Ordner weg, Baum wie vorher",
+          ab.stdout + zr.stdout + str(aufbau) + str(nach_rueckweg(st0, heim)))
+
     check(not os.path.exists(fallen_protokoll) and open(attrappen_protokoll, encoding="utf-8").read() == attrappen_vorher,
-          "F1.1–F1.3a: kein fremdes Programm aufgerufen (keine Falle – auch kein sudo, pacman, paru, dnf –, keine Attrappe)",
+          "F1.1–F1.3b: kein fremdes Programm aufgerufen (keine Falle – auch kein sudo, pacman, paru, dnf –, keine Attrappe)",
           open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")
 finally:
     shutil.rmtree(tmp, ignore_errors=True)

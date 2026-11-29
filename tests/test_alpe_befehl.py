@@ -214,13 +214,13 @@ try:
            '[ -n "${ATTRAPPE_KEINE_OBERFLAECHE-}" ] && exit 1; echo /srv/alpe/shell; exit 0; fi\n'
            'echo "alpe-dienst pid=$$ $*" >> "%s"\nexit 0\n' % (liste, liste))
 
-    def start(*args, skript_pfad=ALPE, **extra):
+    def start(*args, skript_pfad=ALPE, eingabe=None, **extra):
         if os.path.exists(liste):
             os.remove(liste)
         prozess = subprocess.Popen(["bash", skript_pfad, "start", *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                   stdin=subprocess.DEVNULL, text=True,
+                                   stdin=subprocess.DEVNULL if eingabe is None else subprocess.PIPE, text=True,
                                    env=dict(basis, **dict({"ALPE_DIENST": start_dienst}, **extra)))
-        stdout, stderr = prozess.communicate(timeout=60)
+        stdout, stderr = prozess.communicate(input=eingabe, timeout=60)
         aufrufe = open(liste, encoding="utf-8").read().splitlines() if os.path.exists(liste) else []
         check(not [a for a in aufrufe if a.startswith("FALLE ")],
               "alpe start %s: kein Aufruf erreicht ein echtes Programm" % " ".join(args), aufrufe)
@@ -286,11 +286,13 @@ try:
                      "if os.environ.get('ATTRAPPE_UMZUG_ANLEGEN'):\n"
                      "    open(%r, 'w').write('{}\\n')\n"
                      "sys.exit(int(os.environ.get('ATTRAPPE_UMZUG_RC', '0')))\n" % (liste, neue_settings))
+    # stdin von «alpe start» ist hier belegt – der Umzug bekommt trotzdem ein leeres (Auflage zu F1.3a)
     pid, rc, stdout, aufrufe = start("--session", skript_pfad=os.path.join(baum_start, "tools", "alpe"),
-                                     ATTRAPPE_UMZUG_ANLEGEN="1")
+                                     eingabe="j\nj\n", ATTRAPPE_UMZUG_ANLEGEN="1")
     check(rc == 0 and aufrufe == ["umzug --nur-dateien stdin-leer", "alpe-dienst shell-path",
                                   "alpe-dienst pid=%d -c /srv/alpe/shell run --session" % pid],
-          "start mit tools/umzug.py: erst «umzug --nur-dateien» (stdin leer), dann exec in run", [rc, aufrufe, stdout])
+          "start mit tools/umzug.py: erst «umzug --nur-dateien» (stdin leer, auch wenn das von «alpe start» belegt ist), "
+          "dann exec in run", [rc, aufrufe, stdout])
     os.remove(neue_settings)
     pid, rc, stdout, aufrufe = start("--session", skript_pfad=os.path.join(baum_start, "tools", "alpe"), ATTRAPPE_UMZUG_RC="1")
     check(rc == 78 and aufrufe == ["umzug --nur-dateien stdin-leer"] and "Umzug der Einstellungen von 1.0 gescheitert" in stdout,
@@ -301,9 +303,17 @@ try:
           "start: Umzug endet mit 0, settings.json fehlt trotzdem → rc 78, kein run", [rc, aufrufe, stdout])
     pid, rc, stdout, aufrufe = start("--session", skript_pfad=os.path.join(baum_start, "tools", "alpe"),
                                      ATTRAPPE_UMZUG_SCHLAF="5", ATTRAPPE_UMZUG_ANLEGEN="1", ALPE_UMZUG_ZEITGRENZE="1")
-    check(rc == 78 and "zu langsam" in stdout and not os.path.exists(neue_settings)
+    check(rc == 78 and "länger als 1 s" in stdout and not os.path.exists(neue_settings)
           and not any("alpe-dienst" in a for a in aufrufe),
-          "start: Umzug über der Zeitgrenze (ALPE_UMZUG_ZEITGRENZE) → abgebrochen, rc 78, kein run", [rc, aufrufe, stdout])
+          "start: Umzug über der Zeitgrenze (ALPE_UMZUG_ZEITGRENZE) → abgebrochen, eigene Meldung, rc 78, kein run",
+          [rc, aufrufe, stdout])
+    # eine Zeitgrenze über 80 s (ab 90 s bräche systemd ab) gilt nicht – es bleibt bei 60 s; der Lauf geht durch
+    pid, rc, stdout, aufrufe = start("--session", skript_pfad=os.path.join(baum_start, "tools", "alpe"),
+                                     ATTRAPPE_UMZUG_ANLEGEN="1", ALPE_UMZUG_ZEITGRENZE="300")
+    check(rc == 0 and aufrufe[:1] == ["umzug --nur-dateien stdin-leer"],
+          "start: ALPE_UMZUG_ZEITGRENZE=300 wird verworfen (Vorgabe 60 s), der Start geht durch", [rc, aufrufe, stdout])
+    if os.path.exists(neue_settings):
+        os.remove(neue_settings)
     # Mit settings.json von 1.1 startet es trotz der Datei von 1.0
     with open(neue_settings, "w", encoding="utf-8") as handle:
         handle.write(gerettet if gerettet is not None else "{}\n")

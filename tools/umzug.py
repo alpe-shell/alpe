@@ -42,6 +42,7 @@ import fnmatch
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import tarfile
@@ -727,6 +728,153 @@ def ordner_verweise():
 
 LAYOUT_ALT = ("alpe", "layout.vorher.json")
 
+# --- Schritt 4, Plugins (F1.3b; Plan 7.2 Schritt 4, 0.8 Nr. 32, 69) -------------------------------------------------
+
+ALPE_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+VORGABE_EIGENE_PLUGINS = ("alpeMeteoSwiss", "alpeRadar", "alpeSport", "claudeCodeUsage")
+# Zeichen, dass ein Plugin noch für 1.0 geschrieben ist (Plan 7.2 Schritt 4, «Meldung»)
+ALTE_PLUGIN_NAMEN = re.compile(r"\bDank[A-Z]\w*|qs\.DCommon|qs\.Modules\.DDash|requires_dms|\bdms (?:ipc|run|cl|notify)\b")
+
+
+def eigene_plugin_ids():
+    """IDs der Plugins, die Alpe selbst mitliefert (plugins/ neben tools/, im Paket <PREFIX>/share/alpe/plugins)."""
+    ids = set()
+    ordner = os.path.join(ALPE_DIR, "plugins")
+    try:
+        for n in sorted(os.listdir(ordner)):
+            try:
+                with open(os.path.join(ordner, n, "plugin.json"), encoding="utf-8") as handle:
+                    ids.add(json.load(handle).get("id") or n)
+            except (OSError, ValueError):
+                continue
+    except FileNotFoundError:
+        pass
+    return ids or set(VORGABE_EIGENE_PLUGINS)
+
+
+def _plugin_alt(ordner):
+    """Trägt ein Plugin-Ordner noch alte Namen (QML, JS, plugin.json)?"""
+    for wurzel, _o, dateien in os.walk(ordner):
+        for d in dateien:
+            if d.endswith((".qml", ".js", ".json")):
+                if ALTE_PLUGIN_NAMEN.search(_lies(os.path.join(wurzel, d))):
+                    return True
+    return False
+
+
+def plugin_befund():
+    """Nur lesend: (IDs eigener Kopien unter ~/.config/alpe/plugins, die beiseite müssen; Meldungen)."""
+    alt, neu = os.path.join(KONF, "dms", "plugins"), os.path.join(KONF, "alpe", "plugins")
+    eigene = eigene_plugin_ids()
+    beiseite = sorted(n for n in (os.listdir(neu) if os.path.isdir(neu) else []) if n in eigene
+                      and (os.path.isdir(os.path.join(neu, n)) or os.path.islink(os.path.join(neu, n))))
+    eingeschaltet = set()
+    for p in (os.path.join(KONF, "alpe", "plugin_settings.json"), os.path.join(KONF, "dms", "plugin_settings.json")):
+        try:
+            with open(p, encoding="utf-8") as handle:
+                eingeschaltet |= {k for k, v in json.load(handle).items() if isinstance(v, dict) and v.get("enabled")}
+        except (OSError, ValueError, AttributeError):
+            pass
+    meldungen = []
+    for n in sorted(os.listdir(alt) if os.path.isdir(alt) else []):
+        if n.startswith(".") or n in eigene or not os.path.isdir(os.path.join(alt, n)):
+            continue
+        if not os.path.isdir(os.path.join(neu, n)):
+            meldungen.append("%s (~/.config/dms/plugins/%s%s): lädt unter 1.1 nicht ohne Anpassung – siehe "
+                             "docs/plugins-anpassen.md; es bleibt unter ~/.config/dms/plugins"
+                             % (n, n, ", eingeschaltet" if n in eingeschaltet else ""))
+    for n in sorted(os.listdir(neu) if os.path.isdir(neu) else []):
+        p = os.path.join(neu, n)
+        if n not in eigene and os.path.isdir(p) and _plugin_alt(p):
+            meldungen.append("%s (~/.config/alpe/plugins/%s): trägt noch alte Namen (Dank*, qs.DCommon, dms …) – lädt "
+                             "unter 1.1 nicht ohne Anpassung" % (n, n))
+    return beiseite, meldungen
+
+
+def plugins_beiseite(ctx, eintrag):
+    """Kopien eigener Plugins unter ~/.config/alpe/plugins (sie verdeckten die des Pakets) nach
+    ~/.config/alpe/plugins.beiseite/<Zeit>/ legen (Nr. 32): erst geplant ins Protokoll, dann in einem neuen Aufbau-Ordner
+    plugins.beiseite/.<Zeit>.<pid>.neu sammeln, dann umbenennen (N3 zu F1.1) – ein bestehender Unterordner wird nie
+    benutzt. Fremde Plugins bleiben, wo sie sind; Meldungen für die, die unter 1.1 nicht laden."""
+    protokoll, ordner = ctx["protokoll"], ctx["ordner"]
+    neu = os.path.join(KONF, "alpe", "plugins")
+    basis = os.path.join(KONF, "alpe", "plugins.beiseite")
+    plan = eintrag.get("plugins_beiseite")
+    if plan is None:
+        ids, meldungen = plugin_befund()
+        eintrag["plugin_meldungen"] = meldungen
+        if not ids:
+            eintrag["plugins_beiseite"] = {"status": "nichts", "ids": []}
+            schreibe_protokoll(ordner, protokoll)
+            return meldungen
+        zeit = time.strftime("%Y%m%d-%H%M%S")
+        n = 2
+        while os.path.lexists(os.path.join(basis, zeit)):
+            zeit = "%s-%d" % (time.strftime("%Y%m%d-%H%M%S"), n)
+            n += 1
+        plan = {"status": "geplant", "ids": ids, "zeit": zeit, "aufbau": ".%s.%d.neu" % (zeit, os.getpid())}
+        eintrag["plugins_beiseite"] = plan
+        schreibe_protokoll(ordner, protokoll)
+    if plan["status"] == "geplant":
+        aufbau, ziel = os.path.join(basis, plan["aufbau"]), os.path.join(basis, plan["zeit"])
+        if not os.path.lexists(ziel):
+            os.makedirs(basis, exist_ok=True)
+            if not os.path.isdir(aufbau):
+                os.mkdir(aufbau)                          # neuer Unterordner unter plugins.beiseite/ (Ausnahme, 7.10)
+            for pid in plan["ids"]:
+                quelle = os.path.join(neu, pid)
+                if os.path.lexists(quelle) and not os.path.lexists(os.path.join(aufbau, pid)):
+                    os.rename(quelle, os.path.join(aufbau, pid))
+                    abbruchstelle("nach dem Beiseitelegen von %s" % pid)
+            os.rename(aufbau, ziel)
+            ordner_sync(basis)
+            abbruchstelle("nach dem Umbenennen von plugins.beiseite/%s" % plan["zeit"])
+        plan["status"] = "beiseite"
+        schreibe_protokoll(ordner, protokoll)
+        for pid in plan["ids"]:
+            print("    Plugin %s: Kopie von ~/.config/alpe/plugins nach %s gelegt (es gilt das Plugin des Pakets)"
+                  % (pid, zeige(ziel)))
+    return eintrag.get("plugin_meldungen", [])
+
+
+def plugins_zurueck(eintrag):
+    """Rückweg: die beiseitegelegten Plugins zurück**kopieren** (plugins.beiseite/ bleibt bytegleich); ein nicht fertig
+    angelegter Aufbau-Ordner (Abbruch) wird zurückbewegt und entfernt – er war noch keine Sicherung."""
+    plan = eintrag.get("plugins_beiseite") or {}
+    neu = os.path.join(KONF, "alpe", "plugins")
+    basis = os.path.join(KONF, "alpe", "plugins.beiseite")
+    if plan.get("status") == "geplant":
+        aufbau = os.path.join(basis, plan["aufbau"])
+        if os.path.isdir(aufbau) and not os.path.lexists(os.path.join(basis, plan["zeit"])):
+            for pid in os.listdir(aufbau):
+                if not os.path.lexists(os.path.join(neu, pid)):
+                    os.rename(os.path.join(aufbau, pid), os.path.join(neu, pid))
+            if not os.listdir(aufbau):
+                os.rmdir(aufbau)
+            plan["status"] = "zurueckgenommen"
+            return
+        plan["status"] = "beiseite" if os.path.lexists(os.path.join(basis, plan["zeit"])) else plan["status"]
+    if plan.get("status") == "beiseite":
+        quelle_basis = os.path.join(basis, plan["zeit"])
+        for pid in plan["ids"]:
+            quelle, ziel = os.path.join(quelle_basis, pid), os.path.join(neu, pid)
+            if os.path.lexists(ziel) or not os.path.lexists(quelle):
+                continue
+            temp = os.path.join(neu, ".%s.%d.neu" % (pid, os.getpid()))
+            for alt in os.listdir(neu):                  # eigene Reste eines abgebrochenen Rückwegs
+                if alt.startswith(".%s." % pid) and _eigene_temp(alt[1:], (pid,)):
+                    p = os.path.join(neu, alt)
+                    shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
+            if os.path.islink(quelle):
+                os.symlink(os.readlink(quelle), temp)
+            else:
+                shutil.copytree(quelle, temp, symlinks=True)
+                shutil.copystat(quelle, temp)
+            abbruchstelle("vor dem Zurückkopieren von %s" % pid)
+            os.rename(temp, ziel)
+            print("    Plugin %s zurückkopiert nach %s" % (pid, zeige(ziel)))
+        plan["status"] = "zurueckgenommen"
+
 
 def dateien_probe(ctx):
     paare = dateien_paare(False)
@@ -747,7 +895,12 @@ def dateien_probe(ctx):
         zeilen.append("Sicherung des Sperr-Layouts einmal nach %s kopiert (Nr. 149 (4))" % zeige(os.path.join(STATE, *LAYOUT_ALT)))
     for v in ordner_verweise():
         zeilen.append("Verweis auf einen Ordner, wird nicht kopiert (nur genannt): ~/%s" % v)
-    zeilen.append("Plugins: mit F1.3b")
+    ids, meldungen = plugin_befund()
+    if ids:
+        zeilen.append("Plugins: eigene Kopien unter ~/.config/alpe/plugins kommen nach plugins.beiseite/<Zeit>/: %s"
+                      % ", ".join(ids))
+    zeilen.append("Plugins: fremde bleiben, wo sie sind; mitgelieferte kommen aus dem Paket")
+    zeilen += ["Plugin " + m for m in meldungen]
     return zeilen
 
 
@@ -813,8 +966,12 @@ def _dateien(ctx, nur):
             raise SchrittFehler("%s entstand zwischen Planen und Kopieren – nicht überschrieben" % zeige(z))
         e["status"] = "neu"
     schreibe_protokoll(ordner, protokoll)
+    meldungen = plugins_beiseite(ctx, eintrag)
+    for m in meldungen:
+        print("    Plugin %s" % m)
     return {"angelegt": len([e for e in liste if e["status"] == "neu"]), "kollisionen": len(kollisionen),
-            "ordner_verweise": eintrag.get("ordner_verweise", [])}
+            "ordner_verweise": eintrag.get("ordner_verweise", []),
+            "plugins_beiseite": (eintrag.get("plugins_beiseite") or {}).get("ids", []), "plugin_meldungen": meldungen}
 
 
 def _gleich(pfad, e):
@@ -831,6 +988,7 @@ def dateien_zurueck(ctx):
     """Entfernt nur, was laut Protokoll neu ist und unverändert (gleicher Inhalt wie beim Kopieren); geänderte Dateien
     bleiben und werden genannt; leer gewordene, vom Umzug angelegte Ordner gehen. Die Quellen bleiben unberührt."""
     eintrag = ctx["protokoll"]["schritte"].get("dateien", {})
+    plugins_zurueck(eintrag)
     for e in reversed(eintrag.get("dateien", [])):
         z = os.path.join(HOME, e["ziel"])
         ordner_z, name_z = os.path.split(z)
@@ -905,7 +1063,8 @@ def nur_dateien():
             # Schritt 4 ist schon fertig, settings.json fehlt trotzdem (nach dem Umzug gelöscht): nichts übernommen,
             # das Verhalten dafür ist geparkt (Frage F5 zu F1.3a) – bis dahin kein stilles Zurückholen von 1.0
             print("alpe umzug --nur-dateien: Der Umzug hat die Einstellungen schon übernommen, %s fehlt aber seither –"
-                  " nichts übernommen." % zeige(neu))
+                  " nichts übernommen. Alpe startet erst wieder, wenn %s da ist (etwa aus %s) oder %s nicht mehr da ist."
+                  % (zeige(neu), zeige(neu), zeige(os.path.join(ordner, "sicherung.tar.gz")), zeige(alt)))
         else:
             daten = _dateien({"ordner": ordner, "protokoll": protokoll}, True)
             if eintrag.get("status") in (None, "nur_dateien"):    # einen angefangenen vollen Schritt 4 lässt es stehen

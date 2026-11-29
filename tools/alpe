@@ -24,9 +24,9 @@
 #   alpe entwicklung ein [PFAD] | aus
 #                           Entwicklungsmodus: Dienst aus dem Repository bauen, Oberfläche von dort (nach «alpe restart»)
 #   alpe einrichten [--check] Alpe für diesen Benutzer einrichten (Plugins, Sperrbildschirm …; schaltet nie um)
-#   alpe umzug [--check|--zurueck]
+#   alpe umzug [--check|--zurueck|--nur-dateien]
 #                           Umzug von Alpe 1.0 auf 1.1 (fortsetzbar; --check: nur zeigen; --zurueck: Rückweg;
-#                           --nur-dateien: nur die Einstellungen, ruft «alpe start»; aufraeumen und --jetzt folgen)
+#                           --nur-dateien: nur die Einstellungen, von «alpe start» aufgerufen; aufraeumen, --jetzt folgen)
 #   alpe entfernen [--alles] Alpe entfernen (--alles: auch Einstellungen und ~/alpe; Pakete nur gezeigt; --check)
 #   alpe help               diese Übersicht
 set -uo pipefail
@@ -681,9 +681,19 @@ start)
     # alpe-namen-ausnahme: umzug-ende
     if [ ! -f "$konf/alpe/settings.json" ] && [ -f "$alt_einstellungen" ]; then
         if [ -f "$ALPE_DIR/tools/umzug.py" ]; then
-            # F1.3a (Plan 7.10): ohne Terminal (stdin leer), mit Zeitgrenze unter TimeoutStartSec, danach nochmals prüfen
-            timeout "${ALPE_UMZUG_ZEITGRENZE:-60}" python3 "$ALPE_DIR/tools/umzug.py" --nur-dateien </dev/null \
-                || { say "alpe start: Umzug der Einstellungen von 1.0 gescheitert oder zu langsam – alpe umzug"; exit 78; }
+            # F1.3a (Plan 7.10): ohne Terminal (stdin leer), mit Zeitgrenze unter TimeoutStartSec=90s der Unit (Werte über
+            # 80 s gelten nicht), KILL 5 s nach TERM, danach nochmals prüfen
+            grenze="${ALPE_UMZUG_ZEITGRENZE:-60}"
+            [[ $grenze =~ ^[0-9]+$ ]] && [ "$grenze" -ge 1 ] && [ "$grenze" -le 80 ] || grenze=60
+            timeout -k 5 "$grenze" python3 "$ALPE_DIR/tools/umzug.py" --nur-dateien </dev/null
+            umzug_rc=$?
+            if [ "$umzug_rc" = 124 ] || [ "$umzug_rc" = 137 ]; then
+                say "alpe start: Umzug der Einstellungen von 1.0 brauchte länger als $grenze s und wurde abgebrochen – alpe umzug"
+                exit 78
+            elif [ "$umzug_rc" != 0 ]; then
+                say "alpe start: Umzug der Einstellungen von 1.0 gescheitert – alpe umzug"
+                exit 78
+            fi
             [ -f "$konf/alpe/settings.json" ] \
                 || { say "alpe start: ~/.config/alpe/settings.json fehlt nach dem Umzug der Einstellungen – alpe umzug"; exit 78; }
         else

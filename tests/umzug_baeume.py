@@ -231,6 +231,10 @@ def _gemeinsam(heim, art, mit_umzug_ordner):
     datei(heim, ".config/alpe/pakete", "kitty\nfastfetch\n")
     datei(heim, ".config/alpe/hyprlock.conf", "# hyprlock von Alpe 1.0 (Testbaum)\n")
     _plugin(heim, ".config/alpe/plugins/notizFremd", "notizFremd", "import QtQuick\nimport qs.Alpe\nItem {}\n")
+    # eine Nutzerkopie eines mitgelieferten Plugins unter ~/.config/alpe/plugins (verdeckte das des Pakets) und ein
+    # angepasstes fremdes Plugin, das noch alte Namen trägt
+    _plugin(heim, ".config/alpe/plugins/alpeSport", "alpeSport", "import QtQuick\nItem {} // Nutzerkopie (Testbaum)\n")
+    _plugin(heim, ".config/alpe/plugins/halbFremd", "halbFremd", "import QtQuick\nimport qs.DCommon\nItem {}\n")
     datei(heim, ".config/alpe/design-sicherung/20261020-081500/settings.json", EINSTELLUNGEN_10)
     datei(heim, ".config/alpe/plugins.beiseite/20261021-091500/alpeRadar/plugin.json", '{"id": "alpeRadar"}\n')
     # ein Ordner umzug-1.1 mit fremdem Inhalt, aber ohne Protokoll: der Umzug legt seine Dateien daneben, ändert
@@ -313,7 +317,9 @@ def _gemeinsam(heim, art, mit_umzug_ordner):
 
 SICHERUNGEN_GEMEINSAM = (
     ".config/alpe/umzug-1.1/notiz-des-nutzers.txt",
-    ".config/dms/settings.json.bak", ".config/alpe/design-sicherung", ".config/alpe/plugins.beiseite", ".local/state/alpe/layout.vorher-20261025-070000.json",
+    # plugins.beiseite/: der bestehende Unterordner ist die Sicherung; neue Unterordner legt der Umzug daneben an
+    # (Ausnahme der Schutzliste, Plan 7.10), darum zählt nicht der ganze Ordner
+    ".config/dms/settings.json.bak", ".config/alpe/design-sicherung", ".config/alpe/plugins.beiseite/20261021-091500", ".local/state/alpe/layout.vorher-20261025-070000.json",
     ".cache/alpe/layout.vorher.json", ".local/bin/alpe.vorher", ".local/bin/dms.vor-alpe",
     ".config/gtk-3.0/gtk-theme.dms-backup", ".config/gtk-4.0/gtk.css.alpe-backup",
     ".config/fastfetch/config.jsonc.vor-alpe",
