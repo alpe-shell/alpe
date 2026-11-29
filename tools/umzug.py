@@ -14,26 +14,32 @@ nach jeder Änderung atomar geschrieben (Temp-Datei im selben Ordner, dann umben
 beim ersten nicht fertigen Schritt fort. Genau eine Sperre (flock auf umzug-1.1/sperre) für alle Generationen
 verhindert zwei Läufe. Nach einem Rückweg legt ein neuer Umzug eine weitere Generation umzug-1.1/<Zeitstempel>/ mit
 eigenem Protokoll und Archiv an; die vorige bleibt unverändert (Nr. 152 (12)). SCHUTZ_NAMEN ist die eine Schutzliste
-für alle Schritte: darin wird nie geschrieben, nichts umbenannt, gelöscht oder verändert – ausgenommen die eigenen
-Dateien des Umzugs unter umzug-1.1/ (EIGENE_DATEIEN samt ihren Temp-Dateien, Generationsordner; schreibe_atomar), neue
-Unterordner unter plugins.beiseite/ (neuer_ordner_beiseite) und neue *.vor-alpe-1.1 bzw. *.vor-umzug, nur wenn es sie
-noch nicht gibt (sicherung_anlegen). Diese drei Funktionen sind der einzige Weg in eine Sicherung.
+für alle Schritte: darin wird nie geschrieben, nichts umbenannt, gelöscht oder verändert. Ausnahmen (Plan 7.10): unter
+umzug-1.1/ die eigenen Dateien (EIGENE_DATEIEN samt ihren Temp-Dateien über schreibe_atomar, die Sperrdatei über
+sperre_nehmen, Generationen im Aufbau-Ordner .generation-*.neu über umziehen, Reste eines Abbruchs über
+reste_entfernen); in fremden Sicherungen nur neue Unterordner unter plugins.beiseite/ (neuer_ordner_beiseite) und neue
+*.vor-alpe-1.1 bzw. *.vor-umzug, nur wenn es sie noch nicht gibt (sicherung_anlegen) – das ist der einzige Weg in eine
+fremde Sicherung. Schritt 2 legt das Archiv umzug-1.1/sicherung.tar.gz an (ohne Sicherungen darin); aus_archiv() spielt
+Einträge daraus zurück, nie über eine Sicherung.
 
 Fremde Programme nur über ALPE_*-Variablen. Für Tests: ALPE_UMZUG_NUR_TEMP=1 lässt das Werkzeug abbrechen, wenn HOME
 nicht unter dem Temp-Ordner liegt; nur dann wirken ALPE_UMZUG_ABBRUCH=N (harter Abbruch an der N-ten Abbruchstelle,
 Rückgabewert 99) und ALPE_UMZUG_FREI (freier Platz in Byte). ALPE_UMZUG_WURZEL setzt die Wurzel, unter der die Dateien
 des Pakets gesucht werden (Vorgabe /) – nur zum Lesen, nie als Schreibziel.
 
-Rückgabewerte: 0 erledigt (oder nichts zu tun), 1 Fehler, 2 Aufruf/Abbruch ohne Temp-HOME, 3 noch nicht verfügbar,
-75 ein anderer Umzug hält die Sperre, 99 erzwungener Abbruch (nur Tests).
+Rückgabewerte: 0 erledigt (oder nichts zu tun, auch «--zurueck» nach einem schon vollständigen Rückweg), 1 Fehler (auch
+«--zurueck» ohne jeden Umzug), 2 Aufruf/Abbruch ohne Temp-HOME, 3 noch nicht verfügbar, 75 ein anderer Umzug hält die
+Sperre, 99 erzwungener Abbruch (nur Tests).
 """
 import argparse
 import fcntl
 import fnmatch
+import hashlib
 import json
 import os
 import shutil
 import sys
+import tarfile
 import tempfile
 import time
 
@@ -141,7 +147,17 @@ def schreibe_atomar(pfad, daten):
         os.fsync(handle.fileno())
     abbruchstelle("vor dem Umbenennen von %s" % os.path.basename(pfad))
     os.replace(temp, pfad)
+    ordner_sync(os.path.dirname(pfad))
     abbruchstelle("nach dem Umbenennen von %s" % os.path.basename(pfad))
+
+
+def ordner_sync(ordner):
+    """Den Ordner nach einem Umbenennen oder Verknüpfen auf die Platte bringen (der neue Name übersteht einen Absturz)."""
+    fd = os.open(ordner, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 GEN_TEMP = ".generation-"          # umzug-1.1/.generation-<Zeitstempel>.<pid>.neu: Generation im Aufbau
@@ -193,10 +209,14 @@ def neuer_ordner_beiseite(zeitpunkt):
 def sicherung_anlegen(quelle, ziel):
     """Legt die Sicherung ZIEL (*.vor-alpe-1.1 oder *.vor-umzug) als Kopie von QUELLE an – nur, wenn es sie noch nicht
     gibt: über eine Temp-Datei und os.link (exklusiv, nie überschreibend). True = angelegt, False = gab es schon (bleibt
-    unverändert, der Aufrufer vermerkt es im Protokoll)."""
+    unverändert, der Aufrufer vermerkt es im Protokoll). Nie in einem geschützten Ordner (etwa unter .dms-backups/).
+    Die eigene Temp-Datei <ziel>.<pid>.neu trägt einen Namen der Schutzliste (*.vor-alpe-*); ihr Löschen hier ist die
+    einzige Löschung des Umzugs ausserhalb von umzug-1.1/, die einen solchen Namen trifft."""
     if not ziel.endswith(NEUE_SICHERUNGEN):
         raise RuntimeError("Schutzliste: %s ist keine Sicherung, die der Umzug anlegt" % zeige(ziel))
     ordner, name = os.path.split(ziel)
+    if ist_geschuetzt(ordner):
+        raise RuntimeError("Schutzliste: %s liegt in einer Sicherung" % zeige(ziel))
     for alt in os.listdir(ordner):
         if _eigene_temp(alt, (name,)) and os.path.isfile(os.path.join(ordner, alt)):
             os.remove(os.path.join(ordner, alt))
@@ -204,6 +224,11 @@ def sicherung_anlegen(quelle, ziel):
         return False
     temp = "%s.%d.neu" % (ziel, os.getpid())
     shutil.copy2(quelle, temp)
+    fd = os.open(temp, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
     abbruchstelle("vor dem Verknüpfen der Sicherung %s" % name)
     try:
         os.link(temp, ziel)
@@ -211,6 +236,7 @@ def sicherung_anlegen(quelle, ziel):
         os.remove(temp)
         return False
     os.remove(temp)
+    ordner_sync(ordner)
     abbruchstelle("nach dem Anlegen der Sicherung %s" % name)
     return True
 
@@ -308,6 +334,191 @@ def _groesse(pfad):
     return summe
 
 
+# --- Schritt 2: Archiv (Plan 7.2 Schritt 2, ergänzt nach 7.10) -----------------------------------------------------
+
+BILDER = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg", ".mp4", ".webm")
+
+
+def archiv_quellen():
+    """Orte, die Schritt 2 sichert (nur, was es gibt): die Liste aus Plan 7.2 Schritt 2, ergänzt um hypr/, die
+    wants-Verweise, Autostart-Drop-ins, mimeapps.list, kdeglobals, Farbdateien und Einbindungen aus 7.6, ~/.local/bin/
+    {alpe,dms} (Verweise als Verweise) und matugen/environment.d."""
+    systemd = os.path.join(KONF, "systemd", "user")
+    orte = [os.path.join(KONF, "dms"), os.path.join(STATE, "dms"), os.path.join(STATE, "DankMaterialShell"),
+            os.path.join(CACHE, "dms", "clipboard"), os.path.join(CACHE, "dms", "notification_history.json"),
+            os.path.join(KONF, "alpe"), os.path.join(systemd, "dms.service.d")]
+    try:
+        for name in sorted(os.listdir(systemd)):
+            pfad = os.path.join(systemd, name)
+            if name.endswith(".wants") and os.path.lexists(os.path.join(pfad, "dms.service")):
+                orte.append(os.path.join(pfad, "dms.service"))
+            elif (name.endswith(".service.d") and name not in ("dms.service.d", "alpe.service.d")
+                  and os.path.isdir(pfad) and not os.path.islink(pfad)):
+                for d in sorted(os.listdir(pfad)):
+                    p = os.path.join(pfad, d)
+                    if d.endswith(".conf") and os.path.isfile(p) and "dms.service" in _lies(p):
+                        orte.append(p)
+    except FileNotFoundError:
+        pass
+    for n in ("kglobalshortcutsrc", "kwinrc", "kwinrulesrc", "kscreenlockerrc", "plasmashellrc", "kdeglobals",
+              "mimeapps.list", "hypr", "kitty", "environment.d", "matugen", "gtk-3.0/gtk.css", "gtk-4.0/gtk.css",
+              "gtk-3.0/dank-colors.css", "gtk-4.0/dank-colors.css", "qt5ct/qt5ct.conf", "qt6ct/qt6ct.conf",
+              "zed/settings.json", "ghostty/config", "alacritty/alacritty.toml", "foot/foot.ini", "wezterm/wezterm.lua",
+              "emacs/init.el", "emacs/early-init.el", "fcitx5/conf/classicui.conf", "equibop/settings/settings.json",
+              "vesktop/settings/settings.json", "Vencord/settings/settings.json",
+              "wireplumber/wireplumber.conf.d/51-dms-audio-aliases.conf"):
+        orte.append(os.path.join(KONF, n))
+    orte += [os.path.join(HOME, n) for n in (".wezterm.lua", ".emacs", ".emacs.d/init.el", ".local/bin/alpe",
+                                             ".local/bin/dms", ".local/lib/alpe")]
+    orte += [os.path.join(DATEN, "plasma", "shells", "org.alpe.desktop"),
+             os.path.join(DATEN, "applications", "dev.duxlabs.shell.desktop")]
+    for unter, praefix in (("color-schemes", "DankMatugen"), ("applications", "net.local.")):
+        try:
+            orte += [os.path.join(DATEN, unter, n) for n in sorted(os.listdir(os.path.join(DATEN, unter)))
+                     if n.startswith(praefix)]
+        except FileNotFoundError:
+            pass
+    return [o for o in orte if os.path.lexists(o)]
+
+
+def _lies(pfad):
+    try:
+        with open(pfad, encoding="utf-8", errors="replace") as handle:
+            return handle.read()
+    except OSError:
+        return ""
+
+
+def archiv_eintraege():
+    """Alle Einträge des Archivs in der Reihenfolge des Packens (Ordner vor ihrem Inhalt), ohne jede Sicherung der
+    Schutzliste (samt allem darunter) und ohne Bilder unter hypr/; Verweise werden nicht verfolgt."""
+    gesehen, aus = set(), []
+    hypr = os.path.join(KONF, "hypr")
+
+    def nimm(p):
+        if p in gesehen or ist_geschuetzt(p):
+            return
+        if os.path.isabs(rel(p)):
+            return                                  # ausserhalb von HOME: nicht ins Archiv
+        if (p == hypr or p.startswith(hypr + os.sep)) and p.lower().endswith(BILDER):
+            return
+        gesehen.add(p)
+        aus.append(p)
+
+    for ort in archiv_quellen():
+        if ist_geschuetzt(ort):
+            continue
+        nimm(ort)
+        if os.path.isdir(ort) and not os.path.islink(ort):
+            for wurzel, ordner, dateien in os.walk(ort):
+                ordner[:] = sorted(o for o in ordner if not ist_geschuetzt(os.path.join(wurzel, o)))
+                for n in ordner + sorted(dateien):
+                    nimm(os.path.join(wurzel, n))
+    return aus
+
+
+def archiv_lesbar(pfad):
+    """Anzahl der Einträge eines vollständigen, lesbaren Archivs, sonst None."""
+    try:
+        with tarfile.open(pfad, "r:gz") as tar:
+            return len(tar.getmembers())
+    except (OSError, tarfile.TarError, EOFError):
+        return None
+
+
+def archiv_packen(ziel):
+    """Das Archiv erst als <ziel>.<pid>.neu vollständig schreiben (fsync), dann umbenennen; nie ein halbes Archiv."""
+    eintraege = archiv_eintraege()
+    temp = "%s.%d.neu" % (ziel, os.getpid())
+    with open(temp, "wb") as roh:
+        with tarfile.open(fileobj=roh, mode="w:gz") as tar:
+            for i, pfad in enumerate(eintraege):
+                tar.add(pfad, arcname=rel(pfad), recursive=False)
+                if i % 25 == 24:
+                    abbruchstelle("beim Packen des Archivs (%d Einträge)" % (i + 1))
+        roh.flush()
+        os.fsync(roh.fileno())
+    abbruchstelle("vor dem Umbenennen von sicherung.tar.gz")
+    os.replace(temp, ziel)
+    ordner_sync(os.path.dirname(ziel))
+    abbruchstelle("nach dem Umbenennen von sicherung.tar.gz")
+    return len(eintraege)
+
+
+def _sha256(pfad):
+    h = hashlib.sha256()
+    with open(pfad, "rb") as handle:
+        for block in iter(lambda: handle.read(65536), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def aus_archiv(archiv, namen):
+    """Einträge NAMEN (relativ zu HOME) aus dem Archiv zurückspielen – Dateien und Verweise über eine Temp-Datei im
+    Zielordner und Umbenennen, mit Rechten und Änderungszeit des Archivs; nie über eine Sicherung der Schutzliste
+    (übersprungen). Gibt (zurückgespielt, übersprungen) zurück."""
+    zurueck, uebersprungen = [], []
+    with tarfile.open(archiv, "r:gz") as tar:
+        mitglieder = {m.name: m for m in tar.getmembers()}
+        for name in namen:
+            m = mitglieder.get(name)
+            ziel = os.path.join(HOME, name)
+            if m is None or ist_geschuetzt(name) or name.startswith("/") or ".." in name.split("/"):
+                uebersprungen.append(name)
+                continue
+            if m.isdir():
+                os.makedirs(ziel, exist_ok=True)
+                os.chmod(ziel, m.mode)
+            else:
+                os.makedirs(os.path.dirname(ziel), exist_ok=True)
+                temp = "%s.%d.neu" % (ziel, os.getpid())
+                if m.issym():
+                    os.symlink(m.linkname, temp)
+                elif m.isfile():
+                    with tar.extractfile(m) as quelle, open(temp, "wb") as handle:
+                        shutil.copyfileobj(quelle, handle)
+                        handle.flush()
+                        os.fsync(handle.fileno())
+                    os.chmod(temp, m.mode)
+                else:
+                    uebersprungen.append(name)
+                    continue
+                os.utime(temp, (m.mtime, m.mtime), follow_symlinks=False)
+                os.replace(temp, ziel)
+                ordner_sync(os.path.dirname(ziel))
+            zurueck.append(name)
+    return zurueck, uebersprungen
+
+
+def sichern_probe(ctx):
+    ordner = ctx.get("ordner_vorschau")
+    archiv = os.path.join(ordner, "sicherung.tar.gz") if ordner else os.path.join(UMZUG, "…", "sicherung.tar.gz")
+    if ordner and archiv_lesbar(archiv) is not None:
+        return ["Archiv %s liegt schon vor (vollständig, bleibt)" % zeige(archiv)]
+    eintraege = archiv_eintraege()
+    groesse = sum(os.path.getsize(p) for p in eintraege if os.path.isfile(p) and not os.path.islink(p))
+    return ["Archiv %s: %d Einträge, etwa %s vor dem Packen; Sicherungen kommen nicht hinein" %
+            (zeige(archiv), len(eintraege), _mb(groesse))]
+
+
+def sichern_aus(ctx):
+    archiv = os.path.join(ctx["ordner"], "sicherung.tar.gz")
+    n = archiv_lesbar(archiv)
+    if n is None:
+        n = archiv_packen(archiv)
+        neu = True
+    else:
+        neu = False
+        print("    Archiv %s liegt schon vor – bleibt, wie es ist" % zeige(archiv))
+    return {"archiv": os.path.relpath(archiv, UMZUG), "eintraege": n, "bytes": os.path.getsize(archiv),
+            "sha256": _sha256(archiv), "neu_angelegt": neu}
+
+
+def sichern_zurueck(ctx):
+    """Das Archiv ist selbst die Sicherung und bleibt liegen (Plan 7.7); die übrigen Schritte spielen daraus zurück."""
+    return None
+
+
 def befund():
     """Was 1.0 hinterlassen hat (nur lesen): erkannt, System, Fundstellen, Paket, Platz."""
     systemd = os.path.join(KONF, "systemd", "user")
@@ -352,8 +563,10 @@ def befund():
     else:
         system = ""
     paket = [p for p in ("usr/lib/systemd/user/alpe.service", "usr/bin/alpe") if os.path.exists(os.path.join(WURZEL, p))]
-    noetig = 2 * sum(_groesse(p) for p in (os.path.join(KONF, "dms"), os.path.join(STATE, "dms"),
-                                           os.path.join(KONF, "alpe"))) + 10 * 1024 * 1024
+    # Platz: das Archiv (ungepackt gerechnet, Schritt 2), dazu die Kopien der Einstellungen (Schritt 4) und Reserve
+    archiv = sum(os.path.getsize(p) for p in archiv_eintraege() if os.path.isfile(p) and not os.path.islink(p))
+    noetig = archiv + sum(_groesse(p) for p in (os.path.join(KONF, "dms"), os.path.join(STATE, "dms"))) \
+        + 10 * 1024 * 1024
     frei_text = os.environ.get("ALPE_UMZUG_FREI", "")
     if frei_text.isdigit() and testbetrieb():
         frei = int(frei_text)
@@ -395,9 +608,10 @@ class SchrittFehler(Exception):
     pass
 
 
-# Reihenfolge der Schritte (Plan 7.10); weitere kommen mit F1.2 ff.
+# Reihenfolge der Schritte (Plan 7.10); weitere kommen mit F1.2b ff.
 SCHRITTE = (
     ("pruefen", "Prüfen", pruefen_probe, pruefen_aus, pruefen_zurueck),
+    ("sichern", "Sichern", sichern_probe, sichern_aus, sichern_zurueck),
 )
 
 # --- Abläufe --------------------------------------------------------------------------------------------------------
@@ -426,6 +640,8 @@ def probelauf():
     if sperre_gehalten():
         print("Ein Umzug läuft gerade (Sperre %s)." % zeige(os.path.join(UMZUG, "sperre")))
     neu = protokoll is None or protokoll.get("status") == "zurueckgenommen"
+    if not neu:
+        ctx["ordner_vorschau"] = ordner
     if ordner is not None:
         print("Protokoll: %s (Status: %s)" % (zeige(os.path.join(ordner, "protokoll.json")),
                                               status_text(protokoll.get("status"))))
