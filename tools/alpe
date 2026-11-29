@@ -23,7 +23,7 @@
 #   alpe test               alle Prüfungen wie auf GitHub (nur im Repository, vor einem Push)
 #   alpe entwicklung ein [PFAD] | aus
 #                           Entwicklungsmodus: Dienst aus dem Repository bauen, Oberfläche von dort (nach «alpe restart»)
-#   alpe einrichten [--check] Alpe für diesen Benutzer einrichten (Plugins, Sperrbildschirm, alpe.service …)
+#   alpe einrichten [--check] Alpe für diesen Benutzer einrichten (Plugins, Sperrbildschirm …; schaltet nie um)
 #   alpe entfernen [--alles] Alpe entfernen (--alles: auch Einstellungen und ~/alpe; Pakete nur gezeigt; --check)
 #   alpe help               diese Übersicht
 set -uo pipefail

@@ -103,6 +103,8 @@ def vorgaben(k, wait):
             break
         time.sleep(1)
     open_items = 0
+    # N2, Nachbesserung 1: lehnt kglobalaccel eine Änderung ab (set_keys liefert False), endet vorgaben mit 1 –
+    # «alpe einrichten» legt seine Marke nur nach Erfolg an
     for comp, action, keys in VORGABEN:
         row = rows.get((comp, action))
         if row is None:
@@ -117,12 +119,18 @@ def vorgaben(k, wait):
             for (oc, oa), other in rows.items():
                 if (oc, oa) != (comp, action) and code in other["keys"]:
                     rest = [c for c in other["keys"] if c != code]
-                    k.set_keys(oc, oa, other["cname"], other["name"], rest)
+                    if k.set_keys(oc, oa, other["cname"], other["name"], rest) is False:
+                        print("   Tastenkürzel: kglobalaccel lehnt ab (%s bei «%s») – später: alpe kuerzel vorgaben"
+                              % (key_text(code), other["name"]))
+                        open_items += 1
+                        continue
                     other["keys"] = rest
                     print("   %s: von «%s» (%s) übernommen" % (key_text(code), other["name"], other["cname"]))
         new = row["keys"] + [c for c in wanted if c not in row["keys"]]
-        if new != row["keys"]:
-            k.set_keys(comp, action, row["cname"], row["name"], new)
+        if new != row["keys"] and k.set_keys(comp, action, row["cname"], row["name"], new) is False:
+            print("   Tastenkürzel: kglobalaccel lehnt «%s» ab – später: alpe kuerzel vorgaben" % row["name"])
+            open_items += 1
+            continue
         print("   %s: %s" % (row["name"], ", ".join(key_text(c) for c in new)))
     return 1 if open_items else 0
 

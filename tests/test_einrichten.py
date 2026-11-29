@@ -61,7 +61,7 @@ try:
         os.chmod(pfad, 0o755)
 
     antwort_systemctl = ('case "$*" in\n'
-                         '*"is-enabled plasma-plasmashell.service"*) echo enabled ;;\n'
+                         '*"is-enabled plasma-plasmashell.service"*) echo "${ATTRAPPE_PLASMA:-enabled}" ;;\n'
                          '*"is-active --quiet alpe.service"*) exit "${ATTRAPPE_AKTIV:-3}" ;;\n'
                          '*"is-enabled --quiet alpe.service"*) exit "${ATTRAPPE_AN:-1}" ;;\n'
                          '*is-enabled*) exit 1 ;;\n'
@@ -176,7 +176,13 @@ try:
            '*getComponent*) echo \'{"data":["/component/kwin"]}\' ;;\n'
            '*allShortcutInfos*) echo \'{"data":[[["Window Close","Fenster schliessen","kwin","KWin","","",[],[]],'
            '["alpe-processlist","Prozesse","kwin","KWin","","",[],[]]]]}\' ;;\n'
+           '*setForeignShortcutKeys*) exit "${ATTRAPPE_KGA_RC:-0}" ;;\n'
            'esac\nexit 0\n')
+    # N2, Nachbesserung 1: lehnt kglobalaccel setForeignShortcutKeys ab, entsteht keine Marke
+    aus, aufrufe = einrichten(XDG_CURRENT_DESKTOP="KDE", ATTRAPPE_AKTIV="0", ALPE_BUSCTL=kga, ATTRAPPE_KGA_RC="1")
+    check(aus.returncode == 0 and not os.path.exists(marke_k) and [a for a in aufrufe if "setForeignShortcutKeys" in a]
+          and "kglobalaccel lehnt" in aus.stdout and "Kürzel nicht gesetzt" in aus.stdout,
+          "N2 N1: kglobalaccel lehnt setForeignShortcutKeys ab: keine Marke, Hinweis", [aus.stdout[-900:], aufrufe])
     aus, aufrufe = einrichten(XDG_CURRENT_DESKTOP="KDE", ATTRAPPE_AKTIV="0", ALPE_BUSCTL=kga)
     gesetzt = [a for a in aufrufe if "setForeignShortcutKeys" in a]
     check(aus.returncode == 0 and os.path.isfile(marke_k) and len(gesetzt) == 2 and not schaltet(aufrufe),
@@ -203,6 +209,13 @@ try:
           and not schaltet(aufrufe) and not [a for a in aufrufe if a.startswith("kwriteconfig")],
           "E4.13: --check unter KDE schreibt nichts und schaltet nichts ein",
           [aus.stdout[-600:], aufrufe, sorted(set(nachher_kde.items()) ^ set(vorher_kde.items()))])
+    # N2, Nachbesserung 1: KDE schon umgeschaltet (plasmashell maskiert, alpe.service eingeschaltet) – so gezeigt, nichts
+    # geschaltet, «Wirksam ab der nächsten Anmeldung»
+    aus, aufrufe = einrichten(XDG_CURRENT_DESKTOP="KDE", ATTRAPPE_PLASMA="masked", ATTRAPPE_AN="0")
+    check(aus.returncode == 0 and "Alpe stellt die Oberfläche" in aus.stdout and "Wirksam ab der nächsten Anmeldung." in aus.stdout
+          and "Umschalten (nicht von" not in aus.stdout and not schaltet(aufrufe),
+          "N2 N1: KDE schon umgeschaltet: Zustand gezeigt, kein Hinweis zum Umschalten, nichts geschaltet",
+          [aus.stdout[-700:], aufrufe])
     # ohne systemd-Start von Plasma: einrichten nennt den Hinweis aus «kde-sitzung.sh status» und endet mit 0 (N2: es
     # schaltet ohnehin nicht um)
     skript(os.path.join(stubs, "kreadconfig-false"), 'echo "kreadconfig6 $*" >> "%s"\necho false\n' % liste)
