@@ -235,6 +235,15 @@ check(logo_namen and all(n in logo_text for n in logo_namen),
       "NOTICE, Logo: alle Dateien unter assets/logo/logo/ genannt (fehlt: %s)" % [n for n in logo_namen if n not in logo_text])
 for pfad in ("shell/Alpe/Widgets/LogoShape.js", "shell/assets/alpe-zeichen.svg", "shell/assets/alpe-zeichen-akzent.svg"):
     check(os.path.isfile(os.path.join(REPO, pfad)) and pfad in logo_text, "NOTICE, Logo: %s genannt" % pfad)
+# Auftrag vom 29.11.2026, 2.4: NOTICE vermerkt die Herkunft von packaging/fedora/quickshell.spec (abgeleitet von der
+# Fedora-Spec aus dist-git, MIT nach dem Fedora Project Contributor Agreement); der Kopf der Spec sagt dasselbe.
+qs_abschnitt = re.search(r"^Paketbeschreibung für Quickshell \(packaging/fedora/quickshell\.spec\)\n((?:  .*\n?)+)", notice, re.M)
+qs_text = " ".join(qs_abschnitt.group(1).split()) if qs_abschnitt else ""
+qs_kopf = " ".join(open(os.path.join(REPO, "packaging", "fedora", "quickshell.spec"), encoding="utf-8").read()[:1200].split())
+check(qs_abschnitt and "https://src.fedoraproject.org/rpms/quickshell" in qs_text and "Lizenz: MIT" in qs_text
+      and "Fedora Project Contributor Agreement" in qs_text and "Fedora Project Contributor Agreement" in qs_kopf
+      and "https://src.fedoraproject.org/rpms/quickshell" in qs_kopf,
+      "2.4: NOTICE vermerkt die Herkunft von quickshell.spec (dist-git, MIT nach dem Fedora Project Contributor Agreement)")
 # Auftrag vom 29.11.2026, 2.3: der Code des Logos (erzeugen.py, LogoShape.js) steht unter MIT wie der übrige Code; CC BY-SA
 # 4.0 gilt nur für die Bilddateien. In NOTICE stehen die beiden in der Zeile «Code:», nicht unter «Dateien:», und ihr Kopf
 # sagt dasselbe.

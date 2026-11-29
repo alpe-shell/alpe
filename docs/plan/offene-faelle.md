@@ -1483,7 +1483,8 @@ oder noch nicht vorhandene Cache-Dateien sind nicht aufgeführt). Ursache je Fal
       CC-BY-SA-3.0 (beide nach Simple Icons, das selbst CC0 ist), ~~Hyprland-Zeichen ARR nach der Markenrichtlinie
       von hyprwm (die Datei ist nicht die offizielle Vorlage)~~ **seit Plan 0.8 Nr. 143 (28.11.2026) entfernt,
       Symbol `team_dashboard`**; Herkunft von `appimage.svg` unbelegt. Geparkt.
-      Flatpak und Snapcraft: bleiben mit Nennung (entschieden mit Plan 0.8 Nr. 130).
+      Flatpak ~~und Snapcraft~~: bleibt mit Nennung (entschieden mit Plan 0.8 Nr. 130). **Snapcraft seit dem
+      Nachtlauf vom 03.12.2026 (Auftrag vom 29.11.2026, 2.1) neutral:** `snap.svg` entfernt, Symbol `package_2`.
       **AppImage erledigt (Entscheid vom 26.11.2026, Plan 0.8 Nr. 129):** `appimage.svg` entfernt, der Starter zeigt
       das Symbol `deployed_code` aus der mitgelieferten Symbolschrift.
     - ~~`LicenseRef-Alpe-Logo`: Symbol und Zeichen von Alpe (Rechte beim Maintainer, `NOTICE`)~~ seit Plan 0.8
@@ -1536,7 +1537,7 @@ oder noch nicht vorhandene Cache-Dateien sind nicht aufgeführt). Ursache je Fal
     Mustersammlung – Herkunft nicht belegt, zu klären). `shell/assets/discord.svg`, `reddit.svg`
     (Markenzeichen Dritter; unbenutzt bzw. Rest, siehe «Werkzeuge»). `shell/assets/hyprland.svg`
     (Zeichen von Hyprland; seit Plan 0.8 Nr. 143 entfernt). `shell/assets/package-sources/appimage.svg` (seit Plan 0.8 Nr. 129 entfernt), `flatpak.svg`, `nix.svg`,
-    `snap.svg` (Zeichen der Paketformate). `shell/matugen/templates/fcitx5/highlight.svg`,
+    `snap.svg` (seit dem Nachtlauf vom 03.12.2026 entfernt) (Zeichen der Paketformate). `shell/matugen/templates/fcitx5/highlight.svg`,
     `panel.svg` (Teile des fcitx5-Themas). `core/internal/config/embedded/testpage.pdf`
     (Drucker-Testseite; **der PDF-Titel lautet noch «DankMaterialShell Test Page»** – die
     Namensprüfung sieht in die Binärdatei nicht hinein).

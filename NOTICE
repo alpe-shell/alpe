@@ -97,9 +97,10 @@ Zeichen Dritter (shell/assets/), nur zur Bezeichnung
                                Frankau, überarbeitet von Tim Cuthbertson; CC BY 4.0
                                (https://creativecommons.org/licenses/by/4.0/).
   Für AppImage zeigt der Starter kein Zeichen, sondern das Symbol «deployed_code» aus Material
-  Symbols Rounded (siehe Schriften), für Snap ebenso das Symbol «package_2». Für Hyprland zeigen die Prozessliste und das Logo im Modus
-  «compositor» (Starter-Knopf in Leiste und Dock, Starter-Fläche und Punkt der Island) kein
-  Zeichen, sondern das Symbol «team_dashboard» aus derselben Schrift.
+  Symbols Rounded (siehe Schriften), für Snap ebenso das Symbol «package_2». Für Hyprland
+  zeigen die Prozessliste und das Logo im Modus «compositor» (Starter-Knopf in Leiste und Dock,
+  Starter-Fläche und Punkt der Island) kein Zeichen, sondern das Symbol «team_dashboard» aus
+  derselben Schrift.
 
 Go-Abhängigkeiten (core/go.mod) werden beim Bau eingebunden und behalten ihre Lizenzen.
 Deren Lizenztexte liegen im Quellarchiv unter core/vendor/<Modul>/ und im Paket unter
@@ -262,3 +263,9 @@ Plugin claudeCodeUsage (plugins/claudeCodeUsage/)
   Herkunft:  https://github.com/titeya/dms-claudecode, Version 1.3.6, angepasst für Alpe
              (Widget-Typen, plugin.json, README; Änderungen im Kopf der Dateien vermerkt)
   Lizenz:    MIT, Copyright (c) 2026 Nicolas Bellamy (plugins/claudeCodeUsage/LICENSE)
+
+Paketbeschreibung für Quickshell (packaging/fedora/quickshell.spec)
+  Herkunft:  abgeleitet von der Fedora-Spec aus dist-git, rpms/quickshell, Zweig f45,
+             https://src.fedoraproject.org/rpms/quickshell (Stand und Änderungen im Kopf der Datei)
+  Lizenz:    MIT – Beiträge zu Fedora ohne eigene Lizenzangabe stehen nach dem Fedora Project
+             Contributor Agreement unter MIT; die abgeleitete Spec ebenso

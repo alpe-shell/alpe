@@ -67,12 +67,19 @@ check() {
   _go_umgebung
   # Die Tests des Dienstes laufen mit eigenem Home und eigenen XDG-Ordnern, nie gegen das des Bauenden.
   local heim="$srcdir/check-home"
-  mkdir -p "$heim/run"
-  chmod 700 "$heim/run"
-  env -u DBUS_SESSION_BUS_ADDRESS -u WAYLAND_DISPLAY -u DISPLAY \
-    HOME="$heim" XDG_CONFIG_HOME="$heim/.config" XDG_DATA_HOME="$heim/.local/share" XDG_STATE_HOME="$heim/.local/state" \
-    XDG_CACHE_HOME="$heim/.cache" XDG_RUNTIME_DIR="$heim/run" \
-    go test -count=1 ./...
+  mkdir -p "$heim"
+  # Der Laufzeitordner liegt kurz unter /tmp, nicht im Bauordner: dort wird der Pfad der Unix-Sockets der dmenu-Tests
+  # zu lang (am Mac 111 Zeichen; bind braucht höchstens 107). mktemp -d legt ihn mit 0700 an; trap räumt ihn auch nach
+  # einem roten go test weg (wie %check der Spec; Auftrag vom 29.11.2026, 2.4). Die Subshell hält den trap von denen
+  # fern, die makepkg selbst setzt.
+  (
+    laufzeit="$(mktemp -d /tmp/alpe-check.XXXXXX)" || exit 1
+    trap 'rm -rf "$laufzeit"' EXIT
+    env -u DBUS_SESSION_BUS_ADDRESS -u WAYLAND_DISPLAY -u DISPLAY \
+      HOME="$heim" XDG_CONFIG_HOME="$heim/.config" XDG_DATA_HOME="$heim/.local/share" XDG_STATE_HOME="$heim/.local/state" \
+      XDG_CACHE_HOME="$heim/.cache" XDG_RUNTIME_DIR="$laufzeit" \
+      go test -count=1 ./...
+  )
 }
 
 package() {
