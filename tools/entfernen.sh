@@ -73,12 +73,10 @@ kwrite() { command -v "$KWRITECONFIG" >/dev/null && run "$KWRITECONFIG" "$@"; }
 # Namen wie in Plan 7.4 Schritt 6 und 0.8 Nr. 149 (3), dazu die Ordner unter ~/.config/alpe und die Sicherungen des
 # Sperr-Layouts (layout.vorher.json, seit E4.8c-2 auch layout.vorher-<Zeitstempel>.json, unter ~/.local/state/alpe und
 # bis Umzug-Ende ~/.cache/alpe).
-# alpe-namen-ausnahme: umzug-ende
-# Die Namen von 1.0 (.dms-backups, *.dms-backup) bleiben auch nach Umzug-Ende in der Liste – die Sicherungen von 1.0
-# liegen weiter auf den Rechnern (Nr. 57); die Marke gilt nur der Namensprüfung.
+# Die Namen von 1.0 bleiben auch nach Umzug-Ende in der Liste – die Sicherungen von 1.0 liegen weiter auf den Rechnern
+# (Nr. 57); sie deckt ein Eintrag «dauerhaft» in tools/namen-ausnahmen.txt (N5, Plan 0.8 Nr. 151 (5)).
 SICHERUNGEN=(design-sicherung umzug-1.1 plugins.beiseite 'layout.vorher*.json' .alpe-backups .dms-backups
              '*.vor-alpe' '*.vor-alpe-*' '*.vor-umzug' '*.bak' '*.dms-backup' '*.alpe-backup')
-# alpe-namen-ausnahme: umzug-ende
 sicherung() { local m n="${1##*/}"; for m in "${SICHERUNGEN[@]}"; do [[ $n == $m ]] && return 0; done; return 1; }
 enthaelt_sicherung() {
     local m args=()

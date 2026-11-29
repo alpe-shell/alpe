@@ -145,6 +145,35 @@ subprocess.run(["git", "-C", repo, "add", "-A"], env=env, check=True)
 write("tools/namen-ausnahmen.txt", "tools/*\t*\t\tohne Frist\n")
 check(run(np).returncode != 0, "Eintrag ohne Frist wird abgelehnt")
 
+# N5 (Plan 0.8 Nr. 151 (5)): in der echten Ausnahmeliste decken Einträge «dauerhaft» die Sicherungsnamen von 1.0 in
+# SICHERUNGEN (tools/entfernen.sh) und RESTORE_SKIP_NAMEN (tools/alpe); die Marken «umzug-ende» um diese Listen entfallen;
+# die Zeilen-Ausnahmen mit Frist Umzug-Ende für tools/alpe und tools/entfernen.sh bleiben, die für tools/backend.sh nicht.
+import re  # noqa: E402
+
+with open(os.path.join(REPO, "tools", "namen-ausnahmen.txt"), encoding="utf-8") as handle:
+    echte = [z.rstrip("\n").split("\t") for z in handle if z.strip() and not z.startswith("#")]
+
+
+def liste_zeilen(pfad, name):
+    """Zeilen der Bash-Liste NAME=( … ) in PFAD samt den zwei Zeilen davor."""
+    zeilen = open(os.path.join(REPO, pfad), encoding="utf-8").read().splitlines()
+    anfang = next(i for i, z in enumerate(zeilen) if z.startswith(name + "=("))
+    ende = next(i for i in range(anfang, len(zeilen)) if zeilen[i].rstrip().endswith(")"))
+    return zeilen[max(0, anfang - 2):anfang], zeilen[anfang:ende + 1], zeilen[ende + 1] if ende + 1 < len(zeilen) else ""
+
+
+for pfad, name in (("tools/entfernen.sh", "SICHERUNGEN"), ("tools/alpe", "RESTORE_SKIP_NAMEN")):
+    davor, liste, danach = liste_zeilen(pfad, name)
+    dauerhaft = [e for e in echte if e[0] == pfad and e[2] == "dauerhaft" and e[1] != "*"]
+    alt = [z for z in liste if re.search(r"dms", z, re.I)]
+    gedeckt = all(any(re.search(e[1], z) for e in dauerhaft) for z in alt)
+    check(alt and gedeckt, "N5: %s in %s: jede Zeile mit Namen von 1.0 durch einen Eintrag «dauerhaft» gedeckt" % (name, pfad))
+    check(not [z for z in davor + [danach] if "alpe-namen-ausnahme" in z],
+          "N5: %s in %s: keine Marke «umzug-ende» mehr um die Liste" % (name, pfad))
+umzug = {e[0] for e in echte if e[2] == "Umzug-Ende" and e[1] != "*"}
+check({"tools/alpe", "tools/entfernen.sh"} <= umzug and not [e for e in echte if e[0] == "tools/backend.sh"],
+      "N5: Zeilen-Ausnahmen mit Frist Umzug-Ende für tools/alpe und tools/entfernen.sh bleiben, für tools/backend.sh nicht")
+
 shutil.rmtree(tmp)
 print("alle Prüfungen bestanden" if failures == 0 else "%d Prüfung(en) fehlgeschlagen" % failures)
 sys.exit(1 if failures else 0)
