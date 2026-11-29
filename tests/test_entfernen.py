@@ -352,6 +352,8 @@ try:
           and "systemctl --user stop alpe.service" not in aufrufe,
           "KDE mit Unterskripten: lockscreen.sh use kde, kde-sitzung.sh aus früh, am Schluss über systemd-run erst Alpe "
           "anhalten, dann plasmashell starten (E4.12a)", [aus.returncode, aufrufe[-12:], aus.stdout[-800:]])
+    check("Alpe wird jetzt angehalten, danach startet Plasma (ein Terminal" in aus.stdout,
+          "E4.12a N1: unter KDE die Meldung zum Terminal vor dem Umschalten (wie unter Hyprland, Nr. 149 (5))", aus.stdout[-600:])
     # titelleisten.py «an» findet im Temp-HOME keine Regel und schreibt nichts; kuerzel.py fragt kglobalaccel ab
     check(any(a.startswith("busctl --user") for a in aufrufe),
           "KDE mit Unterskripten: kuerzel.py lief bis zu busctl (Attrappe über ALPE_BUSCTL)", aufrufe[:30])

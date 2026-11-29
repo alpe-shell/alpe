@@ -79,6 +79,11 @@ ein)
 aus)
     sc unmask plasma-plasmashell.service >/dev/null 2>&1 && say "plasmashell wieder zugelassen"
     sc disable alpe.service >/dev/null 2>&1 && say "alpe.service ausgeschaltet"
+    # Wie vor E4.12a: auch die Unit von 1.0 aus (eine mit 1.0 eingerichtete Sitzung) – sonst liefen ab der nächsten
+    # Anmeldung plasmashell und die Shell von 1.0 nebeneinander (Plan 6.2; bis Umzug-Ende)
+    if sc is-enabled --quiet dms.service 2>/dev/null; then
+        sc disable dms.service >/dev/null 2>&1 && say "dms.service (Alpe 1.0) ausgeschaltet"
+    fi
     if [ "${2:-}" = "--jetzt" ]; then
         zu_plasma
     else
@@ -86,6 +91,8 @@ aus)
     fi
     ;;
 plasma-jetzt)
+    # Bei maskiertem plasmashell gäbe es danach keine Oberfläche
+    masked && { say "plasmashell ist noch abgeschaltet – zuerst: bash $0 aus"; exit 1; }
     zu_plasma ;;
 *)
     # der ganze Kopf bis zur ersten Zeile ohne «#», unabhängig von seiner Länge

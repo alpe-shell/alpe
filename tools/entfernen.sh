@@ -387,7 +387,11 @@ umschalten=0
 kde && [ -f "$HERE/tools/kde-sitzung.sh" ] && umschalten=1
 if [ "$umschalten" = 1 ] || [ "${#halten[@]}" -gt 0 ]; then
     if [ "$CHECK" = 0 ]; then
-        [ "$umschalten" = 1 ] || say "Alpe wird jetzt angehalten (ein Terminal aus dem Starter von Alpe schliesst sich dabei)."
+        if [ "$umschalten" = 1 ]; then
+            say "Alpe wird jetzt angehalten, danach startet Plasma (ein Terminal aus dem Starter von Alpe schliesst sich dabei)."
+        else
+            say "Alpe wird jetzt angehalten (ein Terminal aus dem Starter von Alpe schliesst sich dabei)."
+        fi
         # E4.15a-2: ohne --ja und mit einem Terminal an stdin erst nach Enter – die Ausgabe oben bleibt lesbar
         if [ "$YES" = 0 ] && [ -t 0 ]; then
             printf '   Enter drücken, um Alpe anzuhalten '

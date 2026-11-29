@@ -135,6 +135,19 @@ try:
     check(aus.returncode == 0 and sc + "unmask plasma-plasmashell.service" in aufrufe and sc + "disable alpe.service" in aufrufe
           and not [a for a in aufrufe if " stop " in a or " start " in a or a.startswith("systemd-run")],
           "aus: plasmashell zugelassen, alpe.service aus, nichts angehalten oder gestartet", aufrufe)
+    # Nachbesserung 1: «aus» schaltet wie vor E4.12a auch die Unit von 1.0 ab, wenn sie an ist (Plan 6.2)
+    # alpe-namen-ausnahme: umzug-ende
+    aus, aufrufe = sitzung("aus", ATTRAPPE_ALT_AN="0")
+    check(aus.returncode == 0 and sc + "disable dms.service" in aufrufe and sc + "disable alpe.service" in aufrufe,
+          "aus mit eingeschalteter Unit von 1.0: auch sie ausgeschaltet", aufrufe)
+    aus, aufrufe = sitzung("aus")
+    check(sc + "disable dms.service" not in aufrufe, "aus ohne eingeschaltete Unit von 1.0: kein disable dafür", aufrufe)
+    # alpe-namen-ausnahme: umzug-ende
+    # plasma-jetzt bei maskiertem plasmashell: Abbruch, nichts angehalten (sonst bliebe keine Oberfläche)
+    aus, aufrufe = sitzung("plasma-jetzt", ATTRAPPE_PLASMA="masked")
+    check(aus.returncode == 1 and "zuerst: bash" in aus.stdout
+          and not [a for a in aufrufe if a.startswith("systemd-run") or " stop " in a or " start " in a],
+          "plasma-jetzt bei maskiertem plasmashell: Abbruch mit Meldung, nichts angehalten", [aus.stdout, aufrufe])
 
     # aus --jetzt, plasma-jetzt: über systemd-run; erst Alpe (und 1.0) anhalten, dann plasmashell starten
     # alpe-namen-ausnahme: umzug-ende
