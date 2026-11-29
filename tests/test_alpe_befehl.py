@@ -612,6 +612,73 @@ try:
           "E4.9: Nutzerkopie vom Weg ohne Paket: nicht ersetzt", aus.stdout)
     aus, aufrufe = alpe("entwicklung", "aus", **entw)
     check(sorted(os.listdir(sperr_e)) == ["alpe-sperrpaket"], "E4.9: entwicklung aus lässt die Nutzerkopie vom Weg ohne Paket")
+    shutil.rmtree(sperr_e)
+
+    # E4.10 (Plan 6.6, Nr. 101; Nachführung vom 28.11.2026 Z. 486): alpe update. git, paru und sudo über ALPE_GIT,
+    # ALPE_PARU, ALPE_SUDO als Attrappen (halten den Aufruf fest, führen nichts aus); /proc/self/cgroup über ALPE_PROC_CGROUP.
+    for name, rumpf in (("git", '[ -n "${ATTRAPPE_GIT_FEHLER-}" ] && exit 1\n'), ("paru", '[ -n "${ATTRAPPE_PARU_FEHLER-}" ] && exit 1\n'),
+                        ("sudo", "")):
+        skript(os.path.join(stubs, name), 'echo "%s $*" >> "%s"\n%sexit 0\n' % (name, liste, rumpf))
+    skript(os.path.join(fallen, "paru"), 'echo "FALLE paru $*" >> "%s"\nexit 1\n' % liste)
+    cg_e = os.path.join(tmp, "cgroup-update")
+    open(cg_e, "w").write("0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-kitty.scope\n")
+    upd = dict(entw, ALPE_GIT=os.path.join(stubs, "git"), ALPE_PARU=os.path.join(stubs, "paru"),
+               ALPE_SUDO=os.path.join(stubs, "sudo"), ALPE_PROC_CGROUP=cg_e)
+    aus, aufrufe = alpe("update", "alt.tar.gz", **upd)
+    check(aus.returncode == 2 and aufrufe == [], "E4.10: update mit Archiv: Aufruf abgelehnt (der Archiv-Weg entfällt)", aus.stdout)
+    aus, aufrufe = alpe("update", **upd)
+    check(aus.returncode == 1 and "weder ein installiertes Paket noch im Entwicklungsmodus" in aus.stdout and aufrufe == [],
+          "E4.10: update im Repository ohne Entwicklungsmodus: Abbruch mit Hinweis, nichts aufgerufen", [aus.stdout, aufrufe])
+    # Entwicklungsmodus
+    aus, aufrufe = alpe("entwicklung", "ein", repo, **entw)
+    rr = os.path.realpath(repo)
+    aus, aufrufe = alpe("update", ATTRAPPE_AKTIV="0", **upd)
+    reihe = [a.split(" BUILD=")[0] for a in aufrufe if a.startswith(("systemctl", "git", "make"))]
+    check(aus.returncode == 0 and reihe == ["systemctl --user is-active --quiet alpe.service", "systemctl --user stop alpe.service",
+                                           "git -C %s pull --ff-only" % rr, "make -C %s --no-print-directory dienst" % rr,
+                                           "systemctl --user daemon-reload", "systemctl --user start alpe.service"],
+          "E4.10: Entwicklungsmodus: anhalten, git pull im Repository aus dem Drop-in, Neubau über entwicklung ein, wieder "
+          "starten", [aus.stdout[-600:], aufrufe])
+    aus, aufrufe = alpe("update", ATTRAPPE_AKTIV="0", ATTRAPPE_GIT_FEHLER="1", **upd)
+    check(aus.returncode == 1 and "git pull fehlgeschlagen" in aus.stdout and not [a for a in aufrufe if a.startswith("make")]
+          and aufrufe[-1] == "systemctl --user start alpe.service",
+          "E4.10: git pull scheitert: nichts gebaut, Alpe wieder gestartet, Rückgabewert 1", [aus.stdout, aufrufe])
+    aus, aufrufe = alpe("update", **upd)
+    check(aus.returncode == 0 and not [a for a in aufrufe if " stop " in a or " start " in a]
+          and any(a.startswith("git -C") for a in aufrufe),
+          "E4.10: Entwicklungsmodus, Alpe läuft nicht: kein stop, kein start", aufrufe)
+    open(cg_e, "w").write("0::/user.slice/user-1000.slice/user@1000.service/app.slice/alpe.service\n")
+    aus, aufrufe = alpe("update", ATTRAPPE_AKTIV="0", **upd)
+    check(aus.returncode == 1 and "läuft in alpe.service" in aus.stdout and not [a for a in aufrufe if " stop " in a or a.startswith("git")],
+          "E4.10: aus einem Terminal in alpe.service: Abbruch, nichts angehalten", [aus.stdout, aufrufe])
+    open(cg_e, "w").write("0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-kitty.scope\n")
+    aus, aufrufe = alpe("entwicklung", "aus", **entw)
+    # Paket (Werkzeug unter <PREFIX>/share/alpe): Arch über paru, Fedora über sudo dnf, danach alpe einrichten
+    paket_tools = os.path.join(tmp, "paket-update", "usr", "share", "alpe", "tools")
+    os.makedirs(paket_tools)
+    shutil.copy(ALPE, os.path.join(paket_tools, "alpe"))
+    skript(os.path.join(paket_tools, "einrichten.sh"), 'echo "einrichten $*" >> "%s"\nexit "${ATTRAPPE_EINRICHTEN:-0}"\n' % liste)
+    paket_alpe = os.path.join(paket_tools, "alpe")
+    aus, aufrufe = alpe("update", skript_pfad=paket_alpe, **upd)
+    check(aus.returncode == 0 and aufrufe == ["paru -S alpe-shell", "einrichten "] and "alpe restart" in aus.stdout,
+          "E4.10: Paket (Arch): paru -S alpe-shell, danach alpe einrichten, kein Neustart", [aus.stdout, aufrufe])
+    aus, aufrufe = alpe("update", skript_pfad=paket_alpe, ATTRAPPE_PARU_FEHLER="1", **upd)
+    check(aus.returncode == 1 and aufrufe == ["paru -S alpe-shell"], "E4.10: paru scheitert: kein einrichten, Rückgabewert 1", aufrufe)
+    aus, aufrufe = alpe("update", skript_pfad=paket_alpe, ATTRAPPE_EINRICHTEN="1", **upd)
+    check(aus.returncode == 1 and "meldete einen Fehler" in aus.stdout,
+          "E4.10: einrichten endet mit 1 (etwa Nutzer von 1.0): update meldet das", aus.stdout)
+    fed = dict(upd, ALPE_PACMAN=os.path.join(tmp, "kein-pacman"), ALPE_DNF=os.path.join(stubs, "dnf"))
+    aus, aufrufe = alpe("update", skript_pfad=paket_alpe, **fed)
+    check(aus.returncode == 0 and aufrufe == ["sudo %s upgrade alpe-shell" % os.path.join(stubs, "dnf"), "einrichten "],
+          "E4.10: Paket (Fedora): sudo dnf upgrade alpe-shell, danach alpe einrichten", [aus.stdout, aufrufe])
+    # Weg ohne Paket (unter ~): Abbruch bis F2
+    ohne_tools = os.path.join(heim, ".local", "share", "alpe", "tools")
+    os.makedirs(ohne_tools)
+    shutil.copy(ALPE, os.path.join(ohne_tools, "alpe"))
+    aus, aufrufe = alpe("update", skript_pfad=os.path.join(ohne_tools, "alpe"), **upd)
+    check(aus.returncode == 1 and "Weg ohne Paket" in aus.stdout and aufrufe == [],
+          "E4.10: Weg ohne Paket: Abbruch mit Meldung bis F2, nichts aufgerufen", [aus.stdout, aufrufe])
+    shutil.rmtree(os.path.join(heim, ".local", "share", "alpe"))
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

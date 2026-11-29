@@ -11,8 +11,8 @@
 #   alpe titelleisten [M]   KDE: Titelleisten aller Fenster status|aus|an (KWin-Regel)
 #   alpe kde [ein|aus]      KDE: Plasmas Oberfläche durch Alpe ersetzen bzw. zurück (status)
 #   alpe kuerzel [M]        KDE: Alpe-Kürzel status|vorgaben|zurueck (Meta+Q schliesst, Meta+M Systemmonitor)
-#   alpe update [ARCHIV]    neue Fassung einspielen: aus einem Archiv (alpe-zugerberg-*.tar.gz)
-#                           oder, ohne Angabe, «git pull» in ~/alpe; danach install.sh
+#   alpe update             neue Fassung: Paket (paru bzw. dnf), danach alpe einrichten; im Entwicklungsmodus
+#                           git pull und Neubau (Alpe wird dafür angehalten und wieder gestartet)
 #   alpe design [BEFEHL]    Aussehen festhalten oder einspielen: status|export|apply (tools/design.py)
 #   alpe backup             Einstellungen sichern (Shell, Sperrbildschirm, KWin, hyprlock …)
 #   alpe restore ARCHIV     gesicherte Einstellungen zurückspielen (fragt vorher)
@@ -39,6 +39,9 @@ PACMAN="${ALPE_PACMAN:-pacman}"
 RPM="${ALPE_RPM:-rpm}"
 DNF="${ALPE_DNF:-dnf}"
 MAKE="${ALPE_MAKE:-make}"
+GIT="${ALPE_GIT:-git}"
+PARU="${ALPE_PARU:-paru}"
+SUDO="${ALPE_SUDO:-sudo}"
 
 say() { printf '%s\n' "$*"; }
 ok() { printf '  \033[32m✓\033[0m %s\n' "$*"; }
@@ -308,20 +311,81 @@ for key, e in s.get("effects", {}).items():
     cmd_ram | sed 's/^/  /'
 }
 
-cmd_update() {
-    local archive="${1:-}"
-    if [ -n "$archive" ]; then
-        [ -f "$archive" ] || { say "Archiv nicht gefunden: $archive"; exit 1; }
-        say "== Archiv entpacken nach ~"
-        tar xzf "$archive" -C "$HOME" || exit 1
-    elif git -C "$ALPE_DIR" remote get-url origin >/dev/null 2>&1; then
-        say "== git pull in $ALPE_DIR"
-        git -C "$ALPE_DIR" pull --ff-only || exit 1
-    else
-        say "Kein Archiv angegeben und $ALPE_DIR hat keinen entfernten Ursprung (git remote add origin …)."
+# E4.10 (Plan 6.6, 0.8 Nr. 101; Aufteilung vom 27.11.2026 Z. 625, Nachführung vom 28.11.2026 Z. 486): drei Wege, der
+# Archiv-Weg von 1.0 entfällt. Entwicklungsmodus (eigener Drop-in von «alpe entwicklung»): alpe.service anhalten (nie in
+# den laufenden Baum schreiben), git pull im Repository aus dem Drop-in, Neubau über «alpe entwicklung ein <Repo>», wieder
+# starten, wenn es lief – aus einem Terminal in alpe.service heraus Abbruch (wie «alpe design apply», E4.12d). Paket:
+# paru -S alpe-shell bzw. sudo dnf upgrade alpe-shell, dann «alpe einrichten»; neu gestartet wird nichts («alpe
+# restart», Plan 6.8). Weg ohne Paket (unter ~): Abbruch mit Meldung bis F2.
+in_alpe_service() {
+    local datei="${ALPE_PROC_CGROUP:-/proc/self/cgroup}" z t teile=()
+    [ -r "$datei" ] || return 1
+    while IFS= read -r z; do
+        IFS=/ read -ra teile <<<"${z#*:*:}"
+        for t in "${teile[@]}"; do [ "$t" = alpe.service ] && return 0; done
+    done <"$datei"
+    return 1
+}
+
+update_entwicklung() {
+    local dir repo aktiv=0 rc=0
+    dir="$(sed -n 's/.*ALPE_SHELL_DIR=\([^ "]*\).*/\1/p' "$ENTW_DROPIN" | head -1)"
+    repo="${dir%/shell}"
+    entw_repo "$repo" || { say "Repository aus $ENTW_DROPIN nicht gefunden: ${repo:-?}"; exit 1; }
+    if in_alpe_service; then
+        say "Abbruch: «alpe update» läuft in alpe.service (etwa in einem Terminal aus dem Starter von Alpe) – das Anhalten"
+        say "der Shell beendete auch dieses Terminal. Bitte aus einem Terminal, das nicht aus Alpe kommt. Nichts geändert."
         exit 1
     fi
-    bash "$ALPE_DIR/install.sh"
+    "$SYSTEMCTL" --user is-active --quiet alpe.service 2>/dev/null && aktiv=1
+    if [ "$aktiv" = 1 ]; then
+        say "== Alpe anhalten (der Baum $repo/shell ändert sich)"
+        "$SYSTEMCTL" --user stop alpe.service || { say "alpe.service liess sich nicht anhalten – nichts geändert"; exit 1; }
+    fi
+    say "== git pull in $repo"
+    if ! "$GIT" -C "$repo" pull --ff-only; then
+        say "git pull fehlgeschlagen – nichts gebaut"
+        rc=1
+    else
+        ( entwicklung_ein "$repo" ) || rc=1
+    fi
+    if [ "$aktiv" = 1 ]; then
+        "$SYSTEMCTL" --user start alpe.service && ok "Alpe läuft wieder" || { warn "alpe.service startete nicht – alpe restart"; rc=1; }
+    fi
+    exit "$rc"
+}
+
+update_paket() {
+    if have "$PACMAN"; then
+        have "$PARU" || { say "paru fehlt – von Hand: paru -S alpe-shell (oder ein anderer AUR-Helfer), dann alpe einrichten"; exit 1; }
+        say "== paru -S alpe-shell"
+        "$PARU" -S alpe-shell || { say "Paket nicht aktualisiert – nichts weiter getan"; exit 1; }
+    elif have "$DNF"; then
+        say "== sudo dnf upgrade alpe-shell"
+        "$SUDO" "$DNF" upgrade alpe-shell || { say "Paket nicht aktualisiert – nichts weiter getan"; exit 1; }
+    else
+        say "Keine bekannte Paketverwaltung (pacman, dnf) – das Paket alpe-shell bitte von Hand aktualisieren."
+        exit 1
+    fi
+    say "== alpe einrichten"
+    bash "$ALPE_DIR/tools/einrichten.sh" || { say "«alpe einrichten» meldete einen Fehler (oben) – das Paket ist aktualisiert."; exit 1; }
+    say "Neue Fassung wirksam nach «alpe restart»."
+}
+
+cmd_update() {
+    [ $# -eq 0 ] || { say "Aufruf: alpe update (ein Archiv nimmt «alpe update» seit 1.1 nicht mehr)"; exit 2; }
+    if entw_unser; then update_entwicklung; fi
+    case "$ALPE_DIR" in
+    "$HOME"/*)
+        say "Weg ohne Paket ($ALPE_DIR): «alpe update» kommt dafür erst mit F2. Bis dahin im Repository: git pull,"
+        say "dann make build install PREFIX=~/.local."
+        exit 1 ;;
+    */share/alpe) update_paket ;;
+    *)
+        say "$ALPE_DIR ist weder ein installiertes Paket noch im Entwicklungsmodus – Paket alpe-shell installieren oder"
+        say "«alpe entwicklung ein» verwenden."
+        exit 1 ;;
+    esac
 }
 
 # Was eine Sicherung umfasst (relativ zu ~, nur was es gibt). E4.16 (Plan 6.6): dazu die Orte von 1.1
@@ -524,7 +588,7 @@ kopfleiste) shift; exec python3 "$ALPE_DIR/tools/kopfleiste.py" "$@" ;;
 titelleisten) shift; ALPE_SHELL_DIR="$SHELL_DIR" exec python3 "$ALPE_DIR/tools/titelleisten.py" "$@" ;;
 doctor) case "${2:-}" in dienst) doctor_dienst ;; pakete) doctor_pakete ;; *) cmd_doctor ;; esac ;;
 ram) cmd_ram ;;
-update) shift; cmd_update "${1:-}" ;;
+update) shift; cmd_update "$@" ;;
 backup) shift; cmd_backup "${1:-}" ;;
 restore) shift; cmd_restore "${1:-}" ;;
 kde) shift; exec bash "$ALPE_DIR/tools/kde-sitzung.sh" "$@" ;;
