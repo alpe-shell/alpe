@@ -849,7 +849,30 @@ def icon_theme_hints(source):
             % (name, " Paket: " + ICON_PACKAGES[name] if name in ICON_PACKAGES else ""))
 
 
+# E4.12d (Plan 0.8 Nr. 150 (5)): service("stop") hält alpe.service an. Ein Terminal aus dem Starter der Shell liegt in
+# ihrer Kontrollgruppe und endete mit ihr, samt diesem Skript – vor write_design, und das start im finally liefe nie
+# (unter KDE bliebe keine Oberfläche). Darum Abbruch, wenn der eigene Prozess laut /proc/self/cgroup in alpe.service
+# läuft. Tests geben eine eigene Datei über ALPE_PROC_CGROUP.
+def in_alpe_service():
+    pfad = os.environ.get("ALPE_PROC_CGROUP") or "/proc/self/cgroup"
+    try:
+        with open(pfad, encoding="utf-8", errors="replace") as handle:
+            zeilen = handle.read().splitlines()
+    except OSError:
+        return False
+    # Zeilen «Hierarchie:Controller:Pfad» (cgroup v2: «0::/user.slice/…/app.slice/alpe.service»); ein Teil des Pfads
+    # heisst genau alpe.service (auch mit Unterordnern darunter)
+    return any("alpe.service" in z.split(":", 2)[-1].split("/") for z in zeilen)
+
+
 def apply(variant):
+    # Nur wenn apply den Dienst anhält – mit ALPE_DESIGN_NO_SERVICE (Tests, Paketbau) wird nichts angehalten
+    if not os.environ.get("ALPE_DESIGN_NO_SERVICE") and in_alpe_service():
+        say("Abbruch: «alpe design apply» läuft in alpe.service (etwa in einem Terminal aus dem Starter von Alpe).")
+        say("Das Einspielen hält Alpe an – dieses Terminal endete dabei mit, bevor das Design geschrieben wäre.")
+        say("Bitte aus einem Terminal starten, das nicht aus Alpe kommt (etwa über ein Kürzel von KWin bzw. Hyprland"
+            " oder von einer Textkonsole). Nichts geändert.")
+        return 1
     choices = available()
     if not choices:
         say("Im Repository liegt noch kein Design (design/kde oder design/hyprland). Nichts zu tun.")

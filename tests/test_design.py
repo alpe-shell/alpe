@@ -405,8 +405,15 @@ os.makedirs(os.path.join(paket, "tools"))
 with open(TOOL, encoding="utf-8") as handle:
     write(os.path.join(paket, "tools", "design.py"), handle.read())
 ph = home("paket-heim")
+# Auflage zu E4.12b: mit Einstellungen im Temp-HOME, damit beide Läufe bis zum Schreiben kämen (vorher brachen beide
+# an «Keine Einstellungen» ab, und der Test trennte nicht)
+write(os.path.join(ph, ".config", "alpe", "settings.json"), {"cornerRadius": 9})
 env = {k: v for k, v in os.environ.items() if k not in ("ALPE_DESIGN_DIR", "DBUS_SESSION_BUS_ADDRESS")}
-env.update(HOME=ph, XDG_CONFIG_HOME=os.path.join(ph, ".config"), PATH=fallen + ":" + os.environ.get("PATH", ""))
+env.update(HOME=ph, XDG_CONFIG_HOME=os.path.join(ph, ".config"), XDG_STATE_HOME=os.path.join(ph, ".local", "state"),
+           XDG_DATA_HOME=os.path.join(ph, ".local", "share"), ALPE_SHELL_DIR=SHELL,
+           ALPE_KWRITECONFIG=os.path.join(STUB, "kwriteconfig6"), ALPE_BUSCTL=os.path.join(STUB, "busctl"),
+           ALPE_KWIN_VERSION="6.8.3", XDG_CURRENT_DESKTOP="KDE", ALPE_DESIGN_NO_SERVICE="1",
+           PATH=fallen + ":" + os.environ.get("PATH", ""))
 out = subprocess.run([sys.executable, os.path.join(paket, "tools", "design.py"), "export", "--bilder", "nein"],
                      env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
 check(out.returncode == 1 and "nur im Repository" in out.stdout and not os.path.exists(os.path.join(paket, "design")),
@@ -414,7 +421,56 @@ check(out.returncode == 1 and "nur im Repository" in out.stdout and not os.path.
 os.makedirs(os.path.join(paket, ".git"))
 out = subprocess.run([sys.executable, os.path.join(paket, "tools", "design.py"), "export", "--bilder", "nein"],
                      env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
-check("nur im Repository" not in out.stdout, "E4.12b: export im Repository (mit .git) läuft wie bisher\n%s" % out.stdout[-300:])
+check(out.returncode == 0 and "nur im Repository" not in out.stdout
+      and os.path.isfile(os.path.join(paket, "design", "kde", "settings.json")),
+      "E4.12b: export im Repository (mit .git) schreibt design/kde\n%s %s" % (out.stdout[-300:], out.stderr[-300:]))
+
+# ---------------------------------------------------------------- E4.12d: apply nicht aus alpe.service heraus
+# /proc/self/cgroup als eigene Datei über ALPE_PROC_CGROUP; systemctl nur als Attrappe (Liste), Falle vorne im PATH
+cg = os.path.join(tmp, "cgroup")
+dh = home("dienst-heim")
+write(os.path.join(dh, ".config", "alpe", "settings.json"), {"cornerRadius": 18})
+env_d = {k: v for k, v in os.environ.items() if k not in ("ALPE_DESIGN_NO_SERVICE", "DBUS_SESSION_BUS_ADDRESS")}
+env_d.update(HOME=dh, XDG_CONFIG_HOME=os.path.join(dh, ".config"), XDG_STATE_HOME=os.path.join(dh, ".local", "state"),
+             XDG_DATA_HOME=os.path.join(dh, ".local", "share"), XDG_DATA_DIRS=os.path.join(dh, "sys"),
+             ALPE_SHELL_DIR=SHELL, ALPE_DESIGN_DIR=design, ALPE_KWRITECONFIG=os.path.join(STUB, "kwriteconfig6"),
+             ALPE_BUSCTL=os.path.join(STUB, "busctl"), ALPE_KWIN_VERSION="6.8.3", XDG_CURRENT_DESKTOP="Hyprland",
+             ALPE_SYSTEMCTL=attrappe, ALPE_PROC_CGROUP=cg, PATH=fallen + ":" + os.environ.get("PATH", ""),
+             XDG_RUNTIME_DIR=os.path.join(dh, "run"))
+vorher_d = open(os.path.join(dh, ".config", "alpe", "settings.json"), encoding="utf-8").read()
+for zeile in ("0::/user.slice/user-1000.slice/user@1000.service/app.slice/alpe.service\n",
+              "0::/user.slice/user-1000.slice/user@1000.service/app.slice/alpe.service/unter\n"):
+    write(cg, zeile)
+    if os.path.exists(liste):
+        os.remove(liste)
+    out = subprocess.run([sys.executable, TOOL, "apply", "--ja"], env=env_d, capture_output=True, text=True,
+                         stdin=subprocess.DEVNULL)
+    aufrufe = open(liste, encoding="utf-8").read().splitlines() if os.path.exists(liste) else []
+    check(out.returncode == 1 and "läuft in alpe.service" in out.stdout and aufrufe == []
+          and open(os.path.join(dh, ".config", "alpe", "settings.json"), encoding="utf-8").read() == vorher_d,
+          "E4.12d: apply in alpe.service (%s): Abbruch mit Meldung, rc 1, kein systemctl, nichts geschrieben\n%s %s"
+          % (zeile.strip().rsplit("/", 2)[-2:], out.stdout[-400:], aufrufe))
+# Ausserhalb (eigener Scope mit ähnlichem Namen, die Unit von 1.0, cgroup v1, keine Datei): kein Abbruch. Über die
+# Funktion selbst – ein ganzes apply ohne ALPE_DESIGN_NO_SERVICE stiesse unter KDE kuerzel.py an.
+for zeilen, soll in (("0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-kitty-alpe.service.scope\n", False),
+                     # alpe-namen-ausnahme: umzug-ende – Unit von 1.0 in den Testdaten
+                     ("0::/user.slice/user-1000.slice/user@1000.service/app.slice/dms.service\n", False),
+                     # alpe-namen-ausnahme: umzug-ende
+                     ("12:pids:/user.slice/user-1000.slice/user@1000.service/app.slice/alpe.service\n1:name=systemd:/\n", True),
+                     (None, False)):
+    if zeilen is None:
+        os.remove(cg)
+    else:
+        write(cg, zeilen)
+    out = modul_lauf("print(m.in_alpe_service())", dh, ALPE_PROC_CGROUP=cg)
+    check(out.stdout.strip() == str(soll), "E4.12d: in_alpe_service() = %s für %r\n%s" % (soll, zeilen, out.stderr[-300:]))
+# Mit ALPE_DESIGN_NO_SERVICE wird nichts angehalten – dann auch kein Abbruch
+write(cg, "0::/user.slice/user-1000.slice/user@1000.service/app.slice/alpe.service\n")
+out = subprocess.run([sys.executable, TOOL, "apply", "--ja"], env=dict(env_d, ALPE_DESIGN_NO_SERVICE="1"),
+                     capture_output=True, text=True, stdin=subprocess.DEVNULL)
+check("läuft in alpe.service" not in out.stdout, "E4.12d: mit ALPE_DESIGN_NO_SERVICE kein Abbruch\n%s" % out.stdout[-300:])
+check("in_alpe_service()" in open(TOOL, encoding="utf-8").read().split("\ndef apply(", 1)[1].split("\n    choices", 1)[0],
+      "E4.12d: apply prüft vor allem anderen")
 
 print("\nalle Prüfungen bestanden" if failures == 0 else f"\n{failures} FEHLER")
 sys.exit(1 if failures else 0)
