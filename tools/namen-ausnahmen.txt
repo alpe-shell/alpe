@@ -82,6 +82,8 @@ tests/test_werte.py	*	Umzug-Ende	Test: alte Werte und Namen kommen nicht mehr vo
 tests/test_logoform.mjs	dankLogo|"dank"	Umzug-Ende	Test: alte Form und Vorlage gibt es nicht mehr
 tests/test_design.py	"dms_"|dank_dash|dankbar_dot	Umzug-Ende	Test: alte Kennungen ziehen beim Einspielen um
 tests/test_bridge.js	dms	Umzug-Ende	Test: keine alte Zeichenkette im Brückenskript
+tests/umzug_baeume.py	*	Umzug-Ende	Testbäume wie nach 1.0 für den Umzug (F1.0): Dateien, Units, Kürzel und Befehle unter den Namen von 1.0 (Plan 7.9)
+tests/test_umzug.py	*	Umzug-Ende	Test des Umzugs von 1.0 (F1): prüft Dateien und Befehle unter den Namen von 1.0
 
 tests/test_ladepruefung.py	"dank"|dankLogo	Umzug-Ende	Test: Session aus 1.0 mit der Vorlage und Form des Ursprungs als Ausgangslage
 entwicklung/ladepruefung/ladepruefung.py	"dank"|dankLogo	Umzug-Ende	Probe: Session aus 1.0 zieht auf die Vorlage «Alpe» um (0.8 Nr. 41, 45)

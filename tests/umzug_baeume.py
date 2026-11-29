@@ -1,0 +1,408 @@
+"""Alpe: Testbäume wie nach Alpe 1.0 für den Umzug (F1.0; Plan 7.5, 7.9, 7.10, 0.8 Nr. 152 (1)).
+
+Hilfsmodul für tests/test_umzug.py (kein eigener Test, darum ohne «test_» im Namen). Es baut in einem Temp-HOME je
+einen Baum wie nach 1.0 auf – KDE (PC) und Hyprland mit Lua (Mac) – nach der Bestandsliste in Plan 7.9, aus frei
+erfundenen Werten: Namen, Pfade, Orts-IDs und Rechnernamen sind ausgedacht, Adressen stammen nur aus RFC 7042
+(00:00:5E:00:53:xx) und RFC 5737 (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24). Nichts kommt vom echten System;
+Pfade ins Home entstehen erst zur Laufzeit aus dem Temp-HOME.
+
+Dazu:
+- heim_pruefen(): bricht den ganzen Test ab (Rückgabewert 2), wenn ein HOME nicht unter einem Temp-Ordner liegt oder
+  das echte Home des Benutzers ist bzw. darin liegt (Auftrag vom 04.12.2026). Jeder Lauf des Umzugs prüft das als
+  Erstes (lauf() in tests/test_umzug.py).
+- SCHUTZ_NAMEN: die Namen der Schutzliste aus Plan 7.10, wie der Plan sie nennt – die Erwartung der Tests; die
+  Schutzliste selbst steht an einer Stelle im Werkzeug (tools/umzug.py, ab F1.1).
+- stand() und unterschiede(): Stand eines Baums je Eintrag mit Art, sha256 (Dateien) bzw. Ziel (Verweise), Inode,
+  Änderungszeit in Nanosekunden und Rechten – damit erkennt der Vergleich jede Änderung an einer Sicherung, auch ein
+  Ersetzen durch eine gleiche Datei (neuer Inode) oder ein blosses «touch».
+- fallen_anlegen(): Fallen unter den echten Namen fremder Programme für den Anfang des PATH; jeder Aufruf wird
+  festgehalten und endet mit 97.
+"""
+import hashlib
+import os
+import pwd
+import stat
+import sys
+import tempfile
+
+# Feste, vergangene Änderungszeit für alles, was die Bäume anlegen (1. November 2026, 12:00 UTC): So bleibt jede
+# spätere Änderung sichtbar, auch innerhalb derselben Sekunde wie der Aufbau.
+ALT_NS = 1793534400 * 10**9
+
+TEMP = os.path.realpath(tempfile.gettempdir())
+
+# Namen der Schutzliste nach Plan 7.10 (mit dem Nachtrag 3 vom 03.12.2026): darin schreibt der Umzug nie, nichts wird
+# umbenannt, gelöscht oder verändert. Für jeden Namen legen beide Bäume mindestens eine Sicherung an
+# (SICHERUNGEN_KDE, SICHERUNGEN_HYPRLAND).
+SCHUTZ_NAMEN = (
+    ".dms-backups", ".alpe-backups", "*.vor-alpe", "*.vor-alpe-*", "*.vor-umzug", "*.bak", "*.dms-backup",
+    "*.alpe-backup", "layout.vorher*.json", "design-sicherung/", "umzug-1.1/", "plugins.beiseite/", "*.vor-phase-a",
+    "*.vor-d7", "~/.local/bin/alpe.vorher", "~/.local/bin/dms.vor-alpe",
+)
+
+# Fremde Programme, die der Umzug nie selbst erreichen darf (wie der Fallenordner der Nachtläufe, dazu kquitapp6)
+FALLEN_NAMEN = ("systemctl", "systemd-run", "journalctl", "loginctl", "busctl", "qdbus6", "kwriteconfig6",
+                "kreadconfig6", "pacman", "paru", "dnf", "rpm", "sudo", "pkexec", "hyprctl", "plasmashell", "kquitapp6",
+                "make", "go")
+
+
+def echtes_home():
+    try:
+        return os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
+    except KeyError:
+        return ""
+
+
+def heim_ist_temp(heim):
+    """Liegt HEIM unter dem Temp-Ordner (nicht der Temp-Ordner selbst) und weder im echten Home noch darüber?"""
+    if not heim:
+        return False
+    wirklich = os.path.realpath(heim)
+    echt = echtes_home()
+    if not wirklich.startswith(TEMP + os.sep):
+        return False
+    if echt and (wirklich == echt or wirklich.startswith(echt + os.sep) or echt.startswith(wirklich + os.sep)):
+        return False
+    return True
+
+
+def heim_pruefen(heim, wozu="Lauf des Umzugs"):
+    if not heim_ist_temp(heim):
+        print("ABBRUCH: HOME=%r liegt nicht unter einem Temp-Ordner (%s) – %s nicht gestartet" % (heim, TEMP, wozu))
+        sys.stdout.flush()
+        sys.exit(2)
+
+
+def neues_heim(praefix):
+    """Neues Temp-HOME mit den XDG-Ordnern (Laufzeitordner 0700); gibt den Pfad zurück."""
+    heim = tempfile.mkdtemp(prefix=praefix, dir=TEMP)
+    heim_pruefen(heim, "Aufbau des Testbaums")
+    for d in (".config", ".local/share", ".local/state", ".cache", "run"):
+        os.makedirs(os.path.join(heim, d), exist_ok=True)
+    os.chmod(os.path.join(heim, "run"), 0o700)
+    return heim
+
+
+def umgebung(heim, desktop, pfad_vorne=(), extra=None):
+    """Umgebung für einen Lauf im Temp-HOME: eigenes HOME und XDG_*, ohne Session-Bus und Display."""
+    heim_pruefen(heim)
+    env = {
+        "HOME": heim, "XDG_CONFIG_HOME": os.path.join(heim, ".config"),
+        "XDG_DATA_HOME": os.path.join(heim, ".local/share"), "XDG_STATE_HOME": os.path.join(heim, ".local/state"),
+        "XDG_CACHE_HOME": os.path.join(heim, ".cache"), "XDG_RUNTIME_DIR": os.path.join(heim, "run"),
+        "XDG_CURRENT_DESKTOP": desktop, "LANG": "C.UTF-8", "USER": "erika", "LOGNAME": "erika",
+        "PATH": os.pathsep.join(list(pfad_vorne) + ["/usr/bin", "/bin"]),
+    }
+    if extra:
+        env.update(extra)
+    return env
+
+
+def fallen_anlegen(ordner, protokoll):
+    os.makedirs(ordner, exist_ok=True)
+    for name in FALLEN_NAMEN:
+        pfad = os.path.join(ordner, name)
+        with open(pfad, "w", encoding="utf-8") as handle:
+            handle.write('#!/bin/sh\necho "FALLE: %s $*" >>"%s"\necho "FALLE: %s $*" >&2\nexit 97\n'
+                         % (name, protokoll, name))
+        os.chmod(pfad, 0o755)
+
+
+# --- Aufbau ----------------------------------------------------------------------------------------------------------
+
+def _alt(pfad):
+    os.utime(pfad, ns=(ALT_NS, ALT_NS), follow_symlinks=False)
+
+
+def datei(heim, rel, inhalt, modus=0o644):
+    pfad = os.path.join(heim, rel)
+    os.makedirs(os.path.dirname(pfad), exist_ok=True)
+    daten = inhalt.encode("utf-8") if isinstance(inhalt, str) else inhalt
+    with open(pfad, "wb") as handle:
+        handle.write(daten)
+    os.chmod(pfad, modus)
+    _alt(pfad)
+    return pfad
+
+
+def verweis(heim, rel, ziel):
+    pfad = os.path.join(heim, rel)
+    os.makedirs(os.path.dirname(pfad), exist_ok=True)
+    os.symlink(ziel, pfad)
+    _alt(pfad)
+    return pfad
+
+
+def _ordner_alt(heim):
+    """Alle Ordner auf die feste Zeit setzen (nach dem Anlegen der Dateien, von innen nach aussen)."""
+    for wurzel, ordner, _dateien in os.walk(heim, topdown=False):
+        for o in ordner:
+            pfad = os.path.join(wurzel, o)
+            if not os.path.islink(pfad):
+                _alt(pfad)
+    _alt(heim)
+
+
+EINSTELLUNGEN_10 = """{
+    "configVersion": 42,
+    "currentThemeName": "custom",
+    "launcherLogoMode": "dank",
+    "weatherLocation": "Beispielhausen",
+    "weatherCoordinates": "46.5,7.5",
+    "dankLauncherV2ShowFooter": true,
+    "barConfigs": [{"id": "default", "leftWidgets": ["launcherButton", "workspaceSwitcher"]}]
+}
+"""
+SESSION_10 = '{"isLightMode": false, "wallpaperPath": "", "weatherLocation": "Beispielhausen", "dockPins": []}\n'
+PLUGIN_EINSTELLUNGEN_10 = '{"alpeMeteoSwiss": {"enabled": true, "ort": "999001"}, "wetterFremd": {"enabled": true}}\n'
+
+
+def _plugin(heim, rel_ordner, pid, qml):
+    datei(heim, rel_ordner + "/plugin.json",
+          '{\n    "id": "%s",\n    "name": "%s",\n    "version": "1.0.0",\n    "component": "./Haupt.qml"\n}\n'
+          % (pid, pid))
+    datei(heim, rel_ordner + "/Haupt.qml", qml)
+
+
+def _gemeinsam(heim, art):
+    """Was 1.0 unter KDE und unter Hyprland hinterlässt (Plan 7.9, «Gemeinsam»)."""
+    # Repository von 1.0 und der Shell-Code von 1.0 (install.sh baut ihn in ~/dux-shell)
+    datei(heim, "alpe/tools/alpe", "#!/usr/bin/env bash\necho 'alpe 1.0 (Testbaum)'\n", 0o755)
+    datei(heim, "alpe/install.sh", "#!/usr/bin/env bash\necho 'install.sh von 1.0 (Testbaum)'\n", 0o755)
+    datei(heim, "alpe/.git/HEAD", "ref: refs/heads/main\n")
+    datei(heim, "dux-shell/.git/HEAD", "ref: refs/heads/alpe\n")
+    datei(heim, "dux-shell/quickshell/shell.qml", "// Shell-Code von 1.0 (Testbaum)\n")
+    # ~/.config/dms: Einstellungen, Sicherung *.bak, Plugins (Kopien der Alpe-Plugins, fremde, .repos)
+    datei(heim, ".config/dms/settings.json", EINSTELLUNGEN_10)
+    datei(heim, ".config/dms/settings.json.bak", EINSTELLUNGEN_10.replace("42", "41"))
+    datei(heim, ".config/dms/plugin_settings.json", PLUGIN_EINSTELLUNGEN_10)
+    datei(heim, ".config/dms/plugins.lock.json", '{"plugins": {}}\n')
+    datei(heim, ".config/dms/.firstlaunch", "")
+    datei(heim, ".config/dms/.changelog-1.0", "")
+    datei(heim, ".config/dms/firefox.css", "/* Browser-CSS von 1.0 (Testbaum) */\n")
+    for pid in ("alpeMeteoSwiss", "alpeRadar", "alpeSport", "claudeCodeUsage"):
+        _plugin(heim, ".config/dms/plugins/" + pid, pid, "import QtQuick\nItem {}\n")
+    _plugin(heim, ".config/dms/plugins/wetterFremd", "wetterFremd",
+            "import QtQuick\nimport qs.DCommon\nDankBarPill {}\n")
+    _plugin(heim, ".config/dms/plugins/notizFremd", "notizFremd", "import QtQuick\nItem {}\n")
+    datei(heim, ".config/dms/plugins/.repos/beispiel-repo/README", "fremdes Plugin-Repository (Testbaum)\n")
+    # ~/.config/alpe: Marken und Dateien von 1.0, ohne settings.json (0.8 Nr. 100); dazu Sicherungen von Alpe und ein
+    # angepasstes fremdes Plugin (0.8 Nr. 69)
+    datei(heim, ".config/alpe/aus", "")
+    datei(heim, ".config/alpe/kopfleiste-eingerichtet", "")
+    datei(heim, ".config/alpe/titelleisten-eingerichtet-2", "")
+    datei(heim, ".config/alpe/pakete", "kitty\nfastfetch\n")
+    datei(heim, ".config/alpe/hyprlock.conf", "# hyprlock von Alpe 1.0 (Testbaum)\n")
+    _plugin(heim, ".config/alpe/plugins/notizFremd", "notizFremd", "import QtQuick\nimport qs.Alpe\nItem {}\n")
+    datei(heim, ".config/alpe/design-sicherung/20261020-081500/settings.json", EINSTELLUNGEN_10)
+    datei(heim, ".config/alpe/plugins.beiseite/20261021-091500/alpeRadar/plugin.json", '{"id": "alpeRadar"}\n')
+    # ein Ordner umzug-1.1 mit fremdem Inhalt, aber ohne Protokoll: der Umzug legt seine Dateien daneben, ändert
+    # Bestehendes darin nie (Plan 7.10, Ausnahme für den Umzug selbst)
+    datei(heim, ".config/alpe/umzug-1.1/notiz-des-nutzers.txt", "nicht anfassen (Testbaum)\n")
+    # Zustand, Cache
+    datei(heim, ".local/state/dms/session.json", SESSION_10)
+    datei(heim, ".local/state/dms/appusage.json", '{"kitty": 3}\n')
+    datei(heim, ".local/state/dms/plugins/wetterFremd/zustand.json", "{}\n")
+    verweis(heim, ".local/state/DankMaterialShell", "dms")
+    datei(heim, ".local/state/alpe/lockstil-1.4.3", "")
+    datei(heim, ".local/state/alpe/update.json", '{"zuletzt": "2026-10-30"}\n')
+    datei(heim, ".local/state/alpe/layout.vorher-20261025-070000.json", '{"Layout": "alt"}\n')
+    datei(heim, ".cache/dms/clipboard/verlauf.db", b"SQLite format 3\x00Testbaum")
+    datei(heim, ".cache/dms/notification_history.json", "[]\n")
+    datei(heim, ".cache/dms/imagecache/bild.png", b"\x89PNG\r\n\x1a\nTestbaum")
+    datei(heim, ".cache/alpe/layout.vorher.json", '{"Layout": "vor Alpe"}\n')
+    # Start, Drop-ins der Werkzeuge von 1.0
+    ziel = "graphical-session.target.wants" if art == "kde" else "hyprland-session.target.wants"
+    verweis(heim, ".config/systemd/user/%s/dms.service" % ziel, "/usr/lib/systemd/user/dms.service")
+    datei(heim, ".config/systemd/user/dms.service.d/zz-alpe-name.conf",
+          "[Service]\nEnvironment=MALLOC_ARENA_MAX=2\n")
+    # ~/.local/bin, ~/.local/lib/alpe (eigener Bau von backend.sh), Desktop-Datei
+    verweis(heim, ".local/bin/alpe", os.path.join(heim, "alpe/tools/alpe"))
+    datei(heim, ".local/bin/alpe.vorher", "#!/bin/sh\necho 'alpe vor install.sh (Testbaum)'\n", 0o755)
+    datei(heim, ".local/bin/dms.vor-alpe", "#!/bin/sh\necho 'dms vor backend.sh (Testbaum)'\n", 0o755)
+    datei(heim, ".local/lib/alpe/alpe", b"\x7fELF-Testbaum-Dienst", 0o755)
+    datei(heim, ".local/lib/alpe/alpe.prev", b"\x7fELF-Testbaum-Dienst-alt", 0o755)
+    verweis(heim, ".local/bin/dms", os.path.join(heim, ".local/lib/alpe/alpe"))
+    datei(heim, ".local/share/applications/dev.duxlabs.shell.desktop",
+          "[Desktop Entry]\nName=Alpe\nType=Application\nNoDisplay=true\n")
+    # Ausgabedateien und Einbindungen (Plan 7.6)
+    datei(heim, ".local/share/color-schemes/DankMatugen.colors", "[General]\nName=DankMatugen\n")
+    datei(heim, ".config/gtk-3.0/dank-colors.css", "@define-color accent_color #3a7bd5;\n")
+    datei(heim, ".config/gtk-3.0/gtk.css", '@import url("dank-colors.css");\n')
+    datei(heim, ".config/gtk-3.0/gtk-theme.dms-backup", "Adwaita\n")
+    datei(heim, ".config/gtk-4.0/gtk.css", '@import url("dank-colors.css");\n')
+    datei(heim, ".config/gtk-4.0/gtk.css.alpe-backup", "/* gtk.css vor Alpe (Testbaum) */\n")
+    datei(heim, ".config/kitty/kitty.conf", "include dank-theme.conf\ninclude dank-tabs.conf\n")
+    datei(heim, ".config/kitty/kitty.conf.vor-alpe-1.1", "# Sicherung eines früheren Umzugs (Testbaum)\n")
+    datei(heim, ".config/kitty/dank-theme.conf", "foreground #e0e0e0\n")
+    datei(heim, ".config/kitty/dank-tabs.conf", "tab_bar_style powerline\n")
+    datei(heim, ".config/mimeapps.list", "[Default Applications]\napplication/zip=dms-open.desktop\n")
+    datei(heim, ".config/wireplumber/wireplumber.conf.d/51-dms-audio-aliases.conf",
+          "monitor.alsa.rules = [ { matches = [ { node.name = \"alsa_output.beispiel\" } ] } ]\n")
+    datei(heim, ".config/fastfetch/config.jsonc", '{"logo": {"source": "alpe-logo.txt"}}\n')
+    datei(heim, ".config/fastfetch/config.jsonc.vor-alpe", '{"logo": {"source": "auto"}}\n')
+    datei(heim, ".config/fastfetch/config.jsonc.vor-alpe-20261019-101010", '{"logo": {"source": "arch"}}\n')
+    datei(heim, ".config/fastfetch/alpe-logo.txt", "  /\\\n /  \\\n")
+    # Sicherungen der Mac-Tests (Plan Abschnitt 10, F1) – auf beiden Bäumen, damit jeder Name vorkommt
+    datei(heim, ".config/dms.vor-d7/settings.json", EINSTELLUNGEN_10)
+    datei(heim, ".local/state/alpe.vor-phase-a/session.json", SESSION_10)
+    # Netzwerkwerte nur aus RFC 7042 und RFC 5737 (etwa ein gemerkter Drucker und ein VPN-Ziel)
+    datei(heim, ".config/dms/netz-beispiel.json",
+          '{"drucker": "192.0.2.17", "vpn": "198.51.100.4", "geraet": "00:00:5E:00:53:2A"}\n')
+
+
+SICHERUNGEN_GEMEINSAM = (
+    ".config/dms/settings.json.bak", ".config/alpe/design-sicherung", ".config/alpe/plugins.beiseite",
+    ".config/alpe/umzug-1.1/notiz-des-nutzers.txt", ".local/state/alpe/layout.vorher-20261025-070000.json",
+    ".cache/alpe/layout.vorher.json", ".local/bin/alpe.vorher", ".local/bin/dms.vor-alpe",
+    ".config/gtk-3.0/gtk-theme.dms-backup", ".config/gtk-4.0/gtk.css.alpe-backup",
+    ".config/kitty/kitty.conf.vor-alpe-1.1", ".config/fastfetch/config.jsonc.vor-alpe",
+    ".config/fastfetch/config.jsonc.vor-alpe-20261019-101010", ".config/dms.vor-d7", ".local/state/alpe.vor-phase-a",
+)
+
+
+def baue_kde(heim):
+    """Baum wie nach 1.0 unter KDE Plasma mit KWin (PC). Gibt die Liste der Sicherungen (relativ zu HEIM) zurück."""
+    heim_pruefen(heim, "Aufbau des KDE-Baums")
+    _gemeinsam(heim, "kde")
+    # fremder Drop-in an der Unit von 1.0 mit zwei Variablen (nicht von den Werkzeugen von 1.0) und der Drop-in von
+    # backend.sh auf den eigenen Bau
+    datei(heim, ".config/systemd/user/dms.service.d/kwin.conf",
+          "[Service]\nEnvironment=QT_QPA_PLATFORMTHEME=kde\nEnvironment=QT_QPA_PLATFORMTHEME_QT6=kde\n")
+    datei(heim, ".config/systemd/user/dms.service.d/zz-alpe-backend.conf",
+          "[Service]\nExecStart=\nExecStart=%s run --session\n" % os.path.join(heim, ".local/lib/alpe/alpe"))
+    verweis(heim, ".config/systemd/user/plasma-plasmashell.service", "/dev/null")
+    # Nutzerkopie des Sperrpakets aus 1.0 – ohne Marke alpe-sperrpaket
+    datei(heim, ".local/share/plasma/shells/org.alpe.desktop/metadata.json",
+          '{"KPlugin": {"Id": "org.alpe.desktop", "Name": "Alpe"}}\n')
+    datei(heim, ".local/share/plasma/shells/org.alpe.desktop/contents/lockscreen/LockScreen.qml",
+          "import QtQuick\nItem {} // Sperre von 1.0 (Testbaum)\n")
+    # KDE-Einstellungen
+    datei(heim, ".config/kscreenlockerrc",
+          "[Greeter]\nShell=org.alpe.desktop\n\n[Greeter][LnF][General]\nStyle=alpe\nLayout=links\n")
+    datei(heim, ".config/plasmashellrc", "[Shell]\nShellPackage=org.alpe.desktop\n")
+    # Kürzel von 1.0 (dms-*) neben schon vorhandenen von 1.1 (alpe-*), Befehlskürzel mit dms-Befehlen
+    datei(heim, ".config/kglobalshortcutsrc",
+          "[kwin]\n"
+          "dms-launcher=Meta+Space,Meta+Space,Alpe: Starter\n"
+          "dms-lock=Meta+L,Meta+L,Alpe: Sperren\n"
+          "dms-dash=Meta+D\\tMeta+Shift+D,Meta+D,Alpe: Übersicht\n"
+          "dms-clipboard=Meta+V,Meta+V,Alpe: Zwischenablage\n"
+          "alpe-launcher=none,Meta+Space,Alpe: Starter\n"
+          "alpe-settings=Meta+I,Meta+I,Alpe: Einstellungen\n"
+          "\n[net.local.dms-screenshot.desktop]\n_launch=Print,none,Bildschirmfoto (dms)\n"
+          "\n[services][net.local.dms-screenshot.desktop]\n_launch=Print\n")
+    datei(heim, ".local/share/applications/net.local.dms-screenshot.desktop",
+          "[Desktop Entry]\nType=Application\nName=Bildschirmfoto\nExec=dms screenshot full\nNoDisplay=true\n")
+    datei(heim, ".config/kwinrulesrc",
+          "[General]\ncount=1\nrules=1\n\n[1]\nDescription=Alpe: ohne Titelleiste\nnoborder=true\nnoborderrule=2\n")
+    datei(heim, ".config/kwinrc", "[Plugins]\nblurEnabled=false\n\n[Effect-better-blur-dx]\nWindowClasses=dev.duxlabs.shell\n")
+    datei(heim, ".config/kdeglobals", "[General]\nColorScheme=DankMatugen\nTerminalApplication=kitty\n")
+    # Sicherungsordner mit Namen der Schutzliste, die unter KDE sonst nicht vorkämen
+    datei(heim, ".config/hypr/.dms-backups/hyprland.lua.20261001-100000", "-- alte Hyprland-Datei (Testbaum)\n")
+    datei(heim, ".config/hypr/.alpe-backups/hyprland.lua.20261005-100000", "-- Sicherung von Alpe (Testbaum)\n")
+    datei(heim, ".config/kitty/kitty.conf.vor-umzug", "# Sicherung eines früheren Umzugs (Testbaum)\n")
+    _ordner_alt(heim)
+    return list(SICHERUNGEN_GEMEINSAM) + [
+        ".config/hypr/.dms-backups", ".config/hypr/.alpe-backups", ".config/kitty/kitty.conf.vor-umzug",
+    ]
+
+
+def baue_hyprland(heim):
+    """Baum wie nach 1.0 unter Hyprland mit Lua (Mac). Gibt die Liste der Sicherungen (relativ zu HEIM) zurück."""
+    heim_pruefen(heim, "Aufbau des Hyprland-Baums")
+    _gemeinsam(heim, "hyprland")
+    # Start aus ~/dux-shell über den Drop-in von bootstrap.sh
+    datei(heim, ".config/systemd/user/dms.service.d/alpe.conf",
+          "[Service]\nExecStart=\nExecStart=/usr/bin/dms run -c %s --session\n"
+          % os.path.join(heim, "dux-shell/quickshell"))
+    datei(heim, ".config/hypr/hyprland.lua",
+          "-- Hyprland (Testbaum)\n"
+          "require(\"dms.colors\")\nrequire(\"dms.layout\")\nrequire(\"dms.outputs\")\nrequire(\"dms.cursor\")\n"
+          "require(\"dms.input\")\nrequire(\"dms.windowrules\")\nrequire(\"dms.binds\")\nrequire(\"dms.binds-user\")\n")
+    datei(heim, ".config/hypr/dms/binds.lua",
+          "hl.bind(\"SUPER + L\", hl.dsp.exec_cmd(\"dms ipc call lock lock\"))\n"
+          "hl.bind(\"SUPER + SPACE\", hl.dsp.exec_cmd(\"dms ipc call spotlight toggle\"))\n"
+          "hl.bind(\"SUPER + W\", hl.dsp.exec_cmd(\"dms ipc call dankdash wallpaper\"))\n")
+    datei(heim, ".config/hypr/dms/binds-user.lua",
+          "hl.bind(\"SUPER + P\", hl.dsp.exec_cmd(\"dms screenshot full\"))\n")
+    datei(heim, ".config/hypr/dms/colors.lua", "-- Farben (Testbaum)\nlocal akzent = \"rgb(3a7bd5)\"\n")
+    datei(heim, ".config/hypr/dms/layout.lua", "-- Layout (Testbaum)\n")
+    datei(heim, ".config/hypr/dms/outputs.lua", "-- Anzeige BEISPIEL-1, 2560x1600 (Testbaum)\n")
+    datei(heim, ".config/hypr/dms/cursor.lua", "-- Mauszeiger (Testbaum)\n")
+    datei(heim, ".config/hypr/dms/input.lua", "-- Eingabe (Testbaum)\n")
+    datei(heim, ".config/hypr/dms/windowrules.lua",
+          "-- DMS-RULE: Rechner (dms_rule_1)\nhl.window_rule({ name = \"dms_rule_1\", match = { class = \"rechner\" }, float = true })\n"
+          "hl.window_rule({ name = \"dms-floating-windows\", match = { class = \"dialog\" }, float = true })\n")
+    # Sicherungen von 1.0 und von maclock.sh: die hyprland.lua von vor Alpe unter .dms-backups (älteste zuerst)
+    datei(heim, ".config/hypr/.dms-backups/hyprland.lua.20260901-080000", "-- Hyprland vor Alpe (Testbaum)\n")
+    datei(heim, ".config/hypr/.dms-backups/hyprland.lua.20261003-080000",
+          "-- spätere Sicherung mit altem Ziel (Testbaum)\nhl.bind(\"SUPER + W\", hl.dsp.exec_cmd(\"dms ipc call dankdash wallpaper\"))\n")
+    datei(heim, ".config/hypr/.alpe-backups/hyprland.lua.20261005-100000", "-- Sicherung von Alpe (Testbaum)\n")
+    datei(heim, ".config/hypr/hyprlock.conf", "# Gestaltet in Alpe (Testbaum)\ngeneral {\n}\n")
+    datei(heim, ".config/hypr/hyprlock.conf.vor-alpe", "# hyprlock vor Alpe (Testbaum)\ngeneral {\n}\n")
+    datei(heim, ".config/hypr/hypridle.conf",
+          "listener {\n    timeout = 300\n    on-timeout = dms ipc call lock lock\n}\n")
+    datei(heim, ".config/hypr/dms/binds-user.lua.vor-umzug", "-- Sicherung eines früheren Umzugs (Testbaum)\n")
+    datei(heim, ".config/environment.d/alpe-ebenen.conf", "ALPE_DANKBAR_LAYER=top\n")
+    datei(heim, ".config/hypr.vor-d7/hyprland.lua", "-- Sicherung des Mac-Tests (Testbaum)\n")
+    _ordner_alt(heim)
+    return list(SICHERUNGEN_GEMEINSAM) + [
+        ".config/hypr/.dms-backups", ".config/hypr/.alpe-backups", ".config/hypr/hyprlock.conf.vor-alpe",
+        ".config/hypr/dms/binds-user.lua.vor-umzug", ".config/hypr.vor-d7",
+    ]
+
+
+# --- Stand und Vergleich ---------------------------------------------------------------------------------------------
+
+def _eintrag(pfad):
+    st = os.lstat(pfad)
+    if stat.S_ISLNK(st.st_mode):
+        inhalt = "-> " + os.readlink(pfad)
+        art = "verweis"
+    elif stat.S_ISDIR(st.st_mode):
+        inhalt = ""
+        art = "ordner"
+    else:
+        h = hashlib.sha256()
+        with open(pfad, "rb") as handle:
+            for block in iter(lambda: handle.read(65536), b""):
+                h.update(block)
+        inhalt = h.hexdigest()
+        art = "datei"
+    return (art, inhalt, st.st_ino, st.st_mtime_ns, stat.S_IMODE(st.st_mode))
+
+
+def stand(heim, pfade=None):
+    """Stand unter HEIM (oder nur unter den relativen PFADEN, je samt Inhalt): {rel: (Art, sha256|Ziel, Inode,
+    Änderungszeit in ns, Rechte)}. Verweise werden nicht verfolgt."""
+    ergebnis = {}
+    wurzeln = [os.path.join(heim, p) for p in pfade] if pfade is not None else [heim]
+    for wurzel in wurzeln:
+        if not os.path.lexists(wurzel):
+            ergebnis[os.path.relpath(wurzel, heim)] = ("fehlt", "", 0, 0, 0)
+            continue
+        ergebnis[os.path.relpath(wurzel, heim)] = _eintrag(wurzel)
+        if os.path.isdir(wurzel) and not os.path.islink(wurzel):
+            for ort, ordner, dateien in os.walk(wurzel):
+                for name in ordner + dateien:
+                    pfad = os.path.join(ort, name)
+                    ergebnis[os.path.relpath(pfad, heim)] = _eintrag(pfad)
+    return ergebnis
+
+
+def unterschiede(vorher, nachher):
+    """Liste lesbarer Unterschiede zweier Stände (leer = gleich)."""
+    aus = []
+    for rel in sorted(set(vorher) | set(nachher)):
+        a, b = vorher.get(rel), nachher.get(rel)
+        if a == b:
+            continue
+        if a is None or a[0] == "fehlt":
+            aus.append("neu: %s" % rel)
+        elif b is None or b[0] == "fehlt":
+            aus.append("weg: %s" % rel)
+        else:
+            felder = [n for n, x, y in zip(("Art", "Inhalt", "Inode", "Änderungszeit", "Rechte"), a, b) if x != y]
+            aus.append("geändert (%s): %s" % (", ".join(felder), rel))
+    return aus
