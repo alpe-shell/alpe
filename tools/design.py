@@ -806,6 +806,49 @@ def service(action):
     return True
 
 
+# E4.12b (Plan 0.8 Nr. 91, 105; Entscheid vom 28.11.2026 zu 3.1, Option (a)): Symbolthemen, die das Design nennt
+# (Schlüssel iconTheme* in settings.json), samt den Themen, von denen sie erben (Inherits=), ohne hicolor – fehlt
+# eines, sagt apply es. Gesucht wird wie bei XDG: <XDG_DATA_HOME>/icons, ~/.icons, <XDG_DATA_DIRS>/icons.
+ICON_PACKAGES = {"kora": "kora-icon-theme (Arch: AUR, Fedora: COPR alpe-shell/alpe)",
+                 "breeze": "breeze-icons (Arch) bzw. breeze-icon-theme (Fedora)"}
+
+
+def icon_dirs():
+    dirs = [os.path.join(DATA, "icons"), os.path.join(HOME, ".icons")]
+    for d in (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":"):
+        if d:
+            dirs.append(os.path.join(d, "icons"))
+    return dirs
+
+
+def missing_icon_themes(source):
+    settings = load_json(os.path.join(source, "settings.json"), {}) or {}
+    wanted = [v for k, v in sorted(settings.items())
+              if k.startswith("iconTheme") and isinstance(v, str) and v and v != "System Default"]
+    missing, seen = [], set()
+    while wanted:
+        name = wanted.pop(0)
+        if name in seen or name == "hicolor":
+            continue
+        seen.add(name)
+        index = next((p for p in (os.path.join(d, name, "index.theme") for d in icon_dirs()) if os.path.isfile(p)), None)
+        if not index:
+            missing.append(name)
+            continue
+        with open(index, encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                if line.strip().lower().startswith("inherits="):
+                    wanted += [t.strip() for t in line.split("=", 1)[1].split(",") if t.strip()]
+                    break
+    return missing
+
+
+def icon_theme_hints(source):
+    for name in missing_icon_themes(source):
+        say("Hinweis: Das Symbolthema «%s» ist hier nicht installiert – das Design zeigt dann andere Symbole.%s"
+            % (name, " Paket: " + ICON_PACKAGES[name] if name in ICON_PACKAGES else ""))
+
+
 def apply(variant):
     choices = available()
     if not choices:
@@ -822,6 +865,7 @@ def apply(variant):
     finally:
         if stopped:
             service("start")
+    icon_theme_hints(source)
     if variant == "kde" and not os.environ.get("ALPE_DESIGN_NO_SERVICE") and shutil.which("busctl"):
         # Vorgaben von Alpe: Meta+Q schliesst, Meta+M Systemmonitor (tools/kuerzel.py)
         subprocess.run([sys.executable, os.path.join(ALPE_DIR, "tools", "kuerzel.py"), "vorgaben", "--warten", "20"], check=False)
@@ -978,6 +1022,12 @@ def main(argv):
     if variant not in ("kde", "hyprland"):
         sys.exit("--variante kde oder hyprland")
     if cmd == "export":
+        # E4.12b (offene-faelle.md, «Nach E1»): Export schreibt nach <ALPE_DIR>/design – nur im Repository (Klon); im
+        # Paket wäre das /usr/share/alpe/design. Ein ausdrückliches ALPE_DESIGN_DIR (Tests, eigener Ordner) gilt.
+        if not os.environ.get("ALPE_DESIGN_DIR") and not os.path.exists(os.path.join(ALPE_DIR, ".git")):
+            say("alpe design export: nur im Repository – das Design gehört in einen Klon von Alpe (design/<variante>), "
+                "nicht nach %s." % DESIGN_ROOT)
+            return 1
         mode = option("--bilder", "fragen" if sys.stdin.isatty() else "nein")
         if mode not in ("fragen", "ja", "nein"):
             sys.exit("--bilder fragen, ja oder nein")

@@ -371,5 +371,50 @@ rumpf = quelle.split("def service(", 1)[1].split("\ndef ", 1)[0]
 check("dms.service" not in rumpf and "alpe.service" in rumpf, "E4.12a: service() kennt nur alpe.service")
 # alpe-namen-ausnahme: umzug-ende
 
+# ---------------------------------------------------------------- E4.12b: Symbolthema und Export nur im Repository
+def modul_lauf(code, h, **extra):
+    env = {k: v for k, v in os.environ.items() if k not in ("ALPE_DESIGN_DIR", "DBUS_SESSION_BUS_ADDRESS")}
+    env.update(HOME=h, XDG_CONFIG_HOME=os.path.join(h, ".config"), XDG_DATA_HOME=os.path.join(h, ".local", "share"),
+               XDG_DATA_DIRS=os.path.join(h, "sys"), PATH=fallen + ":" + os.environ.get("PATH", ""), **extra)
+    vorspann = ("import importlib.util, sys\nspec = importlib.util.spec_from_file_location('design', %r)\n"
+                "m = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(m)\n" % TOOL)
+    return subprocess.run([sys.executable, "-c", vorspann + code], env=env, capture_output=True, text=True)
+
+
+ih = home("symbole")
+quelle_sym = os.path.join(ih, "design")
+write(os.path.join(quelle_sym, "settings.json"), {"iconThemeDark": "kora", "iconTheme": "System Default"})
+out = modul_lauf("print(m.missing_icon_themes(%r))" % quelle_sym, ih)
+check(out.stdout.strip() == "['kora']", "E4.12b: kora fehlt – genannt\n%s %s" % (out.stdout, out.stderr[-300:]))
+write(os.path.join(ih, "sys", "icons", "kora", "index.theme"), "[Icon Theme]\nName=kora\nInherits=breeze,hicolor\n")
+out = modul_lauf("print(m.missing_icon_themes(%r))" % quelle_sym, ih)
+check(out.stdout.strip() == "['breeze']", "E4.12b: kora da, aber breeze (Inherits) fehlt – breeze genannt, hicolor nie\n%s" % out.stdout)
+write(os.path.join(ih, ".local", "share", "icons", "breeze", "index.theme"), "[Icon Theme]\nName=Breeze\n")
+out = modul_lauf("print(m.missing_icon_themes(%r))" % quelle_sym, ih)
+check(out.stdout.strip() == "[]", "E4.12b: kora und breeze da (auch unter XDG_DATA_HOME) – nichts genannt\n%s" % out.stdout)
+os.remove(os.path.join(ih, ".local", "share", "icons", "breeze", "index.theme"))
+out = modul_lauf("m.icon_theme_hints(%r)" % quelle_sym, ih)
+check("Symbolthema «breeze» ist hier nicht installiert" in out.stdout and "breeze-icon-theme (Fedora)" in out.stdout,
+      "E4.12b: Hinweis mit Paketname\n%s" % out.stdout)
+check("icon_theme_hints(source)" in quelle.split("\ndef apply(", 1)[1].split("\ndef ", 1)[0],
+      "E4.12b: apply gibt den Hinweis nach dem Einspielen")
+
+# Export nur im Repository: Kopie von design.py in einem Baum ohne .git, ohne ALPE_DESIGN_DIR – Abbruch, nichts geschrieben
+paket = os.path.join(tmp, "paket", "share", "alpe")
+os.makedirs(os.path.join(paket, "tools"))
+with open(TOOL, encoding="utf-8") as handle:
+    write(os.path.join(paket, "tools", "design.py"), handle.read())
+ph = home("paket-heim")
+env = {k: v for k, v in os.environ.items() if k not in ("ALPE_DESIGN_DIR", "DBUS_SESSION_BUS_ADDRESS")}
+env.update(HOME=ph, XDG_CONFIG_HOME=os.path.join(ph, ".config"), PATH=fallen + ":" + os.environ.get("PATH", ""))
+out = subprocess.run([sys.executable, os.path.join(paket, "tools", "design.py"), "export", "--bilder", "nein"],
+                     env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+check(out.returncode == 1 and "nur im Repository" in out.stdout and not os.path.exists(os.path.join(paket, "design")),
+      "E4.12b: export ausserhalb des Repositorys: Abbruch, rc 1, nichts geschrieben\n%s" % out.stdout)
+os.makedirs(os.path.join(paket, ".git"))
+out = subprocess.run([sys.executable, os.path.join(paket, "tools", "design.py"), "export", "--bilder", "nein"],
+                     env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+check("nur im Repository" not in out.stdout, "E4.12b: export im Repository (mit .git) läuft wie bisher\n%s" % out.stdout[-300:])
+
 print("\nalle Prüfungen bestanden" if failures == 0 else f"\n{failures} FEHLER")
 sys.exit(1 if failures else 0)
