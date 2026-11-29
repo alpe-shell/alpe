@@ -11,6 +11,8 @@
 #
 # Technisch: plasma-plasmashell.service wird maskiert (Plasma startet seine Dienste über systemd)
 # und alpe.service eingeschaltet (gehört zur grafischen Sitzung). «aus» nimmt beides zurück.
+# «ein» legt dazu den Drop-in alpe.service.d/kde.conf an (QT_QPA_PLATFORMTHEME=kde, nur unter KDE richtig),
+# «aus» entfernt ihn wieder.
 set -uo pipefail
 # Fremde Programme über Variablen (Tests setzen Attrappen ein; E4.12a, Muster tests/data/kwinstub)
 SYSTEMCTL="${ALPE_SYSTEMCTL:-systemctl}"
@@ -48,6 +50,35 @@ zu_plasma() {
 ohne_umzug() { [ ! -f "$CONFIG/alpe/settings.json" ] && [ -f "$CONFIG/dms/settings.json" ]; }
 # alpe-namen-ausnahme: umzug-ende
 
+# E4.12c (Plan 2.2, 7.2 Schritt 7, 0.8 Nr. 150 (7)): Unter KDE braucht Alpe QT_QPA_PLATFORMTHEME=kde (KDE-Dialoge und
+# -Farben; 1.0 setzte es im Drop-in kwin.conf von dms.service). Nicht im Paket, weil es unter Hyprland falsch wäre.
+# Eine kde.conf mit anderem Inhalt gehört nicht diesem Skript: sie wird weder überschrieben noch entfernt, nur genannt.
+DROPIN="$CONFIG/systemd/user/alpe.service.d/kde.conf"
+DROPIN_INHALT="# Angelegt von «alpe kde ein», entfernt von «alpe kde aus» (Alpe, Plan 2.2)
+[Service]
+Environment=QT_QPA_PLATFORMTHEME=kde"
+dropin_unser() { [ -f "$DROPIN" ] && [ "$(cat "$DROPIN")" = "$DROPIN_INHALT" ]; }
+dropin_anlegen() {
+    if dropin_unser; then return 0; fi
+    if [ -e "$DROPIN" ] || [ -L "$DROPIN" ]; then
+        say "bleibt: ${DROPIN/#"$HOME"/\~} mit eigenem Inhalt (QT_QPA_PLATFORMTHEME=kde bitte selbst prüfen)"
+        return 0
+    fi
+    mkdir -p "$(dirname "$DROPIN")" && printf '%s\n' "$DROPIN_INHALT" >"$DROPIN" || { say "Drop-in ${DROPIN/#"$HOME"/\~} nicht angelegt"; return 1; }
+    say "Drop-in angelegt: ${DROPIN/#"$HOME"/\~} (QT_QPA_PLATFORMTHEME=kde)"
+    sc daemon-reload >/dev/null 2>&1
+}
+dropin_entfernen() {
+    if dropin_unser; then
+        rm -f "$DROPIN" && say "Drop-in entfernt: ${DROPIN/#"$HOME"/\~}"
+        rmdir "$(dirname "$DROPIN")" 2>/dev/null
+        sc daemon-reload >/dev/null 2>&1
+    elif [ -e "$DROPIN" ] || [ -L "$DROPIN" ]; then
+        say "bleibt: ${DROPIN/#"$HOME"/\~} mit eigenem Inhalt – nicht von «alpe kde ein»"
+    fi
+    return 0
+}
+
 case "${1:-status}" in
 status)
     if masked && enabled; then say "Alpe stellt die Oberfläche (plasmashell abgeschaltet, alpe.service an)."
@@ -67,6 +98,8 @@ ein)
     if sc is-enabled --quiet dms.service 2>/dev/null; then
         sc disable dms.service >/dev/null 2>&1 && say "dms.service (Alpe 1.0) ausgeschaltet"
     fi
+    # vor enable und start, damit schon der erste Start ihn hat (daemon-reload in dropin_anlegen)
+    dropin_anlegen
     sc enable alpe.service >/dev/null 2>&1 && say "alpe.service eingeschaltet"
     if [ "${2:-}" = "--jetzt" ]; then
         sc stop plasma-plasmashell.service 2>/dev/null
@@ -84,6 +117,7 @@ aus)
     if sc is-enabled --quiet dms.service 2>/dev/null; then
         sc disable dms.service >/dev/null 2>&1 && say "dms.service (Alpe 1.0) ausgeschaltet"
     fi
+    dropin_entfernen
     if [ "${2:-}" = "--jetzt" ]; then
         zu_plasma
     else

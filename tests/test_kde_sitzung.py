@@ -13,6 +13,8 @@ Geprüft: alpe.service statt der Unit von 1.0; «ein» schaltet die Unit von 1.0
 Einstellungen von 1.0 nicht übernommen sind (Haken wie «alpe start», E4.3); «aus --jetzt» und «plasma-jetzt» halten
 Alpe (und die Unit von 1.0) an und starten erst danach plasmashell, in einer Unit über systemd-run (ein Terminal aus dem
 Starter von Alpe endet mit alpe.service); ohne systemd-run dieselbe Reihenfolge direkt; vollständige Hilfe.
+E4.12c (Plan 2.2, 0.8 Nr. 150 (7)): «ein» legt alpe.service.d/kde.conf mit QT_QPA_PLATFORMTHEME=kde an (vor enable,
+mit daemon-reload), «aus» entfernt ihn; eine kde.conf mit anderem Inhalt bleibt unberührt.
 """
 import os
 import re
@@ -79,6 +81,11 @@ try:
                  ALPE_SYSTEMCTL=os.path.join(stubs, "systemctl"), ALPE_KREADCONFIG=os.path.join(stubs, "kreadconfig6"),
                  ALPE_SYSTEMD_RUN=os.path.join(stubs, "systemd-run"))
     sc = "systemctl --user "
+    dropin = os.path.join(heim, ".config", "systemd", "user", "alpe.service.d", "kde.conf")
+
+    def lies(pfad):
+        # fehlt die Datei: None (die Prüfung wird rot), kein Abbruch des Tests
+        return open(pfad, encoding="utf-8").read() if os.path.isfile(pfad) else None
 
     def sitzung(*args, **extra):
         if os.path.exists(liste):
@@ -114,6 +121,7 @@ try:
     check(aus.returncode == 1 and "zuerst «alpe umzug»" in aus.stdout
           and not [a for a in aufrufe if re.search(r" (mask|enable|disable|stop|start) ", a)],
           "ein mit Einstellungen von 1.0 und ohne ~/.config/alpe/settings.json: Abbruch, nichts umgeschaltet", [aus.stdout, aufrufe])
+    check(not os.path.exists(os.path.dirname(dropin)), "E4.12c: ein mit Abbruch legt keinen Drop-in an")
     open(os.path.join(heim, ".config", "alpe", "settings.json"), "w").write("{}\n")
 
     # ein: plasmashell maskiert, Unit von 1.0 aus (nur wenn an), alpe.service an
@@ -122,9 +130,18 @@ try:
     check(aus.returncode == 0 and sc + "mask plasma-plasmashell.service" in aufrufe and sc + "disable dms.service" in aufrufe
           and sc + "enable alpe.service" in aufrufe and not [a for a in aufrufe if " start " in a or " stop " in a],
           "ein: plasmashell maskiert, Unit von 1.0 ausgeschaltet (Plan 6.2), alpe.service eingeschaltet", aufrufe)
+    dropin_text = lies(dropin) or ""
+    check("[Service]\nEnvironment=QT_QPA_PLATFORMTHEME=kde\n" in dropin_text and "Drop-in angelegt" in aus.stdout
+          and sc + "daemon-reload" in aufrufe and sc + "enable alpe.service" in aufrufe
+          and aufrufe.index(sc + "daemon-reload") < aufrufe.index(sc + "enable alpe.service"),
+          "E4.12c: ein legt alpe.service.d/kde.conf mit QT_QPA_PLATFORMTHEME=kde an, daemon-reload vor enable",
+          [dropin_text, aufrufe])
     aus, aufrufe = sitzung("ein")
     check(aus.returncode == 0 and sc + "disable dms.service" not in aufrufe and sc + "enable alpe.service" in aufrufe,
           "ein ohne eingeschaltete Unit von 1.0: kein disable dafür", aufrufe)
+    check(dropin_text and lies(dropin) == dropin_text and sc + "daemon-reload" not in aufrufe
+          and "Drop-in" not in aus.stdout,
+          "E4.12c: ein mit vorhandenem eigenem Drop-in: unverändert, kein daemon-reload", [aus.stdout, aufrufe])
     # alpe-namen-ausnahme: umzug-ende
     aus, aufrufe = sitzung("ein", "--jetzt")
     check(aus.returncode == 0 and aufrufe[-2:] == [sc + "stop plasma-plasmashell.service", sc + "start alpe.service"],
@@ -135,6 +152,21 @@ try:
     check(aus.returncode == 0 and sc + "unmask plasma-plasmashell.service" in aufrufe and sc + "disable alpe.service" in aufrufe
           and not [a for a in aufrufe if " stop " in a or " start " in a or a.startswith("systemd-run")],
           "aus: plasmashell zugelassen, alpe.service aus, nichts angehalten oder gestartet", aufrufe)
+    check(not os.path.lexists(dropin) and not os.path.exists(os.path.dirname(dropin)) and "Drop-in entfernt" in aus.stdout
+          and sc + "daemon-reload" in aufrufe,
+          "E4.12c: aus entfernt kde.conf (und den leeren Ordner alpe.service.d), daemon-reload", [aus.stdout, aufrufe])
+    # Eine kde.conf mit anderem Inhalt (etwa von Hand oder aus dem Umzug mit weiteren Zeilen) bleibt bei ein und aus
+    fremd = "[Service]\nEnvironment=QT_QPA_PLATFORMTHEME=kde QT_STYLE_OVERRIDE=Breeze\n"
+    os.makedirs(os.path.dirname(dropin), exist_ok=True)
+    open(dropin, "w", encoding="utf-8").write(fremd)
+    aus, aufrufe = sitzung("ein")
+    check(aus.returncode == 0 and lies(dropin) == fremd and "eigenem Inhalt" in aus.stdout,
+          "E4.12c: ein lässt eine kde.conf mit anderem Inhalt stehen und nennt sie", aus.stdout)
+    aus, aufrufe = sitzung("aus")
+    check(aus.returncode == 0 and lies(dropin) == fremd and "eigenem Inhalt" in aus.stdout
+          and sc + "daemon-reload" not in aufrufe,
+          "E4.12c: aus lässt eine kde.conf mit anderem Inhalt stehen und nennt sie", [aus.stdout, aufrufe])
+    shutil.rmtree(os.path.dirname(dropin))
     # Nachbesserung 1: «aus» schaltet wie vor E4.12a auch die Unit von 1.0 ab, wenn sie an ist (Plan 6.2)
     # alpe-namen-ausnahme: umzug-ende
     aus, aufrufe = sitzung("aus", ATTRAPPE_ALT_AN="0")
