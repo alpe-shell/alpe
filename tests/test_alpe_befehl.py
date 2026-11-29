@@ -23,6 +23,7 @@ neu an und nennt die ausgelassenen Pfade (E4.8d, Plan 0.8 Nr. 57). «alpe start�
 import hashlib
 import io
 import os
+import re
 import tarfile
 import shutil
 import subprocess
@@ -71,13 +72,16 @@ try:
                          '*is-enabled*) exit "${ATTRAPPE_AN:-0}" ;;\n'
                          'esac\n')
     # pacman: «-Q dux-shell» nach ATTRAPPE_DUX (0 = installiert, Vorgabe 1); pgrep nach ATTRAPPE_PGREP (Vorgabe 1)
-    antwort_pacman = 'case "$*" in *"-Q dux-shell"*) exit "${ATTRAPPE_DUX:-1}" ;; esac\n'
+    antwort_pacman = ('case "$*" in *"-Q dux-shell"*) exit "${ATTRAPPE_DUX:-1}" ;; *"-Q dux-gop"*) exit "${ATTRAPPE_GOP:-1}" ;; '
+                      'esac\n')
+    # rpm: «-q PAKET» ist installiert, wenn PAKET in ATTRAPPE_RPM_ALT steht (Leerzeichen-Liste)
+    antwort_rpm = 'case " ${ATTRAPPE_RPM_ALT-} " in *" $2 "*) exit 0 ;; esac\nexit 1\n'
     antwort_pgrep = 'exit "${ATTRAPPE_PGREP:-1}"\n'
     # alpe-namen-ausnahme: umzug-ende
-    for name in ("systemctl", "journalctl", "loginctl", "alpe-dienst", "pacman", "pgrep"):
+    for name in ("systemctl", "journalctl", "loginctl", "alpe-dienst", "pacman", "pgrep", "rpm"):
         skript(os.path.join(stubs, name),
                'echo "%s $*" >> "%s"\n' % (name, liste)
-               + {"systemctl": antwort_systemctl, "pacman": antwort_pacman, "pgrep": antwort_pgrep}.get(name, "")
+               + {"systemctl": antwort_systemctl, "pacman": antwort_pacman, "pgrep": antwort_pgrep, "rpm": antwort_rpm}.get(name, "")
                + "exit 0\n")
     # alpe-namen-ausnahme: umzug-ende – Falle unter dem Namen des Dienstes von 1.0
     for name in ("systemctl", "journalctl", "loginctl", "qdbus6", "pacman", "dnf", "sudo", "alpe-dienst", "dms", "pgrep", "rpm"):
@@ -283,12 +287,23 @@ try:
           "doctor dienst: Unit läuft, Dienst = Oberfläche (Pfad über shell-path), kein Hinweis auf 1.0", [aus.stdout, aufrufe])
     aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", ATTRAPPE_VERSION="1.0.9")
     check("Dienst: alpe-dienst 1.0.9, Oberfläche: 1.1" in aus.stdout, "doctor dienst: verschiedene Stände genannt", aus.stdout)
-    # alpe-namen-ausnahme: umzug-ende – Paket von 1.0
-    aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", ATTRAPPE_ALT="0", ATTRAPPE_DUX="0")
-    check("Alpe 1.0 läuft noch" in aus.stdout and "Paket dux-shell (Alpe 1.0) ist noch installiert" in aus.stdout
-          and not [a for a in aufrufe if a.startswith("pacman") and "-Q dux-shell" not in a],
-          "doctor dienst: laufende Unit und Paket von 1.0 genannt (pacman nur abgefragt)", [aus.stdout, aufrufe])
+    # alpe-namen-ausnahme: umzug-ende – Pakete von 1.0 (Plan 7.2 Schritt 9)
+    aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", ATTRAPPE_ALT="0", ATTRAPPE_DUX="0", ATTRAPPE_GOP="0")
+    check("Alpe 1.0 läuft noch" in aus.stdout and "Pakete von Alpe 1.0 noch installiert: dux-shell dux-gop" in aus.stdout
+          and "zuerst zeigen: pacman -Rs --print dux-shell dux-gop" in aus.stdout
+          and [a for a in aufrufe if a.startswith("pacman")] == ["pacman -Q dux-shell", "pacman -Q dux-gop"],
+          "doctor dienst: laufende Unit und Pakete von 1.0 (Arch) genannt, pacman nur abgefragt", [aus.stdout, aufrufe])
+    aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", ALPE_PACMAN=os.path.join(tmp, "kein-pacman"),
+                          ALPE_RPM=os.path.join(stubs, "rpm"), ATTRAPPE_RPM_ALT="dms dgop")
+    check("Pakete von Alpe 1.0 noch installiert: dms dgop" in aus.stdout and "dnf remove --assumeno dms dgop" in aus.stdout
+          and [a for a in aufrufe if a.startswith("rpm")] == ["rpm -q dms", "rpm -q dms-shell", "rpm -q dms-cli", "rpm -q dgop"],
+          "doctor dienst: Pakete von 1.0 unter Fedora (rpm) nach 7.2 Schritt 9", [aus.stdout, aufrufe])
     # alpe-namen-ausnahme: umzug-ende
+    # Muster für «Shell läuft ausserhalb der Unit» trifft die Befehlszeile von «alpe start» (Nachbesserung 1)
+    muster = re.search(r"\"\$PGREP\" -u \"\$USER\" -f '([^']+)'", text).group(1)
+    check(re.search(muster, "/usr/bin/alpe-dienst -c /usr/share/alpe/shell run --session")
+          and re.search(muster, "/usr/bin/alpe-dienst run") and not re.search(muster, "/usr/bin/alpe-dienst shell-path"),
+          "doctor dienst: pgrep-Muster trifft «alpe-dienst -c PFAD run» und «alpe-dienst run», nicht andere Befehle", muster)
     aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="inactive", ATTRAPPE_PGREP="0")
     check("Shell läuft (nicht als Dienst; alpe.service: inactive)" in aus.stdout, "doctor dienst: Shell ausserhalb der Unit", aus.stdout)
     aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="failed", ATTRAPPE_AN="1")

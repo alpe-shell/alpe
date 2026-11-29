@@ -95,7 +95,7 @@ cmd_ram() {
     done
     printf '%-40s %6d MB\n' "zusammen (PSS)" "$((total / 1024))"
     if [ -n "${arena:-}" ]; then say "Speicher-Arenen begrenzt (MALLOC_ARENA_MAX) – aktiv"
-    else say "Speicher-Arenen nicht begrenzt – nach install.sh und «alpe restart» aktiv"; fi
+    else say "Speicher-Arenen nicht begrenzt – MALLOC_ARENA_MAX setzt alpe.service, aktiv nach «alpe restart»"; fi
 }
 
 # MacBook (Asahi) und andere Laptops: Ladegrenze und Zuklappen
@@ -131,17 +131,23 @@ doctor_dienst() {
         active) ok "alpe.service läuft" ;;
         "") warn "Zustand von alpe.service nicht lesbar (Benutzerbus?)" ;;
         *)
-            if "$PGREP" -u "$USER" -f 'alpe-dienst run' >/dev/null 2>&1; then ok "Shell läuft (nicht als Dienst; alpe.service: $state)"
+            # «alpe start» ruft «alpe-dienst -c PFAD run …» auf – Optionen zwischen Programm und «run» (Nachbesserung 1)
+            if "$PGREP" -u "$USER" -f 'alpe-dienst( [^ ]+)* run( |$)' >/dev/null 2>&1; then ok "Shell läuft (nicht als Dienst; alpe.service: $state)"
             else bad "Shell läuft nicht (alpe.service: $state) – alpe restart"; fi ;;
     esac
     if "$SYSTEMCTL" --user is-enabled --quiet alpe.service 2>/dev/null; then ok "alpe.service startet mit der Sitzung"
     else warn "alpe.service ist nicht eingeschaltet (KDE: alpe kde ein, Hyprland: alpe-dienst systemd enable)"; fi
     # Alpe 1.0 (bis Umzug-Ende)
     "$SYSTEMCTL" --user is-active --quiet dms.service 2>/dev/null && warn "Alpe 1.0 läuft noch (dms.service) – zuerst alpe umzug"
+    # Pakete von 1.0 wie Plan 7.2 Schritt 9: Arch dux-shell und dux-gop, Fedora dms, dms-shell, dms-cli, dgop; nur
+    # abfragen, zum Entfernen erst zeigen lassen (Nachbesserung 1)
+    local alt_pakete=() p
     if command -v "$PACMAN" >/dev/null 2>&1; then
-        "$PACMAN" -Q dux-shell >/dev/null 2>&1 && warn "Paket dux-shell (Alpe 1.0) ist noch installiert – nach dem Umzug selbst entfernen: sudo pacman -Rns dux-shell"
+        for p in dux-shell dux-gop; do "$PACMAN" -Q "$p" >/dev/null 2>&1 && alt_pakete+=("$p"); done
+        [ "${#alt_pakete[@]}" -gt 0 ] && warn "Pakete von Alpe 1.0 noch installiert: ${alt_pakete[*]} – nach dem Umzug zuerst zeigen: pacman -Rs --print ${alt_pakete[*]}, dann selbst: sudo pacman -Rns ${alt_pakete[*]}"
     elif command -v "$RPM" >/dev/null 2>&1; then
-        "$RPM" -q dux-shell >/dev/null 2>&1 && warn "Paket dux-shell (Alpe 1.0) ist noch installiert – nach dem Umzug selbst entfernen: sudo dnf remove dux-shell"
+        for p in dms dms-shell dms-cli dgop; do "$RPM" -q "$p" >/dev/null 2>&1 && alt_pakete+=("$p"); done
+        [ "${#alt_pakete[@]}" -gt 0 ] && warn "Pakete von Alpe 1.0 noch installiert: ${alt_pakete[*]} – nach dem Umzug zuerst zeigen: dnf remove --assumeno ${alt_pakete[*]}, dann selbst: sudo dnf remove ${alt_pakete[*]}"
     fi
     if b="$(backend)"; then
         v="$("$b" version 2>/dev/null | head -1)"
