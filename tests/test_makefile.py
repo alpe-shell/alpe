@@ -195,6 +195,13 @@ try:
     # E4.11 (Auflage zu E4.7): scheitert ein Schritt vor dem Sperrpaket (hier: eine Datei, wo «install -d» den Ordner
     # share/alpe/assets anlegen will), bleibt die alte Kopie ganz erhalten – gelöscht wird sie erst direkt vor dem
     # Installieren des neuen Pakets
+    # die Kopie ohne Marke frisch anlegen (gegen einen alten Stand hat der Fall davor sie schon ersetzt)
+    shutil.rmtree(alt_sperr)
+    os.makedirs(os.path.join(alt_sperr, "contents", "lockscreen"))
+    for name, inhalt in (("metadata.json", '{"KPlugin": {"Id": "org.alpe.desktop", "Version": "1.0"}}\n'),
+                         ("contents/lockscreen/Alt.qml", "// aus 1.0\n")):
+        with open(os.path.join(alt_sperr, name), "w", encoding="utf-8") as handle:
+            handle.write(inhalt)
     alt_dateien = sorted(os.path.relpath(os.path.join(d, f), alt_sperr) for d, _, fs in os.walk(alt_sperr) for f in fs)
     hindernis = os.path.join(alt_wurzel, "usr", "share", "alpe", "assets")
     os.makedirs(os.path.dirname(hindernis), exist_ok=True)
