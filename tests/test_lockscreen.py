@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Alpe: tools/lockscreen.sh – fremde Programme über Variablen (E4.11-0), Sicherung des Layouts (E4.8c).
+"""Alpe: tools/lockscreen.sh – fremde Programme über Variablen (E4.11-0), Sicherung des Layouts (E4.8c, E4.8c-2).
 
     python3 tests/test_lockscreen.py
 
@@ -12,9 +12,11 @@ festen Pfaden (dort hilft keine Falle); die Läufe, die ihn starten, laufen daru
 ALPE_GREETER vor der Suche mit «return 1» endet (statische Prüfung, auch ohne echten Greeter trennscharf; sonst rot,
 ohne Lauf). Das Verhalten bleibt dasselbe wie vorher (E4.11-0 ändert nur den Weg zu den Programmen).
 
-E4.8c (Plan 0.8 Nr. 57): «hyprlock DATEI» legt ~/.cache/alpe/layout.vorher.json nur an, wenn es sie noch nicht gibt
-(auch nicht als Verweis); ein zweiter Aufruf lässt sie bytegleich und sagt das. (Die Wartungsseite löscht beim Leeren
-des Caches auch diese Datei – offen, nicht Teil dieses Tests.)
+E4.8c (Plan 0.8 Nr. 57): «hyprlock DATEI» legt layout.vorher.json nur an, wenn es sie noch nicht gibt (auch nicht als
+Verweis); ein zweiter Aufruf lässt sie bytegleich und sagt das. E4.8c-2 (Nr. 149 (4)): sie liegt unter
+~/.local/state/alpe; eine am alten Ort ~/.cache/alpe wird beim ersten Lauf kopiert (nie verschoben); ein abweichendes
+Layout kommt in layout.vorher-<Zeitstempel>.json. (Die Wartungsseite leert ~/.cache/alpe weiter ganz – die alte Sicherung
+dort ist bis zur ersten Übernahme ungeschützt, offen, nicht Teil dieses Tests.)
 
 E4.11 (Plan 0.8 Nr. 86, Variante A): «install» kopiert nichts mehr nach ~/.local/share/plasma/shells; das Sperrpaket
 kommt aus XDG_DATA_DIRS (hier ein Temp-Baum als «/usr/share»), ohne es brechen «install» und «use alpe» ab. Eine

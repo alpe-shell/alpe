@@ -254,8 +254,7 @@ rmdir "$CONFIG/systemd/user/dms.service.d" 2>/dev/null
 # ausser alpe.service nichts die Unit mehr will und sie entweder nur ein mitgeliefertes Ziel verdeckt (Ordner wie
 # packagedHyprlandSessionTargetDirs im Dienst; Tests setzen ALPE_SYSTEMD_PAKETORDNER) oder keine eigene Hyprland-Datei
 # sie mehr startet (eine hyprland.lua, wie sie der Dienst früher mit «setup» schrieb, tut das und bleibt liegen). Der
-# leere Ordner .wants geht
-# mit. Sonst bleibt beides und wird genannt.
+# leere Ordner .wants geht mit. Sonst bleibt beides und wird genannt.
 ziel="$CONFIG/systemd/user/hyprland-session.target"
 mitgeliefert=0
 IFS=: read -ra paketordner <<<"${ALPE_SYSTEMD_PAKETORDNER:-/usr/lib/systemd/user:/usr/local/lib/systemd/user}"

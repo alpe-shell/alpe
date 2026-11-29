@@ -431,7 +431,8 @@ try:
     aus, aufrufe = entfernen("--ja")
     check(os.path.isfile(ziel) and not os.path.lexists(ziel + ".wants") and "nicht die Fassung von Alpe" in aus.stdout,
           "E4.15c: eigene Fassung des Ziels bleibt, das leere .wants geht", aus.stdout[-500:])
-    # Nachbesserung 1: Startet eine eigene Hyprland-Datei das Ziel (die hyprland.lua von «alpe-dienst setup», hier als
+    # Nachbesserung 1: Startet eine eigene Hyprland-Datei das Ziel (eine hyprland.lua, wie sie der Dienst früher mit
+    # «setup» schrieb – den Befehl gibt es seit C4 nicht mehr –, hier als
     # Verweis in einen Dotfiles-Ordner) und liefert Hyprland keines mit, bleibt es; liefert Hyprland eines mit, geht es
     dotfiles = os.path.join(tmp, "dotfiles", "hyprland.lua")
     schreiben(dotfiles, 'hl.exec_cmd("systemctl --user start hyprland-session.target")\n')

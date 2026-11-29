@@ -333,8 +333,11 @@ try:
     shutil.rmtree(os.path.join(heim, ".local", "share", "plasma"))
     shutil.rmtree(os.path.join(heim, ".config", "systemd"))
     # Rümpfe von doctor und den Funktionen, die es aufruft (Auflage der Prüfung zu E4.14a N1: auch cmd_ram)
-    rumpf = "".join(text.split(f + "()", 1)[1].split("\n}\n", 1)[0]
-                    for f in ("cmd_doctor", "doctor_dienst", "doctor_pakete", "cmd_ram", "cmd_device") if f + "()" in text)
+    funktionen = ("cmd_doctor", "doctor_dienst", "doctor_pakete", "cmd_ram", "cmd_device")
+    # Auflage zu E4.14b: eine umbenannte oder fehlende Funktion fällt nicht still aus der Prüfung, sie ist ein FEHLER
+    fehlend = [f for f in funktionen if "\n" + f + "() {" not in text]
+    check(not fehlend, "doctor: alle geprüften Funktionen gibt es (sonst fiele ihr Rumpf still aus der Prüfung)", fehlend)
+    rumpf = "".join(text.split(f + "()", 1)[1].split("\n}\n", 1)[0] for f in funktionen if f + "()" in text)
     # alpe-namen-ausnahme: umzug-ende – Desktop-Datei von 1.0, die nicht mehr vorkommen darf
     check("dev.duxlabs.shell.desktop" not in rumpf and "backend.sh" not in rumpf and "install.sh" not in rumpf,
           "doctor: keine Prüfung auf die Desktop-Datei von 1.0, keine Verweise auf backend.sh oder install.sh")
@@ -361,6 +364,11 @@ try:
     check("kora-icon-theme aus einem fremden COPR (copr:copr.fedorainfracloud.org:jemand:ricing)" in aus.stdout
           and "breeze-icon-theme fehlt" in aus.stdout and not [a for a in aufrufe if " install" in a or " remove" in a],
           "doctor pakete (Fedora): kora aus fremdem COPR genannt (Nr. 99), fehlendes breeze, nichts installiert", [aus.stdout, aufrufe])
+    # Auflage zu E4.14b: genau das eigene COPR – ein ähnlich benanntes (…:alpe-shell:alpe-test) gilt als fremd
+    aus, aufrufe = alpe("doctor", "pakete", ATTRAPPE_RPM_ALT="kora-icon-theme breeze-icon-theme",
+                        ATTRAPPE_HERKUNFT="copr:copr.fedorainfracloud.org:alpe-shell:alpe-test", **fedora)
+    check("kora-icon-theme aus einem fremden COPR (copr:copr.fedorainfracloud.org:alpe-shell:alpe-test)" in aus.stdout,
+          "doctor pakete (Fedora): …:alpe-shell:alpe-test ist nicht das eigene COPR", aus.stdout)
     check("doctor_pakete" in text.split("cmd_doctor()", 1)[1].split("\n}\n", 1)[0], "doctor ruft den Teil «Pakete» auf")
 
     # Hilfe (Auflage der Prüfung zu E4.3): jede Zeile des Kopfs, auch «alpe entfernen» und «alpe help»
@@ -430,6 +438,44 @@ try:
           and not os.path.exists(os.path.join(konf, "alpe/umzug-1.1/fertig")),
           "restore: keine neuen Ordner oder Marken in den Sicherungen (auch nicht mit «./» im Namen)")
     check(any(n.startswith("alpe-sicherung-vor-restore-") for n in os.listdir(heim)), "restore: jetziger Stand vorher gesichert")
+
+    # E4.8d-2 (Plan 0.8 Nr. 149 (3)): auch plugins.beiseite/ und überall die Namensmuster aus 7.4 Schritt 6 – vorhandene
+    # Sicherungen bleiben bytegleich, fehlende entstehen nicht; übriger Inhalt kommt zurück
+    # alpe-namen-ausnahme: umzug-ende – Sicherungsnamen von 1.0 in den Testdaten
+    vorhanden = {
+        "alpe/plugins.beiseite/20260101-000000/alpeSport/plugin.json": "beiseite von heute\n",
+        "hypr/.alpe-backups/2026-01-01_00-00-00/hyprland.lua": "-- von heute\n",
+        "fastfetch/config.jsonc.vor-alpe": "vor alpe von heute\n",
+        "kitty/kitty.conf.bak": "bak von heute\n",
+    }
+    neu_verboten = ["alpe/plugins.beiseite/20250101-000000/neu.json", "hypr/.dms-backups/x/binds.lua",
+                    "hypr/hyprlock.conf.vor-alpe-1.1", "fastfetch/config.jsonc.vor-alpe-20250101-000000",
+                    "kitty/kitty.conf.vor-umzug", "gtk-3.0/settings.ini.dms-backup", "gtk-3.0/settings.ini.alpe-backup",
+                    "alt.bak/drin.txt"]
+    # alpe-namen-ausnahme: umzug-ende
+    for name, inhalt in vorhanden.items():
+        os.makedirs(os.path.dirname(os.path.join(konf, name)), exist_ok=True)
+        with open(os.path.join(konf, name), "w", encoding="utf-8") as handle:
+            handle.write(inhalt)
+    archiv2 = os.path.join(tmp, "sicherung-2.tar.gz")
+    with tarfile.open(archiv2, "w:gz") as tar:
+        for name in list(vorhanden) + neu_verboten + ["kitty/kitty.conf"]:
+            daten = ("aus dem archiv: %s\n" % name).encode("utf-8")
+            info = tarfile.TarInfo(".config/" + name)
+            info.size = len(daten)
+            tar.addfile(info, io.BytesIO(daten))
+    aus, aufrufe = alpe("restore", archiv2, eingabe="j\n", ALPE_DIENST=dienst)
+    geaendert = [n for n, inhalt in vorhanden.items()
+                 if not os.path.isfile(os.path.join(konf, n)) or open(os.path.join(konf, n), encoding="utf-8").read() != inhalt]
+    entstanden = [n for n in neu_verboten if os.path.lexists(os.path.join(konf, n))]
+    check(aus.returncode == 0 and not geaendert and not entstanden
+          and open(os.path.join(konf, "kitty/kitty.conf"), encoding="utf-8").read() == "aus dem archiv: kitty/kitty.conf\n",
+          "E4.8d-2: restore lässt plugins.beiseite/ und die Namensmuster aus 7.4 Schritt 6 aus (bytegleich, nichts neu), "
+          "der übrige Inhalt kommt zurück", [aus.stdout[-800:], geaendert, entstanden])
+    gezeigt = aus.stdout.split("Bleibt unberührt", 1)
+    check(len(gezeigt) == 2 and all("~/.config/" + n in gezeigt[1] for n in list(vorhanden) + neu_verboten)
+          and "~/.config/kitty/kitty.conf\n" in gezeigt[0] + "\n",
+          "E4.8d-2: restore nennt alle ausgelassenen Einträge unter «Bleibt unberührt»", aus.stdout[-1500:])
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

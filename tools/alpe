@@ -199,7 +199,8 @@ doctor_pakete() {
             fi
             herkunft="$("$DNF" repoquery --installed --qf '%{from_repo}\n' "$p" 2>/dev/null | head -1)"
             case "$p:$herkunft" in
-                kora-icon-theme:*copr*alpe-shell*alpe*|breeze-icon-theme:*) ok "$p (aus ${herkunft:-unbekannt})" ;;
+                # genau das eigene COPR (Auflage zu E4.14b: das Muster nahm auch …:alpe-shell:alpe-test an)
+                kora-icon-theme:copr:copr.fedorainfracloud.org:alpe-shell:alpe|breeze-icon-theme:*) ok "$p (aus ${herkunft:-unbekannt})" ;;
                 kora-icon-theme:*copr*) warn "$p aus einem fremden COPR ($herkunft) – nicht aus alpe-shell/alpe (Plan 0.8 Nr. 99)" ;;
                 *) ok "$p (aus ${herkunft:-unbekannt})" ;;
             esac
@@ -338,12 +339,25 @@ cmd_backup() {
 # Sicherungen unter ~/.config/alpe (relativ zu ~): restore entpackt nie darüber, auch nicht neue Dateien hinein
 # (E4.8d, Plan 0.8 Nr. 57; design.py legt design-sicherung/ an, der Umzug umzug-1.1/). Abgleich wie «tar --exclude»
 # ohne Anker: der Pfad darf nach jedem «/» eines Namens beginnen (an Grenzen der Pfadteile, auch nach «./»).
-RESTORE_SKIP=(.config/alpe/design-sicherung .config/alpe/umzug-1.1)
+# E4.8d-2 (Plan 0.8 Nr. 149 (3)): dazu plugins.beiseite/ und überall die Namensmuster aus Plan 7.4 Schritt 6 – ein
+# Pfadteil, der so heisst, lässt den ganzen Eintrag aus (wie «tar --exclude», das auch führende Ordner trifft).
+# *.vor-alpe-* umfasst *.vor-alpe-1.1 und die Sicherungen von fastfetch.py mit Zeitstempel.
+RESTORE_SKIP=(.config/alpe/design-sicherung .config/alpe/umzug-1.1 .config/alpe/plugins.beiseite)
+# alpe-namen-ausnahme: umzug-ende – Namen der Sicherungen von 1.0 (bis Umzug-Ende)
+RESTORE_SKIP_NAMEN=(.alpe-backups .dms-backups '*.vor-alpe' '*.vor-alpe-*' '*.vor-umzug' '*.bak' '*.dms-backup' '*.alpe-backup')
+# alpe-namen-ausnahme: umzug-ende
 
 restore_skipped() {
-    local name="$1" p
+    local name="$1" p teil teile=()
     for p in "${RESTORE_SKIP[@]}"; do
         case "/$name/" in */"$p"/*) return 0 ;; esac
+    done
+    IFS=/ read -ra teile <<<"$name"
+    for teil in "${teile[@]}"; do
+        for p in "${RESTORE_SKIP_NAMEN[@]}"; do
+            # shellcheck disable=SC2053
+            [[ $teil == $p ]] && return 0
+        done
     done
     return 1
 }
@@ -358,7 +372,7 @@ cmd_restore() {
     say "Enthält:"
     for name in "${shown[@]}"; do say "  ~/${name#./}"; done
     if [ ${#skipped[@]} -gt 0 ]; then
-        say "Bleibt unberührt (Sicherungen unter ~/.config/alpe werden nie überschrieben):"
+        say "Bleibt unberührt (Sicherungen werden nie überschrieben):"
         for name in "${skipped[@]}"; do say "  ~/${name#./}"; done
     fi
     say ""
@@ -366,7 +380,7 @@ cmd_restore() {
     read -r -p "Zurückspielen? [j/N] " answer
     case "$answer" in j|J|ja|Ja) ;; *) say "abgebrochen"; exit 0 ;; esac
     cmd_backup "$HOME/alpe-sicherung-vor-restore-$(date +%Y%m%d-%H%M%S).tar.gz" >/dev/null && say "jetziger Stand gesichert"
-    for p in "${RESTORE_SKIP[@]}"; do excludes+=("--exclude=$p"); done
+    for p in "${RESTORE_SKIP[@]}" "${RESTORE_SKIP_NAMEN[@]}"; do excludes+=("--exclude=$p"); done
     tar xzf "$archive" -C "$HOME" --no-anchored "${excludes[@]}" || exit 1
     say "zurückgespielt. Shell neu starten: alpe restart (KWin-Einstellungen: ab- und anmelden)"
 }
