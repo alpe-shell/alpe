@@ -279,13 +279,21 @@ hyprlock)
     sicher="${XDG_STATE_HOME:-$HOME/.local/state}/alpe"
     saved="$sicher/layout.vorher.json"
     frueher="$(dirname "$LOG")/layout.vorher.json"
+    # E4.8c-3 (Auflage zu E4.8c-2): entsteht eine nötige Sicherung nicht, Abbruch vor dem Überschreiben des Layouts –
+    # nichts geht ungesichert verloren
+    keine_sicherung() {
+        say "   FEHLER: $1 – das Layout bleibt, wie es ist (nichts übernommen)."
+        exit 1
+    }
     if [ ! -e "$saved" ] && [ ! -L "$saved" ] && [ -f "$frueher" ]; then
-        mkdir -p "$sicher" && cp -p -- "$frueher" "$saved" \
-            && say "   Sicherung vom alten Ort übernommen (kopiert, sie bleibt dort): $frueher → $saved"
+        { mkdir -p "$sicher" && cp -p -- "$frueher" "$saved"; } 2>/dev/null \
+            || keine_sicherung "Sicherung vom alten Ort $frueher nicht nach $saved kopiert"
+        say "   Sicherung vom alten Ort übernommen (kopiert, sie bleibt dort): $frueher → $saved"
     fi
     if [ -n "$old" ]; then
         if [ ! -e "$saved" ] && [ ! -L "$saved" ]; then
-            mkdir -p "$sicher"; printf '%s\n' "$old" > "$saved"
+            { mkdir -p "$sicher" && printf '%s\n' "$old" > "$saved"; } 2>/dev/null \
+                || keine_sicherung "bisheriges Layout nicht gesichert ($saved)"
             say "   bisheriges Layout gesichert: $saved"
         else
             say "   Sicherung des früheren Layouts bleibt, wie sie ist: $saved"
@@ -298,8 +306,9 @@ hyprlock)
                 neu="$basis.json"
                 n=1
                 while [ -e "$neu" ] || [ -L "$neu" ]; do neu="$basis-$n.json"; n=$((n + 1)); done
-                mkdir -p "$sicher" && (set -C; printf '%s\n' "$old" > "$neu") \
-                    && say "   jetziges Layout zusätzlich gesichert (weicht von allen Sicherungen ab): $neu"
+                { mkdir -p "$sicher" && (set -C; printf '%s\n' "$old" > "$neu"); } 2>/dev/null \
+                    || keine_sicherung "jetziges Layout nicht gesichert ($neu)"
+                say "   jetziges Layout zusätzlich gesichert (weicht von allen Sicherungen ab): $neu"
             fi
         fi
     fi

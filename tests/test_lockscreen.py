@@ -317,6 +317,35 @@ try:
     aus, aufrufe = lock("hyprlock", beispiel, ATTRAPPE_LAYOUT='{"fünftes": 5}')
     check(inhalt(gesichert) == '{"alt": 0}\n' and "vom alten Ort übernommen" not in aus.stdout and len(zeitstempel()) == 1,
           "E4.8c-2: zweiter Lauf kopiert den alten Ort nicht noch einmal", [aus.stdout, inhalt(gesichert)])
+
+    # E4.8c-3 (Auflage zu E4.8c-2): entsteht eine nötige Sicherung nicht (~/.local/state/alpe schreibgeschützt), Abbruch
+    # mit rc 1 vor dem Schreiben des Layouts – in allen drei Fällen (Zeitstempel, erste Sicherung, Übernahme aus dem Cache)
+    def ohne_schreibrecht(**extra):
+        os.chmod(sicher, 0o555)
+        try:
+            return lock("hyprlock", beispiel, **extra)
+        finally:
+            os.chmod(sicher, 0o755)
+
+    def layout_geschrieben(aufrufe):
+        return [a for a in aufrufe if "--key Layout {" in a or "--key Style" in a]
+
+    aus, aufrufe = ohne_schreibrecht(ATTRAPPE_LAYOUT='{"sechstes": 6}')
+    check(aus.returncode == 1 and "jetziges Layout nicht gesichert" in aus.stdout and not layout_geschrieben(aufrufe)
+          and len(zeitstempel()) == 1,
+          "E4.8c-3: Sicherung mit Zeitstempel scheitert: Abbruch, Layout nicht überschrieben", [aus.stdout, aufrufe])
+    os.remove(gesichert)
+    aus, aufrufe = ohne_schreibrecht(ATTRAPPE_LAYOUT='{"siebtes": 7}')
+    check(aus.returncode == 1 and "nicht" in aus.stdout and not layout_geschrieben(aufrufe) and not os.path.exists(gesichert),
+          "E4.8c-3: erste Sicherung (bzw. Übernahme aus dem Cache) scheitert: Abbruch, Layout nicht überschrieben",
+          [aus.stdout, aufrufe])
+    os.remove(cache_alt)
+    aus, aufrufe = ohne_schreibrecht(ATTRAPPE_LAYOUT='{"achtes": 8}')
+    check(aus.returncode == 1 and "bisheriges Layout nicht gesichert" in aus.stdout and not layout_geschrieben(aufrufe),
+          "E4.8c-3: erste Sicherung scheitert: Abbruch, Layout nicht überschrieben", [aus.stdout, aufrufe])
+    aus, aufrufe = lock("hyprlock", beispiel, ATTRAPPE_LAYOUT='{"achtes": 8}')
+    check(aus.returncode == 0 and inhalt(gesichert) == '{"achtes": 8}\n' and len(layout_geschrieben(aufrufe)) == 2,
+          "E4.8c-3: mit Schreibrecht wieder wie bisher", [aus.stdout, aufrufe])
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 
