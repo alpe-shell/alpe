@@ -104,7 +104,7 @@ cmd_ram() {
     done
     printf '%-40s %6d MB\n' "zusammen (PSS)" "$((total / 1024))"
     if [ -n "${arena:-}" ]; then say "Speicher-Arenen begrenzt (MALLOC_ARENA_MAX) – aktiv"
-    else say "Speicher-Arenen nicht begrenzt – MALLOC_ARENA_MAX setzt alpe.service, aktiv nach «alpe restart»"; fi
+    else say "Speicher-Arenen nicht begrenzt – MALLOC_ARENA_MAX setzt alpe.service; gilt nur, wenn die Shell über die Unit läuft (alpe doctor dienst)"; fi
 }
 
 # MacBook (Asahi) und andere Laptops: Ladegrenze und Zuklappen
@@ -393,7 +393,7 @@ cmd_update() {
         exit 1
     fi
     case "$ALPE_DIR" in
-    "$HOME"/*/share/alpe)
+    "$HOME"/*)
         say "Weg ohne Paket ($ALPE_DIR): «alpe update» kommt dafür erst mit F2. Bis dahin im Repository: git pull,"
         say "systemctl --user stop alpe.service, make build install PREFIX=~/.local, systemctl --user start alpe.service"
         say "(make install schreibt in den Baum, aus dem die Shell läuft)."

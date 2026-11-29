@@ -97,7 +97,7 @@ Item {
             SettingsNoteRow {
                 visible: root.info !== null && root.info.arenaLimited === false
                 noteIconName: "info"
-                text: "Speicher-Arenen nicht begrenzt: alpe.service setzt MALLOC_ARENA_MAX=2 – läuft die Shell ausserhalb der Unit, startet «alpe restart» sie dort. Das hält RSS bei vielen Zeichen-Threads tiefer."
+                text: "Speicher-Arenen nicht begrenzt: alpe.service setzt MALLOC_ARENA_MAX=2 – das gilt nur, wenn die Shell über alpe.service läuft (alpe doctor dienst). Das hält RSS bei vielen Zeichen-Threads tiefer."
             }
 
             SettingsRow {

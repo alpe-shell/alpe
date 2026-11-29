@@ -3,6 +3,11 @@
 Wie Alpe aufgebaut ist und wie die einzelnen Teile arbeiten. Für Installation und Überblick siehe das
 [README](../README.md).
 
+Hinweis zum Stand (Phase A von 1.1): Die Abschnitte «Aufbau in drei Schichten», «Ein weiterer Rechner», «Unterbau» und
+«Neue Version des Ursprungsprojekts» beschreiben noch den Weg von 1.0 (`~/alpe`, `bootstrap.sh`, `backend.sh`); sie werden
+mit dem neuen Installer (F2) und der Doku (G1) nachgeführt. Die Befehle `bash ~/alpe/tools/…` gelten für eine Kopie des
+Repositorys unter `~/alpe`; aus dem Paket heissen die Werkzeuge `/usr/share/alpe/tools/…` (oder `alpe …`).
+
 ## Befehl `alpe`
 
 `install.sh` legt `~/.local/bin/alpe` an. Eigene Befehle: `alpe version [--short]`, `alpe doctor`, `alpe ram`,
@@ -290,7 +295,7 @@ mit Pfeilknopf. Stil «slab»: Stunden und Minuten übereinander in Alfa Slab On
 braucht nur QtQuick; fehlt Plasmas Tastaturmodul, entfällt nur der Hinweis zur Feststelltaste.
 
     bash ~/alpe/tools/lockscreen.sh status
-    bash ~/alpe/tools/lockscreen.sh install   # kopieren, 5 s im Testmodus laden, dann einschalten
+    bash ~/alpe/tools/lockscreen.sh install   # das Paket 5 s im Testmodus laden, dann einschalten (kopiert nichts)
     bash ~/alpe/tools/lockscreen.sh use kde   # zurück zu KDEs Design
     bash ~/alpe/tools/lockscreen.sh repair    # nur einen ungültigen Eintrag entfernen
 
