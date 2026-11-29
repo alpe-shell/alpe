@@ -8,8 +8,10 @@ Pfade ins Home entstehen erst zur Laufzeit aus dem Temp-HOME.
 
 Dazu:
 - heim_pruefen(): bricht den ganzen Test ab (Rückgabewert 2), wenn ein HOME nicht unter einem Temp-Ordner liegt oder
-  das echte Home des Benutzers ist bzw. darin liegt (Auftrag vom 04.12.2026). Jeder Lauf des Umzugs prüft das als
-  Erstes (lauf() in tests/test_umzug.py).
+  das echte Home des Benutzers ist bzw. darin liegt (Auftrag vom 04.12.2026). tests/test_umzug.py prüft so als Erstes
+  sein eigenes HOME; neues_heim(), umgebung() und baue_*() prüfen zusätzlich jedes HOME, das sie anlegen oder weitergeben.
+- attrappen_anlegen(): Attrappen fremder Programme für die ALPE_*-Variablen (Muster tests/data/kwinstub): jeder Aufruf
+  steht im Protokoll; Ausgabe und Rückgabewert über ATTRAPPE_<NAME>_AUSGABE und ATTRAPPE_<NAME>_RC.
 - SCHUTZ_NAMEN: die Namen der Schutzliste aus Plan 7.10, wie der Plan sie nennt – die Erwartung der Tests; die
   Schutzliste selbst steht an einer Stelle im Werkzeug (tools/umzug.py, ab F1.1).
 - stand() und unterschiede(): Stand eines Baums je Eintrag mit Art, sha256 (Dateien) bzw. Ziel (Verweise), Inode,
@@ -98,6 +100,30 @@ def umgebung(heim, desktop, pfad_vorne=(), extra=None):
     return env
 
 
+# Attrappen: Name des Programms → ALPE_*-Variable, über die das Werkzeug es aufruft (wie tools/alpe, tools/entfernen.sh)
+ATTRAPPEN = {"systemctl": "ALPE_SYSTEMCTL", "kwriteconfig6": "ALPE_KWRITECONFIG", "kreadconfig6": "ALPE_KREADCONFIG",
+             "busctl": "ALPE_BUSCTL", "qdbus6": "ALPE_QDBUS", "pacman": "ALPE_PACMAN", "paru": "ALPE_PARU",
+             "dnf": "ALPE_DNF", "rpm": "ALPE_RPM", "hyprctl": "ALPE_HYPRCTL", "sudo": "ALPE_SUDO"}
+
+
+def attrappen_anlegen(ordner, protokoll):
+    """Attrappen unter eigenen Namen (attrappe-NAME, nie unter dem echten Namen – der gehört den Fallen); gibt die
+    Umgebung {ALPE_…: Pfad} zurück. Jeder Aufruf: «NAME ARGS» ins PROTOKOLL; Ausgabe ATTRAPPE_<NAME>_AUSGABE (\\n als
+    Zeilenwechsel), Rückgabewert ATTRAPPE_<NAME>_RC (Vorgabe 0)."""
+    os.makedirs(ordner, exist_ok=True)
+    env = {}
+    for name, variable in ATTRAPPEN.items():
+        gross = name.upper().replace("-", "_")
+        pfad = os.path.join(ordner, "attrappe-" + name)
+        with open(pfad, "w", encoding="utf-8") as handle:
+            handle.write('#!/bin/sh\necho "%s $*" >>"%s"\n'
+                         '[ -n "${ATTRAPPE_%s_AUSGABE-}" ] && printf "%%b\\n" "$ATTRAPPE_%s_AUSGABE"\n'
+                         'exit "${ATTRAPPE_%s_RC:-0}"\n' % (name, protokoll, gross, gross, gross))
+        os.chmod(pfad, 0o755)
+        env[variable] = pfad
+    return env
+
+
 def fallen_anlegen(ordner, protokoll):
     os.makedirs(ordner, exist_ok=True)
     for name in FALLEN_NAMEN:
@@ -164,7 +190,12 @@ def _plugin(heim, rel_ordner, pid, qml):
     datei(heim, rel_ordner + "/Haupt.qml", qml)
 
 
-def _gemeinsam(heim, art):
+def _sicherungsordner(heim, name, zeit, rel, inhalt):
+    """Sicherung im Aufbau des Dienstes von 1.0 (deployer.go): <NAME>/<2006-01-02_15-04-05>/<Pfad unter hypr>."""
+    datei(heim, ".config/hypr/%s/%s/%s" % (name, zeit, rel), inhalt)
+
+
+def _gemeinsam(heim, art, mit_umzug_ordner):
     """Was 1.0 unter KDE und unter Hyprland hinterlässt (Plan 7.9, «Gemeinsam»)."""
     # Repository von 1.0 und der Shell-Code von 1.0 (install.sh baut ihn in ~/dux-shell)
     datei(heim, "alpe/tools/alpe", "#!/usr/bin/env bash\necho 'alpe 1.0 (Testbaum)'\n", 0o755)
@@ -197,12 +228,16 @@ def _gemeinsam(heim, art):
     datei(heim, ".config/alpe/design-sicherung/20261020-081500/settings.json", EINSTELLUNGEN_10)
     datei(heim, ".config/alpe/plugins.beiseite/20261021-091500/alpeRadar/plugin.json", '{"id": "alpeRadar"}\n')
     # ein Ordner umzug-1.1 mit fremdem Inhalt, aber ohne Protokoll: der Umzug legt seine Dateien daneben, ändert
-    # Bestehendes darin nie (Plan 7.10, Ausnahme für den Umzug selbst)
-    datei(heim, ".config/alpe/umzug-1.1/notiz-des-nutzers.txt", "nicht anfassen (Testbaum)\n")
+    # Bestehendes darin nie (Plan 7.10, Ausnahme für den Umzug selbst); ohne ihn mit mit_umzug_ordner=False (erster Umzug)
+    if mit_umzug_ordner:
+        datei(heim, ".config/alpe/umzug-1.1/notiz-des-nutzers.txt", "nicht anfassen (Testbaum)\n")
     # Zustand, Cache
     datei(heim, ".local/state/dms/session.json", SESSION_10)
     datei(heim, ".local/state/dms/appusage.json", '{"kitty": 3}\n')
     datei(heim, ".local/state/dms/plugins/wetterFremd/zustand.json", "{}\n")
+    datei(heim, ".local/state/dms/pam/faillock-hinweis", "")
+    datei(heim, ".local/state/dms/wellbeing/tage.json", '{"2026-10-30": 312}\n')
+    datei(heim, ".cache/dms/lyrics/beispiel.lrc", "[00:01.00] Testbaum\n")
     verweis(heim, ".local/state/DankMaterialShell", "dms")
     datei(heim, ".local/state/alpe/lockstil-1.4.3", "")
     datei(heim, ".local/state/alpe/update.json", '{"zuletzt": "2026-10-30"}\n')
@@ -214,8 +249,13 @@ def _gemeinsam(heim, art):
     # Start, Drop-ins der Werkzeuge von 1.0
     ziel = "graphical-session.target.wants" if art == "kde" else "hyprland-session.target.wants"
     verweis(heim, ".config/systemd/user/%s/dms.service" % ziel, "/usr/lib/systemd/user/dms.service")
+    # Inhalt wie install.sh von 1.0 (Name und Speicher-Arenen)
     datei(heim, ".config/systemd/user/dms.service.d/zz-alpe-name.conf",
-          "[Service]\nEnvironment=MALLOC_ARENA_MAX=2\n")
+          "# Alpe (install.sh): Name in systemctl und Prozessanzeigen, begrenzte Speicher-Arenen\n"
+          "[Unit]\nDescription=Alpe (Shell)\n\n[Service]\nEnvironment=MALLOC_ARENA_MAX=2 ALPE_SHELL_ARENA=1\n")
+    # Autostart-Drop-in der Autostart-Seite von 1.0 (startet nach der Shell von 1.0)
+    datei(heim, ".config/systemd/user/app-beispielnotiz@autostart.service.d/alpe-autostart.conf",
+          "[Unit]\nAfter=dms.service\n")
     # ~/.local/bin, ~/.local/lib/alpe (eigener Bau von backend.sh), Desktop-Datei
     verweis(heim, ".local/bin/alpe", os.path.join(heim, "alpe/tools/alpe"))
     datei(heim, ".local/bin/alpe.vorher", "#!/bin/sh\necho 'alpe vor install.sh (Testbaum)'\n", 0o755)
@@ -233,7 +273,10 @@ def _gemeinsam(heim, art):
     datei(heim, ".config/gtk-4.0/gtk.css", '@import url("dank-colors.css");\n')
     datei(heim, ".config/gtk-4.0/gtk.css.alpe-backup", "/* gtk.css vor Alpe (Testbaum) */\n")
     datei(heim, ".config/kitty/kitty.conf", "include dank-theme.conf\ninclude dank-tabs.conf\n")
-    datei(heim, ".config/kitty/kitty.conf.vor-alpe-1.1", "# Sicherung eines früheren Umzugs (Testbaum)\n")
+    datei(heim, ".config/matugen/config.toml",
+          "[templates.eigene]\ninput_path = \"~/.config/matugen/templates/eigene.conf\"\n"
+          "output_path = \"~/.config/beispielprogramm/farben.conf\"\n")
+    datei(heim, ".config/matugen/templates/eigene.conf", "akzent = {{dank16.color4}}\n")
     datei(heim, ".config/kitty/dank-theme.conf", "foreground #e0e0e0\n")
     datei(heim, ".config/kitty/dank-tabs.conf", "tab_bar_style powerline\n")
     datei(heim, ".config/mimeapps.list", "[Default Applications]\napplication/zip=dms-open.desktop\n")
@@ -252,25 +295,33 @@ def _gemeinsam(heim, art):
 
 
 SICHERUNGEN_GEMEINSAM = (
-    ".config/dms/settings.json.bak", ".config/alpe/design-sicherung", ".config/alpe/plugins.beiseite",
-    ".config/alpe/umzug-1.1/notiz-des-nutzers.txt", ".local/state/alpe/layout.vorher-20261025-070000.json",
+    ".config/alpe/umzug-1.1/notiz-des-nutzers.txt",
+    ".config/dms/settings.json.bak", ".config/alpe/design-sicherung", ".config/alpe/plugins.beiseite", ".local/state/alpe/layout.vorher-20261025-070000.json",
     ".cache/alpe/layout.vorher.json", ".local/bin/alpe.vorher", ".local/bin/dms.vor-alpe",
     ".config/gtk-3.0/gtk-theme.dms-backup", ".config/gtk-4.0/gtk.css.alpe-backup",
-    ".config/kitty/kitty.conf.vor-alpe-1.1", ".config/fastfetch/config.jsonc.vor-alpe",
+    ".config/fastfetch/config.jsonc.vor-alpe",
     ".config/fastfetch/config.jsonc.vor-alpe-20261019-101010", ".config/dms.vor-d7", ".local/state/alpe.vor-phase-a",
 )
 
 
-def baue_kde(heim):
-    """Baum wie nach 1.0 unter KDE Plasma mit KWin (PC). Gibt die Liste der Sicherungen (relativ zu HEIM) zurück."""
+def _sicherungen(gemeinsam_extra, mit_umzug_ordner):
+    liste = [s for s in SICHERUNGEN_GEMEINSAM if mit_umzug_ordner or not s.startswith(".config/alpe/umzug-1.1/")]
+    return liste + list(gemeinsam_extra)
+
+
+def baue_kde(heim, mit_umzug_ordner=True):
+    """Baum wie nach 1.0 unter KDE Plasma mit KWin (PC). Gibt die Liste der Sicherungen (relativ zu HEIM) zurück.
+    Mit mit_umzug_ordner=False ohne ~/.config/alpe/umzug-1.1 (erster Umzug)."""
     heim_pruefen(heim, "Aufbau des KDE-Baums")
-    _gemeinsam(heim, "kde")
-    # fremder Drop-in an der Unit von 1.0 mit zwei Variablen (nicht von den Werkzeugen von 1.0) und der Drop-in von
-    # backend.sh auf den eigenen Bau
-    datei(heim, ".config/systemd/user/dms.service.d/kwin.conf",
+    _gemeinsam(heim, "kde", mit_umzug_ordner)
+    # fremder Drop-in an der Unit von 1.0 mit zwei Variablen (Name erfunden, nicht von den Werkzeugen von 1.0) und der
+    # Drop-in von backend.sh auf den eigenen Bau (Inhalt wie «backend.sh use alpe» von 1.0)
+    datei(heim, ".config/systemd/user/dms.service.d/thema.conf",
           "[Service]\nEnvironment=QT_QPA_PLATFORMTHEME=kde\nEnvironment=QT_QPA_PLATFORMTHEME_QT6=kde\n")
     datei(heim, ".config/systemd/user/dms.service.d/zz-alpe-backend.conf",
-          "[Service]\nExecStart=\nExecStart=%s run --session\n" % os.path.join(heim, ".local/lib/alpe/alpe"))
+          "# Alpe: eigener Hintergrunddienst. Zurück: bash %s use system\n[Service]\nExecStart=\nExecStart=%s -c %s run --session\n"
+          % (os.path.join(heim, "alpe/tools/backend.sh"), os.path.join(heim, ".local/lib/alpe/alpe"),
+             os.path.join(heim, "dux-shell/quickshell")))
     verweis(heim, ".config/systemd/user/plasma-plasmashell.service", "/dev/null")
     # Nutzerkopie des Sperrpakets aus 1.0 – ohne Marke alpe-sperrpaket
     datei(heim, ".local/share/plasma/shells/org.alpe.desktop/metadata.json",
@@ -290,28 +341,32 @@ def baue_kde(heim):
           "dms-clipboard=Meta+V,Meta+V,Alpe: Zwischenablage\n"
           "alpe-launcher=none,Meta+Space,Alpe: Starter\n"
           "alpe-settings=Meta+I,Meta+I,Alpe: Einstellungen\n"
+          "dms-cmd-1=Meta+Shift+S,none,dms screenshot region\n"
           "\n[net.local.dms-screenshot.desktop]\n_launch=Print,none,Bildschirmfoto (dms)\n"
           "\n[services][net.local.dms-screenshot.desktop]\n_launch=Print\n")
     datei(heim, ".local/share/applications/net.local.dms-screenshot.desktop",
           "[Desktop Entry]\nType=Application\nName=Bildschirmfoto\nExec=dms screenshot full\nNoDisplay=true\n")
+    # Format von KWin 6.8 (Gruppen-ID, [General] Order, decorationpolicy; tools/titelleisten.py, alpe-kwin.py)
     datei(heim, ".config/kwinrulesrc",
-          "[General]\ncount=1\nrules=1\n\n[1]\nDescription=Alpe: ohne Titelleiste\nnoborder=true\nnoborderrule=2\n")
+          "[General]\nOrder=7d1e8a52-0000-4000-8000-00000000a1fe\n\n"
+          "[7d1e8a52-0000-4000-8000-00000000a1fe]\nDescription=Alpe: ohne Titelleiste\n"
+          "decorationpolicy=none\ndecorationpolicyrule=2\n")
     datei(heim, ".config/kwinrc", "[Plugins]\nblurEnabled=false\n\n[Effect-better-blur-dx]\nWindowClasses=dev.duxlabs.shell\n")
     datei(heim, ".config/kdeglobals", "[General]\nColorScheme=DankMatugen\nTerminalApplication=kitty\n")
     # Sicherungsordner mit Namen der Schutzliste, die unter KDE sonst nicht vorkämen
-    datei(heim, ".config/hypr/.dms-backups/hyprland.lua.20261001-100000", "-- alte Hyprland-Datei (Testbaum)\n")
-    datei(heim, ".config/hypr/.alpe-backups/hyprland.lua.20261005-100000", "-- Sicherung von Alpe (Testbaum)\n")
+    _sicherungsordner(heim, ".dms-backups", "2026-10-01_10-00-00", "hyprland.lua", "-- alte Hyprland-Datei (Testbaum)\n")
+    _sicherungsordner(heim, ".alpe-backups", "2026-10-05_10-00-00", "hyprland.lua", "-- Sicherung von Alpe (Testbaum)\n")
     datei(heim, ".config/kitty/kitty.conf.vor-umzug", "# Sicherung eines früheren Umzugs (Testbaum)\n")
     _ordner_alt(heim)
-    return list(SICHERUNGEN_GEMEINSAM) + [
-        ".config/hypr/.dms-backups", ".config/hypr/.alpe-backups", ".config/kitty/kitty.conf.vor-umzug",
-    ]
+    return _sicherungen([".config/hypr/.dms-backups", ".config/hypr/.alpe-backups", ".config/kitty/kitty.conf.vor-umzug"],
+                        mit_umzug_ordner)
 
 
-def baue_hyprland(heim):
-    """Baum wie nach 1.0 unter Hyprland mit Lua (Mac). Gibt die Liste der Sicherungen (relativ zu HEIM) zurück."""
+def baue_hyprland(heim, mit_umzug_ordner=True):
+    """Baum wie nach 1.0 unter Hyprland mit Lua (Mac). Gibt die Liste der Sicherungen (relativ zu HEIM) zurück.
+    Mit mit_umzug_ordner=False ohne ~/.config/alpe/umzug-1.1 (erster Umzug)."""
     heim_pruefen(heim, "Aufbau des Hyprland-Baums")
-    _gemeinsam(heim, "hyprland")
+    _gemeinsam(heim, "hyprland", mit_umzug_ordner)
     # Start aus ~/dux-shell über den Drop-in von bootstrap.sh
     datei(heim, ".config/systemd/user/dms.service.d/alpe.conf",
           "[Service]\nExecStart=\nExecStart=/usr/bin/dms run -c %s --session\n"
@@ -334,11 +389,16 @@ def baue_hyprland(heim):
     datei(heim, ".config/hypr/dms/windowrules.lua",
           "-- DMS-RULE: Rechner (dms_rule_1)\nhl.window_rule({ name = \"dms_rule_1\", match = { class = \"rechner\" }, float = true })\n"
           "hl.window_rule({ name = \"dms-floating-windows\", match = { class = \"dialog\" }, float = true })\n")
-    # Sicherungen von 1.0 und von maclock.sh: die hyprland.lua von vor Alpe unter .dms-backups (älteste zuerst)
-    datei(heim, ".config/hypr/.dms-backups/hyprland.lua.20260901-080000", "-- Hyprland vor Alpe (Testbaum)\n")
-    datei(heim, ".config/hypr/.dms-backups/hyprland.lua.20261003-080000",
-          "-- spätere Sicherung mit altem Ziel (Testbaum)\nhl.bind(\"SUPER + W\", hl.dsp.exec_cmd(\"dms ipc call dankdash wallpaper\"))\n")
-    datei(heim, ".config/hypr/.alpe-backups/hyprland.lua.20261005-100000", "-- Sicherung von Alpe (Testbaum)\n")
+    # Sicherungen des Dienstes von 1.0 im Aufbau von deployer.go (<Zeit>/hyprland.lua, <Zeit>/dms/binds.lua): die
+    # hyprland.lua von vor Alpe ist die älteste (Nr. 152 (10)); eine spätere enthält noch das alte Ziel dankdash
+    _sicherungsordner(heim, ".dms-backups", "2026-09-01_08-00-00", "hyprland.lua", "-- Hyprland vor Alpe (Testbaum)\n")
+    _sicherungsordner(heim, ".dms-backups", "2026-10-03_08-00-00", "hyprland.lua", "-- spätere Sicherung (Testbaum)\n")
+    _sicherungsordner(heim, ".dms-backups", "2026-10-03_08-00-00", "dms/binds.lua",
+                      "hl.bind(\"SUPER + W\", hl.dsp.exec_cmd(\"dms ipc call dankdash wallpaper\"))\n")
+    _sicherungsordner(heim, ".alpe-backups", "2026-10-05_10-00-00", "hyprland.lua", "-- Sicherung von Alpe (Testbaum)\n")
+    # Überbleibsel eines früheren bootstrap.sh ohne systemd-Start (nicht mehr eingebunden) und seine Sicherung
+    datei(heim, ".config/hypr/alpe.conf", "env = DMS_SHELL_DIR,%s\n" % os.path.join(heim, "dux-shell/quickshell"))
+    datei(heim, ".config/hypr/hyprland.conf.vor-alpe", "# hyprland.conf vor bootstrap.sh (Testbaum)\nexec-once = dms run\n")
     datei(heim, ".config/hypr/hyprlock.conf", "# Gestaltet in Alpe (Testbaum)\ngeneral {\n}\n")
     datei(heim, ".config/hypr/hyprlock.conf.vor-alpe", "# hyprlock vor Alpe (Testbaum)\ngeneral {\n}\n")
     datei(heim, ".config/hypr/hypridle.conf",
@@ -347,10 +407,9 @@ def baue_hyprland(heim):
     datei(heim, ".config/environment.d/alpe-ebenen.conf", "ALPE_DANKBAR_LAYER=top\n")
     datei(heim, ".config/hypr.vor-d7/hyprland.lua", "-- Sicherung des Mac-Tests (Testbaum)\n")
     _ordner_alt(heim)
-    return list(SICHERUNGEN_GEMEINSAM) + [
-        ".config/hypr/.dms-backups", ".config/hypr/.alpe-backups", ".config/hypr/hyprlock.conf.vor-alpe",
-        ".config/hypr/dms/binds-user.lua.vor-umzug", ".config/hypr.vor-d7",
-    ]
+    return _sicherungen([".config/hypr/.dms-backups", ".config/hypr/.alpe-backups", ".config/hypr/hyprlock.conf.vor-alpe",
+                         ".config/hypr/hyprland.conf.vor-alpe", ".config/hypr/dms/binds-user.lua.vor-umzug",
+                         ".config/hypr.vor-d7"], mit_umzug_ordner)
 
 
 # --- Stand und Vergleich ---------------------------------------------------------------------------------------------

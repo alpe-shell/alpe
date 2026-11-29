@@ -27,6 +27,20 @@ if command -v node >/dev/null; then run python3 tools/node-tests.py; else echo "
 
 for t in tests/test_*.py; do
     step "$t"
+    if [ "$t" = tests/test_umzug.py ]; then
+        # F1 (Auftrag vom 04.12.2026): Der Test des Umzugs bricht ab, wenn HOME nicht unter einem Temp-Ordner liegt –
+        # darum eigenes HOME und alle XDG-Ordner in einem Temp-Ordner, ohne Session-Bus und Display (wie unten beim Dienst)
+        umzug_heim="$(mktemp -d)"
+        mkdir -p "$umzug_heim/.config" "$umzug_heim/.local/share" "$umzug_heim/.local/state" "$umzug_heim/.cache" \
+            "$umzug_heim/run"
+        chmod 700 "$umzug_heim/run"
+        run env -u DBUS_SESSION_BUS_ADDRESS -u WAYLAND_DISPLAY -u DISPLAY \
+            HOME="$umzug_heim" XDG_CONFIG_HOME="$umzug_heim/.config" XDG_DATA_HOME="$umzug_heim/.local/share" \
+            XDG_STATE_HOME="$umzug_heim/.local/state" XDG_CACHE_HOME="$umzug_heim/.cache" \
+            XDG_RUNTIME_DIR="$umzug_heim/run" python3 "$t"
+        rm -rf "$umzug_heim"
+        continue
+    fi
     run python3 "$t"
 done
 

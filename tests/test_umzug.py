@@ -3,23 +3,51 @@
 
     python3 tests/test_umzug.py
 
-Nie gegen das laufende System: Jeder Baum entsteht in einem eigenen Temp-HOME (tests/umzug_baeume.py, erfundene
-Werte), und jeder Lauf prüft als Erstes, dass sein HOME unter einem Temp-Ordner liegt und nicht das echte Home ist –
-sonst bricht der ganze Test mit Rückgabewert 2 ab (Auftrag vom 04.12.2026). Fremde Programme nur als Attrappen über
-ALPE_*-Variablen; vorne im PATH liegen Fallen unter den echten Namen (systemctl, busctl, kwriteconfig6, pacman, dnf,
-sudo …): Erreicht ein Aufruf eine Falle, ist der Test rot.
+Nie gegen das laufende System. Als Erstes, bevor irgendetwas angelegt wird, prüft der Test sein eigenes HOME: Liegt es
+nicht unter einem Temp-Ordner oder ist es das echte Home (bzw. liegt darin), bricht er mit Rückgabewert 2 ab (Auftrag
+vom 04.12.2026); tools/test.sh gibt ihm darum ein eigenes Temp-HOME. Jeder Baum entsteht zudem in einem eigenen
+Temp-HOME (tests/umzug_baeume.py, erfundene Werte), das beim Anlegen und Weitergeben erneut geprüft wird. Fremde
+Programme nur als Attrappen über ALPE_*-Variablen; vorne im PATH liegen Fallen unter den echten Namen (systemctl,
+busctl, kwriteconfig6, pacman, dnf, sudo …): Erreicht ein Aufruf eine Falle, ist der Test rot.
 
 F1.0 (Testgerüst): Beide Bäume entstehen ohne ein einziges fremdes Programm; sie enthalten, was Plan 7.9 und der
 Auftrag (2.3) verlangen; für jeden Namen der Schutzliste (Plan 7.10) liegt in jedem Baum mindestens eine Sicherung; der
-Vergleich der Stände erkennt jede Änderung an einer Sicherung (Inhalt, Änderungszeit, Inode, Rechte, weg, neu).
+Vergleich der Stände erkennt jede Änderung an einer Sicherung (Inhalt, Änderungszeit, Inode, Rechte, weg, neu); die
+Attrappen halten jeden Aufruf fest. Probelauf, Abbruch und Rückweg (Auftrag 2.2) gibt es erst mit dem ersten Schritt.
 """
-import fnmatch
-import json
 import os
-import shutil
-import subprocess
+import pwd
 import sys
 import tempfile
+
+
+def _heim_ist_temp_oder_abbruch():
+    """Als Erstes (vor jedem Anlegen und jedem Import aus dem Repository): HOME des Testprozesses unter dem
+    Temp-Ordner, weder das echte Home noch darin – sonst Rückgabewert 2."""
+    temp = os.path.realpath(tempfile.gettempdir())
+    heim = os.path.realpath(os.environ.get("HOME", "") or "/")
+    try:
+        echt = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
+    except KeyError:
+        echt = ""
+    if (not heim.startswith(temp + os.sep)
+            or (echt and (heim == echt or heim.startswith(echt + os.sep) or echt.startswith(heim + os.sep)))):
+        print("ABBRUCH: HOME=%r liegt nicht unter einem Temp-Ordner (%s) – der Test des Umzugs läuft nur mit eigenem "
+              "Temp-HOME (bash tools/test.sh gibt ihm eines)" % (os.environ.get("HOME", ""), temp))
+        sys.exit(2)
+
+
+_heim_ist_temp_oder_abbruch()
+# Selbstprobe (unten): Der Test startet sich mit einem fremden HOME und erwartet den Abbruch oben. Lässt der Wächter
+# trotzdem durch, endet die Probe hier – nie ein zweiter Durchlauf, nie eine Kette von Selbstaufrufen.
+if os.environ.get("ALPE_UMZUG_SELBSTPROBE"):
+    print("WÄCHTER LIESS DURCH: HOME=%r" % os.environ.get("HOME", ""))
+    sys.exit(3)
+
+import fnmatch  # noqa: E402
+import json  # noqa: E402
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HIER)
@@ -37,9 +65,8 @@ def check(cond, msg, extra=None):
     failures += 0 if cond else 1
 
 
-# Als Erstes: Die Wurzel aller Temp-HOMEs dieses Tests liegt unter dem Temp-Ordner, nicht im echten Home.
+# Wurzel aller Temp-HOMEs dieses Tests (unter dem Temp-Ordner; neues_heim() prüft jedes einzelne)
 tmp = tempfile.mkdtemp(prefix="alpe-test-umzug-", dir=baeume.TEMP)
-baeume.heim_pruefen(os.path.join(tmp, "x"), "Test des Umzugs")
 
 
 def passt(rel, name):
@@ -64,6 +91,31 @@ try:
     check(probe.returncode == 2 and "ABBRUCH" in probe.stdout and "weiter" not in probe.stdout,
           "Wächter: mit dem echten Home bricht der Lauf sofort ab (Rückgabewert 2), bevor etwas geschieht",
           probe.stdout + probe.stderr)
+    # Der Test selbst mit dem echten Home (bzw. einem HOME ausserhalb des Temp-Ordners): Abbruch als Erstes, nichts angelegt
+    vorher_temp = sorted(n for n in os.listdir(baeume.TEMP) if n.startswith("alpe-test-umzug-"))
+    for fremd in (echt, "/var/empty"):
+        selbst = subprocess.run([sys.executable, "-I", os.path.abspath(__file__)], capture_output=True, text=True,
+                                timeout=30, env={"HOME": fremd, "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8",
+                                                 "ALPE_UMZUG_SELBSTPROBE": "1"})
+        check(selbst.returncode == 2 and selbst.stdout.startswith("ABBRUCH") and "ok    " not in selbst.stdout
+              and sorted(n for n in os.listdir(baeume.TEMP) if n.startswith("alpe-test-umzug-")) == vorher_temp,
+              "Test mit HOME=%s: bricht als Erstes ab (Rückgabewert 2), legt nichts an" % fremd,
+              selbst.stdout + selbst.stderr)
+
+    # --- Attrappen -----------------------------------------------------------------------------------------------
+    attrappen_protokoll = os.path.join(tmp, "attrappen.txt")
+    attrappen = baeume.attrappen_anlegen(os.path.join(tmp, "attrappen"), attrappen_protokoll)
+    a1 = subprocess.run([attrappen["ALPE_SYSTEMCTL"], "--user", "is-enabled", "dms.service"], capture_output=True,
+                        text=True, timeout=30, env={"PATH": "/usr/bin:/bin"})
+    a2 = subprocess.run([attrappen["ALPE_BUSCTL"], "--user", "call"], capture_output=True, text=True, timeout=30,
+                        env={"PATH": "/usr/bin:/bin", "ATTRAPPE_BUSCTL_RC": "3", "ATTRAPPE_BUSCTL_AUSGABE": "a\\nb"})
+    check(sorted(attrappen) == sorted(baeume.ATTRAPPEN.values())
+          and all(os.path.basename(p).startswith("attrappe-") for p in attrappen.values())
+          and a1.returncode == 0 and a2.returncode == 3 and a2.stdout == "a\nb\n"
+          and open(attrappen_protokoll, encoding="utf-8").read()
+          == "systemctl --user is-enabled dms.service\nbusctl --user call\n",
+          "Attrappen über ALPE_*: Aufruf im Protokoll, Ausgabe und Rückgabewert einstellbar, nie unter dem echten Namen",
+          (a1.stdout, a2.stdout, a2.returncode))
 
     # --- Aufbau ohne fremde Programme ----------------------------------------------------------------------------
     fallen = os.path.join(tmp, "fallen")
@@ -118,9 +170,17 @@ try:
           "kde: dms.service gewollt von graphical-session.target")
     check(os.path.islink(os.path.join(hyp, wants_hyp)) and not os.path.lexists(os.path.join(hyp, wants_kde)),
           "hyprland: dms.service gewollt von hyprland-session.target")
-    kwin = lies(kde, ".config/systemd/user/dms.service.d/kwin.conf")
-    check(kwin.count("Environment=") == 2 and "QT_QPA_PLATFORMTHEME=kde" in kwin and "_QT6=" in kwin,
+    thema = lies(kde, ".config/systemd/user/dms.service.d/thema.conf")
+    check(thema.count("Environment=") == 2 and "QT_QPA_PLATFORMTHEME=kde" in thema and "_QT6=" in thema,
           "kde: fremder Drop-in an der Unit von 1.0 mit zwei Variablen (QT_QPA_PLATFORMTHEME und eine mit _QT6)")
+    name_conf = lies(kde, ".config/systemd/user/dms.service.d/zz-alpe-name.conf")
+    check("Description=Alpe (Shell)" in name_conf and "MALLOC_ARENA_MAX=2 ALPE_SHELL_ARENA=1" in name_conf
+          and " -c " + os.path.join(kde, "dux-shell/quickshell") + " run"
+          in lies(kde, ".config/systemd/user/dms.service.d/zz-alpe-backend.conf"),
+          "kde: Drop-ins von install.sh und backend.sh mit dem Inhalt von 1.0 (Name, Arenen; eigener Bau mit -c)")
+    regeln = lies(kde, ".config/kwinrulesrc")
+    check("Order=" in regeln and "decorationpolicy=none" in regeln and "rules=" not in regeln
+          and "noborder" not in regeln, "kde: kwinrulesrc im Format von KWin 6.8 (Order, decorationpolicy)")
     sperr = os.path.join(kde, ".local/share/plasma/shells/org.alpe.desktop")
     check(os.path.isdir(sperr) and not os.path.exists(os.path.join(sperr, "alpe-sperrpaket")),
           "kde: Nutzerkopie des Sperrpakets ohne Marke alpe-sperrpaket")
@@ -131,8 +191,24 @@ try:
           "kde: plasma-plasmashell.service maskiert (Verweis)")
     check("dms ipc call lock lock" in lies(hyp, ".config/hypr/dms/binds.lua"),
           "hyprland: binds.lua mit dem Sperrbefehl von 1.0 (dms ipc call lock lock)")
-    check(any(n.startswith("hyprland.lua") for n in os.listdir(os.path.join(hyp, ".config/hypr/.dms-backups"))),
-          "hyprland: ~/.config/hypr/.dms-backups mit einer hyprland.lua")
+    dms_backups = os.path.join(hyp, ".config/hypr/.dms-backups")
+    zeiten = sorted(os.listdir(dms_backups))
+    check(zeiten and all(len(z) == 19 and z[4] == "-" and z[10] == "_" for z in zeiten)
+          and os.path.isfile(os.path.join(dms_backups, zeiten[0], "hyprland.lua"))
+          and "vor Alpe" in lies(hyp, ".config/hypr/.dms-backups/%s/hyprland.lua" % zeiten[0])
+          and any(os.path.isfile(os.path.join(dms_backups, z, "dms/binds.lua")) for z in zeiten),
+          "hyprland: .dms-backups im Aufbau von 1.0 (<Zeit>/hyprland.lua, <Zeit>/dms/binds.lua), die älteste "
+          "hyprland.lua ist die von vor Alpe")
+    check(os.path.isfile(os.path.join(hyp, ".config/hypr/alpe.conf"))
+          and os.path.isfile(os.path.join(hyp, ".config/hypr/hyprland.conf.vor-alpe")),
+          "hyprland: hypr/alpe.conf und hyprland.conf.vor-alpe (bootstrap.sh ohne systemd-Start)")
+    for art, heim in (("kde", kde), ("hyprland", hyp)):
+        check(os.path.isfile(os.path.join(heim, ".config/systemd/user/app-beispielnotiz@autostart.service.d/alpe-autostart.conf"))
+              and "{{dank16." in lies(heim, ".config/matugen/templates/eigene.conf")
+              and all(os.path.isdir(os.path.join(heim, d)) for d in (".local/state/dms/pam", ".local/state/dms/wellbeing",
+                                                                       ".cache/dms/lyrics")),
+              "%s: Autostart-Drop-in (After=dms.service), matugen-Vorlage mit dank16, pam/, wellbeing/, lyrics/" % art)
+    check("dms-cmd-" in kuerzel, "kde: Befehlskürzel dms-cmd-* mit dms-Befehl")
     check(os.path.isfile(os.path.join(hyp, ".config/hypr/hyprlock.conf.vor-alpe")),
           "hyprland: hyprlock.conf.vor-alpe")
     check('require("dms.binds")' in lies(hyp, ".config/hypr/hyprland.lua"),
@@ -140,6 +216,24 @@ try:
     check("ExecStart=" in lies(hyp, ".config/systemd/user/dms.service.d/alpe.conf")
           and os.path.join(hyp, "dux-shell/quickshell") in lies(hyp, ".config/systemd/user/dms.service.d/alpe.conf"),
           "hyprland: Start aus ~/dux-shell/quickshell über den Drop-in von bootstrap.sh")
+
+    # Baum für den ersten Umzug: ohne ~/.config/alpe/umzug-1.1
+    erst = baeume.neues_heim("alpe-test-umzug-erst-")
+    try:
+        erst_sich = baeume.baue_kde(erst, mit_umzug_ordner=False)
+        check(not os.path.lexists(os.path.join(erst, ".config/alpe/umzug-1.1"))
+              and not any(s.startswith(".config/alpe/umzug-1.1") for s in erst_sich)
+              and os.path.isdir(os.path.join(erst, ".config/alpe/plugins.beiseite")),
+              "kde ohne umzug-1.1 (erster Umzug): Ordner fehlt, die übrigen Sicherungen bleiben")
+    finally:
+        shutil.rmtree(erst, ignore_errors=True)
+
+    # Stand des ganzen Baums (für den Probelauf ab F1.1): zweimal gelesen gleich, erfasst Dateien, Ordner, Verweise
+    ganz = baeume.stand(kde)
+    check(baeume.unterschiede(ganz, baeume.stand(kde)) == [] and len(ganz) > 100
+          and ganz[".local/bin/alpe"][0] == "verweis" and ganz[".config/dms"][0] == "ordner"
+          and ganz[".config/dms/settings.json"][0] == "datei",
+          "Stand des ganzen Baums: zweimal gleich, %d Einträge (Dateien, Ordner, Verweise)" % len(ganz))
 
     # --- Sicherungen: jeder Name der Schutzliste kommt vor --------------------------------------------------------
     for art, heim, liste in (("kde", kde, kde_sich), ("hyprland", hyp, hyp_sich)):
@@ -191,7 +285,7 @@ try:
                     ".config/alpe/design-sicherung/neu.json")
     probe_aenderung("gelöschte Sicherung", lambda: os.remove(os.path.join(kde, ".local/bin/alpe.vorher")), "weg",
                     ".local/bin/alpe.vorher")
-    zeile_rel = ".config/hypr/.dms-backups/hyprland.lua.20261001-100000"
+    zeile_rel = ".config/hypr/.dms-backups/2026-10-01_10-00-00/hyprland.lua"
     zeile = os.path.join(kde, zeile_rel)
     probe_aenderung("Verweis statt Datei", lambda: (os.remove(zeile), os.symlink("/dev/null", zeile)), "geändert (Art",
                     zeile_rel)
