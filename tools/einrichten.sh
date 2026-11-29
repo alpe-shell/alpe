@@ -2,10 +2,11 @@
 # alpe einrichten – Alpe für diesen Benutzer einrichten (nach dem Paket alpe-shell).
 #
 #   alpe einrichten [--check]   Plugins einschalten; unter KDE Sperrbildschirm und Titelleisten;
-#                               fastfetch und Proton VPN, wenn eingerichtet; alpe.service einschalten
-#                               (unter KDE statt plasmashell, unter Hyprland mit der Sitzung); Kürzel
-#                               unter KDE, wenn die Shell läuft. Kopiert nichts ins Home und startet
-#                               nichts neu; mehrfach ausführbar.
+#                               fastfetch und Proton VPN, wenn eingerichtet; Kürzel unter KDE einmal,
+#                               wenn die Shell läuft. Zeigt, ob alpe.service mit der Sitzung startet,
+#                               und nennt den Befehl zum Umschalten – es schaltet selbst nie um (kein
+#                               «alpe kde ein», kein «alpe systemd enable»). Kopiert nichts ins Home und
+#                               startet nichts neu; mehrfach ausführbar.
 #   --check                     nur zeigen, was getan würde
 #
 # Liegen die Einstellungen von Alpe 1.0 vor und fehlt ~/.config/alpe/settings.json, bricht es vor allem
@@ -84,31 +85,42 @@ if kde; then
     fi
 fi
 
+# N2 (Plan 0.8 Nr. 151 (1)): Die Sitzung schaltet «alpe einrichten» nie um – auch nicht über «alpe update». Es zeigt
+# nur den Zustand (lesende Abfragen) und nennt den Befehl; umgeschaltet wird mit «alpe kde ein» bzw. «alpe systemd
+# enable» oder von get.sh nach Rückfrage (F2).
 schritt "alpe.service"
-dienst_rc=0
+sitzung=0
 if kde; then
-    # wie «alpe kde ein»: plasmashell maskiert, alpe.service eingeschaltet, Unit von 1.0 aus (prüft selbst noch einmal)
-    if [ "$CHECK" = 1 ]; then say "   würde: alpe kde ein (plasmashell abschalten, alpe.service einschalten)"
-    else bash "$HERE/tools/kde-sitzung.sh" ein | sed 's/^/   /' || dienst_rc=1; fi
+    bash "$HERE/tools/kde-sitzung.sh" status | sed 's/^/   /'
+    if [ "$("$SYSTEMCTL" --user is-enabled plasma-plasmashell.service 2>/dev/null)" = masked ] \
+        && "$SYSTEMCTL" --user is-enabled --quiet alpe.service 2>/dev/null; then sitzung=1
+    else say "   Umschalten (nicht von «alpe einrichten»): alpe kde ein – sofort: alpe kde ein --jetzt"; fi
 else
-    # Hyprland: alpe.service mit hyprland-session.target (Plan 6.1)
-    if [ "$CHECK" = 1 ]; then say "   würde: alpe-dienst systemd enable"
-    else bash "$HERE/tools/alpe" systemd enable | sed 's/^/   /' || dienst_rc=1; fi
-fi
-if [ "$dienst_rc" != 0 ]; then
-    say "   alpe.service nicht eingeschaltet (Meldung oben) – der Rest ist eingerichtet."
-    exit 1
+    if "$SYSTEMCTL" --user is-enabled --quiet alpe.service 2>/dev/null; then
+        sitzung=1
+        say "   alpe.service startet mit der Sitzung."
+    else
+        say "   alpe.service startet nicht mit der Sitzung. Einschalten (nicht von «alpe einrichten»): alpe systemd enable"
+    fi
 fi
 
+# N2 (Plan 0.8 Nr. 151 (1)): Meta+Q und Meta+M einmal, Marke erst nach Erfolg – eine spätere Umbelegung bleibt
 if kde; then
     schritt "Kürzel (KDE)"
-    if [ "$CHECK" = 0 ] && "$SYSTEMCTL" --user is-active --quiet alpe.service 2>/dev/null; then
-        ALPE_SHELL_DIR="$SHELL_DIR" python3 "$HERE/tools/kuerzel.py" vorgaben
+    marke="$CONFIG/alpe/kuerzel-eingerichtet"
+    if [ -e "$marke" ]; then
+        say "   schon eingerichtet (neu setzen: alpe kuerzel vorgaben)"
+    elif [ "$CHECK" = 0 ] && "$SYSTEMCTL" --user is-active --quiet alpe.service 2>/dev/null; then
+        if ALPE_SHELL_DIR="$SHELL_DIR" python3 "$HERE/tools/kuerzel.py" vorgaben; then
+            mkdir -p "$(dirname "$marke")" && touch "$marke"
+        else
+            say "   Kürzel nicht gesetzt (Meldung oben) – beim nächsten «alpe einrichten» noch einmal"
+        fi
     else
-        say "   Meta+Q und Meta+M setzt «alpe kuerzel vorgaben», sobald Alpe läuft"
+        say "   Meta+Q und Meta+M setzt «alpe einrichten» einmal, sobald Alpe läuft (oder: alpe kuerzel vorgaben)"
     fi
 fi
 
 schritt "Fertig"
-if kde; then say "   Wirksam ab der nächsten Anmeldung (sofort: alpe kde ein --jetzt)."
-else say "   Wirksam ab der nächsten Anmeldung."; fi
+if [ "$sitzung" = 1 ]; then say "   Wirksam ab der nächsten Anmeldung."
+else say "   Eingerichtet – Alpe startet erst nach dem Umschalten (Befehl oben)."; fi
