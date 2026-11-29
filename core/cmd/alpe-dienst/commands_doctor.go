@@ -1282,9 +1282,84 @@ func checkOptionalDependencies() []checkResult {
 		}
 	}
 
+	if utils.CommandExists("matugen") {
+		version, supported, err := matugen.PreferSupport()
+		results = append(results, matugenPreferResult(version, supported, err)...)
+	}
+	results = append(results, freedesktopSoundsResult(xdgDataDirs(os.Getenv("XDG_DATA_DIRS")), fileExists))
+
 	results = append(results, checkAdwGtk3())
 
 	return results
+}
+
+// E4.14c (Plan 0.8 Nr. 147 (5), 144): matugen before 4.1 has no --prefer, so the source mode of the shipped design
+// («lightness») silently falls back to the dominant color. A hint, not a warning – theming still works.
+func matugenPreferResult(version string, supported bool, err error) []checkResult {
+	switch {
+	case err != nil:
+		return []checkResult{{catOptionalFeatures, "matugen --prefer", statusInfo, "Version not readable",
+			"Quellwahl des Designs nicht prüfbar: " + err.Error(), ""}}
+	case !supported:
+		return []checkResult{{catOptionalFeatures, "matugen --prefer", statusInfo, "Not available (matugen " + version + ")",
+			"Quellwahl des Designs nicht verfügbar – matugen ab 4.1 nötig", ""}}
+	}
+	return []checkResult{{catOptionalFeatures, "matugen --prefer", statusOK, "Available (matugen " + version + ")",
+		"Quellwahl des Designs", ""}}
+}
+
+// The three events the shell plays from the freedesktop sound theme (shell/Services/AudioService.qml,
+// freedesktopSoundEvents); same search: per event the first file in XDG_DATA_DIRS order, extensions oga, ogg, wav.
+var freedesktopSoundEvents = []string{"audio-volume-change", "message", "message-new-instant"}
+
+// xdgDataDirs splits XDG_DATA_DIRS; empty means /usr/local/share and /usr/share (XDG Base Directory).
+func xdgDataDirs(value string) []string {
+	var dirs []string
+	for _, d := range strings.Split(value, ":") {
+		if d != "" {
+			dirs = append(dirs, d)
+		}
+	}
+	if len(dirs) == 0 {
+		return []string{"/usr/local/share", "/usr/share"}
+	}
+	return dirs
+}
+
+func fileExists(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular()
+}
+
+// E4.14c (Plan 0.8 Nr. 147 (5), 128): missing sounds of sounds/freedesktop/stereo (package sound-theme-freedesktop)
+// leave volume and notifications silent.
+func freedesktopSoundsResult(dataDirs []string, exists func(string) bool) checkResult {
+	var missing, found []string
+	for _, event := range freedesktopSoundEvents {
+		path := ""
+	search:
+		for _, dir := range dataDirs {
+			for _, ext := range []string{"oga", "ogg", "wav"} {
+				candidate := filepath.Join(dir, "sounds", "freedesktop", "stereo", event+"."+ext)
+				if exists(candidate) {
+					path = candidate
+					break search
+				}
+			}
+		}
+		if path == "" {
+			missing = append(missing, event)
+		} else {
+			found = append(found, path)
+		}
+	}
+	if len(missing) > 0 {
+		return checkResult{catOptionalFeatures, "sound-theme-freedesktop", statusWarn,
+			"Missing: " + strings.Join(missing, ", "),
+			"Klänge für Lautstärke und Mitteilungen fehlen (sounds/freedesktop/stereo, Paket sound-theme-freedesktop)", ""}
+	}
+	return checkResult{catOptionalFeatures, "sound-theme-freedesktop", statusOK, "Installed",
+		strings.Join(found, ", "), ""}
 }
 
 // Mirrors the search in quickshell/scripts/gtk.sh: user theme dirs, then XDG_DATA_DIRS.
