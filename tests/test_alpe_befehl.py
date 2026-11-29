@@ -106,7 +106,9 @@ try:
                  PATH=fallen + ":" + os.environ.get("PATH", ""),
                  ALPE_SYSTEMCTL=os.path.join(stubs, "systemctl"), ALPE_JOURNALCTL=os.path.join(stubs, "journalctl"),
                  ALPE_LOGINCTL=os.path.join(stubs, "loginctl"), ALPE_PACMAN=os.path.join(stubs, "pacman"),
-                 ALPE_PGREP=os.path.join(stubs, "pgrep"), ALPE_RPM=os.path.join(tmp, "kein-rpm"))
+                 ALPE_PGREP=os.path.join(stubs, "pgrep"), ALPE_RPM=os.path.join(tmp, "kein-rpm"),
+                 # F1.1: «alpe start» ruft das echte tools/umzug.py – es bricht ab, wenn HOME nicht unter dem Temp-Ordner liegt
+                 ALPE_UMZUG_NUR_TEMP="1")
 
     def alpe(*args, skript_pfad=ALPE, eingabe="", **extra):
         if os.path.exists(liste):

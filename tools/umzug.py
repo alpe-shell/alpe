@@ -15,11 +15,14 @@ beim ersten nicht fertigen Schritt fort. Genau eine Sperre (flock auf umzug-1.1/
 verhindert zwei Läufe. Nach einem Rückweg legt ein neuer Umzug eine weitere Generation umzug-1.1/<Zeitstempel>/ mit
 eigenem Protokoll und Archiv an; die vorige bleibt unverändert (Nr. 152 (12)). SCHUTZ_NAMEN ist die eine Schutzliste
 für alle Schritte: darin wird nie geschrieben, nichts umbenannt, gelöscht oder verändert – ausgenommen die eigenen
-Dateien des Umzugs unter umzug-1.1/ (EIGENE_DATEIEN, Generationsordner) und neue Unterordner unter plugins.beiseite/.
+Dateien des Umzugs unter umzug-1.1/ (EIGENE_DATEIEN samt ihren Temp-Dateien, Generationsordner; schreibe_atomar), neue
+Unterordner unter plugins.beiseite/ (neuer_ordner_beiseite) und neue *.vor-alpe-1.1 bzw. *.vor-umzug, nur wenn es sie
+noch nicht gibt (sicherung_anlegen). Diese drei Funktionen sind der einzige Weg in eine Sicherung.
 
 Fremde Programme nur über ALPE_*-Variablen. Für Tests: ALPE_UMZUG_NUR_TEMP=1 lässt das Werkzeug abbrechen, wenn HOME
-nicht unter dem Temp-Ordner liegt; ALPE_UMZUG_ABBRUCH=N bricht an der N-ten Abbruchstelle hart ab (Rückgabewert 99);
-ALPE_UMZUG_WURZEL setzt die Wurzel für die Dateien des Pakets (Vorgabe /), ALPE_UMZUG_FREI den freien Platz in Byte.
+nicht unter dem Temp-Ordner liegt; nur dann wirken ALPE_UMZUG_ABBRUCH=N (harter Abbruch an der N-ten Abbruchstelle,
+Rückgabewert 99) und ALPE_UMZUG_FREI (freier Platz in Byte). ALPE_UMZUG_WURZEL setzt die Wurzel, unter der die Dateien
+des Pakets gesucht werden (Vorgabe /) – nur zum Lesen, nie als Schreibziel.
 
 Rückgabewerte: 0 erledigt (oder nichts zu tun), 1 Fehler, 2 Aufruf/Abbruch ohne Temp-HOME, 3 noch nicht verfügbar,
 75 ein anderer Umzug hält die Sperre, 99 erzwungener Abbruch (nur Tests).
@@ -110,12 +113,18 @@ def eigene_datei(pfad):
 _abbruch_zaehler = 0
 
 
+def testbetrieb():
+    """Testhaken (ALPE_UMZUG_ABBRUCH, ALPE_UMZUG_FREI) wirken nur mit ALPE_UMZUG_NUR_TEMP und einem HOME unter dem
+    Temp-Ordner – eine liegengebliebene Variable bricht nie einen echten Umzug ab und umgeht keine Platzprüfung."""
+    return bool(os.environ.get("ALPE_UMZUG_NUR_TEMP")) and heim_im_temp()
+
+
 def abbruchstelle(wo):
     """Mit ALPE_UMZUG_ABBRUCH=N endet der Prozess an der N-ten Stelle hart (wie ein Absturz, ohne Aufräumen)."""
     global _abbruch_zaehler
     _abbruch_zaehler += 1
     ziel = os.environ.get("ALPE_UMZUG_ABBRUCH", "")
-    if ziel.isdigit() and int(ziel) == _abbruch_zaehler:
+    if ziel.isdigit() and int(ziel) == _abbruch_zaehler and testbetrieb():
         print("ABBRUCH (erzwungen) an Stelle %d: %s" % (_abbruch_zaehler, wo))
         sys.stdout.flush()
         os._exit(99)
@@ -135,17 +144,75 @@ def schreibe_atomar(pfad, daten):
     abbruchstelle("nach dem Umbenennen von %s" % os.path.basename(pfad))
 
 
+GEN_TEMP = ".generation-"          # umzug-1.1/.generation-<Zeitstempel>.<pid>.neu: Generation im Aufbau
+
+
+def _eigene_temp(name, namen=EIGENE_DATEIEN):
+    teile = name.rsplit(".", 2)
+    return len(teile) == 3 and teile[2] == "neu" and teile[1].isdigit() and teile[0] in namen
+
+
 def reste_entfernen(ordner):
-    """Liegengebliebene eigene Temp-Dateien (*.<pid>.neu) eines abgebrochenen Laufs entfernen – nur die eigenen."""
+    """Liegengebliebene eigene Temp-Dateien (*.<pid>.neu) eines abgebrochenen Laufs entfernen – nur die eigenen. Unter
+    umzug-1.1/ dazu eine Generation im Aufbau (.generation-*.neu), wenn sie nur eigene Dateien enthält."""
     try:
         namen = os.listdir(ordner)
     except FileNotFoundError:
         return
     for name in namen:
-        teile = name.rsplit(".", 2)
-        if (len(teile) == 3 and teile[2] == "neu" and teile[1].isdigit() and teile[0] in EIGENE_DATEIEN
-                and os.path.isfile(os.path.join(ordner, name))):
-            os.remove(os.path.join(ordner, name))
+        pfad = os.path.join(ordner, name)
+        if _eigene_temp(name) and os.path.isfile(pfad) and not os.path.islink(pfad):
+            os.remove(pfad)
+        elif (ordner == UMZUG and name.startswith(GEN_TEMP) and name.endswith(".neu") and os.path.isdir(pfad)
+              and not os.path.islink(pfad)):
+            innen = os.listdir(pfad)
+            if all(n in EIGENE_DATEIEN or _eigene_temp(n) for n in innen):
+                for n in innen:
+                    os.remove(os.path.join(pfad, n))
+                os.rmdir(pfad)
+
+
+# --- Ausnahmen der Schutzliste für den Umzug selbst (Plan 7.10) -----------------------------------------------------
+
+NEUE_SICHERUNGEN = (".vor-alpe-1.1", ".vor-umzug")
+
+
+def neuer_ordner_beiseite(zeitpunkt):
+    """Legt ~/.config/alpe/plugins.beiseite/<ZEITPUNKT>/ neu an und gibt den Pfad zurück; ein bestehender Unterordner
+    wird nie benutzt (FileExistsError). Bestehendes unter plugins.beiseite/ bleibt unverändert."""
+    if "/" in zeitpunkt or zeitpunkt in ("", ".", ".."):
+        raise ValueError("ungültiger Zeitpunkt: %r" % zeitpunkt)
+    basis = os.path.join(KONF, "alpe", "plugins.beiseite")
+    os.makedirs(basis, exist_ok=True)
+    pfad = os.path.join(basis, zeitpunkt)
+    os.mkdir(pfad)
+    abbruchstelle("nach dem Anlegen von plugins.beiseite/%s" % zeitpunkt)
+    return pfad
+
+
+def sicherung_anlegen(quelle, ziel):
+    """Legt die Sicherung ZIEL (*.vor-alpe-1.1 oder *.vor-umzug) als Kopie von QUELLE an – nur, wenn es sie noch nicht
+    gibt: über eine Temp-Datei und os.link (exklusiv, nie überschreibend). True = angelegt, False = gab es schon (bleibt
+    unverändert, der Aufrufer vermerkt es im Protokoll)."""
+    if not ziel.endswith(NEUE_SICHERUNGEN):
+        raise RuntimeError("Schutzliste: %s ist keine Sicherung, die der Umzug anlegt" % zeige(ziel))
+    ordner, name = os.path.split(ziel)
+    for alt in os.listdir(ordner):
+        if _eigene_temp(alt, (name,)) and os.path.isfile(os.path.join(ordner, alt)):
+            os.remove(os.path.join(ordner, alt))
+    if os.path.lexists(ziel):
+        return False
+    temp = "%s.%d.neu" % (ziel, os.getpid())
+    shutil.copy2(quelle, temp)
+    abbruchstelle("vor dem Verknüpfen der Sicherung %s" % name)
+    try:
+        os.link(temp, ziel)
+    except FileExistsError:
+        os.remove(temp)
+        return False
+    os.remove(temp)
+    abbruchstelle("nach dem Anlegen der Sicherung %s" % name)
+    return True
 
 
 # --- Generationen und Protokoll -------------------------------------------------------------------------------------
@@ -192,17 +259,22 @@ def neue_generation_ordner():
 
 # --- Sperre ---------------------------------------------------------------------------------------------------------
 
-def sperre_nehmen():
-    """Die eine Sperre umzug-1.1/sperre (für alle Generationen). Gibt die offene Datei zurück oder None, wenn ein
-    anderer Lauf sie hält."""
+def sperre_nehmen(versuche=20):
+    """Die eine Sperre umzug-1.1/sperre (für alle Generationen und den Vermerk der Shell). Gibt die offene Datei zurück
+    oder None, wenn ein anderer Lauf sie hält. Die Sperrdatei ist die einzige eigene Datei, die nicht über eine
+    Temp-Datei entsteht (sie bleibt leer; flock braucht genau diese Datei). Kurz wiederholt (bis 1 s), damit die
+    kurze Abfrage eines Probelaufs (sperre_gehalten) keinen echten Lauf abweist."""
     os.makedirs(UMZUG, exist_ok=True)
     fd = os.open(os.path.join(UMZUG, "sperre"), os.O_RDWR | os.O_CREAT, 0o644)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        os.close(fd)
-        return None
-    return fd
+    for versuch in range(versuche):
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fd
+        except BlockingIOError:
+            if versuch + 1 < versuche:
+                time.sleep(0.05)
+    os.close(fd)
+    return None
 
 
 def sperre_gehalten():
@@ -283,7 +355,10 @@ def befund():
     noetig = 2 * sum(_groesse(p) for p in (os.path.join(KONF, "dms"), os.path.join(STATE, "dms"),
                                            os.path.join(KONF, "alpe"))) + 10 * 1024 * 1024
     frei_text = os.environ.get("ALPE_UMZUG_FREI", "")
-    frei = int(frei_text) if frei_text.isdigit() else shutil.disk_usage(KONF if os.path.isdir(KONF) else HOME).free
+    if frei_text.isdigit() and testbetrieb():
+        frei = int(frei_text)
+    else:
+        frei = shutil.disk_usage(KONF if os.path.isdir(KONF) else HOME).free
     return {"erkannt": erkannt, "system": system, "funde": funde, "paket": len(paket) == 2, "noetig": noetig,
             "frei": frei}
 
@@ -375,15 +450,23 @@ def umziehen():
         print("Ein anderer Umzug läuft gerade (Sperre %s) – später nochmals «alpe umzug»." % zeige(os.path.join(UMZUG, "sperre")))
         return 75
     try:
+        reste_entfernen(UMZUG)
         ordner, protokoll = aktuelle_generation()
         if protokoll is None or protokoll.get("status") == "zurueckgenommen":
             ordner = neue_generation_ordner()
-            os.makedirs(ordner, exist_ok=True)
             protokoll = {"format": FORMAT, "programm": "alpe umzug", "begonnen": time.strftime("%Y-%m-%dT%H:%M:%S"),
                          "generation": os.path.relpath(ordner, UMZUG), "status": "laeuft", "schritte": {},
                          "eintraege": []}
-            schreibe_protokoll(ordner, protokoll)
-            if ordner != UMZUG:
+            if ordner == UMZUG:
+                schreibe_protokoll(ordner, protokoll)
+            else:
+                # weitere Generation: erst vollständig im Aufbau-Ordner, dann umbenennen – nie ein halber Ordner
+                aufbau = os.path.join(UMZUG, "%s%s.%d.neu" % (GEN_TEMP, os.path.basename(ordner), os.getpid()))
+                os.mkdir(aufbau)
+                schreibe_protokoll(aufbau, protokoll)
+                abbruchstelle("vor dem Umbenennen der neuen Generation")
+                os.rename(aufbau, ordner)
+                abbruchstelle("nach dem Umbenennen der neuen Generation")
                 print("Neue Generation: %s (die vorige bleibt unverändert)" % zeige(ordner))
         reste_entfernen(ordner)
         ctx["ordner"], ctx["protokoll"] = ordner, protokoll
@@ -413,11 +496,22 @@ def umziehen():
         os.close(sperre)
 
 
-def zuruecknehmen(nur_zeigen):
-    ordner, protokoll = aktuelle_generation()
-    if protokoll is None or protokoll.get("status") == "zurueckgenommen":
+def _schon_zurueck(ordner, protokoll):
+    """Kein Umzug (rc 1) oder der jüngste schon zurückgenommen (rc 0, wiederholbar); sonst None."""
+    if protokoll is None:
         print("Kein Umzug zum Zurücknehmen.")
         return 1
+    if protokoll.get("status") == "zurueckgenommen":
+        print("Der Umzug ist schon zurückgenommen (%s)." % zeige(os.path.join(ordner, "protokoll.json")))
+        return 0
+    return None
+
+
+def zuruecknehmen(nur_zeigen):
+    ordner, protokoll = aktuelle_generation()
+    rc = _schon_zurueck(ordner, protokoll)
+    if rc is not None:
+        return rc
     offen = [(nr, s) for nr, s in enumerate(SCHRITTE, 1)
              if protokoll["schritte"].get(s[0], {}).get("status") in ("fertig", "begonnen", "fehler")]
     if nur_zeigen:
@@ -430,6 +524,15 @@ def zuruecknehmen(nur_zeigen):
         print("Ein anderer Umzug läuft gerade (Sperre) – später nochmals «alpe umzug --zurueck».")
         return 75
     try:
+        # unter der Sperre neu lesen: ein Lauf, der eben endete, hat das Protokoll womöglich fortgeschrieben
+        reste_entfernen(UMZUG)
+        ordner, protokoll = aktuelle_generation()
+        rc = _schon_zurueck(ordner, protokoll)
+        if rc is not None:
+            return rc
+        reste_entfernen(ordner)
+        offen = [(nr, s) for nr, s in enumerate(SCHRITTE, 1)
+                 if protokoll["schritte"].get(s[0], {}).get("status") in ("fertig", "begonnen", "fehler")]
         ctx = {"ordner": ordner, "protokoll": protokoll}
         for nr, (name, titel, _probe, _aus, zurueck) in reversed(offen):
             zurueck(ctx)
@@ -463,6 +566,9 @@ def main(argv=None):
     args = teile.parse_args(argv)
     if args.befehl == "aufraeumen":
         print("alpe umzug aufraeumen: kommt mit F1.10 (Plan 7.10) – noch nicht verfügbar, nichts geändert.")
+        return 3
+    if args.jetzt:
+        print("alpe umzug --jetzt: kommt mit F1.7 (Plan 7.10) – noch nicht verfügbar, nichts geändert.")
         return 3
     if args.nur_dateien:
         print("alpe umzug --nur-dateien: kommt mit F1.3 (Plan 7.10) – noch nicht verfügbar, nichts geändert.")
