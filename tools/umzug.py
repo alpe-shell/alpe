@@ -4,7 +4,8 @@
     alpe umzug                 Umzug ausführen bzw. fortsetzen (jeder fertige Schritt läuft nicht noch einmal)
     alpe umzug --check         Probelauf: zeigt, was 1.0 hinterlassen hat und was geschähe; ändert nichts
     alpe umzug --zurueck       Rückweg: nimmt die Schritte des Umzugs in umgekehrter Folge zurück (--check: nur zeigen)
-    alpe umzug --nur-dateien   nur die Einstellungen (ruft «alpe start»): settings.json, plugin_settings.json, session.json
+    alpe umzug --nur-dateien   nur die Einstellungen, von «alpe start» aufgerufen: settings.json, plugin_settings.json,
+                               session.json und die Plugins (Nutzerkopien mitgelieferter Plugins beiseite)
     alpe umzug aufraeumen      alte Ordner von 1.0 entfernen (kommt mit F1.10)
     Option --jetzt             Units sofort umschalten (nur an einem Terminal und nach Rückfrage; kommt mit F1.7)
 
@@ -19,8 +20,10 @@ für alle Schritte: darin wird nie geschrieben, nichts umbenannt, gelöscht oder
 umzug-1.1/ die eigenen Dateien (EIGENE_DATEIEN samt ihren Temp-Dateien über schreibe_atomar, die Sperrdatei über
 sperre_nehmen, Generationen im Aufbau-Ordner .generation-*.neu über umziehen, Reste eines Abbruchs über
 reste_entfernen, generation_sicherstellen); in fremden Sicherungen nur neue Unterordner unter plugins.beiseite/
-(neuer_ordner_beiseite) und neue *.vor-alpe-1.1 bzw. *.vor-umzug, nur wenn es sie noch nicht gibt (sicherung_anlegen) –
-das ist der einzige Weg in eine fremde Sicherung. Dazu legt Schritt 4 einmal die Sicherung des Sperr-Layouts
+(neuer_ordner_beiseite; für Schritt 4 über den Aufbau-Ordner plugins.beiseite/.<Zeit>.<pid>.neu/ in plugins_beiseite, der
+danach in <Zeit> umbenannt wird – nach einem Abbruch bewegt plugins_zurueck ihn zurück und entfernt ihn, er war noch keine
+Sicherung) und neue *.vor-alpe-1.1 bzw. *.vor-umzug, nur wenn es sie noch nicht gibt (sicherung_anlegen) – das sind die
+einzigen Wege in eine fremde Sicherung (die Zusammenführung über eine benannte Funktion ist Auflage C-c zu F1.3b). Dazu legt Schritt 4 einmal die Sicherung des Sperr-Layouts
 ~/.local/state/alpe/layout.vorher.json als Kopie des alten Orts an, nur wenn es sie nicht gibt (Nr. 149 (4), 151 (7));
 sie bleibt auch nach dem Rückweg. Schritt 2 legt das Archiv umzug-1.1/sicherung.tar.gz an (ohne Sicherungen darin);
 aus_archiv() spielt Einträge daraus zurück, nie über eine Sicherung.
