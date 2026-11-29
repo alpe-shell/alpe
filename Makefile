@@ -41,7 +41,7 @@ SHARE := $(DESTDIR)$(PREFIX)/share/alpe
 # Werkzeuge, die Nutzer brauchen – ausdrücklich, keine Wildcard (Plan 0.8 Nr. 109 (3)). Prüf- und
 # Entwicklungsskripte (test.sh, test-commit.sh, node-tests.py, namen-*, werte-*, neue-dateien-pruefen.sh,
 # release-pruefen.sh, standbild.py, build-basemap.py, radar-probe.py, backend.sh) kommen nicht ins Paket.
-TOOLS := alpe activate-plugins.py design.py entfernen.sh fastfetch.py hyprlock2qml.py kde-sitzung.sh \
+TOOLS := alpe activate-plugins.py design.py einrichten.sh entfernen.sh fastfetch.py hyprlock2qml.py kde-sitzung.sh \
 	kopfleiste.py kuerzel.py lockscreen.sh maclock.sh titelleisten.py
 
 # Was aus shell/ und plugins/ nicht ins Paket gehört: Tests und Testdaten (dieselbe Liste wie beim Einbetten,

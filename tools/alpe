@@ -23,6 +23,7 @@
 #   alpe test               alle Prüfungen wie auf GitHub (nur im Repository, vor einem Push)
 #   alpe entwicklung ein [PFAD] | aus
 #                           Entwicklungsmodus: Dienst aus dem Repository bauen, Oberfläche von dort (nach «alpe restart»)
+#   alpe einrichten [--check] Alpe für diesen Benutzer einrichten (Plugins, Sperrbildschirm, alpe.service …)
 #   alpe entfernen [--alles] Alpe entfernen (--alles: auch Einstellungen, Pakete und ~/alpe; --check)
 #   alpe help               diese Übersicht
 set -uo pipefail
@@ -529,6 +530,7 @@ restore) shift; cmd_restore "${1:-}" ;;
 kde) shift; exec bash "$ALPE_DIR/tools/kde-sitzung.sh" "$@" ;;
 kuerzel) shift; ALPE_SHELL_DIR="$SHELL_DIR" exec python3 "$ALPE_DIR/tools/kuerzel.py" "$@" ;;
 entfernen) shift; ALPE_SHELL_DIR="$SHELL_DIR" exec bash "$ALPE_DIR/tools/entfernen.sh" "$@" ;;
+einrichten) shift; ALPE_SHELL_DIR="$SHELL_DIR" exec bash "$ALPE_DIR/tools/einrichten.sh" "$@" ;;
 design) shift; ALPE_SHELL_DIR="$SHELL_DIR" exec python3 "$ALPE_DIR/tools/design.py" "$@" ;;
 # E4.3 (Plan 6.6, 0.8 Nr. 100, 125 (1)): «alpe start» geht per exec in «alpe-dienst -c <Oberfläche> run ARGS» über –
 # gleiche PID, sonst passte NotifyAccess=main in alpe.service nicht. Den Pfad löst «alpe-dienst shell-path» auf wie doctor
