@@ -10,7 +10,7 @@
 
 Aufbau (Plan 7.10): ein Schritt je Funktion mit Probelauf (probe), Ausführung (aus) und Rückweg (zurueck). Das Protokoll
 ~/.config/alpe/umzug-1.1/protokoll.json hält je Schritt den Status (begonnen, fertig, fehler – angezeigt «angehalten»,
-wartet – angezeigt «wartet auf Paket», zurueckgenommen) und wird
+wartet – angezeigt «wartet auf Paket», nur_dateien – nur «--nur-dateien» lief, zurueckgenommen) und wird
 nach jeder Änderung atomar geschrieben (Temp-Datei im selben Ordner, dann umbenennen); ein abgebrochener Umzug setzt
 beim ersten nicht fertigen Schritt fort. Genau eine Sperre (flock auf umzug-1.1/sperre) für alle Generationen
 verhindert zwei Läufe. Nach einem Rückweg legt ein neuer Umzug eine weitere Generation umzug-1.1/<Zeitstempel>/ mit
@@ -33,7 +33,8 @@ des Pakets gesucht werden (Vorgabe /) – nur zum Lesen, nie als Schreibziel.
 Rückgabewerte: 0 erledigt (oder nichts zu tun, auch «--zurueck» nach einem schon vollständigen Rückweg), 1 Fehler (auch
 «--zurueck» ohne jeden Umzug), 2 Aufruf/Abbruch ohne Temp-HOME, 3 noch nicht verfügbar, 75 ein anderer Umzug hält die
 Sperre, 4 angehalten und fortsetzbar (Status «wartet auf Paket»: erst installieren, dann nochmals «alpe umzug»),
-99 erzwungener Abbruch (nur Tests).
+99 erzwungener Abbruch (nur Tests). «--nur-dateien»: 0, wenn ~/.config/alpe/settings.json danach da ist (auch «nichts zu
+tun»), sonst 1; mit --check oder --zurueck verbunden 2.
 """
 import argparse
 import fcntl
@@ -500,6 +501,9 @@ def aus_archiv(archiv, namen):
                 uebersprungen.append(name)
                 continue
             if m.isdir():
+                if os.path.islink(ziel):                 # nie einem Verweis folgen (er könnte in eine Sicherung zeigen)
+                    uebersprungen.append(name)
+                    continue
                 os.makedirs(ziel, exist_ok=True)
                 os.chmod(ziel, m.mode)
             else:
@@ -699,13 +703,26 @@ def dateien_paare(nur):
         if os.path.lexists(q):
             paare.append((q, os.path.join(CACHE, "alpe", n)))
     clip = os.path.join(CACHE, "dms", "clipboard")
-    if os.path.isdir(clip):
+    if os.path.isdir(clip) and not ist_geschuetzt(clip):
         for wurzel, ordner, dateien in os.walk(clip):
-            ordner.sort()
+            ordner[:] = sorted(o for o in ordner if not ist_geschuetzt(os.path.join(wurzel, o)))
             for d in sorted(dateien):
                 q = os.path.join(wurzel, d)
-                paare.append((q, os.path.join(CACHE, "alpe", "clipboard", os.path.relpath(q, clip))))
+                if not ist_geschuetzt(q) and (os.path.isfile(q) or os.path.islink(q)):
+                    paare.append((q, os.path.join(CACHE, "alpe", "clipboard", os.path.relpath(q, clip))))
     return paare
+
+
+def ordner_verweise():
+    """Verweise auf Ordner in ~/.config/dms und ~/.local/state/dms: Schritt 4 übergeht sie (er kopiert nur Dateien) und
+    nennt sie (geparkte Frage 2 zu F1.2)."""
+    aus = []
+    for alt in (os.path.join(KONF, "dms"), os.path.join(STATE, "dms")):
+        for wurzel, ordner, _dateien in os.walk(alt):
+            ordner[:] = [o for o in ordner if not ist_geschuetzt(os.path.join(wurzel, o))
+                         and not (wurzel == os.path.join(KONF, "dms") and o == "plugins")]
+            aus += [rel(os.path.join(wurzel, o)) for o in ordner if os.path.islink(os.path.join(wurzel, o))]
+    return sorted(aus)
 
 
 LAYOUT_ALT = ("alpe", "layout.vorher.json")
@@ -713,7 +730,14 @@ LAYOUT_ALT = ("alpe", "layout.vorher.json")
 
 def dateien_probe(ctx):
     paare = dateien_paare(False)
-    da = [z for _q, z in paare if os.path.lexists(z)]
+    vom_umzug = set()
+    if ctx.get("ordner_vorschau"):                  # nach einem Abbruch: schon kopierte Dateien sind keine Kollision
+        try:
+            d = lies_protokoll(ctx["ordner_vorschau"]).get("schritte", {}).get("dateien", {})
+            vom_umzug = {e["ziel"] for e in d.get("dateien", [])}
+        except (OSError, ValueError):
+            pass
+    da = [z for _q, z in paare if os.path.lexists(z) and rel(z) not in vom_umzug]
     zeilen = ["%d Dateien aus ~/.config/dms, ~/.local/state/dms und ~/.cache/dms (Zwischenablage, Mitteilungen) "
               "nach …/alpe; nie überschrieben" % len(paare)]
     if da:
@@ -721,6 +745,8 @@ def dateien_probe(ctx):
                       % (len(da), zeige(da[0])))
     if os.path.isfile(os.path.join(CACHE, *LAYOUT_ALT)) and not os.path.lexists(os.path.join(STATE, *LAYOUT_ALT)):
         zeilen.append("Sicherung des Sperr-Layouts einmal nach %s kopiert (Nr. 149 (4))" % zeige(os.path.join(STATE, *LAYOUT_ALT)))
+    for v in ordner_verweise():
+        zeilen.append("Verweis auf einen Ordner, wird nicht kopiert (nur genannt): ~/%s" % v)
     zeilen.append("Plugins: mit F1.3b")
     return zeilen
 
@@ -728,7 +754,8 @@ def dateien_probe(ctx):
 def _dateien(ctx, nur):
     """Gemeinsamer Ablauf von Schritt 4 und «--nur-dateien»: zuerst alle geplanten Dateien ins Protokoll (Status
     «geplant»), dann exklusiv kopieren, am Ende «neu». Nach einem Abbruch gilt eine geplante Datei als vom Umzug
-    angelegt, wenn sie da ist und den geplanten Inhalt hat."""
+    angelegt, wenn sie da ist und den geplanten Inhalt hat. NUR=True kopiert nur die drei Dateien von Nr. 152 (8) –
+    auch wenn ein angefangener voller Schritt 4 mehr geplant hat."""
     protokoll, ordner = ctx["protokoll"], ctx["ordner"]
     eintrag = protokoll["schritte"].setdefault("dateien", {})
     liste = eintrag.setdefault("dateien", [])
@@ -750,7 +777,7 @@ def _dateien(ctx, nur):
         if os.path.lexists(z):
             if rz not in [k["ziel"] for k in kollisionen]:
                 kollisionen.append({"ziel": rz, "quelle": rel(q)})
-                print("    Kollision: %s gibt es schon – bleibt (die Datei von 1.0 liegt im Archiv bzw. unter %s)"
+                print("    Kollision: %s gibt es schon – bleibt; die Datei von 1.0 bleibt unter %s"
                       % (zeige(z), zeige(q)))
             continue
         e = {"ziel": rz, "quelle": rel(q), "status": "geplant",
@@ -767,8 +794,14 @@ def _dateien(ctx, nur):
             ordnerzeiten[rel(p)] = os.stat(p).st_mtime_ns
     if geplant or kollisionen:
         schreibe_protokoll(ordner, protokoll)
+    nur_ziele = {rel(z) for _q, z in paare} if nur else None
+    if not nur:
+        verweise = ordner_verweise()
+        for v in verweise:
+            print("    Verweis auf einen Ordner, nicht kopiert: ~/%s" % v)
+        eintrag["ordner_verweise"] = verweise
     for e in liste:
-        if e["status"] != "geplant":
+        if e["status"] != "geplant" or (nur_ziele is not None and e["ziel"] not in nur_ziele):
             continue
         q, z = os.path.join(HOME, e["quelle"]), os.path.join(HOME, e["ziel"])
         _ordner_anlegen(os.path.dirname(z), [])                # schon im Protokoll (ordner_neu)
@@ -780,7 +813,8 @@ def _dateien(ctx, nur):
             raise SchrittFehler("%s entstand zwischen Planen und Kopieren – nicht überschrieben" % zeige(z))
         e["status"] = "neu"
     schreibe_protokoll(ordner, protokoll)
-    return {"angelegt": len([e for e in liste if e["status"] == "neu"]), "kollisionen": len(kollisionen)}
+    return {"angelegt": len([e for e in liste if e["status"] == "neu"]), "kollisionen": len(kollisionen),
+            "ordner_verweise": eintrag.get("ordner_verweise", [])}
 
 
 def _gleich(pfad, e):
@@ -837,8 +871,12 @@ def _dateien_angefangen():
     if protokoll is None or protokoll.get("status") == "zurueckgenommen":
         return False
     d = protokoll.get("schritte", {}).get("dateien", {})
-    return bool(d.get("dateien")) and (d.get("status") not in ("nur_dateien", "fertig")
-                                       or any(e.get("status") == "geplant" for e in d["dateien"]))
+    if not d.get("dateien"):
+        return False
+    if "status" not in d:                       # ein eigener Lauf brach nach dem Kopieren, vor dem Status ab
+        return True
+    drei = {rel(z) for _q, z in dateien_paare(True)}
+    return any(e.get("status") == "geplant" and e["ziel"] in drei for e in d["dateien"])
 
 
 def nur_dateien():
@@ -860,14 +898,23 @@ def nur_dateien():
     try:
         if os.path.isfile(neu) and not _dateien_angefangen():
             return 0
+        vorher_da = os.path.isfile(neu)
         ordner, protokoll = generation_sicherstellen()
         eintrag = protokoll["schritte"].setdefault("dateien", {})
-        if eintrag.get("status") != "fertig":
+        if eintrag.get("status") == "fertig":
+            # Schritt 4 ist schon fertig, settings.json fehlt trotzdem (nach dem Umzug gelöscht): nichts übernommen,
+            # das Verhalten dafür ist geparkt (Frage F5 zu F1.3a) – bis dahin kein stilles Zurückholen von 1.0
+            print("alpe umzug --nur-dateien: Der Umzug hat die Einstellungen schon übernommen, %s fehlt aber seither –"
+                  " nichts übernommen." % zeige(neu))
+        else:
             daten = _dateien({"ordner": ordner, "protokoll": protokoll}, True)
-            eintrag.update({"status": "nur_dateien", "nur_dateien": time.strftime("%Y-%m-%dT%H:%M:%S"), "daten": daten})
-            schreibe_protokoll(ordner, protokoll)
-        print("alpe umzug --nur-dateien: Einstellungen übernommen (%s); den Rest holt «alpe umzug» nach."
-              % zeige(neu))
+            if eintrag.get("status") in (None, "nur_dateien"):    # einen angefangenen vollen Schritt 4 lässt es stehen
+                eintrag.update({"status": "nur_dateien", "nur_dateien": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                                "daten": daten})
+                schreibe_protokoll(ordner, protokoll)
+            if os.path.isfile(neu) and not vorher_da:
+                print("alpe umzug --nur-dateien: Einstellungen übernommen (%s); den Rest holt «alpe umzug» nach."
+                      % zeige(neu))
     except (SchrittFehler, RuntimeError, OSError) as fehler:
         print("alpe umzug --nur-dateien: %s" % fehler)
     finally:
@@ -964,7 +1011,7 @@ class SchrittFehler(Exception):
     pass
 
 
-# Reihenfolge der Schritte (Plan 7.10); weitere kommen mit F1.3 ff.
+# Reihenfolge der Schritte (Plan 7.10); die Plugins kommen mit F1.3b in Schritt 4, die übrigen Schritte mit F1.4 ff.
 SCHRITTE = (
     ("pruefen", "Prüfen", pruefen_probe, pruefen_aus, pruefen_zurueck),
     ("sichern", "Sichern", sichern_probe, sichern_aus, sichern_zurueck),
@@ -1071,6 +1118,15 @@ def umziehen():
                 schreibe_protokoll(ordner, protokoll)
                 print("Schritt %d – %s: %s" % (nr, titel, warten))
                 return 4
+            except (RuntimeError, OSError) as fehler:
+                # Schutzliste (RuntimeError) oder Dateisystem (keine Rechte, Platte voll, kein Hardlink …): anhalten
+                meldung = "%s – Ursache beheben, dann nochmals «alpe umzug»" % (
+                    fehler if isinstance(fehler, RuntimeError) else "%s: %s" % (
+                        fehler.strerror or fehler, zeige(fehler.filename) if fehler.filename else "?"))
+                eintrag.update({"status": "fehler", "meldung": meldung})
+                schreibe_protokoll(ordner, protokoll)
+                print("Schritt %d – %s: %s" % (nr, titel, meldung))
+                return 1
             eintrag.update({"status": "fertig", "fertig": time.strftime("%Y-%m-%dT%H:%M:%S")})
             eintrag.pop("meldung", None)
             if daten is not None:
@@ -1162,6 +1218,9 @@ def main(argv=None):
         print("alpe umzug --jetzt: kommt mit F1.7 (Plan 7.10) – noch nicht verfügbar, nichts geändert.")
         return 3
     if args.nur_dateien:
+        if args.check or args.zurueck:
+            print("alpe umzug: --nur-dateien lässt sich nicht mit --check oder --zurueck verbinden – nichts geändert.")
+            return 2
         return nur_dateien()
     if args.zurueck:
         return zuruecknehmen(args.check)

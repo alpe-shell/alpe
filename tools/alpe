@@ -26,7 +26,7 @@
 #   alpe einrichten [--check] Alpe für diesen Benutzer einrichten (Plugins, Sperrbildschirm …; schaltet nie um)
 #   alpe umzug [--check|--zurueck]
 #                           Umzug von Alpe 1.0 auf 1.1 (fortsetzbar; --check: nur zeigen; --zurueck: Rückweg;
-#                           --nur-dateien, aufraeumen und --jetzt folgen mit den nächsten Stücken von F1)
+#                           --nur-dateien: nur die Einstellungen, ruft «alpe start»; aufraeumen und --jetzt folgen)
 #   alpe entfernen [--alles] Alpe entfernen (--alles: auch Einstellungen und ~/alpe; Pakete nur gezeigt; --check)
 #   alpe help               diese Übersicht
 set -uo pipefail
@@ -681,7 +681,11 @@ start)
     # alpe-namen-ausnahme: umzug-ende
     if [ ! -f "$konf/alpe/settings.json" ] && [ -f "$alt_einstellungen" ]; then
         if [ -f "$ALPE_DIR/tools/umzug.py" ]; then
-            python3 "$ALPE_DIR/tools/umzug.py" --nur-dateien || { say "alpe start: Umzug der Einstellungen von 1.0 gescheitert – alpe umzug"; exit 78; }
+            # F1.3a (Plan 7.10): ohne Terminal (stdin leer), mit Zeitgrenze unter TimeoutStartSec, danach nochmals prüfen
+            timeout "${ALPE_UMZUG_ZEITGRENZE:-60}" python3 "$ALPE_DIR/tools/umzug.py" --nur-dateien </dev/null \
+                || { say "alpe start: Umzug der Einstellungen von 1.0 gescheitert oder zu langsam – alpe umzug"; exit 78; }
+            [ -f "$konf/alpe/settings.json" ] \
+                || { say "alpe start: ~/.config/alpe/settings.json fehlt nach dem Umzug der Einstellungen – alpe umzug"; exit 78; }
         else
             say "alpe start: Die Einstellungen von Alpe 1.0 sind noch nicht übernommen – zuerst «alpe umzug». Alpe 1.1 startet bis dahin nicht."
             exit 78

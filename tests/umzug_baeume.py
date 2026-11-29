@@ -214,6 +214,9 @@ def _gemeinsam(heim, art, mit_umzug_ordner):
     datei(heim, ".config/dms/.firstlaunch", "")
     datei(heim, ".config/dms/.changelog-1.0", "")
     datei(heim, ".config/dms/firefox.css", "/* Browser-CSS von 1.0 (Testbaum) */\n")
+    # ein Datei-Verweis (absolutes, hier nicht vorhandenes Ziel) und ein Verweis auf einen Ordner (wird nur genannt)
+    verweis(heim, ".config/dms/thema-verweis.css", "/usr/share/beispiel-themen/hell.css")
+    verweis(heim, ".config/dms/themen", "../gtk-3.0")
     for pid in ("alpeMeteoSwiss", "alpeRadar", "alpeSport", "claudeCodeUsage"):
         _plugin(heim, ".config/dms/plugins/" + pid, pid, "import QtQuick\nItem {}\n")
     _plugin(heim, ".config/dms/plugins/wetterFremd", "wetterFremd",

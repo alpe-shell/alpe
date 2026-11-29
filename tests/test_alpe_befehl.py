@@ -277,16 +277,33 @@ try:
     os.makedirs(os.path.join(baum_start, "tools"))
     shutil.copy2(ALPE, os.path.join(baum_start, "tools", "alpe"))
     umzug = os.path.join(baum_start, "tools", "umzug.py")
+    # Attrappe: hält den Aufruf und ob stdin leer ist fest, legt mit ATTRAPPE_UMZUG_ANLEGEN die settings.json an, schläft
+    # mit ATTRAPPE_UMZUG_SCHLAF Sekunden, endet mit ATTRAPPE_UMZUG_RC
     with open(umzug, "w", encoding="utf-8") as handle:
-        handle.write("import os, sys\nopen(%r, 'a').write('umzug ' + ' '.join(sys.argv[1:]) + '\\n')\n"
-                     "sys.exit(int(os.environ.get('ATTRAPPE_UMZUG_RC', '0')))\n" % liste)
-    pid, rc, stdout, aufrufe = start("--session", skript_pfad=os.path.join(baum_start, "tools", "alpe"))
-    check(rc == 0 and aufrufe == ["umzug --nur-dateien", "alpe-dienst shell-path",
+        handle.write("import os, sys, time\nleer = 'stdin-leer' if sys.stdin.read() == '' else 'stdin-belegt'\n"
+                     "open(%r, 'a').write('umzug ' + ' '.join(sys.argv[1:]) + ' ' + leer + '\\n')\n"
+                     "time.sleep(float(os.environ.get('ATTRAPPE_UMZUG_SCHLAF', '0')))\n"
+                     "if os.environ.get('ATTRAPPE_UMZUG_ANLEGEN'):\n"
+                     "    open(%r, 'w').write('{}\\n')\n"
+                     "sys.exit(int(os.environ.get('ATTRAPPE_UMZUG_RC', '0')))\n" % (liste, neue_settings))
+    pid, rc, stdout, aufrufe = start("--session", skript_pfad=os.path.join(baum_start, "tools", "alpe"),
+                                     ATTRAPPE_UMZUG_ANLEGEN="1")
+    check(rc == 0 and aufrufe == ["umzug --nur-dateien stdin-leer", "alpe-dienst shell-path",
                                   "alpe-dienst pid=%d -c /srv/alpe/shell run --session" % pid],
-          "start mit tools/umzug.py: erst «umzug --nur-dateien», dann exec in run", [rc, aufrufe, stdout])
+          "start mit tools/umzug.py: erst «umzug --nur-dateien» (stdin leer), dann exec in run", [rc, aufrufe, stdout])
+    os.remove(neue_settings)
     pid, rc, stdout, aufrufe = start("--session", skript_pfad=os.path.join(baum_start, "tools", "alpe"), ATTRAPPE_UMZUG_RC="1")
-    check(rc == 78 and aufrufe == ["umzug --nur-dateien"] and "Umzug der Einstellungen von 1.0 gescheitert" in stdout,
+    check(rc == 78 and aufrufe == ["umzug --nur-dateien stdin-leer"] and "Umzug der Einstellungen von 1.0 gescheitert" in stdout,
           "start, Umzug scheitert: rc 78, kein run", [rc, aufrufe, stdout])
+    # F1.3a (Plan 7.10): Nachprüfung – rc 0, aber settings.json fehlt danach → 78; Zeitgrenze überschritten → 78
+    pid, rc, stdout, aufrufe = start("--session", skript_pfad=os.path.join(baum_start, "tools", "alpe"))
+    check(rc == 78 and aufrufe == ["umzug --nur-dateien stdin-leer"] and "fehlt nach dem Umzug" in stdout,
+          "start: Umzug endet mit 0, settings.json fehlt trotzdem → rc 78, kein run", [rc, aufrufe, stdout])
+    pid, rc, stdout, aufrufe = start("--session", skript_pfad=os.path.join(baum_start, "tools", "alpe"),
+                                     ATTRAPPE_UMZUG_SCHLAF="5", ATTRAPPE_UMZUG_ANLEGEN="1", ALPE_UMZUG_ZEITGRENZE="1")
+    check(rc == 78 and "zu langsam" in stdout and not os.path.exists(neue_settings)
+          and not any("alpe-dienst" in a for a in aufrufe),
+          "start: Umzug über der Zeitgrenze (ALPE_UMZUG_ZEITGRENZE) → abgebrochen, rc 78, kein run", [rc, aufrufe, stdout])
     # Mit settings.json von 1.1 startet es trotz der Datei von 1.0
     with open(neue_settings, "w", encoding="utf-8") as handle:
         handle.write(gerettet if gerettet is not None else "{}\n")
