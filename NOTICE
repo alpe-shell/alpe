@@ -201,14 +201,16 @@ Standbild der Sperre (design/kde/bilder/jagged-peaks-wolkenzug.jpg)
 
 Logo und Name (assets/logo/logo/)
   Dateien:   alpe-zeichen, alpe-logo-hell, alpe-logo-dunkel, alpe-avatar, alpe-social (SVG und
-             PNG) samt erzeugen.py; dasselbe Zeichen in der Oberfläche
-             (shell/Alpe/Widgets/LogoShape.js und die daraus erzeugten Dateien
-             shell/assets/alpe-zeichen.svg, shell/assets/alpe-zeichen-akzent.svg); das Symbol der
-             App-ID (io.github.alpe_shell.Alpe.svg) ist assets/logo/logo/alpe-zeichen.svg
+             PNG); dasselbe Zeichen in der Oberfläche als Dateien shell/assets/alpe-zeichen.svg
+             und shell/assets/alpe-zeichen-akzent.svg; das Symbol der App-ID
+             (io.github.alpe_shell.Alpe.svg) ist assets/logo/logo/alpe-zeichen.svg
   Urheber:   Alpe-Projekt
   Lizenz:    Creative Commons Namensnennung - Weitergabe unter gleichen Bedingungen 4.0
              International (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/
              (Entscheid des Maintainers vom 28.11.2026; vorher eigene Bedingungen)
+  Code:      assets/logo/logo/erzeugen.py und shell/Alpe/Widgets/LogoShape.js, aus denen diese
+             Dateien entstehen, stehen unter MIT wie der übrige Code von Alpe (Entscheid des
+             Maintainers vom 29.11.2026); CC BY-SA 4.0 gilt nur für die Bilddateien
   Name:      Name und Zeichen kennzeichnen dieses Projekt; wer eine veränderte Fassung verbreitet,
              wird gebeten, sie nicht als Alpe auszugeben.
 

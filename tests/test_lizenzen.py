@@ -235,6 +235,23 @@ check(logo_namen and all(n in logo_text for n in logo_namen),
       "NOTICE, Logo: alle Dateien unter assets/logo/logo/ genannt (fehlt: %s)" % [n for n in logo_namen if n not in logo_text])
 for pfad in ("shell/Alpe/Widgets/LogoShape.js", "shell/assets/alpe-zeichen.svg", "shell/assets/alpe-zeichen-akzent.svg"):
     check(os.path.isfile(os.path.join(REPO, pfad)) and pfad in logo_text, "NOTICE, Logo: %s genannt" % pfad)
+# Auftrag vom 29.11.2026, 2.3: der Code des Logos (erzeugen.py, LogoShape.js) steht unter MIT wie der übrige Code; CC BY-SA
+# 4.0 gilt nur für die Bilddateien. In NOTICE stehen die beiden in der Zeile «Code:», nicht unter «Dateien:», und ihr Kopf
+# sagt dasselbe.
+zeilen_logo = {}
+if logo:
+    for teil in re.split(r"\n(?=  \w+:)", logo.group(1)):
+        k, _, rest = teil.strip().partition(":")
+        zeilen_logo[k] = " ".join(rest.split())
+code_zeile, dateien_zeile = zeilen_logo.get("Code", ""), zeilen_logo.get("Dateien", "")
+check("assets/logo/logo/erzeugen.py" in code_zeile and "shell/Alpe/Widgets/LogoShape.js" in code_zeile
+      and "unter MIT" in code_zeile and "CC BY-SA 4.0 gilt nur für die Bilddateien" in code_zeile
+      and "erzeugen.py" not in dateien_zeile and "LogoShape.js" not in dateien_zeile,
+      "2.3: NOTICE, Logo: erzeugen.py und LogoShape.js unter MIT (Zeile «Code:»), nicht unter den Dateien mit CC BY-SA 4.0")
+for pfad in ("assets/logo/logo/erzeugen.py", "shell/Alpe/Widgets/LogoShape.js"):
+    kopf = " ".join(open(os.path.join(REPO, pfad), encoding="utf-8").read()[:1500].split())
+    check("Lizenz: MIT wie der übrige Code von Alpe" in kopf and "CC BY-SA 4.0" in kopf,
+          "2.3: Kopf von %s nennt MIT für den Code und CC BY-SA 4.0 für die Bilddateien" % pfad)
 # Die alte Kennung steht nirgends mehr in Lizenzfeldern, NOTICE, LICENSES/ und den Tests
 orte = [os.path.join("packaging", "arch", "PKGBUILD"), os.path.join("packaging", "fedora", "alpe-shell.spec"), "NOTICE"]
 for ordner in ("LICENSES", "tests"):
