@@ -335,6 +335,26 @@ try:
     aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active")
     check("Nutzerkopie des Sperrpakets unter ~/.local/share/plasma/shells/org.alpe.desktop (Weg ohne Paket" in aus.stdout,
           "doctor dienst: Nutzerkopie mit Marke genannt", aus.stdout)
+    # N4 (Plan 0.8 Nr. 151 (4)): Drop-in, dessen ALPE_DIENST oder ALPE_SHELL_DIR nicht existiert (hier /srv/…, im Temp-HOME
+    # nie vorhanden) – beide gemeldet; mit vorhandenen Pfaden keine Meldung
+    check("Drop-in ~/.config/systemd/user/alpe.service.d/entwicklung.conf: ALPE_DIENST=/srv/bau/alpe-dienst fehlt" in aus.stdout
+          and "Drop-in ~/.config/systemd/user/alpe.service.d/entwicklung.conf: ALPE_SHELL_DIR=/srv/klon/shell fehlt" in aus.stdout,
+          "N4: doctor dienst meldet einen Drop-in, dessen ALPE_DIENST und ALPE_SHELL_DIR nicht existieren", aus.stdout)
+    da_bau = os.path.join(tmp, "n4-bau", "alpe-dienst")
+    os.makedirs(os.path.dirname(da_bau))
+    skript(da_bau, "exit 0\n")
+    open(os.path.join(oberflaeche, "shell.qml"), "w").close()
+    with open(dropin, "w", encoding="utf-8") as handle:
+        handle.write("[Service]\nEnvironment=ALPE_SHELL_DIR=%s ALPE_DIENST=%s\n" % (oberflaeche, da_bau))
+    aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active")
+    check("Drop-in" not in aus.stdout and "Entwicklungsmodus: Oberfläche aus %s" % oberflaeche in aus.stdout,
+          "N4: doctor dienst: vorhandene Pfade im Drop-in ohne Meldung", aus.stdout)
+    # ein anderer Drop-in (nicht entwicklung.conf) mit leerem ALPE_DIENST wird ebenso gemeldet
+    with open(os.path.join(os.path.dirname(dropin), "eigen.conf"), "w", encoding="utf-8") as handle:
+        handle.write("[Service]\nEnvironment=ALPE_DIENST=/srv/weg/alpe-dienst\n")
+    aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active")
+    check("eigen.conf: ALPE_DIENST=/srv/weg/alpe-dienst fehlt" in aus.stdout,
+          "N4: doctor dienst prüft jeden Drop-in von alpe.service", aus.stdout)
     shutil.rmtree(os.path.join(heim, ".local", "share", "plasma"))
     shutil.rmtree(os.path.join(heim, ".config", "systemd"))
     # Rümpfe von doctor und den Funktionen, die es aufruft (Auflage der Prüfung zu E4.14a N1: auch cmd_ram)

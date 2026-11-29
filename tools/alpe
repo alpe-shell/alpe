@@ -173,6 +173,21 @@ doctor_dienst() {
         dir="$(sed -n 's/.*ALPE_SHELL_DIR=\([^ "]*\).*/\1/p' "$dropin" | head -1)"
         ok "Entwicklungsmodus: Oberfläche aus ${dir:-?} (zurück: alpe entwicklung aus)"
     fi
+    # N4 (Plan 0.8 Nr. 151 (4)): ein Drop-in von alpe.service, dessen ALPE_DIENST oder ALPE_SHELL_DIR nicht existiert,
+    # liesse «alpe start» scheitern (etwa nach «alpe entfernen» oder einem gelöschten Repository)
+    local d var wert
+    for d in "$konf/systemd/user/alpe.service.d"/*.conf; do
+        [ -f "$d" ] || continue
+        for var in ALPE_DIENST ALPE_SHELL_DIR; do
+            wert="$(sed -n "s/^Environment=.*$var=\\([^ \"]*\\).*/\\1/p" "$d" | tail -1)"
+            [ -n "$wert" ] || continue
+            if [ "$var" = ALPE_DIENST ] && [ ! -x "$wert" ]; then
+                bad "Drop-in ${d/#"$HOME"/\~}: ALPE_DIENST=$wert fehlt – alpe entwicklung ein PFAD oder alpe entwicklung aus"
+            elif [ "$var" = ALPE_SHELL_DIR ] && [ ! -f "$wert/shell.qml" ]; then
+                bad "Drop-in ${d/#"$HOME"/\~}: ALPE_SHELL_DIR=$wert fehlt – alpe entwicklung ein PFAD oder alpe entwicklung aus"
+            fi
+        done
+    done
     sperr="$daten/plasma/shells/org.alpe.desktop"
     if [ -e "$sperr" ] || [ -L "$sperr" ]; then
         if [ -f "$sperr/alpe-sperrpaket" ]; then

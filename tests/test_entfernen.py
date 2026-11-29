@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Alpe: tools/entfernen.sh (E4.15-0, E4.15a–c, E4.8a, E4.8a-2, E4.8a-3, E4.8c-2; Plan 6.6, 0.8 Nr. 57, 150).
+"""Alpe: tools/entfernen.sh (E4.15-0, E4.15a–c, E4.8a, E4.8a-2, E4.8a-3, E4.8c-2, N4; Plan 6.6, 0.8 Nr. 57, 150, 151).
 
     python3 tests/test_entfernen.py
 
@@ -613,6 +613,36 @@ try:
           "E4.15c: ohne Merkliste wird nur alpe-shell gezeigt", [aufrufe, aus.stdout[-600:]])
     check(all(os.path.isfile(p) for p in sicherungen_alles) and {p: summe(p) for p in sicherungen_alles} == summen_alles,
           "E4.15c: zweiter Lauf mit --alles: Sicherungen weiter bytegleich", [p for p in sicherungen_alles if not os.path.isfile(p)])
+
+    # N4 (Plan 0.8 Nr. 151 (4)): entwicklung.conf mit der Kopfzeile von «alpe entwicklung ein» geht, dann daemon-reload;
+    # ein fremder entwicklung.conf bleibt und wird genannt; --check entfernt nichts. Kopfzeile wie ENTW_KOPF in tools/alpe.
+    kopf_alpe = re.search(r'^ENTW_KOPF="([^"]+)"$', open(os.path.join(os.path.dirname(QUELLE), "alpe"), encoding="utf-8").read(),
+                          re.M)
+    kopf_entf = re.search(r'^ENTW_KOPF="([^"]+)"$', open(QUELLE, encoding="utf-8").read(), re.M)
+    check(kopf_alpe and kopf_entf and kopf_alpe.group(1) == kopf_entf.group(1),
+          "N4: Kopfzeile in entfernen.sh gleich ENTW_KOPF in tools/alpe", [kopf_alpe, kopf_entf])
+    entw = os.path.join(cfg, "systemd", "user", "alpe.service.d", "entwicklung.conf")
+    eigener = (kopf_alpe.group(1) if kopf_alpe else "#") + "\n[Service]\nEnvironment=ALPE_SHELL_DIR=/srv/klon/shell " \
+        "ALPE_DIENST=%s/.local/lib/alpe/alpe-dienst\n" % heim
+    schreiben(entw, eigener)
+    aus, aufrufe = entfernen("--check")
+    check(aus.returncode == 0 and os.path.isfile(entw) and "entwicklung.conf" in aus.stdout,
+          "N4: --check lässt entwicklung.conf liegen und nennt sie", aus.stdout[-800:])
+    aus, aufrufe = entfernen("--ja")
+    check(aus.returncode == 0 and not os.path.lexists(entw) and not os.path.exists(os.path.dirname(entw))
+          and "entfernt: ~/.config/systemd/user/alpe.service.d/entwicklung.conf" in aus.stdout,
+          "N4: entwicklung.conf mit der Kopfzeile von «alpe entwicklung ein» entfernt (leerer Ordner mit)", aus.stdout[-800:])
+    check("systemctl --user daemon-reload" in aufrufe, "N4: danach daemon-reload", aufrufe)
+    fremd = "# eigener Drop-in\n[Service]\nEnvironment=ALPE_SHELL_DIR=/srv/anders/shell\n"
+    schreiben(entw, fremd)
+    schreiben(os.path.join(os.path.dirname(entw), "kde.conf"), "[Service]\n")
+    aus, aufrufe = entfernen("--ja")
+    check(aus.returncode == 0 and os.path.isfile(entw) and open(entw, encoding="utf-8").read() == fremd
+          and "bleibt: ~/.config/systemd/user/alpe.service.d/entwicklung.conf (stammt nicht von «alpe entwicklung ein»)" in aus.stdout,
+          "N4: fremder entwicklung.conf bleibt unverändert und wird genannt", aus.stdout[-800:])
+    os.remove(entw)
+    os.remove(os.path.join(os.path.dirname(entw), "kde.conf"))
+    os.rmdir(os.path.dirname(entw))
 
     # Statisch: keine Paketentfernung im Skript (ausser im Text einer Meldung), kein sudo als Befehl
     zeilen = open(QUELLE, encoding="utf-8").read().splitlines()

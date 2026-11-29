@@ -252,6 +252,17 @@ gone "$CONFIG/systemd/user/dms.service.d/alpe.conf" "$CONFIG/systemd/user/dms.se
      "$CONFIG/systemd/user/dms.service.d/zz-alpe-backend.conf"
 rmdir "$CONFIG/systemd/user/dms.service.d" 2>/dev/null
 # alpe-namen-ausnahme: umzug-ende
+# N4 (Plan 0.8 Nr. 151 (4)): den Drop-in von «alpe entwicklung ein» zurücknehmen – nur mit dessen Kopfzeile (wie
+# ENTW_KOPF in tools/alpe); sonst zeigte alpe.service nach dem Entfernen von ~/.local/lib/alpe ins Leere. Ein fremder
+# entwicklung.conf bleibt und wird genannt. daemon-reload folgt am Ende dieses Abschnitts.
+entw_dropin="$CONFIG/systemd/user/alpe.service.d/entwicklung.conf"
+ENTW_KOPF="# Angelegt von «alpe entwicklung ein», entfernt von «alpe entwicklung aus» (Alpe, Plan 6.5)"
+if [ -f "$entw_dropin" ] && [ ! -L "$entw_dropin" ] && [ "$(head -1 "$entw_dropin")" = "$ENTW_KOPF" ]; then
+    gone "$entw_dropin"
+    [ "$CHECK" = 1 ] || rmdir "$CONFIG/systemd/user/alpe.service.d" 2>/dev/null
+elif [ -e "$entw_dropin" ] || [ -L "$entw_dropin" ]; then
+    say "bleibt: ${entw_dropin/#"$HOME"/\~} (stammt nicht von «alpe entwicklung ein»)"
+fi
 # E4.15c: hyprland-session.target schreibt der Dienst für Hyprland vor 0.57 selbst
 # (core/internal/config/hyprland_session_target.go). Weg nur, wenn die Datei genau einer seiner Fassungen gleicht,
 # ausser alpe.service nichts die Unit mehr will und sie entweder nur ein mitgeliefertes Ziel verdeckt (Ordner wie
