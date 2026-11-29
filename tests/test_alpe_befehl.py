@@ -627,8 +627,8 @@ try:
     aus, aufrufe = alpe("update", "alt.tar.gz", **upd)
     check(aus.returncode == 2 and aufrufe == [], "E4.10: update mit Archiv: Aufruf abgelehnt (der Archiv-Weg entfällt)", aus.stdout)
     aus, aufrufe = alpe("update", **upd)
-    check(aus.returncode == 1 and "weder ein installiertes Paket noch im Entwicklungsmodus" in aus.stdout and aufrufe == [],
-          "E4.10: update im Repository ohne Entwicklungsmodus: Abbruch mit Hinweis, nichts aufgerufen", [aus.stdout, aufrufe])
+    check(aus.returncode == 1 and "ist ein Repository, aber nicht im Entwicklungsmodus" in aus.stdout and aufrufe == [],
+          "E4.10/E4.17: update im Repository ohne Entwicklungsmodus: Abbruch mit Hinweis, nichts aufgerufen", [aus.stdout, aufrufe])
     # Entwicklungsmodus
     aus, aufrufe = alpe("entwicklung", "ein", repo, **entw)
     rr = os.path.realpath(repo)
@@ -679,6 +679,16 @@ try:
     check(aus.returncode == 1 and "Weg ohne Paket" in aus.stdout and aufrufe == [],
           "E4.10: Weg ohne Paket: Abbruch mit Meldung bis F2, nichts aufgerufen", [aus.stdout, aufrufe])
     shutil.rmtree(os.path.join(heim, ".local", "share", "alpe"))
+    # Auflage zu E4.10: ein Repository unter ~ ohne Entwicklungsmodus ist kein «Weg ohne Paket»
+    heim_repo = os.path.join(heim, "alpe-repo")
+    shutil.copytree(repo, heim_repo)
+    os.makedirs(os.path.join(heim_repo, "tools"))
+    shutil.copy(ALPE, os.path.join(heim_repo, "tools", "alpe"))
+    aus, aufrufe = alpe("update", skript_pfad=os.path.join(heim_repo, "tools", "alpe"), **upd)
+    check(aus.returncode == 1 and "ist ein Repository, aber nicht im Entwicklungsmodus" in aus.stdout
+          and "Weg ohne Paket" not in aus.stdout and aufrufe == [],
+          "E4.10/E4.17: Repository unter ~ ohne Entwicklungsmodus: eigene Meldung, nichts aufgerufen", [aus.stdout, aufrufe])
+    shutil.rmtree(heim_repo)
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

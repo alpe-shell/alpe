@@ -24,7 +24,7 @@
 #   alpe entwicklung ein [PFAD] | aus
 #                           Entwicklungsmodus: Dienst aus dem Repository bauen, Oberfläche von dort (nach «alpe restart»)
 #   alpe einrichten [--check] Alpe für diesen Benutzer einrichten (Plugins, Sperrbildschirm, alpe.service …)
-#   alpe entfernen [--alles] Alpe entfernen (--alles: auch Einstellungen, Pakete und ~/alpe; --check)
+#   alpe entfernen [--alles] Alpe entfernen (--alles: auch Einstellungen und ~/alpe; Pakete nur gezeigt; --check)
 #   alpe help               diese Übersicht
 set -uo pipefail
 
@@ -191,7 +191,9 @@ doctor_pakete() {
     if command -v "$PACMAN" >/dev/null 2>&1; then
         for p in kora-icon-theme breeze-icons; do
             if ! "$PACMAN" -Q "$p" >/dev/null 2>&1; then
-                warn "$p fehlt – das Design zeigt dann andere Symbole (installieren: paru -S $p)"
+                # E4.17 (Prüfer zu E4.14b): kora kommt aus dem AUR, breeze-icons aus dem Repository
+                if [ "$p" = kora-icon-theme ]; then hilfe_befehl="paru -S $p"; else hilfe_befehl="sudo pacman -S $p"; fi
+                warn "$p fehlt – das Design zeigt dann andere Symbole (installieren: $hilfe_befehl)"
             elif "$PACMAN" -Qm "$p" >/dev/null 2>&1; then
                 ok "$p (nicht aus einem Repository: AUR oder von Hand)"
             else
@@ -201,7 +203,12 @@ doctor_pakete() {
     elif command -v "$RPM" >/dev/null 2>&1; then
         for p in kora-icon-theme breeze-icon-theme; do
             if ! "$RPM" -q "$p" >/dev/null 2>&1; then
-                warn "$p fehlt – das Design zeigt dann andere Symbole (installieren: sudo dnf install $p)"
+                # E4.17 (Prüfer zu E4.14b): kora kommt aus dem COPR alpe-shell/alpe, das eingeschaltet sein muss
+                if [ "$p" = kora-icon-theme ]; then
+                    warn "$p fehlt – das Design zeigt dann andere Symbole (installieren: sudo dnf copr enable alpe-shell/alpe, dann sudo dnf install $p)"
+                else
+                    warn "$p fehlt – das Design zeigt dann andere Symbole (installieren: sudo dnf install $p)"
+                fi
                 continue
             fi
             herkunft="$("$DNF" repoquery --installed --qf '%{from_repo}\n' "$p" 2>/dev/null | head -1)"
@@ -347,7 +354,11 @@ update_entwicklung() {
         say "git pull fehlgeschlagen – nichts gebaut"
         rc=1
     else
-        ( entwicklung_ein "$repo" ) || rc=1
+        if ! ( ENTW_AUS_UPDATE=1 entwicklung_ein "$repo" ); then
+            # der Baum ist schon neu, der Dienst noch der alte (Auflage zu E4.10)
+            warn "Neubau fehlgeschlagen – die Oberfläche ist schon die neue, der Dienst noch der alte; Fehler beheben, dann alpe entwicklung ein $repo"
+            rc=1
+        fi
     fi
     if [ "$aktiv" = 1 ]; then
         "$SYSTEMCTL" --user start alpe.service && ok "Alpe läuft wieder" || { warn "alpe.service startete nicht – alpe restart"; rc=1; }
@@ -375,10 +386,17 @@ update_paket() {
 cmd_update() {
     [ $# -eq 0 ] || { say "Aufruf: alpe update (ein Archiv nimmt «alpe update» seit 1.1 nicht mehr)"; exit 2; }
     if entw_unser; then update_entwicklung; fi
+    # E4.17 (Auflage zu E4.10): zuerst das Repository, dann der Weg ohne Paket (PREFIX unter ~, Plan 6.4), dann das Paket
+    if entw_repo "$ALPE_DIR"; then
+        say "$ALPE_DIR ist ein Repository, aber nicht im Entwicklungsmodus – «alpe entwicklung ein» verwenden oder das"
+        say "Paket alpe-shell installieren."
+        exit 1
+    fi
     case "$ALPE_DIR" in
-    "$HOME"/*)
+    "$HOME"/*/share/alpe)
         say "Weg ohne Paket ($ALPE_DIR): «alpe update» kommt dafür erst mit F2. Bis dahin im Repository: git pull,"
-        say "dann make build install PREFIX=~/.local."
+        say "systemctl --user stop alpe.service, make build install PREFIX=~/.local, systemctl --user start alpe.service"
+        say "(make install schreibt in den Baum, aus dem die Shell läuft)."
         exit 1 ;;
     */share/alpe) update_paket ;;
     *)
@@ -551,7 +569,11 @@ entwicklung_ein() {
     printf '%s\n[Service]\nEnvironment=ALPE_SHELL_DIR=%s ALPE_DIENST=%s\n' "$ENTW_KOPF" "$repo/shell" "$ENTW_DIENST" \
         >"$ENTW_DROPIN.neu" && mv -f "$ENTW_DROPIN.neu" "$ENTW_DROPIN" || exit 1
     "$SYSTEMCTL" --user daemon-reload >/dev/null 2>&1 || warn "systemctl --user daemon-reload ging nicht – bitte von Hand"
-    ok "Entwicklungsmodus: Oberfläche aus $repo/shell – wirksam nach «alpe restart» (zurück: alpe entwicklung aus)"
+    if [ -n "${ENTW_AUS_UPDATE:-}" ]; then
+        ok "Entwicklungsmodus: Oberfläche aus $repo/shell (zurück: alpe entwicklung aus)"
+    else
+        ok "Entwicklungsmodus: Oberfläche aus $repo/shell – wirksam nach «alpe restart» (zurück: alpe entwicklung aus)"
+    fi
 }
 
 entwicklung_aus() {

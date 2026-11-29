@@ -70,7 +70,7 @@ alpe doctor          # ist alles da und richtig eingerichtet?
 alpe update          # neue Fassung holen und einspielen
 alpe design apply    # das Alpe-Design (wieder) einspielen, mit Sicherung der eigenen Einstellungen
 alpe kde aus         # KDE: zurück zu Plasmas eigener Oberfläche (alpe kde ein: wieder Alpe)
-alpe entfernen       # Alpe entfernen, KDE bzw. Hyprland wie vorher (--alles: auch Einstellungen und Pakete)
+alpe entfernen       # Alpe entfernen, KDE bzw. Hyprland wie vorher (--alles: auch Einstellungen; Pakete nur gezeigt)
 ```
 
 Unter KDE haben Fenster keine Titelleiste. Gezogen wird am oberen Fensterrand (Griffleiste), die
@@ -93,8 +93,9 @@ ein (Zeit & Wetter, Sport).
 `alpe entfernen` stellt Plasmas Oberfläche, Titelleisten und Sperrbildschirm wieder her, spielt die
 Einstellungen von vor dem Design zurück und löscht den Shell-Code; DMS und seine Einstellungen bleiben.
 `alpe entfernen --alles` nimmt dazu die Einstellungen von DMS, kitty und fastfetch (soweit sie erst
-mit Alpe kamen), `~/alpe` und die Pakete, die der Installer selbst installiert hat – die Liste zeigt es
-vorher an. Mit `--check` nur schauen.
+mit Alpe kamen) und `~/alpe`; Sicherungen bleiben liegen. Pakete entfernt es nie: Das Paket `alpe-shell` und
+die Pakete, die der Installer selbst installiert hat, zeigt es nur an und nennt den Befehl dazu. Mit `--check`
+nur schauen.
 
 ## Das Design
 

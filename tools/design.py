@@ -978,8 +978,14 @@ def write_design(variant, source, base):
                 text = handle.read().replace(TOKEN, base)
             with open(os.path.join(base, "hyprlock.conf"), "w", encoding="utf-8") as handle:
                 handle.write(text)
-            subprocess.run(["bash", os.path.join(ALPE_DIR, "tools", "lockscreen.sh"), "hyprlock", os.path.join(base, "hyprlock.conf")], check=False)
-        if (data.get("sperrbildschirm") or {}).get("Layout") or os.path.isfile(conf):
+            # E4.17 (Prüfer zu E4.8c-3): lockscreen.sh bricht ohne Sicherung mit 1 ab (seine FEHLER-Zeile steht schon da)
+            sperre_ok = subprocess.run(["bash", os.path.join(ALPE_DIR, "tools", "lockscreen.sh"), "hyprlock",
+                                        os.path.join(base, "hyprlock.conf")], check=False).returncode == 0
+        else:
+            sperre_ok = True
+        if not sperre_ok:
+            say("   Sperrbildschirm nicht gestaltet (siehe Meldung oben)")
+        elif (data.get("sperrbildschirm") or {}).get("Layout") or os.path.isfile(conf):
             say("   Sperrbildschirm gestaltet")
     if variant == "hyprland" and os.path.isfile(os.path.join(source, "hyprlock.conf")):
         with open(os.path.join(source, "hyprlock.conf"), encoding="utf-8") as handle:

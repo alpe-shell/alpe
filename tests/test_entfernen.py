@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Alpe: tools/entfernen.sh (E4.15-0, E4.15a–c, E4.8a; Plan 6.6, 0.8 Nr. 57).
+"""Alpe: tools/entfernen.sh (E4.15-0, E4.15a–c, E4.8a, E4.8a-2, E4.8a-3, E4.8c-2; Plan 6.6, 0.8 Nr. 57, 150).
 
     python3 tests/test_entfernen.py
 

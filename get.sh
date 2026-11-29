@@ -96,7 +96,8 @@ case "$session" in
 esac
 first=1; [ -e "$CONFIG/dms/settings.json" ] && first=0
 
-# Was Alpe selbst installiert, merkt es sich – «alpe entfernen --alles» bietet genau das zum Entfernen an.
+# Was Alpe selbst installiert, merkt es sich – «alpe entfernen --alles» zeigt genau das an und nennt den Befehl zum
+# Entfernen (es entfernt selbst keine Pakete).
 LEDGER="$CONFIG/alpe/pakete"
 installed_pkg() {
     case "$family" in

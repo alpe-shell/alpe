@@ -97,7 +97,7 @@ Item {
             SettingsNoteRow {
                 visible: root.info !== null && root.info.arenaLimited === false
                 noteIconName: "info"
-                text: "Speicher-Arenen nicht begrenzt: bash ~/alpe/install.sh setzt MALLOC_ARENA_MAX=2 für den Dienst (danach Shell neu starten). Das hält RSS bei vielen Zeichen-Threads tiefer."
+                text: "Speicher-Arenen nicht begrenzt: alpe.service setzt MALLOC_ARENA_MAX=2 – läuft die Shell ausserhalb der Unit, startet «alpe restart» sie dort. Das hält RSS bei vielen Zeichen-Threads tiefer."
             }
 
             SettingsRow {
@@ -117,7 +117,7 @@ Item {
 
             SettingsNoteRow {
                 visible: root.info !== null && !root.info.ownBackend
-                text: "Läuft mit dem Dienst aus dem Paket: Diese Schalter wirken erst mit dem eigenen Dienst (bash ~/alpe/tools/backend.sh build, dann use alpe)."
+                text: "Läuft mit dem Dienst aus dem Paket: Diese Schalter wirken erst mit einem eigenen Bau des Dienstes («alpe entwicklung ein», dann «alpe restart»)."
             }
 
             Repeater {

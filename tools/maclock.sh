@@ -18,7 +18,9 @@
 # «apply» aus der Sicherung erzeugen würde; sonst nennt es die Datei und lässt sie stehen (Plan 0.8 Nr. 148 (1)) –
 # so überschreibt es weder spätere Änderungen noch Dateien, deren *.vor-alpe ein anderes Werkzeug angelegt hat
 # (etwa bootstrap.sh für hyprland.conf). Es betrachtet nur Dateien, die «apply» bearbeitet (*.conf, *.lua).
-# Sicherungsordner (.alpe-backups, .dms-backups) werden nie angefasst (Plan 0.8 Nr. 57).
+# Sicherungsordner (.alpe-backups, .dms-backups) werden nie angefasst (Plan 0.8 Nr. 57). Das Ergebnis von maclock.sh aus
+# Alpe 1.0 (Sperraufruf über den Befehl von 1.0) erkennt «undo» nicht; es endet trotzdem mit 0 und nennt die Dateien, die
+# bleiben (Plan 0.8 Nr. 149 (2)) – zurück geht es dort nur von Hand aus der *.vor-alpe.
 set -euo pipefail
 HYPR="${XDG_CONFIG_HOME:-$HOME/.config}/hypr"
 SETTINGS="${XDG_CONFIG_HOME:-$HOME/.config}/alpe/settings.json"
@@ -26,10 +28,11 @@ MODE="${1:-check}"
 
 [ -d "$HYPR" ] || { echo "kein $HYPR – läuft hier Hyprland?"; exit 1; }
 
-python3 -I - "$HYPR" "$SETTINGS" "$MODE" <<'PY'
+python3 -I - "$HYPR" "$SETTINGS" "$MODE" "$(readlink -f "${BASH_SOURCE[0]}")" <<'PY'
 import json, os, re, shutil, sys
 
 hypr, settings, mode = sys.argv[1:4]
+skript = sys.argv[4]
 LOCK = "alpe-dienst ipc call lock lock"
 # Sicherungen bleiben, wie sie sind: Ordner des Dienstes (auch der aus 1.0) werden übersprungen.
 BACKUP_DIRS = {".alpe-backups", ".dms-backups"}
@@ -147,7 +150,7 @@ if boot:
         print("   + lockAtStartup in " + settings + " (die Shell sperrt nach der Anmeldung)")
 
 if changes and mode != "apply":
-    print("\n   Umstellen mit:  bash ~/alpe/tools/maclock.sh apply")
+    print("\n   Umstellen mit:  bash " + skript + " apply")
 elif changes:
     print("\n   Fertig. Wirkt nach «hyprctl reload» bzw. für hypridle nach einem Neustart:  systemctl --user restart hypridle  (oder ab- und anmelden)")
 PY

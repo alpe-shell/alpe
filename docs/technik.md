@@ -95,8 +95,11 @@ Schriften) zeichnet die Vorschau, die Sperre der Shell (Hyprland) und – beim E
 kopiert – den KDE-Sperrbildschirm. Gespeichert wird das Layout als JSON: unter KWin in `kscreenlockerrc`
 (`[Greeter][LnF][General] Layout`), sonst in den Einstellungen der Shell (`alpeLockLayout`).
 
-Ohne eigenes Layout gilt `~/.config/alpe/hyprlock.conf`, sonst die neutrale Vorlage `lockscreen/hyprlock.conf`, umgesetzt
-von `tools/hyprlock2qml.py`. Bilder darin erwartet die Vorlage unter `~/Pictures/Hyprlock/`.
+Ohne eigenes Layout gilt die neutrale Vorlage `lockscreen/hyprlock.conf` des Pakets, umgesetzt von
+`tools/hyprlock2qml.py`. Bilder darin erwartet die Vorlage unter `~/Pictures/Hyprlock/`. Eine eigene
+`~/.config/alpe/hyprlock.conf` (Alpe 1.0) liest der KDE-Sperrbildschirm seit 1.1 nicht mehr; `lockscreen.sh status`
+nennt sie, übernommen wird sie mit `lockscreen.sh hyprlock DATEI` (einmal auch vom Umzug, Plan 0.8 Nr. 86). Das Sperrpaket
+kommt mit dem Paket (`/usr/share/plasma/shells/org.alpe.desktop`); ins Home kopiert Alpe nichts mehr.
 
     bash ~/alpe/tools/lockscreen.sh hyprlock /pfad/hyprlock.conf   (KDE) hyprlock.conf als Layout übernehmen
     bash ~/alpe/tools/lockscreen.sh show                           (KDE) 15 s zur Ansicht
@@ -112,8 +115,10 @@ Monat steht als `LC_TIME=… date` im Text. Deckkraft von Bildern kennt hyprlock
 
 Wahlweise sperrt stattdessen die Shell selbst (Einstellungen → Sicherheit → Sperrbildschirm):
 `maclock.sh` ersetzt dafür in `~/.config/hypr` (`.conf` und `.lua`) Aufrufe von hyprlock durch
-`dms ipc call lock lock`, stellt `lock_cmd` von hypridle um und ersetzt das Sperren beim Start durch die
-Einstellung `lockAtStartup`. Ohne `apply` zeigt es nur; jede geänderte Datei bekommt eine Sicherung.
+`alpe-dienst ipc call lock lock`, stellt `lock_cmd` von hypridle um und ersetzt das Sperren beim Start durch die
+Einstellung `lockAtStartup`. Ohne `apply` zeigt es nur; jede geänderte Datei bekommt eine Sicherung (`*.vor-alpe`).
+`undo` spielt eine Datei nur zurück, wenn sie genau dem Ergebnis von `apply` aus der Sicherung gleicht, sonst nennt es
+sie; das Ergebnis von `maclock.sh` aus 1.0 (`dms ipc call lock lock`) erkennt es nicht – dort geht es nur von Hand.
 
 ## Fensterregeln: Fenster anklicken
 
@@ -325,7 +330,8 @@ Das sind:
     node tests/test_bridge.js       (KWin-Brücke in ~/dux-shell, braucht node)
     python3 tests/test_*.py         (Wetter, Radar mit h5py, Headset, Helligkeit, KWin-Helfer,
                                      hyprlock, Gerät, Fenster anklicken unter Hyprland …)
-    bash -n install.sh … tools/alpe (Syntax der Skripte)
+    bash -n DATEI                   (Syntax je Skript einzeln: get.sh, install.sh, bootstrap.sh, tools/*.sh,
+                                     tools/alpe, packaging/*/*.sh)
     entwicklung/pageharness/loadall.py
                                     (jede Alpe-Einstellungsseite muss laden; braucht PySide6,
                                      sonst übersprungen)

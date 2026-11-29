@@ -141,6 +141,20 @@ try:
           and not [a for a in aufrufe if " start " in a or " restart" in a],
           "E4.13: KDE: Sperrbildschirm ohne Paket übersprungen, Titelleisten einmal, alpe kde ein, nichts gestartet, keine "
           "Kopie des Sperrpakets ins Home", [aus.stdout[-1200:], aufrufe])
+    # Auflage zu E4.13: zweiter KDE-Lauf – Titelleisten nicht noch einmal (Marke bleibt unverändert); --check unter KDE
+    # schreibt nichts
+    marke_t = os.path.join(konf, "alpe", "titelleisten-eingerichtet-2")
+    zeit_t = os.stat(marke_t).st_mtime_ns
+    aus, aufrufe = einrichten(XDG_CURRENT_DESKTOP="KDE")
+    check(aus.returncode == 0 and os.stat(marke_t).st_mtime_ns == zeit_t and "== Titelleisten" in aus.stdout,
+          "E4.13: zweiter KDE-Lauf: Titelleisten nicht noch einmal ausgeschaltet (Marke unverändert)", aus.stdout[-600:])
+    vorher_kde = {f: os.stat(os.path.join(heim, f)).st_mtime_ns for f in dateien(heim)}
+    aus, aufrufe = einrichten("--check", XDG_CURRENT_DESKTOP="KDE")
+    nachher_kde = {f: os.stat(os.path.join(heim, f)).st_mtime_ns for f in dateien(heim)}
+    check(aus.returncode == 0 and nachher_kde == vorher_kde
+          and not [a for a in aufrufe if " mask " in a or " enable " in a or a.startswith("kwriteconfig")],
+          "E4.13: --check unter KDE schreibt nichts und schaltet nichts ein",
+          [aus.stdout[-600:], aufrufe, sorted(set(nachher_kde.items()) ^ set(vorher_kde.items()))])
     # ohne systemd-Start von Plasma bricht «kde ein» ab – einrichten meldet es und endet mit 1
     skript(os.path.join(stubs, "kreadconfig-false"), 'echo "kreadconfig6 $*" >> "%s"\necho false\n' % liste)
     aus, aufrufe = einrichten(XDG_CURRENT_DESKTOP="KDE", ALPE_KREADCONFIG=os.path.join(stubs, "kreadconfig-false"))
