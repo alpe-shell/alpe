@@ -29,7 +29,8 @@ des Pakets gesucht werden (Vorgabe /) – nur zum Lesen, nie als Schreibziel.
 
 Rückgabewerte: 0 erledigt (oder nichts zu tun, auch «--zurueck» nach einem schon vollständigen Rückweg), 1 Fehler (auch
 «--zurueck» ohne jeden Umzug), 2 Aufruf/Abbruch ohne Temp-HOME, 3 noch nicht verfügbar, 75 ein anderer Umzug hält die
-Sperre, 99 erzwungener Abbruch (nur Tests).
+Sperre, 4 angehalten und fortsetzbar (Status «wartet auf Paket»: erst installieren, dann nochmals «alpe umzug»),
+99 erzwungener Abbruch (nur Tests).
 """
 import argparse
 import fcntl
@@ -519,6 +520,56 @@ def sichern_zurueck(ctx):
     return None
 
 
+# --- Schritt 3: Paket (Plan 7.2 Schritt 3; 0.8 Nr. 152 (11)) --------------------------------------------------------
+
+PAKET_DATEIEN = ("usr/lib/systemd/user/alpe.service", "usr/bin/alpe")
+
+
+def paket_da():
+    """Nur lesend: liegen die Dateien des Pakets alpe-shell unter der Wurzel? (keine Paketverwaltung gefragt)"""
+    return all(os.path.exists(os.path.join(WURZEL, p)) for p in PAKET_DATEIEN)
+
+
+def paket_befehle():
+    """Die Befehle zum Installieren je Distribution, nach os-release unter der Wurzel (nur gelesen)."""
+    werte = {}
+    for zeile in _lies(os.path.join(WURZEL, "etc", "os-release")).splitlines():
+        if "=" in zeile:
+            k, v = zeile.split("=", 1)
+            werte[k.strip()] = v.strip().strip('"')
+    familie = " ".join((werte.get("ID", ""), werte.get("ID_LIKE", ""))).split()
+    if "fedora" in familie:
+        return ["sudo dnf copr enable alpe-shell/alpe", "sudo dnf install alpe-shell"]
+    if "arch" in familie:
+        return ["paru -S alpe-shell"]
+    return ["Paket alpe-shell über die Paketverwaltung installieren (Arch: paru -S alpe-shell; Fedora: COPR "
+            "alpe-shell/alpe, dann sudo dnf install alpe-shell)"]
+
+
+class SchrittWartet(Exception):
+    """Der Schritt kann erst weiter, wenn etwas von aussen geschehen ist (Status «wartet», fortsetzbar)."""
+
+
+def paket_probe(ctx):
+    if paket_da():
+        return ["alpe-shell ist installiert (%s)" % ", ".join("/" + p for p in PAKET_DATEIEN)]
+    return ["alpe-shell fehlt – der Umzug zeigt den Befehl und hält an (Status «wartet auf Paket»):"] + \
+        ["    " + b for b in paket_befehle()]
+
+
+def paket_aus(ctx):
+    """Installiert nichts (Nr. 152 (11)): zeigt den Befehl und hält an, bis das Paket da ist."""
+    if not paket_da():
+        raise SchrittWartet("wartet auf Paket – zuerst installieren, dann nochmals «alpe umzug»:\n" +
+                            "\n".join("    " + b for b in paket_befehle()))
+    return {"paket": True, "dateien": ["/" + p for p in PAKET_DATEIEN]}
+
+
+def paket_zurueck(ctx):
+    """Der Umzug installiert nichts – darum nimmt er auch nichts zurück; alpe-shell bleibt (Plan 7.2 «Rückweg»)."""
+    return None
+
+
 def befund():
     """Was 1.0 hinterlassen hat (nur lesen): erkannt, System, Fundstellen, Paket, Platz."""
     systemd = os.path.join(KONF, "systemd", "user")
@@ -562,7 +613,7 @@ def befund():
         system = "hyprland"
     else:
         system = ""
-    paket = [p for p in ("usr/lib/systemd/user/alpe.service", "usr/bin/alpe") if os.path.exists(os.path.join(WURZEL, p))]
+    paket = [p for p in PAKET_DATEIEN if os.path.exists(os.path.join(WURZEL, p))]
     # Platz: das Archiv (ungepackt gerechnet, Schritt 2), dazu die Kopien der Einstellungen (Schritt 4) und Reserve
     archiv = sum(os.path.getsize(p) for p in archiv_eintraege() if os.path.isfile(p) and not os.path.islink(p))
     noetig = archiv + sum(_groesse(p) for p in (os.path.join(KONF, "dms"), os.path.join(STATE, "dms"))) \
@@ -608,10 +659,11 @@ class SchrittFehler(Exception):
     pass
 
 
-# Reihenfolge der Schritte (Plan 7.10); weitere kommen mit F1.2b ff.
+# Reihenfolge der Schritte (Plan 7.10); weitere kommen mit F1.3 ff.
 SCHRITTE = (
     ("pruefen", "Prüfen", pruefen_probe, pruefen_aus, pruefen_zurueck),
     ("sichern", "Sichern", sichern_probe, sichern_aus, sichern_zurueck),
+    ("paket", "Paket", paket_probe, paket_aus, paket_zurueck),
 )
 
 # --- Abläufe --------------------------------------------------------------------------------------------------------
@@ -619,7 +671,7 @@ SCHRITTE = (
 
 def status_text(s):
     return {"fertig": "fertig", "begonnen": "begonnen, wird fortgesetzt", "zurueckgenommen": "zurückgenommen",
-            "fehler": "angehalten"}.get(s, "offen")
+            "fehler": "angehalten", "wartet": "wartet auf Paket"}.get(s, "offen")
 
 
 def aktuelle_generation():
@@ -700,6 +752,11 @@ def umziehen():
                 schreibe_protokoll(ordner, protokoll)
                 print("Schritt %d – %s: %s" % (nr, titel, fehler))
                 return 1
+            except SchrittWartet as warten:
+                eintrag.update({"status": "wartet", "meldung": str(warten)})
+                schreibe_protokoll(ordner, protokoll)
+                print("Schritt %d – %s: %s" % (nr, titel, warten))
+                return 4
             eintrag.update({"status": "fertig", "fertig": time.strftime("%Y-%m-%dT%H:%M:%S")})
             eintrag.pop("meldung", None)
             if daten is not None:
@@ -710,6 +767,10 @@ def umziehen():
         return 0
     finally:
         os.close(sperre)
+
+
+# Status, bei denen der Rückweg einen Schritt zurücknimmt (auch angefangene, angehaltene und wartende)
+ZURUECKZUNEHMEN = ("fertig", "begonnen", "fehler", "wartet")
 
 
 def _schon_zurueck(ordner, protokoll):
@@ -729,7 +790,7 @@ def zuruecknehmen(nur_zeigen):
     if rc is not None:
         return rc
     offen = [(nr, s) for nr, s in enumerate(SCHRITTE, 1)
-             if protokoll["schritte"].get(s[0], {}).get("status") in ("fertig", "begonnen", "fehler")]
+             if protokoll["schritte"].get(s[0], {}).get("status") in ZURUECKZUNEHMEN]
     if nur_zeigen:
         print("Rückweg – Probelauf (ändert nichts): %s" % zeige(os.path.join(ordner, "protokoll.json")))
         for nr, (name, titel, *_r) in reversed(offen):
@@ -748,7 +809,7 @@ def zuruecknehmen(nur_zeigen):
             return rc
         reste_entfernen(ordner)
         offen = [(nr, s) for nr, s in enumerate(SCHRITTE, 1)
-                 if protokoll["schritte"].get(s[0], {}).get("status") in ("fertig", "begonnen", "fehler")]
+                 if protokoll["schritte"].get(s[0], {}).get("status") in ZURUECKZUNEHMEN]
         ctx = {"ordner": ordner, "protokoll": protokoll}
         for nr, (name, titel, _probe, _aus, zurueck) in reversed(offen):
             zurueck(ctx)

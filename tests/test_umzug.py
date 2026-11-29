@@ -489,7 +489,7 @@ try:
               "Hinweg, Abbruch an Stelle %d (%s): atomar, der nächste Aufruf setzt fort, keine Temp-Reste, Sicherungen "
               "unverändert" % (n, ab.stdout.strip().splitlines()[-1] if ab.stdout.strip() else "?"),
               ab.stdout + fort.stdout + str(reste))
-    check(stellen >= 4, "Abbruchstellen im Hinweg von Schritt 1 erzwungen: %d" % stellen)
+    check(stellen >= 4, "Abbruchstellen im Hinweg (Schritte 1–3) erzwungen: %d" % stellen)
 
     # Testhaken nur im Testbetrieb: ohne ALPE_UMZUG_NUR_TEMP wirken ALPE_UMZUG_ABBRUCH und ALPE_UMZUG_FREI nicht
     heim, sich = baum("kde")
@@ -808,8 +808,60 @@ try:
           "Rückweg wartet auf die Sperre und liest das Protokoll danach neu (die Änderung bleibt erhalten)",
           aus_w + fehler_w)
 
+    # ==== F1.2b: Schritt 3 «Paket» (Plan 7.2 Schritt 3, 0.8 Nr. 152 (11)) ==========================================
+    def wurzel_ohne_paket(name, os_release):
+        w = os.path.join(tmp, name)
+        baeume.datei(w, "etc/os-release", os_release)
+        return w
+
+    w_arch = wurzel_ohne_paket("wurzel-arch", 'NAME="CachyOS Linux"\nID=cachyos\nID_LIKE="arch"\n')
+    w_fedora = wurzel_ohne_paket("wurzel-fedora", 'NAME="Fedora Linux Asahi Remix"\nID=fedora\n')
+    for art, desktop, w, befehle in (("kde", "KDE", w_arch, ["paru -S alpe-shell"]),
+                                    ("hyprland", "Hyprland", w_fedora,
+                                     ["sudo dnf copr enable alpe-shell/alpe", "sudo dnf install alpe-shell"])):
+        heim, sich = baum(art)
+        st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+        pr = lauf(heim, desktop, "--check", extra={"ALPE_UMZUG_WURZEL": w})
+        check(pr.returncode == 0 and "Schritt 3 – Paket: offen" in pr.stdout and all(b in pr.stdout for b in befehle)
+              and baeume.unterschiede(st0, baeume.stand(heim)) == [],
+              "%s ohne Paket: Probelauf nennt den Befehl (%s), ändert nichts" % (art, "; ".join(befehle)), pr.stdout)
+        r = lauf(heim, desktop, extra={"ALPE_UMZUG_WURZEL": w})
+        p = protokoll(heim)["schritte"]
+        check(r.returncode == 4 and "wartet auf Paket" in r.stdout and all(b in r.stdout for b in befehle)
+              and p["paket"]["status"] == "wartet" and p["pruefen"]["status"] == "fertig"
+              and p["sichern"]["status"] == "fertig",
+              "%s ohne Paket: Schritt 3 zeigt den Befehl und hält an (Rückgabewert 4, Status «wartet»), Schritte 1–2 fertig"
+              % art, r.stdout)
+        st_archiv = baeume.stand(heim, [U + "/sicherung.tar.gz"])
+        nochmal = lauf(heim, desktop, extra={"ALPE_UMZUG_WURZEL": w})
+        pr2 = lauf(heim, desktop, "--check", extra={"ALPE_UMZUG_WURZEL": w})
+        check(nochmal.returncode == 4 and "schon erledigt" in nochmal.stdout and "Schritt 3 – Paket: wartet auf Paket" in pr2.stdout
+              and baeume.unterschiede(st_archiv, baeume.stand(heim, [U + "/sicherung.tar.gz"])) == [],
+              "%s: weiter ohne Paket – wieder angehalten, Schritte 1–2 laufen nicht noch einmal, Probelauf zeigt «wartet»" % art,
+              nochmal.stdout + pr2.stdout)
+        for d in werkzeug.PAKET_DATEIEN:                       # das Paket ist jetzt «installiert»
+            baeume.datei(w, d, "Attrappe des Pakets\n")
+        weiter = lauf(heim, desktop, extra={"ALPE_UMZUG_WURZEL": w})
+        p = protokoll(heim)["schritte"]["paket"]
+        check(weiter.returncode == 0 and "Schritt 3 – Paket: fertig" in weiter.stdout and p["status"] == "fertig"
+              and "meldung" not in p and p["daten"]["paket"] is True,
+              "%s: nach dem Installieren setzt «alpe umzug» bei Schritt 3 fort und wird fertig" % art, weiter.stdout)
+        check(baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == []
+              and baeume.unterschiede(ohne_eigene(st0), ohne_eigene(baeume.stand(heim))) == [],
+              "%s: Schritt 3 ändert nichts am Baum (nur das Protokoll), Sicherungen unverändert" % art)
+        for d in werkzeug.PAKET_DATEIEN:
+            os.remove(os.path.join(w, d))
+    # Rückweg aus «wartet auf Paket»
+    heim, sich = baum("kde")
+    st0 = baeume.stand(heim)
+    lauf(heim, "KDE", extra={"ALPE_UMZUG_WURZEL": w_arch})
+    zr = lauf(heim, "KDE", "--zurueck", extra={"ALPE_UMZUG_WURZEL": w_arch})
+    check(zr.returncode == 0 and "Schritt 3 – Paket: zurückgenommen" in zr.stdout and protokoll(heim)["status"] == "zurueckgenommen"
+          and baeume.unterschiede(ohne_eigene(st0), ohne_eigene(baeume.stand(heim))) == [],
+          "Rückweg aus «wartet auf Paket»: alle Schritte zurückgenommen, Baum wie vorher", zr.stdout)
+
     check(not os.path.exists(fallen_protokoll) and open(attrappen_protokoll, encoding="utf-8").read() == attrappen_vorher,
-          "F1.1/F1.2: kein fremdes Programm aufgerufen (keine Falle, keine Attrappe)",
+          "F1.1–F1.2b: kein fremdes Programm aufgerufen (keine Falle – auch kein sudo, pacman, paru, dnf –, keine Attrappe)",
           open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
