@@ -441,7 +441,8 @@ try:
 
     # E4.8d-2 (Plan 0.8 Nr. 149 (3)): auch plugins.beiseite/ und überall die Namensmuster aus 7.4 Schritt 6 – vorhandene
     # Sicherungen bleiben bytegleich, fehlende entstehen nicht; übriger Inhalt kommt zurück
-    # alpe-namen-ausnahme: umzug-ende – Sicherungsnamen von 1.0 in den Testdaten
+    # alpe-namen-ausnahme: umzug-ende – Sicherungsnamen von 1.0 in den Testdaten (die Marke gilt nur der Namensprüfung;
+    # der Schutz dieser Namen bleibt auch nach Umzug-Ende)
     vorhanden = {
         "alpe/plugins.beiseite/20260101-000000/alpeSport/plugin.json": "beiseite von heute\n",
         "hypr/.alpe-backups/2026-01-01_00-00-00/hyprland.lua": "-- von heute\n",
@@ -476,6 +477,39 @@ try:
     check(len(gezeigt) == 2 and all("~/.config/" + n in gezeigt[1] for n in list(vorhanden) + neu_verboten)
           and "~/.config/kitty/kitty.conf\n" in gezeigt[0] + "\n",
           "E4.8d-2: restore nennt alle ausgelassenen Einträge unter «Bleibt unberührt»", aus.stdout[-1500:])
+
+    # E4.16 (Plan 6.6; Auftrag vom 02.12.2026, 1.3): alpe backup – Orte von 1.1 dazu, die von 1.0 bleiben; die
+    # Sicherungsordner unter ~/.config/alpe kommen nicht ins Archiv und werden genannt
+    zustand = os.path.join(heim, ".local", "state")
+    # alpe-namen-ausnahme: umzug-ende – Orte von 1.0, die backup bis Umzug-Ende mitnimmt
+    for pfad, inhalt in ((os.path.join(konf, "hypr", "alpe", "colors.lua"), "-- von Alpe\n"),
+                         (os.path.join(konf, "systemd", "user", "alpe.service.d", "kde.conf"), "[Service]\n"),
+                         (os.path.join(zustand, "alpe", "session.json"), "{}\n"),
+                         (os.path.join(konf, "dms", "settings.json"), "{}\n"),
+                         (os.path.join(konf, "alpe", "design-sicherung", "20260101-000000", "kwinrc"), "sicherung\n")):
+        # alpe-namen-ausnahme: umzug-ende
+        os.makedirs(os.path.dirname(pfad), exist_ok=True)
+        with open(pfad, "w", encoding="utf-8") as handle:
+            handle.write(inhalt)
+    archiv3 = os.path.join(tmp, "backup-e416.tar.gz")
+    aus, aufrufe = alpe("backup", archiv3, ALPE_DIENST=dienst)
+    namen = []
+    if os.path.isfile(archiv3):
+        with tarfile.open(archiv3) as tar:
+            namen = tar.getnames()
+    # alpe-namen-ausnahme: umzug-ende – Orte von 1.0 im Archiv
+    erwartet = [".config/alpe/settings.json", ".config/hypr/alpe/colors.lua", ".config/systemd/user/alpe.service.d/kde.conf",
+                ".local/state/alpe/session.json", ".config/dms/settings.json"]
+    # alpe-namen-ausnahme: umzug-ende
+    sicherung_im_archiv = [n for n in namen if re.match(r"\.config/alpe/(design-sicherung|umzug-1\.1|plugins\.beiseite)(/|$)", n)]
+    check(aus.returncode == 0 and all(n in namen for n in erwartet) and not sicherung_im_archiv,
+          "E4.16: backup nimmt die Orte von 1.1 und von 1.0 mit, die Sicherungsordner unter ~/.config/alpe nicht",
+          [aus.stdout[-600:], [n for n in erwartet if n not in namen], sicherung_im_archiv])
+    check("nicht eingepackt" in aus.stdout and all("~/.config/alpe/" + d in aus.stdout
+                                                    for d in ("design-sicherung", "umzug-1.1", "plugins.beiseite")),
+          "E4.16: backup nennt die Sicherungsordner, die es nicht einpackt", aus.stdout[-600:])
+    check(os.path.isfile(os.path.join(konf, "alpe", "design-sicherung", "20260101-000000", "kwinrc")),
+          "E4.16: die Sicherungsordner bleiben, wo sie sind")
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

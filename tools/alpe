@@ -320,20 +320,35 @@ cmd_update() {
     bash "$ALPE_DIR/install.sh"
 }
 
-# Was eine Sicherung umfasst (relativ zu ~, nur was es gibt)
+# Was eine Sicherung umfasst (relativ zu ~, nur was es gibt). E4.16 (Plan 6.6): dazu die Orte von 1.1
+# (~/.config/hypr/alpe, der Drop-in-Ordner von alpe.service, ~/.local/state/alpe/session.json); die von 1.0 bleiben bis
+# Umzug-Ende, sonst sicherte man vor dem Umzug die Einstellungen von 1.0 nicht.
 BACKUP_PATHS=(
     .config/dms/settings.json .config/alpe .config/kscreenlockerrc .config/kwinrulesrc .config/kwinrc
     .config/kglobalshortcutsrc .config/kdeglobals .config/hypr/hyprlock.conf .config/hypr/hypridle.conf
     .config/hypr/dms .config/systemd/user/dms.service.d .local/state/DankMaterialShell/session.json
+    .config/hypr/alpe .config/systemd/user/alpe.service.d .local/state/alpe/session.json
 )
+# E4.16 (Auftrag vom 02.12.2026, 1.3): Die Sicherungsordner unter ~/.config/alpe sind selbst Sicherungen – sie kommen
+# nicht ins Archiv (restore entpackt ohnehin nie darüber, E4.8d) und bleiben, wo sie sind; backup nennt sie.
+BACKUP_SKIP=(.config/alpe/design-sicherung .config/alpe/umzug-1.1 .config/alpe/plugins.beiseite)
 
 cmd_backup() {
-    local out="${1:-$HOME/alpe-sicherung-$(date +%Y%m%d-%H%M%S).tar.gz}" present=() p
+    local out="${1:-$HOME/alpe-sicherung-$(date +%Y%m%d-%H%M%S).tar.gz}" present=() p excludes=() skipped=()
     for p in "${BACKUP_PATHS[@]}"; do [ -e "$HOME/$p" ] && present+=("$p"); done
     [ ${#present[@]} -gt 0 ] || { say "nichts zu sichern"; exit 1; }
-    tar czf "$out" -C "$HOME" "${present[@]}" || exit 1
+    for p in "${BACKUP_SKIP[@]}"; do
+        excludes+=("--exclude=$p")
+        { [ -e "$HOME/$p" ] || [ -L "$HOME/$p" ]; } && skipped+=("$p")
+    done
+    # --anchored: genau diese Ordner unter ~/.config/alpe, nicht gleichnamige anderswo
+    tar czf "$out" -C "$HOME" --anchored "${excludes[@]}" "${present[@]}" || exit 1
     say "gesichert: $out"
     printf '  %s\n' "${present[@]}"
+    if [ ${#skipped[@]} -gt 0 ]; then
+        say "nicht eingepackt (selbst Sicherungen, sie bleiben, wo sie sind):"
+        printf '  ~/%s\n' "${skipped[@]}"
+    fi
 }
 
 # Sicherungen unter ~/.config/alpe (relativ zu ~): restore entpackt nie darüber, auch nicht neue Dateien hinein
@@ -343,7 +358,8 @@ cmd_backup() {
 # Pfadteil, der so heisst, lässt den ganzen Eintrag aus (wie «tar --exclude», das auch führende Ordner trifft).
 # *.vor-alpe-* umfasst *.vor-alpe-1.1 und die Sicherungen von fastfetch.py mit Zeitstempel.
 RESTORE_SKIP=(.config/alpe/design-sicherung .config/alpe/umzug-1.1 .config/alpe/plugins.beiseite)
-# alpe-namen-ausnahme: umzug-ende – Namen der Sicherungen von 1.0 (bis Umzug-Ende)
+# alpe-namen-ausnahme: umzug-ende – die Marke gilt nur der Namensprüfung (.dms-backups, *.dms-backup); die Liste bleibt
+# auch nach Umzug-Ende, denn Sicherungen von 1.0 liegen weiter auf den Rechnern
 RESTORE_SKIP_NAMEN=(.alpe-backups .dms-backups '*.vor-alpe' '*.vor-alpe-*' '*.vor-umzug' '*.bak' '*.dms-backup' '*.alpe-backup')
 # alpe-namen-ausnahme: umzug-ende
 
