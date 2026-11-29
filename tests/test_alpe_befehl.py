@@ -19,6 +19,10 @@ restore» entpackt nie über die Sicherungen unter ~/.config/alpe (design-sicher
 neu an und nennt die ausgelassenen Pfade (E4.8d, Plan 0.8 Nr. 57). «alpe start» (E4.3) holt den Pfad über
 «alpe-dienst shell-path» und geht per exec in «alpe-dienst -c PFAD run ARGS» über (gleiche PID); mit Einstellungen von
 1.0 und ohne ~/.config/alpe/settings.json erst «tools/umzug.py --nur-dateien», ohne Umzug oder bei Fehlschlag rc 78.
+Seit E4.8d-2 lässt «alpe restore» auch plugins.beiseite/ und überall die Sicherungsnamen aus 7.4 Schritt 6 aus (mit
+echtem tar). «alpe backup» (E4.16) nimmt die Orte von 1.1 mit und packt die Sicherungsordner unter ~/.config/alpe nicht
+ein. «alpe entwicklung ein|aus» (E4.9): make über ALPE_MAKE als Attrappe; Bau in einen neuen Ordner, Drop-in nur mit
+Environment=, Nutzerkopie des Sperrpakets nur über make sperrpaket, kein Neustart.
 """
 import hashlib
 import io
@@ -510,6 +514,104 @@ try:
           "E4.16: backup nennt die Sicherungsordner, die es nicht einpackt", aus.stdout[-600:])
     check(os.path.isfile(os.path.join(konf, "alpe", "design-sicherung", "20260101-000000", "kwinrc")),
           "E4.16: die Sicherungsordner bleiben, wo sie sind")
+    # (umzug-1.1/ und plugins.beiseite/ stammen aus den Restore-Fällen davor im selben Temp-HOME)
+
+    # E4.9 (Plan 6.5, 6.7; Aufteilung vom 27.11.2026, Zeile E4.9; Auftrag vom 02.12.2026, 1.3): alpe entwicklung ein|aus.
+    # make als Attrappe über ALPE_MAKE (hält den Aufruf fest; «dienst» legt BUILD/alpe-dienst an, «sperrpaket»
+    # BUILD/plasma/org.alpe.desktop mit Marke; ATTRAPPE_MAKE_FEHLER lässt den Bau scheitern); systemctl wie oben.
+    skript(os.path.join(stubs, "make"),
+           'echo "make $*" >> "%s"\n'
+           'b=""; z=""; for a; do case "$a" in BUILD=*) b="${a#BUILD=}" ;; dienst|sperrpaket) z="$a" ;; esac; done\n'
+           '[ -n "${ATTRAPPE_MAKE_FEHLER-}" ] && [ "$z" = dienst ] && exit 2\n'
+           'case "$z" in\n'
+           'dienst) mkdir -p "$b" && printf "#!/bin/sh\\necho %%s\\n" "${ATTRAPPE_BAU:-neu}" > "$b/alpe-dienst" && chmod +x "$b/alpe-dienst" ;;\n'
+           'sperrpaket) mkdir -p "$b/plasma/org.alpe.desktop" && echo Alpe > "$b/plasma/org.alpe.desktop/alpe-sperrpaket"'
+           ' && echo "{}" > "$b/plasma/org.alpe.desktop/metadata.json" ;;\n'
+           'esac\nexit 0\n' % liste)
+    skript(os.path.join(fallen, "make"), 'echo "FALLE make $*" >> "%s"\nexit 1\n' % liste)
+    entw = dict(ALPE_MAKE=os.path.join(stubs, "make"), ALPE_DIENST=dienst)
+    repo = os.path.join(tmp, "repo")
+    for name in ("core/go.mod", "shell/shell.qml", "Makefile"):
+        os.makedirs(os.path.dirname(os.path.join(repo, name)), exist_ok=True)
+        open(os.path.join(repo, name), "w").write("\n")
+    dropin_e = os.path.join(konf, "systemd", "user", "alpe.service.d", "entwicklung.conf")
+    bau_e = os.path.join(heim, ".local", "lib", "alpe", "alpe-dienst")
+    sperr_e = os.path.join(heim, ".local", "share", "plasma", "shells", "org.alpe.desktop")
+
+    def lies(pfad):
+        return open(pfad, encoding="utf-8").read() if os.path.isfile(pfad) else None
+
+    aus, aufrufe = alpe("entwicklung", "ein", os.path.join(tmp, "kein-repo"), **entw)
+    check(aus.returncode == 1 and "Kein Alpe-Repository" in aus.stdout and not os.path.exists(dropin_e) and aufrufe == [],
+          "E4.9: entwicklung ein ohne Repository: Abbruch, nichts gebaut, kein Drop-in", [aus.stdout, aufrufe])
+    leer_repo = os.path.join(tmp, "repo mit leer")
+    shutil.copytree(repo, leer_repo)
+    aus, aufrufe = alpe("entwicklung", "ein", leer_repo, **entw)
+    check(aus.returncode == 1 and "Leerzeichen oder Sonderzeichen" in aus.stdout and not os.path.exists(dropin_e) and aufrufe == [],
+          "E4.9: Pfad mit Leerzeichen: Abbruch vor dem Bau (der Drop-in nimmt nur Pfade ohne Leer- und Sonderzeichen)",
+          [aus.stdout, aufrufe])
+    aus, aufrufe = alpe("entwicklung", "ein", repo, **entw)
+    soll = ("# Angelegt von «alpe entwicklung ein», entfernt von «alpe entwicklung aus» (Alpe, Plan 6.5)\n[Service]\n"
+            "Environment=ALPE_SHELL_DIR=%s/shell ALPE_DIENST=%s\n" % (os.path.realpath(repo), bau_e))
+    make_aufrufe = [a for a in aufrufe if a.startswith("make ")]
+    check(aus.returncode == 0 and lies(dropin_e) == soll and os.access(bau_e, os.X_OK) and lies(bau_e) == "#!/bin/sh\necho neu\n"
+          and len(make_aufrufe) == 1
+          and re.fullmatch(r"make -C %s --no-print-directory dienst BUILD=%s/bau\.\w{6}"
+                           % (re.escape(os.path.realpath(repo)), re.escape(os.path.dirname(bau_e))), make_aufrufe[0])
+          and "systemctl --user daemon-reload" in aufrufe and not [a for a in aufrufe if " restart" in a or " start " in a]
+          and sorted(os.listdir(os.path.dirname(bau_e))) == ["alpe-dienst"],
+          "E4.9: entwicklung ein: Bau über make dienst in einen neuen Ordner, dann umgeschaltet; Drop-in nur mit "
+          "Environment=ALPE_SHELL_DIR/ALPE_DIENST; daemon-reload, kein Neustart; kein Bauordner übrig",
+          [aus.stdout, lies(dropin_e), aufrufe])
+    check(not os.path.exists(sperr_e), "E4.9: ohne KDE keine Nutzerkopie des Sperrpakets")
+    # doctor liest den Drop-in so, wie E4.14a ihn erwartet
+    dir_doctor = re.search(r'ALPE_SHELL_DIR=([^ "]*)', lies(dropin_e) or "")
+    check(dir_doctor is not None and dir_doctor.group(1) == os.path.realpath(repo) + "/shell",
+          "E4.9: der Drop-in passt zum Leser in doctor_dienst (ALPE_SHELL_DIR=[^ \"]*)", lies(dropin_e))
+    # Bau scheitert: Dienst und Drop-in bleiben, wie sie sind
+    vorher_bau = lies(bau_e)
+    aus, aufrufe = alpe("entwicklung", "ein", repo, ATTRAPPE_MAKE_FEHLER="1", ATTRAPPE_BAU="anders", **entw)
+    check(aus.returncode == 1 and "Bau fehlgeschlagen" in aus.stdout and lies(bau_e) == vorher_bau and lies(dropin_e) == soll
+          and "systemctl --user daemon-reload" not in aufrufe and sorted(os.listdir(os.path.dirname(bau_e))) == ["alpe-dienst"],
+          "E4.9: scheitert der Bau, bleibt der bisherige Stand (Dienst, Drop-in), kein Bauordner übrig", [aus.stdout, aufrufe])
+    # KDE: Nutzerkopie des Sperrpakets nur über make sperrpaket; eine Kopie ohne Marke (1.0) bleibt
+    os.makedirs(sperr_e)
+    open(os.path.join(sperr_e, "metadata.json"), "w").write('{"alt": 1}\n')
+    aus, aufrufe = alpe("entwicklung", "ein", repo, XDG_CURRENT_DESKTOP="KDE", **entw)
+    check(aus.returncode == 0 and "ohne Marke" in aus.stdout and lies(os.path.join(sperr_e, "metadata.json")) == '{"alt": 1}\n'
+          and not [a for a in aufrufe if " sperrpaket " in a],
+          "E4.9: KDE, Nutzerkopie ohne Marke: nicht ersetzt, kein make sperrpaket", [aus.stdout, aufrufe])
+    shutil.rmtree(sperr_e)
+    aus, aufrufe = alpe("entwicklung", "ein", repo, XDG_CURRENT_DESKTOP="KDE", **entw)
+    check(aus.returncode == 0 and os.path.isfile(os.path.join(sperr_e, "alpe-sperrpaket"))
+          and os.path.isfile(os.path.join(sperr_e, "alpe-entwicklung")) and any(" sperrpaket BUILD=" in a for a in aufrufe)
+          and sorted(os.listdir(os.path.dirname(bau_e))) == ["alpe-dienst"],
+          "E4.9: KDE: Nutzerkopie über make sperrpaket (Marke) und als die von alpe entwicklung gekennzeichnet",
+          [aus.stdout, aufrufe])
+    # fremder Drop-in gleichen Namens: Abbruch, nichts geändert
+    with open(dropin_e, "w", encoding="utf-8") as handle:
+        handle.write("[Service]\nEnvironment=FREMD=1\n")
+    aus, aufrufe = alpe("entwicklung", "ein", repo, **entw)
+    check(aus.returncode == 1 and lies(dropin_e) == "[Service]\nEnvironment=FREMD=1\n" and aufrufe == [],
+          "E4.9: fremder entwicklung.conf: Abbruch, nichts geändert", [aus.stdout, aufrufe])
+    aus, aufrufe = alpe("entwicklung", "aus", **entw)
+    check(lies(dropin_e) == "[Service]\nEnvironment=FREMD=1\n" and "bleibt" in aus.stdout,
+          "E4.9: entwicklung aus lässt einen fremden Drop-in stehen", aus.stdout)
+    with open(dropin_e, "w", encoding="utf-8") as handle:
+        handle.write(soll)
+    aus, aufrufe = alpe("entwicklung", "aus", **entw)
+    check(aus.returncode == 0 and not os.path.lexists(dropin_e) and not os.path.lexists(bau_e) and not os.path.exists(sperr_e)
+          and "systemctl --user daemon-reload" in aufrufe and not [a for a in aufrufe if " restart" in a or " stop " in a],
+          "E4.9: entwicklung aus: Drop-in, Bau und die eigene Nutzerkopie weg, daemon-reload, kein Neustart",
+          [aus.stdout, aufrufe])
+    # eine Nutzerkopie mit Marke, aber ohne alpe-entwicklung (Weg ohne Paket) bleibt bei ein und aus
+    os.makedirs(sperr_e)
+    open(os.path.join(sperr_e, "alpe-sperrpaket"), "w").write("Alpe\n")
+    aus, aufrufe = alpe("entwicklung", "ein", repo, XDG_CURRENT_DESKTOP="KDE", **entw)
+    check(aus.returncode == 0 and sorted(os.listdir(sperr_e)) == ["alpe-sperrpaket"] and "Weg ohne Paket" in aus.stdout,
+          "E4.9: Nutzerkopie vom Weg ohne Paket: nicht ersetzt", aus.stdout)
+    aus, aufrufe = alpe("entwicklung", "aus", **entw)
+    check(sorted(os.listdir(sperr_e)) == ["alpe-sperrpaket"], "E4.9: entwicklung aus lässt die Nutzerkopie vom Weg ohne Paket")
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

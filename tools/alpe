@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # alpe – Befehl für Alpe. Eigene Befehle hier; alles andere geht an den Hintergrunddienst
-# (eigener Bau ~/.local/lib/alpe/alpe, sonst alpe-dienst aus dem Paket), etwa «alpe ipc call …».
+# (alpe-dienst aus dem Paket, im Entwicklungsmodus der eigene Bau), etwa «alpe ipc call …».
 #
 #   alpe version [--short]  Alpe, Shell-Stand, Hintergrunddienst (--short: eine Zeile, für fastfetch)
 #   alpe doctor [dienst|pakete] prüft die Einrichtung und nennt, was fehlt (dienst: nur Dienst, Version,
@@ -21,6 +21,8 @@
 #   alpe lock               jetzt sperren (KDE oder Sperre der Shell)
 #   alpe log                Protokoll der Shell verfolgen
 #   alpe test               alle Prüfungen wie auf GitHub (nur im Repository, vor einem Push)
+#   alpe entwicklung ein [PFAD] | aus
+#                           Entwicklungsmodus: Dienst aus dem Repository bauen, Oberfläche von dort (nach «alpe restart»)
 #   alpe entfernen [--alles] Alpe entfernen (--alles: auch Einstellungen, Pakete und ~/alpe; --check)
 #   alpe help               diese Übersicht
 set -uo pipefail
@@ -35,6 +37,7 @@ PGREP="${ALPE_PGREP:-pgrep}"
 PACMAN="${ALPE_PACMAN:-pacman}"
 RPM="${ALPE_RPM:-rpm}"
 DNF="${ALPE_DNF:-dnf}"
+MAKE="${ALPE_MAKE:-make}"
 
 say() { printf '%s\n' "$*"; }
 ok() { printf '  \033[32m✓\033[0m %s\n' "$*"; }
@@ -401,7 +404,119 @@ cmd_restore() {
     say "zurückgespielt. Shell neu starten: alpe restart (KWin-Einstellungen: ab- und anmelden)"
 }
 
+# E4.9 (Plan 6.5, 6.7, 0.8 Nr. 101; Aufteilung vom 27.11.2026, Nachbesserung 1, Zeile E4.9; Auftrag vom 02.12.2026,
+# 1.3): «alpe entwicklung ein [PFAD]» baut den Dienst aus einem Repository erst in einen neuen Ordner und schaltet dann
+# um (~/.local/lib/alpe/alpe-dienst; scheitert der Bau, bleibt der bisherige Stand). Der Drop-in entwicklung.conf setzt
+# nur Environment=ALPE_SHELL_DIR=<Repo>/shell ALPE_DIENST=<Bau> – ExecStart bleibt «alpe start» mit seinem Haken. Die
+# Pfade dürfen nur A–Z, a–z, 0–9 und ._/@+- enthalten (kein Leerzeichen, kein Anführungszeichen, kein «%» für systemd;
+# so liest sie auch «alpe doctor»). Unter KDE entsteht die Nutzerkopie des Sperrpakets nur über «make sperrpaket»
+# (Marke alpe-sperrpaket, dazu alpe-entwicklung); eine Kopie ohne diese Marken (aus 1.0 oder vom Weg ohne Paket) bleibt.
+# «aus» nimmt Drop-in, Bau und die eigene Nutzerkopie zurück. Neu gestartet wird nichts – das macht «alpe restart».
+ENTW_DROPIN="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/alpe.service.d/entwicklung.conf"
+ENTW_DIENST="$HOME/.local/lib/alpe/alpe-dienst"
+ENTW_SPERR="${XDG_DATA_HOME:-$HOME/.local/share}/plasma/shells/org.alpe.desktop"
+ENTW_KOPF="# Angelegt von «alpe entwicklung ein», entfernt von «alpe entwicklung aus» (Alpe, Plan 6.5)"
+
+entw_pfad_ok() { [[ $1 =~ ^/[A-Za-z0-9._/@+-]+$ ]]; }
+entw_repo() { [ -f "$1/core/go.mod" ] && [ -f "$1/shell/shell.qml" ] && [ -f "$1/Makefile" ]; }
+entw_unser() { [ -f "$ENTW_DROPIN" ] && [ "$(head -1 "$ENTW_DROPIN")" = "$ENTW_KOPF" ]; }
+
+entwicklung_sperrpaket() {
+    local repo="$1" sbau
+    if [ -L "$ENTW_SPERR" ]; then
+        warn "Sperrpaket: $ENTW_SPERR ist ein Verweis – nicht angefasst"; return 0
+    fi
+    if [ -e "$ENTW_SPERR" ] && [ ! -f "$ENTW_SPERR/alpe-entwicklung" ]; then
+        if [ -f "$ENTW_SPERR/alpe-sperrpaket" ]; then
+            warn "Sperrpaket: die Nutzerkopie vom Weg ohne Paket bleibt, wie sie ist (nicht ersetzt)"
+        else
+            warn "Sperrpaket: Nutzerkopie ohne Marke (wohl aus Alpe 1.0) – nicht ersetzt; der Umzug räumt sie ab"
+        fi
+        return 0
+    fi
+    sbau="$(mktemp -d "$(dirname "$ENTW_DIENST")/sperrpaket.XXXXXX")" || return 1
+    if "$MAKE" -C "$repo" --no-print-directory sperrpaket BUILD="$sbau" && [ -f "$sbau/plasma/org.alpe.desktop/alpe-sperrpaket" ]; then
+        if mkdir -p "$(dirname "$ENTW_SPERR")" && rm -rf "$ENTW_SPERR.neu" \
+            && cp -a "$sbau/plasma/org.alpe.desktop" "$ENTW_SPERR.neu" \
+            && printf 'Alpe – Nutzerkopie von «alpe entwicklung ein» aus %s\n' "$repo" >"$ENTW_SPERR.neu/alpe-entwicklung" \
+            && rm -rf "$ENTW_SPERR" && mv "$ENTW_SPERR.neu" "$ENTW_SPERR"; then
+            ok "Sperrpaket: Nutzerkopie $ENTW_SPERR (make sperrpaket)"
+        else
+            warn "Sperrpaket: Nutzerkopie nicht ersetzt"
+        fi
+    else
+        warn "make sperrpaket fehlgeschlagen – die Nutzerkopie bleibt, wie sie ist"
+    fi
+    rm -rf "$sbau"
+}
+
+entwicklung_ein() {
+    local repo="${1:-}" bau
+    if [ -z "$repo" ]; then
+        if entw_repo "$ALPE_DIR"; then repo="$ALPE_DIR"; elif entw_repo "$HOME/alpe"; then repo="$HOME/alpe"; fi
+    fi
+    [ -n "$repo" ] && repo="$(cd "$repo" 2>/dev/null && pwd -P)"
+    if [ -z "$repo" ] || ! entw_repo "$repo"; then
+        say "Kein Alpe-Repository gefunden (core/go.mod, shell/shell.qml, Makefile). Aufruf: alpe entwicklung ein PFAD"
+        exit 1
+    fi
+    if ! entw_pfad_ok "$repo/shell" || ! entw_pfad_ok "$ENTW_DIENST"; then
+        say "Pfad mit Leerzeichen oder Sonderzeichen ($repo bzw. $ENTW_DIENST) – erlaubt sind A–Z, a–z, 0–9 und ._/@+-. Nichts geändert."
+        exit 1
+    fi
+    if [ -e "$ENTW_DROPIN" ] && ! entw_unser; then
+        say "$ENTW_DROPIN stammt nicht von «alpe entwicklung» – nichts geändert."
+        exit 1
+    fi
+    have "$MAKE" || { say "make fehlt – nichts geändert."; exit 1; }
+    mkdir -p "$(dirname "$ENTW_DIENST")" || exit 1
+    # erst in einen neuen Ordner bauen; scheitert der Bau, bleibt der bisherige Stand (Dienst und Drop-in)
+    bau="$(mktemp -d "$(dirname "$ENTW_DIENST")/bau.XXXXXX")" || exit 1
+    say "baue den Dienst aus $repo/core …"
+    if ! "$MAKE" -C "$repo" --no-print-directory dienst BUILD="$bau" || [ ! -x "$bau/alpe-dienst" ]; then
+        rm -rf "$bau"
+        say "Bau fehlgeschlagen – nichts umgeschaltet, der bisherige Stand bleibt."
+        exit 1
+    fi
+    mv -f "$bau/alpe-dienst" "$ENTW_DIENST" || { rm -rf "$bau"; exit 1; }
+    rm -rf "$bau"
+    ok "Dienst: $ENTW_DIENST"
+    case "${XDG_CURRENT_DESKTOP:-}" in *KDE*|*kwin*|*KWIN*) entwicklung_sperrpaket "$repo" ;; esac
+    mkdir -p "$(dirname "$ENTW_DROPIN")" || exit 1
+    printf '%s\n[Service]\nEnvironment=ALPE_SHELL_DIR=%s ALPE_DIENST=%s\n' "$ENTW_KOPF" "$repo/shell" "$ENTW_DIENST" \
+        >"$ENTW_DROPIN.neu" && mv -f "$ENTW_DROPIN.neu" "$ENTW_DROPIN" || exit 1
+    "$SYSTEMCTL" --user daemon-reload >/dev/null 2>&1 || warn "systemctl --user daemon-reload ging nicht – bitte von Hand"
+    ok "Entwicklungsmodus: Oberfläche aus $repo/shell – wirksam nach «alpe restart» (zurück: alpe entwicklung aus)"
+}
+
+entwicklung_aus() {
+    local neu_laden=0
+    if entw_unser; then
+        rm -f "$ENTW_DROPIN" && ok "Drop-in entfernt: $ENTW_DROPIN" && neu_laden=1
+        rmdir "$(dirname "$ENTW_DROPIN")" 2>/dev/null
+    elif [ -e "$ENTW_DROPIN" ]; then
+        warn "$ENTW_DROPIN stammt nicht von «alpe entwicklung» – bleibt"
+    fi
+    if [ -f "$ENTW_DIENST" ]; then
+        rm -f "$ENTW_DIENST" && ok "Bau entfernt: $ENTW_DIENST"
+        rmdir "$(dirname "$ENTW_DIENST")" 2>/dev/null
+    fi
+    if [ ! -L "$ENTW_SPERR" ] && [ -f "$ENTW_SPERR/alpe-entwicklung" ]; then
+        rm -rf "$ENTW_SPERR" && ok "Nutzerkopie des Sperrpakets entfernt – es gilt wieder das Paket"
+    fi
+    if [ "$neu_laden" = 1 ]; then
+        "$SYSTEMCTL" --user daemon-reload >/dev/null 2>&1 || warn "systemctl --user daemon-reload ging nicht – bitte von Hand"
+    fi
+    say "Entwicklungsmodus aus – wirksam nach «alpe restart»."
+}
+
 case "${1:-help}" in
+entwicklung)
+    case "${2:-}" in
+    ein) entwicklung_ein "${3:-}" ;;
+    aus) entwicklung_aus ;;
+    *) say "Aufruf: alpe entwicklung ein [PFAD] | aus"; exit 2 ;;
+    esac ;;
 version|--version|-v) shift; cmd_version "${1:-}" ;;
 fastfetch) shift; exec python3 "$ALPE_DIR/tools/fastfetch.py" "$@" ;;
 kopfleiste) shift; exec python3 "$ALPE_DIR/tools/kopfleiste.py" "$@" ;;
