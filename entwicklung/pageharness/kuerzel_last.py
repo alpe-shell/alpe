@@ -41,8 +41,10 @@ Item {
             const actions = [];
             for (let a = 0; a < 20; a++)
                 actions.push({ action: "a" + c + "_" + a, name: "Aktion " + a + " von Bereich " + c, keys: a % 3 ? [0x10000000 | (0x41 + a)] : [], defaults: [] });
+            // alpe-namen-ausnahme: umzug-ende – Kürzel-Komponente von 1.0 in den Testdaten (E4.18)
             comps.push({ component: c === 0 ? "kwin" : c === 1 ? "dms" : "comp" + c, name: c === 0 ? "KWin" : c === 1 ? "Alpe" : "Bereich " + c,
                          actions: actions, launch: c >= 18, custom: c === 18, command: c === 18 ? "kitty" : undefined });
+            // alpe-namen-ausnahme: umzug-ende
         }
         return { available: true, components: comps };
     }

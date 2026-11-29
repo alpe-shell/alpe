@@ -246,9 +246,11 @@ fi
 # ---------------------------------------------------------------- Start der Shell
 bold "Start der Shell"
 [ -f "$HERE/bootstrap.sh" ] && run bash "$HERE/bootstrap.sh" --undo | sed 's/^/   /'
+# alpe-namen-ausnahme: umzug-ende – Drop-ins, die install.sh/backend.sh von 1.0 an der Unit von 1.0 anlegten
 gone "$CONFIG/systemd/user/dms.service.d/alpe.conf" "$CONFIG/systemd/user/dms.service.d/zz-alpe-name.conf" \
      "$CONFIG/systemd/user/dms.service.d/zz-alpe-backend.conf"
 rmdir "$CONFIG/systemd/user/dms.service.d" 2>/dev/null
+# alpe-namen-ausnahme: umzug-ende
 # E4.15c: hyprland-session.target schreibt der Dienst für Hyprland vor 0.57 selbst
 # (core/internal/config/hyprland_session_target.go). Weg nur, wenn die Datei genau einer seiner Fassungen gleicht,
 # ausser alpe.service nichts die Unit mehr will und sie entweder nur ein mitgeliefertes Ziel verdeckt (Ordner wie
@@ -304,8 +306,10 @@ run "$SYSTEMCTL" --user daemon-reload 2>/dev/null
 
 # ---------------------------------------------------------------- Dateien
 bold "Dateien von Alpe"
+# alpe-namen-ausnahme: umzug-ende – Desktop-Eintrag, den install.sh von 1.0 anlegte
 gone "$DATA/applications/dev.duxlabs.shell.desktop" "$DATA/plasma/shells/org.alpe.desktop" \
      "$DATA/alpe" "$HOME/.local/lib/alpe"
+# alpe-namen-ausnahme: umzug-ende
 # Alpe 1.0 legte seine Plugins in den Plugin-Ordner von DMS.
 for p in "$HERE"/plugins/*/; do gone "$CONFIG/dms/plugins/$(basename "$p")"; done
 if [ -L "$HOME/.local/bin/alpe" ]; then
@@ -413,12 +417,13 @@ fi
 # Auftrag ausbleiben (die Unit von 1.0 liefe dann bis zum Abmelden). Unter KDE hält kde-sitzung.sh die Unit von 1.0 an.
 halten=()
 [ "$unit" = 1 ] && halten+=(alpe.service)
-# Unit von 1.0 bis Umzug-Ende. Marken «umzug-ende» folgen mit E4.18: heute deckt die Ausnahme «tools/*» für die Unit
-# von 1.0 (Frist E4, tools/namen-ausnahmen.txt) diese Zeilen, eine Marke ohne Fundstelle lehnt die Namensprüfung ab.
+# Unit von 1.0 bis Umzug-Ende (E4.18: Marken statt der Ausnahme «tools/*» mit Frist E4)
+# alpe-namen-ausnahme: umzug-ende – Unit von 1.0 abfragen und mit anhalten
 if ! kde && "$SYSTEMCTL" --user is-active --quiet dms.service 2>/dev/null; then
     halten+=(dms.service)
     say "Alpe 1.0 läuft noch (dms.service) – wird mit angehalten."
 fi
+# alpe-namen-ausnahme: umzug-ende
 # E4.12a: Unter KDE schaltet kde-sitzung.sh plasma-jetzt um – Alpe (und die Unit von 1.0) anhalten, danach plasmashell
 # starten, in einer eigenen kurzlebigen Unit, die das Ende dieses Skripts überlebt; nie laufen beide zugleich.
 umschalten=0

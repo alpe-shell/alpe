@@ -34,6 +34,7 @@ systemd_boot() {
 # (systemd-run), die das überlebt. Die Unit von 1.0 hält sie mit an (bis Umzug-Ende).
 zu_plasma() {
     local befehl
+    # alpe-namen-ausnahme: umzug-ende – die Unit von 1.0 mit anhalten (E4.18)
     befehl="$(printf '%q ' "$SYSTEMCTL")--user stop alpe.service dms.service; exec $(printf '%q ' "$SYSTEMCTL")--user start plasma-plasmashell.service"
     say "Alpe wird angehalten, danach startet Plasma (ein Terminal aus dem Starter von Alpe schliesst sich dabei)."
     if command -v "$SYSTEMD_RUN" >/dev/null 2>&1; then
@@ -43,6 +44,7 @@ zu_plasma() {
         sc stop alpe.service dms.service 2>/dev/null
         sc start plasma-plasmashell.service && say "Plasma läuft jetzt."
     fi
+    # alpe-namen-ausnahme: umzug-ende
 }
 # Haken wie bei «alpe start» (E4.3, Plan 0.8 Nr. 100): Ohne übernommene Einstellungen von 1.0 startet alpe.service nicht
 # (Rückgabewert 78) – dann gäbe es nach «ein» keine Oberfläche.
@@ -51,7 +53,7 @@ ohne_umzug() { [ ! -f "$CONFIG/alpe/settings.json" ] && [ -f "$CONFIG/dms/settin
 # alpe-namen-ausnahme: umzug-ende
 
 # E4.12c (Plan 2.2, 7.2 Schritt 7, 0.8 Nr. 150 (7)): Unter KDE braucht Alpe QT_QPA_PLATFORMTHEME=kde (KDE-Dialoge und
-# -Farben; 1.0 setzte es im Drop-in kwin.conf von dms.service). Nicht im Paket, weil es unter Hyprland falsch wäre.
+# -Farben; 1.0 setzte es im Drop-in kwin.conf seiner Unit). Nicht im Paket, weil es unter Hyprland falsch wäre.
 # Eine kde.conf mit anderem Inhalt gehört nicht diesem Skript: sie wird weder überschrieben noch entfernt, nur genannt.
 DROPIN="$CONFIG/systemd/user/alpe.service.d/kde.conf"
 DROPIN_INHALT="# Angelegt von «alpe kde ein», entfernt von «alpe kde aus» (Alpe, Plan 2.2)
@@ -85,7 +87,9 @@ status)
     elif masked; then say "plasmashell ist abgeschaltet, alpe.service aber nicht eingeschaltet – nach der Anmeldung fehlt die Oberfläche. Beheben: bash $0 ein"
     elif enabled; then say "alpe.service ist an, plasmashell aber auch – beide Oberflächen laufen. Beheben: bash $0 ein"
     else say "Plasma stellt die Oberfläche. Wechseln: bash $0 ein"; fi
+    # alpe-namen-ausnahme: umzug-ende – Unit von 1.0 nur abfragen
     sc is-enabled --quiet dms.service 2>/dev/null && say "HINWEIS: Die Unit von Alpe 1.0 (dms.service) ist noch eingeschaltet – «bash $0 ein» schaltet sie ab."
+    # alpe-namen-ausnahme: umzug-ende
     systemd_boot || say "HINWEIS: Plasma startet nicht über systemd (startkderc systemdBoot=false) – das Abschalten von plasmashell wirkt so nicht."
     ;;
 ein)
@@ -95,15 +99,17 @@ ein)
     ohne_umzug && { say "Die Einstellungen von Alpe 1.0 sind noch nicht übernommen – zuerst «alpe umzug». Nichts umgeschaltet."; exit 1; }
     sc mask plasma-plasmashell.service >/dev/null 2>&1 && say "plasmashell abgeschaltet (maskiert)"
     # Plan 6.2: «alpe kde ein» schaltet die Unit von 1.0 ab – nie zwei Shells (bis Umzug-Ende)
+    # alpe-namen-ausnahme: umzug-ende – Unit von 1.0 abschalten
     if sc is-enabled --quiet dms.service 2>/dev/null; then
         sc disable dms.service >/dev/null 2>&1 && say "dms.service (Alpe 1.0) ausgeschaltet"
     fi
+    # alpe-namen-ausnahme: umzug-ende
     # vor enable und start, damit schon der erste Start ihn hat (daemon-reload in dropin_anlegen)
     dropin_anlegen
     sc enable alpe.service >/dev/null 2>&1 && say "alpe.service eingeschaltet"
     if [ "${2:-}" = "--jetzt" ]; then
         sc stop plasma-plasmashell.service 2>/dev/null
-        # Conflicts=dms.service in alpe.service hält eine laufende Shell von 1.0 dabei an
+        # Conflicts= in alpe.service hält eine laufende Shell von 1.0 dabei an
         sc start alpe.service && say "Alpe läuft jetzt."
     else
         say "Wirksam ab der nächsten Anmeldung. Zurück: bash $0 aus"
@@ -114,9 +120,11 @@ aus)
     sc disable alpe.service >/dev/null 2>&1 && say "alpe.service ausgeschaltet"
     # Wie vor E4.12a: auch die Unit von 1.0 aus (eine mit 1.0 eingerichtete Sitzung) – sonst liefen ab der nächsten
     # Anmeldung plasmashell und die Shell von 1.0 nebeneinander (Plan 6.2; bis Umzug-Ende)
+    # alpe-namen-ausnahme: umzug-ende – Unit von 1.0 abschalten
     if sc is-enabled --quiet dms.service 2>/dev/null; then
         sc disable dms.service >/dev/null 2>&1 && say "dms.service (Alpe 1.0) ausgeschaltet"
     fi
+    # alpe-namen-ausnahme: umzug-ende
     dropin_entfernen
     if [ "${2:-}" = "--jetzt" ]; then
         zu_plasma

@@ -22,6 +22,8 @@ CORE="$HERE/core"
 LIB="$HOME/.local/lib/alpe"
 BIN="$LIB/alpe"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
+# alpe-namen-ausnahme: umzug-ende – das ganze Werkzeug gehört zum Weg von 1.0 (Unit, Paket und Befehl von 1.0); es bleibt
+# bis F2, ersetzt durch «alpe entwicklung» (E4.9). Bereich bis zum Ende der Datei (E4.18).
 DROPIN="$CONFIG/systemd/user/dms.service.d/zz-alpe-backend.conf"
 LINKDIR="$HOME/.local/bin"
 # Alpe 1.0: Die Einrichtung startet den Dienst noch als dms.service bzw. über den Befehl «dms»
@@ -127,3 +129,4 @@ rollback)
     exit 2
     ;;
 esac
+# alpe-namen-ausnahme: umzug-ende

@@ -520,7 +520,9 @@ def shortcuts():
         components.append(item)
 
     def order(c):
+        # alpe-namen-ausnahme: umzug-ende – Kürzel-Komponente der Einrichtung von 1.0 einsortieren (E4.18)
         rank = 0 if c["component"] == "kwin" else 1 if c["component"] == "dms" else 2 if c.get("custom") else 3 if c.get("launch") else 4
+        # alpe-namen-ausnahme: umzug-ende
         return (rank, c["name"].lower())
     components.sort(key=order)
     return {"available": True, "components": components}

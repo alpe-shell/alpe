@@ -146,7 +146,8 @@ doctor_dienst() {
     esac
     if "$SYSTEMCTL" --user is-enabled --quiet alpe.service 2>/dev/null; then ok "alpe.service startet mit der Sitzung"
     else warn "alpe.service ist nicht eingeschaltet (KDE: alpe kde ein, Hyprland: alpe-dienst systemd enable)"; fi
-    # Alpe 1.0 (bis Umzug-Ende)
+    # Alpe 1.0 (bis Umzug-Ende): Unit und Pakete von 1.0 nur abfragen (E4.18)
+    # alpe-namen-ausnahme: umzug-ende – Unit und Pakete von 1.0
     "$SYSTEMCTL" --user is-active --quiet dms.service 2>/dev/null && warn "Alpe 1.0 läuft noch (dms.service) – zuerst alpe umzug"
     # Pakete von 1.0 wie Plan 7.2 Schritt 9: Arch dux-shell und dux-gop, Fedora dms, dms-shell, dms-cli, dgop; nur
     # abfragen, zum Entfernen erst zeigen lassen (Nachbesserung 1)
@@ -158,6 +159,7 @@ doctor_dienst() {
         for p in dms dms-shell dms-cli dgop; do "$RPM" -q "$p" >/dev/null 2>&1 && alt_pakete+=("$p"); done
         [ "${#alt_pakete[@]}" -gt 0 ] && warn "Pakete von Alpe 1.0 noch installiert: ${alt_pakete[*]} – nach dem Umzug zuerst zeigen: dnf remove --assumeno ${alt_pakete[*]}, dann selbst: sudo dnf remove ${alt_pakete[*]}"
     fi
+    # alpe-namen-ausnahme: umzug-ende
     if b="$(backend)"; then
         v="$("$b" version 2>/dev/null | head -1)"
         ui="$("$b" shell-path 2>/dev/null)"
@@ -409,12 +411,14 @@ cmd_update() {
 # Was eine Sicherung umfasst (relativ zu ~, nur was es gibt). E4.16 (Plan 6.6): dazu die Orte von 1.1
 # (~/.config/hypr/alpe, der Drop-in-Ordner von alpe.service, ~/.local/state/alpe/session.json); die von 1.0 bleiben bis
 # Umzug-Ende, sonst sicherte man vor dem Umzug die Einstellungen von 1.0 nicht.
+# alpe-namen-ausnahme: umzug-ende – Orte von 1.0 im Archiv (E4.18)
 BACKUP_PATHS=(
     .config/dms/settings.json .config/alpe .config/kscreenlockerrc .config/kwinrulesrc .config/kwinrc
     .config/kglobalshortcutsrc .config/kdeglobals .config/hypr/hyprlock.conf .config/hypr/hypridle.conf
     .config/hypr/dms .config/systemd/user/dms.service.d .local/state/DankMaterialShell/session.json
     .config/hypr/alpe .config/systemd/user/alpe.service.d .local/state/alpe/session.json
 )
+# alpe-namen-ausnahme: umzug-ende
 # E4.16 (Auftrag vom 02.12.2026, 1.3): Die Sicherungsordner unter ~/.config/alpe sind selbst Sicherungen – sie kommen
 # nicht ins Archiv (restore entpackt ohnehin nie darüber, E4.8d) und bleiben, wo sie sind; backup nennt sie.
 BACKUP_SKIP=(.config/alpe/design-sicherung .config/alpe/umzug-1.1 .config/alpe/plugins.beiseite)
@@ -647,10 +651,12 @@ start)
 # bricht der Befehl ab – ein Start beendete über «Conflicts=» die alte Shell, und ohne Umzug startete keine neue.
 restart)
     state="$("$SYSTEMCTL" --user show -p ActiveState --value alpe.service 2>/dev/null)"
+    # alpe-namen-ausnahme: umzug-ende – Unit von 1.0 nur abfragen (Nr. 148 (2), E4.18)
     if [ "$state" != active ] && "$SYSTEMCTL" --user is-active --quiet dms.service 2>/dev/null; then
         say "Alpe 1.0 läuft noch, zuerst alpe umzug"
         exit 1
     fi
+    # alpe-namen-ausnahme: umzug-ende
     if [ -n "$state" ] && [ "$state" != inactive ]; then exec "$SYSTEMCTL" --user restart alpe.service; fi
     b="$(backend)" || { say "kein Hintergrunddienst gefunden"; exit 1; }
     exec "$b" restart ;;

@@ -75,6 +75,7 @@ with open(kw, "w") as f:
 os.chmod(kw, 0o755)
 
 # busctl-Attrappe: kglobalaccel mit zwei Komponenten, KWin-Effekte.
+# alpe-namen-ausnahme: umzug-ende – Testdaten: Kürzel-Komponente und Unit der Einrichtung von 1.0 (bis Z. «chmod sc_», E4.18)
 bc = os.path.join(tmp, "busctl")
 with open(bc, "w") as f:
     f.write(textwrap.dedent(f'''\
@@ -164,6 +165,7 @@ with open(sc_, "w") as f:
                 print(f"Id={{n}}\\nDescription=D {{n}}\\nActiveState={{'active' if n != 'alpe-sync.service' else 'inactive'}}\\nSubState=running\\nUnitFileState=enabled\\nFragmentPath={{'/home/x/.config/systemd/user/' + n if own else '/usr/lib/systemd/user/' + n}}\\nDropInPaths={{'/home/x/.config/systemd/user/dms.service.d/kwin.conf' if n == 'dms.service' else ''}}\\nActiveEnterTimestamp=Tue\\nMainPID=1\\n")
         '''))
 os.chmod(sc_, 0o755)
+# alpe-namen-ausnahme: umzug-ende
 
 data_home = os.path.join(tmp, "data")
 data_sys = os.path.join(tmp, "sys")
@@ -231,11 +233,13 @@ check("passwd" not in calls, "apply schreibt nur in kwinrc, kdeglobals, kwinrule
 check("reconfigureEffect" in calls and "'reconfigure'" in calls, "danach KWin und Effekte neu eingelesen")
 
 sc = run("shortcuts")
+# alpe-namen-ausnahme: umzug-ende – Kürzel-Komponente von 1.0 in den Testdaten
 names = [c["component"] for c in sc["components"]]
 check(sc["available"] and names == ["kwin", "dms", "net.local.terminal.desktop", "org.kde.konsole.desktop"], "Kürzel: ohne Doppel; KWin, Alpe, eigene Befehle, Programme: " + str(names))
 check(sc["components"][0]["actions"][0]["name"] == "Fenster schliessen" and sc["components"][0]["actions"][1]["defaults"] == [268435543], "Aktionen sortiert, Vorgaben dabei")
 by = {c["component"]: c for c in sc["components"]}
 check(by["dms"]["actions"][0]["keys"] == [268435488], "Tasten als (ai)-Struktur werden zur Zahl")
+# alpe-namen-ausnahme: umzug-ende
 check(by["org.kde.konsole.desktop"].get("launch") and not by["org.kde.konsole.desktop"].get("custom") and by["org.kde.konsole.desktop"]["actions"][0]["action"] == "_launch", "Programm erkannt, «Starten» zuerst")
 t = by["net.local.terminal.desktop"]
 check(t.get("custom") and t["name"] == "Terminal" and t["command"] == "kitty --single-instance", "eigener Befehl mit Name und Befehl aus der Desktop-Datei")
@@ -286,11 +290,13 @@ check(s["effects"]["corners"]["enabled"] is True, "Effekt eingeschaltet (Plugins
 pk = run("pick")
 check(pk == {"resourceClass": "org.gnome.Nautilus", "caption": "Downloads"}, "Fenster anklicken: Klasse und Titel aus queryWindowInfo " + str(pk))
 sv = run("services")
+# alpe-namen-ausnahme: umzug-ende – Unit von 1.0 in den Testdaten
 ids = [x["Id"] for x in sv["services"]]
 check(ids == ["alpe-sync.service", "dms.service", "pipewire.service"], "Dienste: aus Units und Unit-Dateien, ohne Vorlagen: " + str(ids))
 own = {x["Id"]: x["own"] for x in sv["services"]}
 check(own["alpe-sync.service"] and not own["dms.service"], "eigene Dienste erkannt (~/.config/systemd/user)")
 check([x for x in sv["services"] if x["Id"] == "dms.service"][0]["dropins"] == ["/home/x/.config/systemd/user/dms.service.d/kwin.conf"], "Drop-ins gelesen")
+# alpe-namen-ausnahme: umzug-ende
 open(log, "w").close()
 run("service", "enable", "alpe-sync.service")
 check("'enable', '--now', 'alpe-sync.service'" in open(log).read(), "Autostart an: enable --now")
