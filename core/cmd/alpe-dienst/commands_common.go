@@ -189,5 +189,6 @@ func getCommonCommands() []*cobra.Command {
 		systemdCmd,
 		switchUserCmd,
 		dmenuCmd,
+		shellPathCmd,
 	}...)
 }

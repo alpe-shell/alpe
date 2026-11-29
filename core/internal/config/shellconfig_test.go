@@ -55,3 +55,42 @@ func TestLocateShellConfigFindsInstalledTree(t *testing.T) {
 		t.Fatalf("own shell under the config dir must come first: got %q, want %q", got, eigen)
 	}
 }
+
+// E4.2: LocateShellConfigStage nennt die Stufe, in der der Baum gefunden wurde – je Stufe ein Fall.
+func TestLocateShellConfigStage(t *testing.T) {
+	root := t.TempDir()
+	home := filepath.Join(root, "home")
+	share := filepath.Join(root, "usr", "share")
+	etc := filepath.Join(root, "etc", "xdg")
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+	t.Setenv("XDG_DATA_DIRS", share)
+	t.Setenv("XDG_CONFIG_DIRS", etc)
+
+	shell := func(dir string) string {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "shell.qml"), []byte("// Probe\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	want := func(path, stage string) {
+		t.Helper()
+		got, gotStage, err := LocateShellConfigStage()
+		if err != nil || got != path || gotStage != stage {
+			t.Fatalf("got %q, %q, %v; want %q, %q", got, gotStage, err, path, stage)
+		}
+	}
+
+	if _, stage, err := LocateShellConfigStage(); err == nil || stage != "" {
+		t.Fatalf("expected an error and no stage without any shell.qml, got %q, %v", stage, err)
+	}
+	want(shell(filepath.Join(etc, "quickshell", "alpe")), ShellStageQuickshellDir)
+	want(shell(filepath.Join(share, "quickshell", "alpe")), ShellStageQuickshellDir)
+	want(shell(filepath.Join(share, "alpe", "shell")), ShellStageInstalled)
+	want(shell(filepath.Join(home, ".local", "share", "alpe", "shell")), ShellStageUserInstall)
+	want(shell(filepath.Join(home, ".config", "quickshell", "alpe")), ShellStageOwnCopy)
+}

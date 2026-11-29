@@ -38,7 +38,13 @@ type embeddedShell struct{}
 
 func (embeddedShell) Available() bool { return shellembed.Available() }
 
-func (embeddedShell) Extract(baseDir string) (string, error) { return shellembed.Extract(baseDir) }
+func (embeddedShell) Extract(baseDir string) (string, error) {
+	dir, err := shellembed.Extract(baseDir)
+	if err == nil {
+		embeddedShellDir = dir // E4.2: Stufe «embedded» in resolveShellPath erkennen
+	}
+	return dir, err
+}
 
 func (embeddedShell) Prune(baseDir, keep string) { shellembed.Prune(baseDir, keep) }
 

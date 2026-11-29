@@ -18,6 +18,21 @@ import (
 // Paket (make install PREFIX=$HOME/.local, 6.4) nach <XDG_DATA_HOME>/alpe/shell; (3) wie bisher
 // <Datenordner>/quickshell/alpe und <XDG_CONFIG_DIRS>/quickshell/alpe.
 func LocateShellConfig() (string, error) {
+	path, _, err := LocateShellConfigStage()
+	return path, err
+}
+
+// Stufen der Suche im Dateisystem (E4.2): woher der gefundene Baum kommt, für «Install Type» in doctor und für
+// «alpe-dienst shell-path --source».
+const (
+	ShellStageOwnCopy       = "own-copy"       // <XDG_CONFIG_HOME>/quickshell/alpe
+	ShellStageUserInstall   = "user-install"   // <XDG_DATA_HOME>/alpe/shell (make install PREFIX=$HOME/.local)
+	ShellStageInstalled     = "installed"      // <XDG_DATA_DIRS>/alpe/shell (Paket: /usr/share, make install: /usr/local/share)
+	ShellStageQuickshellDir = "quickshell-dir" // <XDG_DATA_DIRS>/quickshell/alpe, <XDG_CONFIG_DIRS>/quickshell/alpe
+)
+
+// LocateShellConfigStage ist LocateShellConfig samt der Stufe, in der der Baum gefunden wurde.
+func LocateShellConfigStage() (string, string, error) {
 	var userPaths, installedPaths, primaryPaths []string
 
 	configHome, err := os.UserConfigDir()
@@ -62,22 +77,29 @@ func LocateShellConfig() (string, error) {
 
 	// Build search paths with secondary (monorepo) paths interleaved; der installierte Baum hat keinen solchen
 	// Unterordner und steht zwischen der eigenen Oberfläche und den übrigen Quickshell-Ordnern.
-	var searchPaths []string
+	type candidate struct{ path, stage string }
+	var searchPaths []candidate
 	for _, path := range userPaths {
-		searchPaths = append(searchPaths, path, filepath.Join(path, "quickshell"))
+		searchPaths = append(searchPaths, candidate{path, ShellStageOwnCopy}, candidate{filepath.Join(path, "quickshell"), ShellStageOwnCopy})
 	}
-	searchPaths = append(searchPaths, installedPaths...)
+	for i, path := range installedPaths {
+		stage := ShellStageInstalled
+		if i == 0 && dataHome != "" {
+			stage = ShellStageUserInstall
+		}
+		searchPaths = append(searchPaths, candidate{path, stage})
+	}
 	for _, path := range primaryPaths {
-		searchPaths = append(searchPaths, path)
-		searchPaths = append(searchPaths, filepath.Join(path, "quickshell"))
+		searchPaths = append(searchPaths, candidate{path, ShellStageQuickshellDir})
+		searchPaths = append(searchPaths, candidate{filepath.Join(path, "quickshell"), ShellStageQuickshellDir})
 	}
 
-	for _, path := range searchPaths {
-		shellPath := filepath.Join(path, "shell.qml")
+	for _, c := range searchPaths {
+		shellPath := filepath.Join(c.path, "shell.qml")
 		if info, err := os.Stat(shellPath); err == nil && !info.IsDir() {
-			return path, nil
+			return c.path, c.stage, nil
 		}
 	}
 
-	return "", fmt.Errorf("could not find the Alpe shell (shell.qml) in any valid config path")
+	return "", "", fmt.Errorf("could not find the Alpe shell (shell.qml) in any valid config path")
 }

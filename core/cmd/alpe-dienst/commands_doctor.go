@@ -697,21 +697,14 @@ func checkVersions(qsMissingFeatures bool) (results []checkResult, qsSemver stri
 }
 
 func getShellVersion() (version, path string) {
-	if err := shellApp.ResolveConfig(nil, nil); err == nil && shellApp.ConfigPath() != "" {
-		if version := brandVersion(shellApp.ConfigPath()); version != "" {
-			return version, shellApp.ConfigPath()
-		}
-		return "installed", shellApp.ConfigPath()
+	shellConfigPath, _, err := resolveShellPath()
+	if err != nil || shellConfigPath == "" {
+		return "", ""
 	}
-
-	if shellConfigPath, err := config.LocateShellConfig(); err == nil {
-		if version := brandVersion(shellConfigPath); version != "" {
-			return version, shellConfigPath
-		}
-		return "installed", shellConfigPath
+	if version := brandVersion(shellConfigPath); version != "" {
+		return version, shellConfigPath
 	}
-
-	return "", ""
+	return "installed", shellConfigPath
 }
 
 func getQuickshellVersionInfo(missingFeatures bool) (display string, st status, path, details, semver string) {
@@ -756,10 +749,14 @@ func quickshellVersionFailureDetails(stderr string) string {
 func checkShellInstallation() []checkResult {
 	var results []checkResult
 
-	shellConfigPath := resolveDoctorShellPath()
+	shellConfigPath, shellSource, shellErr := resolveShellPath()
 
 	if shellConfigPath == "" {
-		return []checkResult{{catInstallation, "Alpe Configuration", statusError, "Not found", "shell.qml not found in any config path", ""}}
+		details := "shell.qml not found in any config path"
+		if shellErr != nil {
+			details = shellErr.Error()
+		}
+		return []checkResult{{catInstallation, "Alpe Configuration", statusError, "Not found", details, ""}}
 	}
 
 	results = append(results, checkResult{catInstallation, "Alpe Configuration", statusOK, "Found", shellConfigPath, ""})
@@ -772,15 +769,8 @@ func checkShellInstallation() []checkResult {
 	}
 
 	if doctorVerbose {
-		installType := "Unknown"
-		switch {
-		case strings.Contains(shellConfigPath, "/nix/store"):
-			installType = "Nix store"
-		case strings.Contains(shellConfigPath, ".local/share") || strings.Contains(shellConfigPath, "/usr/share"):
-			installType = "System package"
-		case strings.Contains(shellConfigPath, ".config"):
-			installType = "User config"
-		}
+		// E4.2: nach der Stufe der Auflösung statt nach Teilen des Pfads (~/.local/share hiess «System package»)
+		installType := shellInstallType(shellConfigPath, shellSource)
 		results = append(results, checkResult{catInstallation, "Install Type", statusInfo, installType, shellConfigPath, ""})
 	}
 
@@ -1668,14 +1658,10 @@ var bundledFontRelPaths = map[string][]string{
 	},
 }
 
+// E4.2: dieselbe Auflösung wie «alpe-dienst shell-path» (shellpath.go).
 func resolveDoctorShellPath() string {
-	if err := shellApp.ResolveConfig(nil, nil); err == nil && shellApp.ConfigPath() != "" {
-		return shellApp.ConfigPath()
-	}
-	if path, err := config.LocateShellConfig(); err == nil {
-		return path
-	}
-	return ""
+	path, _, _ := resolveShellPath()
+	return path
 }
 
 func findBundledFontFile(shellPath, family string) string {
