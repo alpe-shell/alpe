@@ -531,6 +531,9 @@ try:
                          os.path.join(cfg, "alpe", "plugins.beiseite", "20261101-000000", "alpeSport", "plugin.json"),
                          os.path.join(cfg, "alpe", "settings.json.bak"),
                          os.path.join(heim, ".cache", "alpe", "layout.vorher.json"),
+                         # E4.8c-2: Sicherungen des Sperr-Layouts unter ~/.local/state/alpe, auch mit Zeitstempel
+                         os.path.join(heim, ".local", "state", "alpe", "layout.vorher.json"),
+                         os.path.join(heim, ".local", "state", "alpe", "layout.vorher-20261120-101010.json"),
                          os.path.join(cfg, "fastfetch", "config.jsonc.vor-alpe"),
                          os.path.join(cfg, "hypr", ".alpe-backups", "2026-11-01_12-00-00", "hyprland.lua"),
                          os.path.join(cfg, "hypr", ".alpe-backups", "2026-10-15_09-00-00", "hyprland.lua"),
@@ -538,6 +541,9 @@ try:
     for pfad in sicherungen_alles:
         schreiben(pfad, 'require("alpe.colors")\n' if pfad.endswith(".lua") else "sicherung %s\n" % os.path.basename(pfad))
     schreiben(os.path.join(cfg, "fastfetch", "config.jsonc.vor-alpe"), '{"logo": "eigenes"}\n')
+    # die älteste hyprland.lua ist eine eigene (bindet alpe nicht ein), die jüngere schon eine Fassung von Alpe
+    aelteste_pfad = os.path.join(cfg, "hypr", ".alpe-backups", "2026-10-15_09-00-00", "hyprland.lua")
+    schreiben(aelteste_pfad, 'hl.exec_cmd("kitty")\n')
     summen_alles = {p: summe(p) for p in sicherungen_alles}
     weg_alles = [os.path.join(cfg, "alpe", "settings.json"), os.path.join(heim, ".local", "state", "alpe", "session.json"),
                  os.path.join(heim, ".cache", "alpe", "bilder", "berg.jpg"), os.path.join(cfg, "fastfetch", "alpe-logo.txt")]
@@ -559,28 +565,39 @@ try:
     check(all(os.path.isfile(p) for p in sicherungen_alles) and {p: summe(p) for p in sicherungen_alles} == summen_alles,
           "E4.15c: --alles: alle Sicherungen liegen noch und sind bytegleich",
           [p for p in sicherungen_alles if not os.path.isfile(p)])
+    zustand_alpe = os.path.join(heim, ".local", "state", "alpe")
     check(not [p for p in weg_alles if os.path.exists(p)] and not os.path.exists(os.path.join(cfg, "alpe", "pakete"))
-          and not os.path.exists(os.path.join(heim, ".local", "state", "alpe")),
-          "E4.15c: --alles: übriger Inhalt von ~/.config/alpe, ~/.local/state/alpe, ~/.cache/alpe und alpe-logo.txt weg",
-          [p for p in weg_alles if os.path.exists(p)])
+          and sorted(os.listdir(zustand_alpe)) == ["layout.vorher-20261120-101010.json", "layout.vorher.json"],
+          "E4.15c/E4.8c-2: --alles: übriger Inhalt von ~/.config/alpe, ~/.local/state/alpe, ~/.cache/alpe und "
+          "alpe-logo.txt weg; in ~/.local/state/alpe bleiben nur die Sicherungen des Sperr-Layouts",
+          [[p for p in weg_alles if os.path.exists(p)], os.listdir(zustand_alpe) if os.path.isdir(zustand_alpe) else None])
     check(open(os.path.join(cfg, "fastfetch", "config.jsonc")).read() == '{"logo": "eigenes"}\n'
           and "zurück: fastfetch/config.jsonc" in aus.stdout,
           "E4.15c: --alles ohne programme/fastfetch: config.jsonc aus der .vor-alpe zurück, Sicherung bleibt", aus.stdout[-800:])
     check("bleibt (Sicherung): ~/.config/alpe/design-sicherung" in aus.stdout
           and "bleibt (Sicherung): ~/.config/alpe/umzug-1.1" in aus.stdout
           and "bleibt (Sicherung): ~/.config/alpe/plugins.beiseite" in aus.stdout
-          and "bleibt (Sicherung): ~/.cache/alpe/layout.vorher.json" in aus.stdout,
-          "E4.15c: --alles nennt die Sicherungen, die bleiben", aus.stdout[-1200:])
+          and "bleibt (Sicherung): ~/.cache/alpe/layout.vorher.json" in aus.stdout
+          and "bleibt (Sicherung): ~/.local/state/alpe/layout.vorher-20261120-101010.json" in aus.stdout,
+          "E4.15c: --alles nennt die Sicherungen, die bleiben (auch layout.vorher-<Zeitstempel>.json)", aus.stdout[-1500:])
     check(os.path.isfile(os.path.join(cfg, "hypr", "alpe", "colors.lua"))
           and "bleibt: ~/.config/hypr/alpe – eingebunden von ~/.config/hypr/hyprland.lua" in aus.stdout,
           "E4.15c: ~/.config/hypr/alpe bleibt, solange hyprland.lua (Verweis, require mitten in der Zeile) es einbindet "
           "(Sicherung zählt nicht)", aus.stdout[-800:])
     aelteste = "~/.config/hypr/.alpe-backups/2026-10-15_09-00-00/hyprland.lua"
-    check("eigene hyprland.lua von vor Alpe (älteste Sicherung): " + aelteste in aus.stdout
+    check("älteste Sicherung der hyprland.lua: " + aelteste in aus.stdout
           and "zurückspielen von Hand: cp %s ~/.config/hypr/hyprland.lua" % aelteste in aus.stdout
+          and "bindet selbst" not in aus.stdout
           and open(dotfiles2, encoding="utf-8").read() == 'local farben = require("alpe.colors")\n',
           "Nr. 150 (1): bleibt ~/.config/hypr/alpe, nennt das Skript die älteste hyprland.lua unter .alpe-backups "
-          "(ein älterer Ordner nur mit binds.lua zählt nicht) und spielt sie nicht zurück", aus.stdout[-800:])
+          "(ein älterer Ordner nur mit binds.lua zählt nicht) neutral und spielt sie nicht zurück", aus.stdout[-800:])
+    # Auflage zu E4.8a-3: bindet die älteste Sicherung selbst alpe ein (schon eine Fassung von Alpe), sagt es das
+    schreiben(aelteste_pfad, '  local f = require("alpe.colors")\n')
+    summen_alles[aelteste_pfad] = summe(aelteste_pfad)
+    aus, aufrufe = entfernen("--alles", "--ja")
+    check(aus.returncode == 0 and "älteste Sicherung der hyprland.lua: " + aelteste in aus.stdout
+          and "sie bindet selbst ~/.config/hypr/alpe ein" in aus.stdout,
+          "Auflage zu E4.8a-3: bindet die älteste Sicherung selbst alpe ein, nennt das Skript das", aus.stdout[-800:])
     check(os.path.isfile(skript_kopie), "--alles --ja: der Temp-Baum (ohne .git und bootstrap.sh) bleibt")
 
     # Zweiter Lauf: die Einbindung ist auskommentiert, keine Merkliste mehr – ~/.config/hypr/alpe geht, die Sicherung

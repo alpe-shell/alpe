@@ -15,7 +15,7 @@
 # Zurückgespielt wird die älteste Sicherung unter ~/.config/alpe/design-sicherung: der Stand
 # unmittelbar vor dem ersten «alpe design apply» (KWin, Sperrbildschirm, kitty, fastfetch …).
 # Sicherungen bleiben liegen, auch mit --alles (design-sicherung, umzug-1.1, plugins.beiseite,
-# layout.vorher.json, *.vor-alpe*, *.vor-umzug, *.bak, .alpe-backups …); das Skript nennt sie.
+# layout.vorher*.json, *.vor-alpe*, *.vor-umzug, *.bak, .alpe-backups …); das Skript nennt sie.
 # fastfetch kommt aus der eigenen Sicherung von vor Alpe zurück, solange Alpe es angepasst hat; hatte es vor
 # Alpe keine Einstellung, geht die config.jsonc von Alpe.
 set -uo pipefail
@@ -70,10 +70,12 @@ kde() { case "${XDG_CURRENT_DESKTOP:-}" in *KDE*|*kwin*|*KWIN*) return 0 ;; esac
 kwrite() { command -v "$KWRITECONFIG" >/dev/null && run "$KWRITECONFIG" "$@"; }
 
 # E4.15c (Plan 0.8 Nr. 57, Entscheid vom 28.11.2026 zu 3.1): Sicherungen werden nie gelöscht, auch nicht mit --alles.
-# Namen wie in Plan 7.4 Schritt 6 und 0.8 Nr. 149 (3), dazu die Ordner unter ~/.config/alpe und layout.vorher.json.
+# Namen wie in Plan 7.4 Schritt 6 und 0.8 Nr. 149 (3), dazu die Ordner unter ~/.config/alpe und die Sicherungen des
+# Sperr-Layouts (layout.vorher.json, seit E4.8c-2 auch layout.vorher-<Zeitstempel>.json, unter ~/.local/state/alpe und
+# bis Umzug-Ende ~/.cache/alpe).
 # alpe-namen-ausnahme: umzug-ende
 # Die Namen von 1.0 (.dms-backups, *.dms-backup) bleiben bis Umzug-Ende in der Liste.
-SICHERUNGEN=(design-sicherung umzug-1.1 plugins.beiseite layout.vorher.json .alpe-backups .dms-backups
+SICHERUNGEN=(design-sicherung umzug-1.1 plugins.beiseite 'layout.vorher*.json' .alpe-backups .dms-backups
              '*.vor-alpe' '*.vor-alpe-*' '*.vor-umzug' '*.bak' '*.dms-backup' '*.alpe-backup')
 # alpe-namen-ausnahme: umzug-ende
 sicherung() { local m n="${1##*/}"; for m in "${SICHERUNGEN[@]}"; do [[ $n == $m ]] && return 0; done; return 1; }
@@ -251,7 +253,8 @@ rmdir "$CONFIG/systemd/user/dms.service.d" 2>/dev/null
 # (core/internal/config/hyprland_session_target.go). Weg nur, wenn die Datei genau einer seiner Fassungen gleicht,
 # ausser alpe.service nichts die Unit mehr will und sie entweder nur ein mitgeliefertes Ziel verdeckt (Ordner wie
 # packagedHyprlandSessionTargetDirs im Dienst; Tests setzen ALPE_SYSTEMD_PAKETORDNER) oder keine eigene Hyprland-Datei
-# sie mehr startet (die hyprland.lua von «alpe-dienst setup» tut das und bleibt liegen). Der leere Ordner .wants geht
+# sie mehr startet (eine hyprland.lua, wie sie der Dienst früher mit «setup» schrieb, tut das und bleibt liegen). Der
+# leere Ordner .wants geht
 # mit. Sonst bleibt beides und wird genannt.
 ziel="$CONFIG/systemd/user/hyprland-session.target"
 mitgeliefert=0
@@ -319,10 +322,12 @@ if [ "$ALL" = 1 ]; then
     # die Ordner von 1.1; Sicherungen darin bleiben (oben).
     for d in "$CONFIG/dms" "$STATE/dms" "$CACHE/dms" "$CONFIG/alpe" "$STATE/alpe" "$CACHE/alpe"; do leeren "$d"; done
     # ~/.config/hypr/alpe nur, wenn keine eigene Hyprland-Datei (ausser Sicherungen) sie noch einbindet – sonst fände
-    # Hyprland beim nächsten Start die Teile nicht (hyprland.lua von «alpe-dienst setup» holt sie mit require("alpe.…")).
-    # So entschieden (Plan 0.8 Nr. 150 (1)). Bleibt der Ordner, nennt das Skript die älteste Sicherung der hyprland.lua
-    # von «alpe-dienst setup» (~/.config/hypr/.alpe-backups/<Zeitstempel>/hyprland.lua, Zeitstempel sortierbar) zum
-    # Zurückspielen von Hand; es spielt sie nicht selbst zurück.
+    # Hyprland beim nächsten Start die Teile nicht (eine hyprland.lua, wie sie der Dienst früher mit «setup» schrieb, holt
+    # sie mit require("alpe.…"); den Befehl gibt es seit C4 nicht mehr). So entschieden (Plan 0.8 Nr. 150 (1)). Bleibt
+    # der Ordner, nennt das Skript die älteste Sicherung der hyprland.lua (~/.config/hypr/.alpe-backups/<Zeitstempel>/
+    # hyprland.lua, Zeitstempel sortierbar) zum Zurückspielen von Hand; es spielt sie nicht selbst zurück. Schrieb der
+    # Dienst mehrmals, ist die älteste schon eine Fassung von Alpe – bindet sie selbst alpe ein, sagt das Skript das
+    # (Auflage zu E4.8a-3).
     if [ -e "$CONFIG/hypr/alpe" ]; then
         bindet=()
         while IFS= read -r z; do
@@ -337,7 +342,10 @@ if [ "$ALL" = 1 ]; then
                 [ -f "$b" ] && { [ -z "$hl_alt" ] || [[ $b < $hl_alt ]]; } && hl_alt="$b"
             done
             if [ -n "$hl_alt" ]; then
-                say "eigene hyprland.lua von vor Alpe (älteste Sicherung): ${hl_alt/#"$HOME"/\~}"
+                say "älteste Sicherung der hyprland.lua: ${hl_alt/#"$HOME"/\~}"
+                if grep -qE "^[^#-]*(require[[:space:]]*\(?[[:space:]]*[\"']alpe[./]|source[[:space:]]*=.*hypr/alpe/)" "$hl_alt"; then
+                    say "   (sie bindet selbst ~/.config/hypr/alpe ein – wohl schon eine Fassung von Alpe; dann bleibt der Ordner nötig)"
+                fi
                 say "zurückspielen von Hand: cp ${hl_alt/#"$HOME"/\~} ~/.config/hypr/hyprland.lua – danach nochmals «alpe entfernen --alles»"
             else
                 say "keine Sicherung einer hyprland.lua unter ~/.config/hypr/.alpe-backups – die Einbindung von Hand entfernen"

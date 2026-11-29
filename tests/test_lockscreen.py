@@ -230,12 +230,23 @@ try:
         check(erkannt(XDG_DATA_HOME=os.path.join(qh, "d")) == ["alpe=%d" % da],
               "E4.11 N1: AlpeLockTab ohne XDG_DATA_DIRS sucht unter /usr/local/share und /usr/share")
 
-    # E4.8c: layout.vorher.json nur anlegen, wenn es sie nicht gibt
+    # E4.8c: layout.vorher.json nur anlegen, wenn es sie nicht gibt. E4.8c-2 (Plan 0.8 Nr. 149 (4)): unter
+    # ~/.local/state/alpe; weicht das Layout von allen Sicherungen ab, eine neue Datei mit Zeitstempel
     beispiel = os.path.join(REPO, "tests", "data", "hyprlock-beispiel.conf")
-    gesichert = os.path.join(heim, ".cache", "alpe", "layout.vorher.json")
+    sicher = os.path.join(heim, ".local", "state", "alpe")
+    gesichert = os.path.join(sicher, "layout.vorher.json")
+    cache_alt = os.path.join(heim, ".cache", "alpe", "layout.vorher.json")
 
     def summe(pfad):
-        return hashlib.sha256(open(pfad, "rb").read()).hexdigest()
+        # fehlt die Datei: None (die Prüfung wird rot), kein Abbruch
+        return hashlib.sha256(open(pfad, "rb").read()).hexdigest() if os.path.isfile(pfad) else None
+
+    def zeitstempel():
+        return sorted(f for f in os.listdir(sicher) if re.match(r"layout\.vorher-\d{8}-\d{6}(-\d+)?\.json$", f)) \
+            if os.path.isdir(sicher) else []
+
+    def inhalt(pfad):
+        return open(pfad, encoding="utf-8").read() if os.path.isfile(pfad) else None
 
     aus, aufrufe = lock("hyprlock", beispiel)
     check(aus.returncode == 0 and not os.path.exists(gesichert) and "gesichert" not in aus.stdout,
@@ -248,32 +259,62 @@ try:
           "hyprlock: Layout und Stil über ALPE_KWRITECONFIG geschrieben", aufrufe)
 
     aus, aufrufe = lock("hyprlock", beispiel, ATTRAPPE_LAYOUT='{"erstes": 1}')
-    check(aus.returncode == 0 and os.path.isfile(gesichert) and open(gesichert).read() == '{"erstes": 1}\n'
-          and "bisheriges Layout gesichert" in aus.stdout,
-          "hyprlock mit bisherigem Layout: Sicherung angelegt", [aus.stdout, aufrufe])
+    check(aus.returncode == 0 and inhalt(gesichert) == '{"erstes": 1}\n' and not os.path.exists(cache_alt)
+          and "bisheriges Layout gesichert" in aus.stdout and zeitstempel() == [],
+          "E4.8c-2: hyprlock mit bisherigem Layout: Sicherung unter ~/.local/state/alpe, nichts im Cache", [aus.stdout, aufrufe])
     vorher_summe = summe(gesichert)
 
     aus, aufrufe = lock("hyprlock", beispiel, ATTRAPPE_LAYOUT='{"zweites": 2}')
+    staempel = zeitstempel()
     check(aus.returncode == 0 and summe(gesichert) == vorher_summe and "bleibt, wie sie ist" in aus.stdout
           and "bisheriges Layout gesichert" not in aus.stdout,
           "zweites hyprlock: Sicherung bytegleich, Meldung «bleibt»", [aus.stdout, aufrufe])
+    check(len(staempel) == 1 and inhalt(os.path.join(sicher, staempel[0])) == '{"zweites": 2}\n'
+          and "zusätzlich gesichert" in aus.stdout,
+          "E4.8c-2: abweichendes Layout zusätzlich in layout.vorher-<Zeitstempel>.json gesichert", [aus.stdout, staempel])
     check(len([a for a in aufrufe if "--key Layout {" in a]) == 1, "zweites hyprlock: neues Layout trotzdem übernommen", aufrufe)
+    for layout in ('{"zweites": 2}', '{"erstes": 1}'):
+        aus, aufrufe = lock("hyprlock", beispiel, ATTRAPPE_LAYOUT=layout)
+        check(zeitstempel() == staempel and "zusätzlich gesichert" not in aus.stdout and summe(gesichert) == vorher_summe,
+              "E4.8c-2: Layout %s gleicht einer Sicherung: keine neue Datei, bestehende bytegleich" % layout,
+              [aus.stdout, zeitstempel()])
 
-    # Sicherung als Verweis: nicht durch den Verweis schreiben
+    # Sicherung als Verweis: nicht durch den Verweis schreiben; das abweichende Layout kommt in eine neue Datei
     ziel = os.path.join(tmp, "fremd.json")
     with open(ziel, "w", encoding="utf-8") as handle:
         handle.write("fremd\n")
-    os.remove(gesichert)
+    if os.path.lexists(gesichert):   # (gegen einen alten Stand fehlt sie hier)
+        os.remove(gesichert)
+    os.makedirs(sicher, exist_ok=True)
     os.symlink(ziel, gesichert)
     aus, aufrufe = lock("hyprlock", beispiel, ATTRAPPE_LAYOUT='{"drittes": 3}')
-    check(os.path.islink(gesichert) and open(ziel).read() == "fremd\n" and "bleibt, wie sie ist" in aus.stdout,
-          "Sicherung als Verweis: nicht durch den Verweis geschrieben, Meldung «bleibt»", [aus.stdout, open(ziel).read()])
+    check(os.path.islink(gesichert) and inhalt(ziel) == "fremd\n" and "bleibt, wie sie ist" in aus.stdout
+          and len(zeitstempel()) == 2,
+          "Sicherung als Verweis: nicht durch den Verweis geschrieben, Meldung «bleibt», neue Datei mit Zeitstempel",
+          [aus.stdout, inhalt(ziel), zeitstempel()])
     os.remove(gesichert)
     os.symlink(os.path.join(tmp, "gibt-es-nicht.json"), gesichert)
     aus, aufrufe = lock("hyprlock", beispiel, ATTRAPPE_LAYOUT='{"viertes": 4}')
     check(os.path.islink(gesichert) and not os.path.exists(os.path.join(tmp, "gibt-es-nicht.json"))
-          and "bleibt, wie sie ist" in aus.stdout,
-          "verwaister Verweis als Sicherung: kein Ziel angelegt", aus.stdout)
+          and "bleibt, wie sie ist" in aus.stdout and len(zeitstempel()) == 3,
+          "verwaister Verweis als Sicherung: kein Ziel angelegt", [aus.stdout, zeitstempel()])
+
+    # E4.8c-2: eine Sicherung am alten Ort ~/.cache/alpe wird beim ersten Lauf kopiert (nie verschoben); danach nicht mehr
+    shutil.rmtree(sicher, ignore_errors=True)
+    os.makedirs(os.path.dirname(cache_alt), exist_ok=True)
+    with open(cache_alt, "w", encoding="utf-8") as handle:
+        handle.write('{"alt": 0}\n')
+    cache_summe = summe(cache_alt)
+    aus, aufrufe = lock("hyprlock", beispiel, ATTRAPPE_LAYOUT='{"fünftes": 5}')
+    check(inhalt(gesichert) == '{"alt": 0}\n' and summe(cache_alt) == cache_summe and "vom alten Ort übernommen" in aus.stdout
+          and len(zeitstempel()) == 1,
+          "E4.8c-2: Sicherung aus ~/.cache/alpe nach ~/.local/state/alpe kopiert, das Original bleibt bytegleich; das "
+          "abweichende Layout kommt in eine Datei mit Zeitstempel", [aus.stdout, inhalt(gesichert), zeitstempel()])
+    with open(cache_alt, "w", encoding="utf-8") as handle:
+        handle.write('{"alt": 9}\n')
+    aus, aufrufe = lock("hyprlock", beispiel, ATTRAPPE_LAYOUT='{"fünftes": 5}')
+    check(inhalt(gesichert) == '{"alt": 0}\n' and "vom alten Ort übernommen" not in aus.stdout and len(zeitstempel()) == 1,
+          "E4.8c-2: zweiter Lauf kopiert den alten Ort nicht noch einmal", [aus.stdout, inhalt(gesichert)])
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

@@ -271,15 +271,36 @@ hyprlock)
     json="$(python3 -I "$HERE/tools/hyprlock2qml.py" "$2" --json)" || { say "Umsetzen fehlgeschlagen"; exit 1; }
     old="$(lnf Layout)"
     # E4.8c (Plan 0.8 Nr. 57): Die Sicherung entsteht nur, wenn es sie noch nicht gibt (auch nicht als Verweis) –
-    # sie hält das Layout vor der ersten Übernahme und wird hier nie überschrieben (die Wartungsseite löscht beim
-    # Leeren des Caches auch diese Datei – offen).
-    saved="$(dirname "$LOG")/layout.vorher.json"
+    # sie hält das Layout vor der ersten Übernahme und wird hier nie überschrieben.
+    # E4.8c-2 (Plan 0.8 Nr. 149 (4)): Sie liegt unter ~/.local/state/alpe (der Cache wird geleert). Eine Sicherung am
+    # alten Ort ~/.cache/alpe wird beim ersten Lauf dorthin kopiert, nie verschoben; der alte Ort wird erst mit
+    # Umzug-Ende abgeräumt. Weicht das jetzige Layout von allen Sicherungen ab, kommt es in eine neue Datei mit
+    # Zeitstempel (layout.vorher-JJJJMMTT-HHMMSS.json); bestehende Sicherungen werden nie angefasst.
+    sicher="${XDG_STATE_HOME:-$HOME/.local/state}/alpe"
+    saved="$sicher/layout.vorher.json"
+    frueher="$(dirname "$LOG")/layout.vorher.json"
+    if [ ! -e "$saved" ] && [ ! -L "$saved" ] && [ -f "$frueher" ]; then
+        mkdir -p "$sicher" && cp -p -- "$frueher" "$saved" \
+            && say "   Sicherung vom alten Ort übernommen (kopiert, sie bleibt dort): $frueher → $saved"
+    fi
     if [ -n "$old" ]; then
-        if [ -e "$saved" ] || [ -L "$saved" ]; then
-            say "   Sicherung des früheren Layouts bleibt, wie sie ist: $saved"
-        else
-            mkdir -p "$(dirname "$LOG")"; printf '%s\n' "$old" > "$saved"
+        if [ ! -e "$saved" ] && [ ! -L "$saved" ]; then
+            mkdir -p "$sicher"; printf '%s\n' "$old" > "$saved"
             say "   bisheriges Layout gesichert: $saved"
+        else
+            say "   Sicherung des früheren Layouts bleibt, wie sie ist: $saved"
+            gleich=0
+            for f in "$saved" "$sicher"/layout.vorher-*.json; do
+                [ -f "$f" ] && [ "$(cat -- "$f")" = "$old" ] && gleich=1
+            done
+            if [ "$gleich" = 0 ]; then
+                basis="$sicher/layout.vorher-$(date +%Y%m%d-%H%M%S)"
+                neu="$basis.json"
+                n=1
+                while [ -e "$neu" ] || [ -L "$neu" ]; do neu="$basis-$n.json"; n=$((n + 1)); done
+                mkdir -p "$sicher" && (set -C; printf '%s\n' "$old" > "$neu") \
+                    && say "   jetziges Layout zusätzlich gesichert (weicht von allen Sicherungen ab): $neu"
+            fi
         fi
     fi
     set_lnf Layout "$json"
