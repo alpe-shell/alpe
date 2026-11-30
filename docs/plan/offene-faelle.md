@@ -1796,7 +1796,7 @@ Punkte, die nur dort messbar sind:
    same bus name» stünde nicht sicher in `status`, darum zusätzlich `systemd-analyze --user verify
    /usr/lib/systemd/user/alpe.service` und `journalctl --user -b -g "same bus name"` (beide ohne Treffer); Umzug (7.2
    Nr. 7) und `alpe umzug --zurueck` durchspielen, danach jeweils nur eine Shell aktiv und Mitteilungen kommen an
-   (`notify-send test`). **Am Mac** dasselbe mit dem Paket von 1.0 dort (`dms-shell`; ob dessen Unit `BusName=` trägt,
+   (`notify-send test`). **Am Mac** dasselbe mit dem Paket von 1.0 dort (`dms`, Plan 0.8 Nr. 151 (8), 153; ob dessen Unit `BusName=` trägt,
    ist nicht nachgesehen – `systemctl --user cat dms.service`).
 2. **Nebenwirkung von Plan 0.8 Nr. 120 (gefolgert):** Ohne `BusName=` lädt `alpe.service` auch neben Units anderer
    Mitteilungsdienste (dunst, mako, swaync), die den Namen tragen. Besitzt beim Start ein anderer Prozess den Namen,

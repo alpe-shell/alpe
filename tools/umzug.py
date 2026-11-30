@@ -23,10 +23,16 @@ reste_entfernen, generation_sicherstellen); in fremden Sicherungen nur neue Unte
 (neuer_ordner_beiseite; für Schritt 4 über den Aufbau-Ordner plugins.beiseite/.<Zeit>.<pid>.neu/ in plugins_beiseite, der
 danach in <Zeit> umbenannt wird – nach einem Abbruch bewegt plugins_zurueck ihn zurück und entfernt ihn, er war noch keine
 Sicherung) und neue *.vor-alpe-1.1 bzw. *.vor-umzug, nur wenn es sie noch nicht gibt (sicherung_anlegen) – das sind die
-einzigen Wege in eine fremde Sicherung (die Zusammenführung über eine benannte Funktion ist Auflage C-c zu F1.3b). Dazu legt Schritt 4 einmal die Sicherung des Sperr-Layouts
-~/.local/state/alpe/layout.vorher.json als Kopie des alten Orts an, nur wenn es sie nicht gibt (Nr. 149 (4), 151 (7));
-sie bleibt auch nach dem Rückweg. Schritt 2 legt das Archiv umzug-1.1/sicherung.tar.gz an (ohne Sicherungen darin);
-aus_archiv() spielt Einträge daraus zurück, nie über eine Sicherung.
+einzigen Wege in eine fremde Sicherung (den Aufbau-Ordner legt die benannte Funktion beiseite_aufbau an, exklusiv). Dazu
+legt Schritt 4 einmal die Sicherung des Sperr-Layouts ~/.local/state/alpe/layout.vorher.json als Kopie des alten Orts an,
+nur wenn es sie nicht gibt (Nr. 149 (4), 151 (7)); sie bleibt auch nach dem Rückweg. Schritt 2 legt das Archiv
+umzug-1.1/sicherung.tar.gz an (ohne Sicherungen darin; von einer Konfigurationsdatei, die ein Verweis ist, zusätzlich der
+Inhalt des Ziels unter VERWEIS_PRAEFIX, ausser das Ziel liegt in einer Sicherung – Nr. 153 (5)); aus_archiv() spielt
+Einträge daraus zurück, nie über eine Sicherung. Rechte (Nr. 153 (6)): Archiv, Protokoll und Sperrdatei 0600, die
+Ordner, die der Umzug unter umzug-1.1 anlegt (auch umzug-1.1 selbst), 0700 – unabhängig von der Umask. Ordner als
+Verweis (Nr. 153 (5)): Schritt 1 nennt sie; ein Schritt, der durch einen Verweis auf einen Ordner schreiben müsste,
+hält fortsetzbar an (Status «wartet», die Meldung nennt den Ordner und den Ausweg); liegt umzug-1.1 selbst hinter
+einem solchen Verweis, schreibt der Umzug gar nichts und endet mit 4.
 
 Fremde Programme nur über ALPE_*-Variablen. Für Tests: ALPE_UMZUG_NUR_TEMP=1 lässt das Werkzeug abbrechen, wenn HOME
 nicht unter dem Temp-Ordner liegt; nur dann wirken ALPE_UMZUG_ABBRUCH=N (harter Abbruch an der N-ten Abbruchstelle,
@@ -35,9 +41,11 @@ des Pakets gesucht werden (Vorgabe /) – nur zum Lesen, nie als Schreibziel.
 
 Rückgabewerte: 0 erledigt (oder nichts zu tun, auch «--zurueck» nach einem schon vollständigen Rückweg), 1 Fehler (auch
 «--zurueck» ohne jeden Umzug), 2 Aufruf/Abbruch ohne Temp-HOME, 3 noch nicht verfügbar, 75 ein anderer Umzug hält die
-Sperre, 4 angehalten und fortsetzbar (Status «wartet auf Paket»: erst installieren, dann nochmals «alpe umzug»),
-99 erzwungener Abbruch (nur Tests). «--nur-dateien»: 0, wenn ~/.config/alpe/settings.json danach da ist (auch «nichts zu
-tun»), sonst 1; mit --check oder --zurueck verbunden 2.
+Sperre, 4 angehalten und fortsetzbar (Status «wartet»: auf das Paket – erst installieren – oder auf das Auflösen eines
+Ordner-Verweises; dann nochmals «alpe umzug»), 99 erzwungener Abbruch (nur Tests). «--nur-dateien»: 0, wenn
+~/.config/alpe/settings.json danach da ist (auch «nichts zu tun»), und 0 ohne Kopie, wenn Schritt 4 schon fertig oder
+«nur Dateien» ist und settings.json seither fehlt (Meldung SCHON_ERFOLGT, Nr. 153 (8)); sonst 1; mit --check oder
+--zurueck verbunden 2.
 """
 import argparse
 import fcntl
@@ -64,6 +72,13 @@ SCHUTZ_NAMEN = (
 )
 # Eigene Dateien des Umzugs unter umzug-1.1/ bzw. in einem Generationsordner (Ausnahme der Schutzliste, Plan 7.10)
 EIGENE_DATEIEN = ("protokoll.json", "sperre", "sicherung.tar.gz", "fertig")
+# Rechte der eigenen Dateien und Ordner (Nr. 153 (6)), unabhängig von der Umask
+EIGENE_RECHTE, EIGENE_ORDNER_RECHTE = 0o600, 0o700
+# Präfix im Archiv für den Inhalt der Ziele von Verweisen (Nr. 153 (5)); kein Pfad unter HOME beginnt so
+VERWEIS_PRAEFIX = ".alpe-umzug-verweisziele/"
+# Meldung von «--nur-dateien», wenn der Umzug schon erfolgt ist und settings.json seither fehlt (Nr. 153 (8));
+# «alpe start» erkennt den Fall an genau dieser Zeile und startet
+SCHON_ERFOLGT = "Umzug schon erfolgt – Alpe startet mit Werkseinstellungen"
 
 # --- Umgebung -------------------------------------------------------------------------------------------------------
 
@@ -145,12 +160,15 @@ def abbruchstelle(wo):
         os._exit(99)
 
 
-def schreibe_atomar(pfad, daten):
-    """Datei über eine Temp-Datei im Zielordner schreiben, dann umbenennen (Plan 7.10). Nie in eine Sicherung."""
+def schreibe_atomar(pfad, daten, rechte=None):
+    """Datei über eine Temp-Datei im Zielordner schreiben, dann umbenennen (Plan 7.10). Nie in eine Sicherung. RECHTE:
+    feste Rechte der Datei, unabhängig von der Umask (Protokoll 0600, Nr. 153 (6))."""
     if ist_geschuetzt(pfad) and not eigene_datei(pfad):
         raise RuntimeError("Schutzliste: %s wird nicht geschrieben" % zeige(pfad))
     temp = "%s.%d.neu" % (pfad, os.getpid())
     with open(temp, "wb") as handle:
+        if rechte is not None:
+            os.fchmod(handle.fileno(), rechte)
         handle.write(daten)
         handle.flush()
         os.fsync(handle.fileno())
@@ -167,6 +185,40 @@ def ordner_sync(ordner):
         os.fsync(fd)
     finally:
         os.close(fd)
+
+
+def eigener_ordner(pfad):
+    """Einen eigenen Ordner des Umzugs (umzug-1.1 selbst, eine Generation, eine Generation im Aufbau) neu anlegen, mit
+    0700 unabhängig von der Umask (Nr. 153 (6)); fehlende Ordner darüber (~/.config/alpe) wie üblich. Ein bestehender
+    Ordner bleibt, wie er ist."""
+    if os.path.isdir(pfad):
+        return
+    os.makedirs(os.path.dirname(pfad), exist_ok=True)
+    os.mkdir(pfad, EIGENE_ORDNER_RECHTE)
+    os.chmod(pfad, EIGENE_ORDNER_RECHTE)
+
+
+def verweis_auf_weg(pfad):
+    """Nur lesend: der erste Ordner zwischen HOME (ausschliesslich) und PFAD (einschliesslich), der ein Verweis ist –
+    durch ihn schriebe der Umzug in einen fremden Ort (Nr. 153 (5)). None, wenn es keinen gibt oder PFAD ausserhalb von
+    HOME liegt."""
+    r = rel(pfad)
+    if os.path.isabs(r):
+        return None
+    p = HOME
+    for teil in [t for t in r.split("/") if t not in ("", ".")]:
+        p = os.path.join(p, teil)
+        if os.path.islink(p) and os.path.isdir(p):
+            return p
+        if not os.path.lexists(p):
+            return None
+    return None
+
+
+def verweis_meldung(ordner):
+    return ("%s ist ein Verweis auf einen Ordner (→ %s) – der Umzug schreibt nicht durch Verweise. Ausweg: den Verweis "
+            "auflösen (durch einen echten Ordner mit dem Inhalt ersetzen), dann nochmals «alpe umzug»"
+            % (zeige(ordner), os.readlink(ordner)))
 
 
 GEN_TEMP = ".generation-"          # umzug-1.1/.generation-<Zeitstempel>.<pid>.neu: Generation im Aufbau
@@ -276,7 +328,7 @@ def lies_protokoll(ordner):
 def schreibe_protokoll(ordner, protokoll):
     protokoll["geaendert"] = time.strftime("%Y-%m-%dT%H:%M:%S")
     daten = (json.dumps(protokoll, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
-    schreibe_atomar(os.path.join(ordner, "protokoll.json"), daten)
+    schreibe_atomar(os.path.join(ordner, "protokoll.json"), daten, EIGENE_RECHTE)
 
 
 def neue_generation_ordner():
@@ -299,8 +351,11 @@ def sperre_nehmen(versuche=20):
     oder None, wenn ein anderer Lauf sie hält. Die Sperrdatei ist die einzige eigene Datei, die nicht über eine
     Temp-Datei entsteht (sie bleibt leer; flock braucht genau diese Datei). Kurz wiederholt (bis 1 s), damit die
     kurze Abfrage eines Probelaufs (sperre_gehalten) keinen echten Lauf abweist."""
-    os.makedirs(UMZUG, exist_ok=True)
-    fd = os.open(os.path.join(UMZUG, "sperre"), os.O_RDWR | os.O_CREAT, 0o644)
+    eigener_ordner(UMZUG)
+    neu = not os.path.lexists(os.path.join(UMZUG, "sperre"))
+    fd = os.open(os.path.join(UMZUG, "sperre"), os.O_RDWR | os.O_CREAT, EIGENE_RECHTE)
+    if neu:
+        os.fchmod(fd, EIGENE_RECHTE)
     for versuch in range(versuche):
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -437,6 +492,22 @@ def archiv_eintraege():
     return aus
 
 
+def verweis_ziele(eintraege):
+    """Nr. 153 (5): Für jede Konfigurationsdatei (unter ~/.config, ~/.local/state, ~/.cache, ~/.local/share), die ein
+    Verweis auf eine Datei ist, (Ziel, Name im Archiv unter VERWEIS_PRAEFIX) – ausser das Ziel liegt in einer Sicherung
+    der Schutzliste (am Namen des Ziels und an seinem wirklichen Pfad geprüft) oder fehlt."""
+    aus = []
+    for p in eintraege:
+        if not os.path.islink(p) or not any(p.startswith(b + os.sep) for b in (KONF, STATE, CACHE, DATEN)):
+            continue
+        ziel = os.path.realpath(p)
+        if not os.path.isfile(ziel) or ist_geschuetzt(ziel) or ist_geschuetzt(os.path.join(os.path.dirname(p),
+                                                                                         os.readlink(p))):
+            continue
+        aus.append((ziel, VERWEIS_PRAEFIX + rel(p)))
+    return aus
+
+
 def archiv_lesbar(pfad):
     """Anzahl der Einträge eines vollständigen, lesbaren Archivs, sonst None."""
     try:
@@ -451,10 +522,12 @@ def archiv_packen(ziel):
     Eine Datei, die während des Packens verschwindet, wird übersprungen und genannt; jeder andere Fehler (unlesbar,
     Platte voll) entfernt die Temp-Datei und hält den Schritt an. Gibt (Zahl, übersprungen) zurück."""
     eintraege = archiv_eintraege()
+    ziele = verweis_ziele(eintraege)
     temp = "%s.%d.neu" % (ziel, os.getpid())
     uebersprungen = []
     try:
         with open(temp, "wb") as roh:
+            os.fchmod(roh.fileno(), EIGENE_RECHTE)              # 0600, unabhängig von der Umask (Nr. 153 (6))
             with tarfile.open(fileobj=roh, mode="w:gz") as tar:
                 for i, pfad in enumerate(eintraege):
                     try:
@@ -463,6 +536,11 @@ def archiv_packen(ziel):
                         uebersprungen.append(rel(pfad))
                     if i % 25 == 24:
                         abbruchstelle("beim Packen des Archivs (%d Einträge)" % (i + 1))
+                for quelle, name in ziele:                      # Inhalt der Verweisziele (Nr. 153 (5))
+                    try:
+                        tar.add(quelle, arcname=name, recursive=False)
+                    except FileNotFoundError:
+                        uebersprungen.append(name)
             roh.flush()
             os.fsync(roh.fileno())
     except OSError as fehler:
@@ -476,7 +554,7 @@ def archiv_packen(ziel):
     os.replace(temp, ziel)
     ordner_sync(os.path.dirname(ziel))
     abbruchstelle("nach dem Umbenennen von sicherung.tar.gz")
-    return len(eintraege) - len(uebersprungen), uebersprungen
+    return len(eintraege) + len(ziele) - len(uebersprungen), uebersprungen
 
 
 def _sha256(pfad):
@@ -549,8 +627,12 @@ def sichern_probe(ctx):
         return ["Archiv %s liegt schon vor (vollständig, bleibt)" % zeige(archiv)]
     eintraege = archiv_eintraege()
     groesse = sum(os.path.getsize(p) for p in eintraege if os.path.isfile(p) and not os.path.islink(p))
-    return ["Archiv %s: %d Einträge, etwa %s vor dem Packen; Sicherungen kommen nicht hinein" %
-            (zeige(archiv), len(eintraege), _mb(groesse))]
+    zeilen = ["Archiv %s: %d Einträge, etwa %s vor dem Packen; Sicherungen kommen nicht hinein; Rechte 0600" %
+              (zeige(archiv), len(eintraege), _mb(groesse))]
+    for _quelle, name in verweis_ziele(eintraege):
+        zeilen.append("Verweis ~/%s: auch der Inhalt des Ziels kommt ins Archiv (%s)"
+                      % (name[len(VERWEIS_PRAEFIX):], name.rstrip("/").split("/")[0] + "/…"))
+    return zeilen
 
 
 def sichern_aus(ctx):
@@ -606,7 +688,12 @@ def paket_befehle():
 
 
 class SchrittWartet(Exception):
-    """Der Schritt kann erst weiter, wenn etwas von aussen geschehen ist (Status «wartet», fortsetzbar)."""
+    """Der Schritt kann erst weiter, wenn etwas von aussen geschehen ist (Status «wartet», fortsetzbar). WORAUF steht im
+    Protokoll («Paket» oder «Verweis») und in der Anzeige des Status."""
+
+    def __init__(self, meldung, worauf):
+        super().__init__(meldung)
+        self.worauf = worauf
 
 
 def paket_probe(ctx):
@@ -620,7 +707,7 @@ def paket_aus(ctx):
     """Installiert nichts (Nr. 152 (11)): zeigt den Befehl und hält an, bis das Paket da ist."""
     if not paket_da():
         raise SchrittWartet("wartet auf Paket – zuerst installieren, dann nochmals «alpe umzug»:\n" +
-                            "\n".join("    " + b for b in paket_befehle()))
+                            "\n".join("    " + b for b in paket_befehle()), "Paket")
     return {"paket": True, "dateien": ["/" + p for p in PAKET_DATEIEN]}
 
 
@@ -718,8 +805,8 @@ def dateien_paare(nur):
 
 
 def ordner_verweise():
-    """Verweise auf Ordner in ~/.config/dms und ~/.local/state/dms: Schritt 4 übergeht sie (er kopiert nur Dateien) und
-    nennt sie (geparkte Frage 2 zu F1.2)."""
+    """Verweise auf Ordner in ~/.config/dms und ~/.local/state/dms (Quellen): Schritt 4 übergeht sie (er kopiert nur
+    Dateien), Schritt 1 und Schritt 4 nennen sie (Nr. 153 (5))."""
     aus = []
     for alt in (os.path.join(KONF, "dms"), os.path.join(STATE, "dms")):
         for wurzel, ordner, _dateien in os.walk(alt):
@@ -731,12 +818,31 @@ def ordner_verweise():
 
 LAYOUT_ALT = ("alpe", "layout.vorher.json")
 
+
+def schreib_verweise(paare):
+    """Nur lesend: Ordner-Verweise auf den Wegen, auf denen Schritt 4 schreiben würde – die Zielordner der Dateien, der
+    Ort der Layout-Sicherung und, wenn Plugins beiseite müssen, ~/.config/alpe/plugins und plugins.beiseite (Nr. 153
+    (5)). Durch sie schreibt der Umzug nicht; der Schritt hält mit «wartet» an."""
+    wege = {os.path.dirname(z) for _q, z in paare}
+    if os.path.isfile(os.path.join(CACHE, *LAYOUT_ALT)):
+        wege.add(os.path.join(STATE, LAYOUT_ALT[0]))
+    if plugin_befund()[0]:
+        wege |= {os.path.join(KONF, "alpe", "plugins"), os.path.join(KONF, "alpe", "plugins.beiseite")}
+    return sorted({v for v in (verweis_auf_weg(w) for w in wege) if v})
+
 # --- Schritt 4, Plugins (F1.3b; Plan 7.2 Schritt 4, 0.8 Nr. 32, 69) -------------------------------------------------
 
 ALPE_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 VORGABE_EIGENE_PLUGINS = ("alpeMeteoSwiss", "alpeRadar", "alpeSport", "claudeCodeUsage")
-# Zeichen, dass ein Plugin noch für 1.0 geschrieben ist (Plan 7.2 Schritt 4, «Meldung»)
-ALTE_PLUGIN_NAMEN = re.compile(r"\bDank[A-Z]\w*|qs\.DCommon|qs\.Modules\.DDash|requires_dms|\bdms (?:ipc|run|cl|notify)\b")
+# Zeichen, dass ein Plugin noch für 1.0 geschrieben ist (Plan 7.2 Schritt 4, «Meldung»; docs/plugins-anpassen.md, C-b zu
+# F1.3b): Dank*-Typen, D*-Typen aus qs.DCommon.Widgets (DButton {, DTextField { …; nicht DBus…), die Module qs.DCommon und
+# qs.Modules.DDash, requires_dms, «requires» mit "dms" (auch in der Array-Form neben anderen Einträgen), die Fähigkeit
+# dankbar-widget, Aufrufe von dms (als Befehlszeile oder als Liste ["dms", …])
+ALTE_PLUGIN_NAMEN = re.compile(r'\bDank[A-Z]\w*|\bD(?!Bus)[A-Z][a-z]\w*\s*\{|qs\.DCommon|qs\.Modules\.DDash|requires_dms'
+                               r'|"requires"\s*:\s*\[[^\]]*"dms"|dankbar-widget'
+                               r'|\bdms (?:ipc|run|cl|notify|screenshot)\b|\[\s*"dms"\s*,')
+# Die Anleitung liegt nicht im Paket; der Umzug nennt sie mit ihrer Adresse (C-e zu F1.3b)
+ANLEITUNG = "https://github.com/alpe-shell/alpe/blob/main/docs/plugins-anpassen.md"
 
 
 def eigene_plugin_ids():
@@ -765,12 +871,38 @@ def _plugin_alt(ordner):
     return False
 
 
+def _plugin_id(ordner):
+    """Die ID eines Plugin-Ordners aus seinem plugin.json («id»), sonst der Ordnername (C-a zu F1.3b)."""
+    try:
+        with open(os.path.join(ordner, "plugin.json"), encoding="utf-8") as handle:
+            pid = json.load(handle).get("id")
+        if isinstance(pid, str) and pid:
+            return pid
+    except (OSError, ValueError, AttributeError):
+        pass
+    return os.path.basename(ordner)
+
+
+def _plugin_ordner(basis):
+    """Plugin-Ordner unter BASIS (ohne versteckte wie .repos), auch Verweise auf Ordner, sortiert."""
+    try:
+        namen = sorted(os.listdir(basis))
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+    return [n for n in namen if not n.startswith(".")
+            and (os.path.isdir(os.path.join(basis, n)) or os.path.islink(os.path.join(basis, n)))]
+
+
 def plugin_befund():
-    """Nur lesend: (IDs eigener Kopien unter ~/.config/alpe/plugins, die beiseite müssen; Meldungen)."""
+    """Nur lesend: (Ordner eigener Kopien unter ~/.config/alpe/plugins, die beiseite müssen – erkannt an der ID aus
+    plugin.json, nicht am Ordnernamen; ihre IDs; Meldungen; Kopien mitgelieferter Plugins unter ~/.config/dms/plugins,
+    die liegen bleiben, als [{"id", "ordner"}] für «aufraeumen» in F1.10, Nr. 153 (7))."""
     alt, neu = os.path.join(KONF, "dms", "plugins"), os.path.join(KONF, "alpe", "plugins")
     eigene = eigene_plugin_ids()
-    beiseite = sorted(n for n in (os.listdir(neu) if os.path.isdir(neu) else []) if n in eigene
-                      and (os.path.isdir(os.path.join(neu, n)) or os.path.islink(os.path.join(neu, n))))
+    ids_neu = {n: _plugin_id(os.path.join(neu, n)) for n in _plugin_ordner(neu)}
+    ids_alt = {n: _plugin_id(os.path.join(alt, n)) for n in _plugin_ordner(alt)}
+    beiseite = [n for n in sorted(ids_neu) if ids_neu[n] in eigene]
+    liegen = [{"id": ids_alt[n], "ordner": n} for n in sorted(ids_alt) if ids_alt[n] in eigene]
     eingeschaltet = set()
     for p in (os.path.join(KONF, "alpe", "plugin_settings.json"), os.path.join(KONF, "dms", "plugin_settings.json")):
         try:
@@ -779,19 +911,36 @@ def plugin_befund():
         except (OSError, ValueError, AttributeError):
             pass
     meldungen = []
-    for n in sorted(os.listdir(alt) if os.path.isdir(alt) else []):
-        if n.startswith(".") or n in eigene or not os.path.isdir(os.path.join(alt, n)):
+    for n in sorted(ids_alt):
+        pid = ids_alt[n]
+        if pid in eigene or not os.path.isdir(os.path.join(alt, n)):
             continue
-        if not os.path.isdir(os.path.join(neu, n)):
-            meldungen.append("%s (~/.config/dms/plugins/%s%s): lädt unter 1.1 nicht ohne Anpassung – siehe "
-                             "docs/plugins-anpassen.md; es bleibt unter ~/.config/dms/plugins"
-                             % (n, n, ", eingeschaltet" if n in eingeschaltet else ""))
-    for n in sorted(os.listdir(neu) if os.path.isdir(neu) else []):
+        if pid not in ids_neu.values() and n not in ids_neu:
+            meldungen.append("%s (~/.config/dms/plugins/%s%s): lädt unter 1.1 nicht ohne Anpassung – Anleitung: %s; "
+                             "es bleibt unter ~/.config/dms/plugins"
+                             % (pid, n, ", eingeschaltet" if pid in eingeschaltet else "", ANLEITUNG))
+    for n in sorted(ids_neu):
         p = os.path.join(neu, n)
-        if n not in eigene and os.path.isdir(p) and _plugin_alt(p):
-            meldungen.append("%s (~/.config/alpe/plugins/%s): trägt noch alte Namen (Dank*, qs.DCommon, dms …) – lädt "
-                             "unter 1.1 nicht ohne Anpassung" % (n, n))
-    return beiseite, meldungen
+        if ids_neu[n] not in eigene and os.path.isdir(p) and _plugin_alt(p):
+            meldungen.append("%s (~/.config/alpe/plugins/%s): trägt noch alte Namen (Dank*, D*, qs.DCommon, requires "
+                             "dms …) – lädt unter 1.1 nicht ohne Anpassung – Anleitung: %s" % (ids_neu[n], n, ANLEITUNG))
+    return beiseite, [ids_neu[n] for n in beiseite], meldungen, liegen
+
+
+def beiseite_aufbau(name, fortsetzen):
+    """Ausnahme der Schutzliste (Plan 7.10; C-c zu F1.3b), der einzige Weg zu einem Aufbau-Ordner unter
+    ~/.config/alpe/plugins.beiseite/: legt plugins.beiseite/<NAME> (Form .<Zeit>.<pid>.neu) exklusiv an (os.mkdir, nie
+    ein bestehender Ordner). Nur FORTSETZEN (der Name steht als «geplant» im Protokoll, der Ordner ist der eigene eines
+    abgebrochenen Laufs) nimmt einen vorhandenen. Gibt den Pfad zurück."""
+    if not (name.startswith(".") and name.endswith(".neu") and "/" not in name and name.count(".") >= 3):
+        raise ValueError("ungültiger Aufbau-Ordner: %r" % name)
+    basis = os.path.join(KONF, "alpe", "plugins.beiseite")
+    os.makedirs(basis, exist_ok=True)
+    pfad = os.path.join(basis, name)
+    if fortsetzen and os.path.isdir(pfad) and not os.path.islink(pfad):
+        return pfad
+    os.mkdir(pfad)
+    return pfad
 
 
 def plugins_beiseite(ctx, eintrag):
@@ -804,10 +953,12 @@ def plugins_beiseite(ctx, eintrag):
     basis = os.path.join(KONF, "alpe", "plugins.beiseite")
     plan = eintrag.get("plugins_beiseite")
     if plan is None:
-        ids, meldungen = plugin_befund()
+        namen, ids, meldungen, liegen = plugin_befund()
         eintrag["plugin_meldungen"] = meldungen
-        if not ids:
-            eintrag["plugins_beiseite"] = {"status": "nichts", "ids": []}
+        # Nr. 153 (7): Kopien mitgelieferter Plugins unter ~/.config/dms/plugins bleiben liegen, ihre IDs fürs Aufräumen
+        eintrag["plugins_dms_liegen"] = liegen
+        if not namen:
+            eintrag["plugins_beiseite"] = {"status": "nichts", "ids": [], "ordner": []}
             schreibe_protokoll(ordner, protokoll)
             return meldungen
         zeit = time.strftime("%Y%m%d-%H%M%S")
@@ -815,28 +966,29 @@ def plugins_beiseite(ctx, eintrag):
         while os.path.lexists(os.path.join(basis, zeit)):
             zeit = "%s-%d" % (time.strftime("%Y%m%d-%H%M%S"), n)
             n += 1
-        plan = {"status": "geplant", "ids": ids, "zeit": zeit, "aufbau": ".%s.%d.neu" % (zeit, os.getpid())}
+        plan = {"status": "geplant", "ids": ids, "ordner": namen, "zeit": zeit,
+                "aufbau": ".%s.%d.neu" % (zeit, os.getpid())}
         eintrag["plugins_beiseite"] = plan
+        # Änderungszeit von ~/.config/alpe/plugins vor dem Beiseitelegen (der Rückweg setzt sie zurück, Nr. 153 (9))
+        eintrag.setdefault("ordnerzeiten", {}).setdefault(rel(neu), os.stat(neu).st_mtime_ns)
         schreibe_protokoll(ordner, protokoll)
     if plan["status"] == "geplant":
-        aufbau, ziel = os.path.join(basis, plan["aufbau"]), os.path.join(basis, plan["zeit"])
+        ziel = os.path.join(basis, plan["zeit"])
         if not os.path.lexists(ziel):
-            os.makedirs(basis, exist_ok=True)
-            if not os.path.isdir(aufbau):
-                os.mkdir(aufbau)                          # neuer Unterordner unter plugins.beiseite/ (Ausnahme, 7.10)
-            for pid in plan["ids"]:
-                quelle = os.path.join(neu, pid)
-                if os.path.lexists(quelle) and not os.path.lexists(os.path.join(aufbau, pid)):
-                    os.rename(quelle, os.path.join(aufbau, pid))
-                    abbruchstelle("nach dem Beiseitelegen von %s" % pid)
+            aufbau = beiseite_aufbau(plan["aufbau"], fortsetzen=True)    # Ausnahme der Schutzliste (7.10)
+            for name in plan.get("ordner", plan["ids"]):
+                quelle = os.path.join(neu, name)
+                if os.path.lexists(quelle) and not os.path.lexists(os.path.join(aufbau, name)):
+                    os.rename(quelle, os.path.join(aufbau, name))
+                    abbruchstelle("nach dem Beiseitelegen von %s" % name)
             os.rename(aufbau, ziel)
             ordner_sync(basis)
             abbruchstelle("nach dem Umbenennen von plugins.beiseite/%s" % plan["zeit"])
         plan["status"] = "beiseite"
         schreibe_protokoll(ordner, protokoll)
-        for pid in plan["ids"]:
-            print("    Plugin %s: Kopie von ~/.config/alpe/plugins nach %s gelegt (es gilt das Plugin des Pakets)"
-                  % (pid, zeige(ziel)))
+        for name, pid in zip(plan.get("ordner", plan["ids"]), plan["ids"]):
+            print("    Plugin %s: Kopie ~/.config/alpe/plugins/%s nach %s gelegt (es gilt das Plugin des Pakets)"
+                  % (pid, name, zeige(ziel)))
     return eintrag.get("plugin_meldungen", [])
 
 
@@ -846,12 +998,17 @@ def plugins_zurueck(eintrag):
     plan = eintrag.get("plugins_beiseite") or {}
     neu = os.path.join(KONF, "alpe", "plugins")
     basis = os.path.join(KONF, "alpe", "plugins.beiseite")
+    namen = plan.get("ordner", plan.get("ids", []))
     if plan.get("status") == "geplant":
         aufbau = os.path.join(basis, plan["aufbau"])
         if os.path.isdir(aufbau) and not os.path.lexists(os.path.join(basis, plan["zeit"])):
-            for pid in os.listdir(aufbau):
-                if not os.path.lexists(os.path.join(neu, pid)):
-                    os.rename(os.path.join(aufbau, pid), os.path.join(neu, pid))
+            os.makedirs(neu, exist_ok=True)              # ~/.config/alpe/plugins inzwischen entfernt (C-f zu F1.3b)
+            for name in os.listdir(aufbau):
+                if not os.path.lexists(os.path.join(neu, name)):
+                    os.rename(os.path.join(aufbau, name), os.path.join(neu, name))
+                else:
+                    print("    Plugin-Ordner %s bleibt in %s: ~/.config/alpe/plugins/%s gibt es inzwischen"
+                          % (name, zeige(aufbau), name))
             if not os.listdir(aufbau):
                 os.rmdir(aufbau)
             plan["status"] = "zurueckgenommen"
@@ -859,13 +1016,19 @@ def plugins_zurueck(eintrag):
         plan["status"] = "beiseite" if os.path.lexists(os.path.join(basis, plan["zeit"])) else plan["status"]
     if plan.get("status") == "beiseite":
         quelle_basis = os.path.join(basis, plan["zeit"])
-        for pid in plan["ids"]:
-            quelle, ziel = os.path.join(quelle_basis, pid), os.path.join(neu, pid)
-            if os.path.lexists(ziel) or not os.path.lexists(quelle):
+        os.makedirs(neu, exist_ok=True)                  # ~/.config/alpe/plugins inzwischen entfernt (C-f zu F1.3b)
+        for name in namen:
+            quelle, ziel = os.path.join(quelle_basis, name), os.path.join(neu, name)
+            if os.path.lexists(ziel):                    # übersprungen und genannt (C-f zu F1.3b)
+                print("    Plugin %s nicht zurückkopiert: %s gibt es inzwischen (bleibt); die Kopie liegt in %s"
+                      % (name, zeige(ziel), zeige(quelle)))
                 continue
-            temp = os.path.join(neu, ".%s.%d.neu" % (pid, os.getpid()))
+            if not os.path.lexists(quelle):
+                print("    Plugin %s nicht zurückkopiert: %s fehlt" % (name, zeige(quelle)))
+                continue
+            temp = os.path.join(neu, ".%s.%d.neu" % (name, os.getpid()))
             for alt in os.listdir(neu):                  # eigene Reste eines abgebrochenen Rückwegs
-                if alt.startswith(".%s." % pid) and _eigene_temp(alt[1:], (pid,)):
+                if alt.startswith(".%s." % name) and _eigene_temp(alt[1:], (name,)):
                     p = os.path.join(neu, alt)
                     shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
             if os.path.islink(quelle):
@@ -873,9 +1036,9 @@ def plugins_zurueck(eintrag):
             else:
                 shutil.copytree(quelle, temp, symlinks=True)
                 shutil.copystat(quelle, temp)
-            abbruchstelle("vor dem Zurückkopieren von %s" % pid)
+            abbruchstelle("vor dem Zurückkopieren von %s" % name)
             os.rename(temp, ziel)
-            print("    Plugin %s zurückkopiert nach %s" % (pid, zeige(ziel)))
+            print("    Plugin %s zurückkopiert nach %s" % (name, zeige(ziel)))
         plan["status"] = "zurueckgenommen"
 
 
@@ -898,10 +1061,15 @@ def dateien_probe(ctx):
         zeilen.append("Sicherung des Sperr-Layouts einmal nach %s kopiert (Nr. 149 (4))" % zeige(os.path.join(STATE, *LAYOUT_ALT)))
     for v in ordner_verweise():
         zeilen.append("Verweis auf einen Ordner, wird nicht kopiert (nur genannt): ~/%s" % v)
-    ids, meldungen = plugin_befund()
-    if ids:
+    for v in schreib_verweise(paare):
+        zeilen.append("hält an (Status «wartet»): " + verweis_meldung(v))
+    namen, ids, meldungen, liegen = plugin_befund()
+    if namen:
         zeilen.append("Plugins: eigene Kopien unter ~/.config/alpe/plugins kommen nach plugins.beiseite/<Zeit>/: %s"
-                      % ", ".join(ids))
+                      % ", ".join(n if n == i else "%s (ID %s)" % (n, i) for n, i in zip(namen, ids)))
+    if liegen:
+        zeilen.append("Plugins: Kopien mitgelieferter Plugins unter ~/.config/dms/plugins bleiben liegen (IDs im "
+                      "Protokoll, für «alpe umzug aufraeumen»): %s" % ", ".join(e["id"] for e in liegen))
     zeilen.append("Plugins: fremde bleiben, wo sie sind; mitgelieferte kommen aus dem Paket")
     zeilen += ["Plugin " + m for m in meldungen]
     return zeilen
@@ -925,6 +1093,9 @@ def _dateien(ctx, nur):
         la, ln = os.path.join(CACHE, *LAYOUT_ALT), os.path.join(STATE, *LAYOUT_ALT)
         if os.path.isfile(la) and not os.path.islink(la):
             paare.append((la, ln))
+    verweise = schreib_verweise(paare)
+    if verweise:                                  # nie durch einen Ordner-Verweis schreiben (Nr. 153 (5))
+        raise SchrittWartet("wartet – " + "\n    ".join(verweis_meldung(v) for v in verweise), "Verweis")
     geplant = []
     for q, z in paare:
         rz = rel(z)
@@ -972,9 +1143,27 @@ def _dateien(ctx, nur):
     meldungen = plugins_beiseite(ctx, eintrag)
     for m in meldungen:
         print("    Plugin %s" % m)
+    # Nr. 153 (9): Änderungszeiten der vermerkten Ordner innerhalb der Bäume …/alpe am Ende von Schritt 4 – der Rückweg
+    # setzt einen Ordner nur zurück, wenn seine Zeit seither unverändert ist
+    nachher = eintrag.setdefault("ordnerzeiten_nachher", {})
+    for o in eintrag.get("ordnerzeiten", {}):
+        p = os.path.join(HOME, o)
+        if alpe_baum(o) and os.path.isdir(p) and not os.path.islink(p):
+            nachher[o] = os.stat(p).st_mtime_ns
+    schreibe_protokoll(ordner, protokoll)
     return {"angelegt": len([e for e in liste if e["status"] == "neu"]), "kollisionen": len(kollisionen),
             "ordner_verweise": eintrag.get("ordner_verweise", []),
             "plugins_beiseite": (eintrag.get("plugins_beiseite") or {}).get("ids", []), "plugin_meldungen": meldungen}
+
+
+def alpe_baum(o):
+    """Liegt der Ordner O (relativ zu HOME) in einem der Bäume …/alpe (~/.config/alpe, ~/.local/state/alpe,
+    ~/.cache/alpe samt allem darunter)? Nur dort setzt der Rückweg Ordnerzeiten zurück (Nr. 153 (9))."""
+    for basis in (KONF, STATE, CACHE):
+        b = rel(os.path.join(basis, "alpe"))
+        if not os.path.isabs(b) and (o == b or o.startswith(b + "/")):
+            return True
+    return False
 
 
 def _gleich(pfad, e):
@@ -991,6 +1180,26 @@ def dateien_zurueck(ctx):
     """Entfernt nur, was laut Protokoll neu ist und unverändert (gleicher Inhalt wie beim Kopieren); geänderte Dateien
     bleiben und werden genannt; leer gewordene, vom Umzug angelegte Ordner gehen. Die Quellen bleiben unberührt."""
     eintrag = ctx["protokoll"]["schritte"].get("dateien", {})
+    # Nr. 153 (9): welche Ordnerzeiten zurückgesetzt werden, steht vor dem ersten Entfernen fest – nur in den Bäumen
+    # …/alpe und nur, wenn die Zeit seit dem Ende von Schritt 4 unverändert ist (endete Schritt 4 nie, etwa nach einem
+    # Abbruch, gibt es nichts seither Geändertes: dann wird zurückgesetzt)
+    # Die Auswahl steht beim ersten Versuch des Rückwegs im Protokoll, bevor etwas geändert wird – ein fortgesetzter
+    # Rückweg nach einem Abbruch nimmt dieselbe (sonst hielte er die eigenen Änderungen für «seither geändert»)
+    zuruecksetzen = eintrag.get("ordnerzeiten_zurueck")
+    if zuruecksetzen is None:
+        nachher = eintrag.get("ordnerzeiten_nachher")
+        zuruecksetzen = {}
+        for o, ns in eintrag.get("ordnerzeiten", {}).items():
+            p = os.path.join(HOME, o)
+            if not alpe_baum(o) or not os.path.isdir(p) or os.path.islink(p) or ist_geschuetzt(p):
+                continue
+            if nachher is None or nachher.get(o) == os.stat(p).st_mtime_ns:
+                zuruecksetzen[o] = ns
+            else:
+                print("    Ordnerzeit bleibt (seit dem Umzug geändert): %s" % zeige(p))
+        eintrag["ordnerzeiten_zurueck"] = zuruecksetzen
+        if "ordner" in ctx:
+            schreibe_protokoll(ctx["ordner"], ctx["protokoll"])
     plugins_zurueck(eintrag)
     for e in reversed(eintrag.get("dateien", [])):
         z = os.path.join(HOME, e["ziel"])
@@ -1015,7 +1224,7 @@ def dateien_zurueck(ctx):
             os.rmdir(os.path.join(HOME, o))
         except OSError:
             pass
-    for o, ns in eintrag.get("ordnerzeiten", {}).items():
+    for o, ns in zuruecksetzen.items():
         p = os.path.join(HOME, o)
         if os.path.isdir(p) and not os.path.islink(p) and not ist_geschuetzt(p):
             os.utime(p, ns=(os.stat(p).st_atime_ns, ns))
@@ -1040,6 +1249,19 @@ def _dateien_angefangen():
     return any(e.get("status") == "geplant" and e["ziel"] in drei for e in d["dateien"])
 
 
+def _schon_erfolgt():
+    """Nur lesend (Nr. 153 (8)): Schritt 4 der jüngsten, nicht zurückgenommenen Generation ist «fertig» oder «nur
+    Dateien» und kein angefangener Lauf ist fortzusetzen."""
+    try:
+        _ordner, protokoll = aktuelle_generation()
+    except (OSError, ValueError):
+        return False
+    if protokoll is None or protokoll.get("status") == "zurueckgenommen":
+        return False
+    return (protokoll.get("schritte", {}).get("dateien", {}).get("status") in ("fertig", "nur_dateien")
+            and not _dateien_angefangen())
+
+
 def nur_dateien():
     """«alpe umzug --nur-dateien» (aus «alpe start», ohne Terminal, unter der Zeitgrenze; Nr. 152 (8)): zuerst
     settings.json prüfen, erst dann die Sperre (bis 5 s warten); endet mit 0, wenn ~/.config/alpe/settings.json danach
@@ -1052,6 +1274,15 @@ def nur_dateien():
     if not os.path.isfile(alt):
         print("alpe umzug --nur-dateien: keine Einstellungen von Alpe 1.0 – nichts zu tun.")
         return 0
+    v = verweis_auf_weg(UMZUG)
+    if v:
+        # nichts durch einen Ordner-Verweis schreiben (Nr. 153 (5)); nur lesend prüfen, ob der Fall von Nr. 153 (8)
+        # vorliegt – dann startet Alpe trotzdem (Prüfer zu 0.1, Frage 2)
+        if _schon_erfolgt():
+            print("alpe umzug --nur-dateien: %s (%s fehlt seit dem Umzug)." % (SCHON_ERFOLGT, zeige(neu)))
+            return 0
+        print("alpe umzug --nur-dateien: angehalten, nichts geschrieben – " + verweis_meldung(v))
+        return 1
     sperre = sperre_nehmen(versuche=100)
     if sperre is None:
         print("alpe umzug --nur-dateien: ein Umzug hält die Sperre länger als 5 s.")
@@ -1060,23 +1291,33 @@ def nur_dateien():
         if os.path.isfile(neu) and not _dateien_angefangen():
             return 0
         vorher_da = os.path.isfile(neu)
+        ordner, _protokoll = aktuelle_generation()
+        if not vorher_da and _schon_erfolgt():
+            # Nr. 153 (8): Schritt 4 ist schon fertig oder «nur Dateien», settings.json fehlt seither (nach dem Umzug
+            # gelöscht – wer das tut, will zurücksetzen): nichts kopieren, nichts schreiben, Alpe startet
+            print("alpe umzug --nur-dateien: %s (%s fehlt seit dem Umzug; die Einstellungen von 1.0 liegen weiter in %s "
+                  "und im Archiv %s)." % (SCHON_ERFOLGT, zeige(neu), zeige(alt),
+                                          zeige(os.path.join(ordner, "sicherung.tar.gz"))))
+            return 0
         ordner, protokoll = generation_sicherstellen()
         eintrag = protokoll["schritte"].setdefault("dateien", {})
-        if eintrag.get("status") == "fertig":
-            # Schritt 4 ist schon fertig, settings.json fehlt trotzdem (nach dem Umzug gelöscht): nichts übernommen,
-            # das Verhalten dafür ist geparkt (Frage F5 zu F1.3a) – bis dahin kein stilles Zurückholen von 1.0
-            print("alpe umzug --nur-dateien: Der Umzug hat die Einstellungen schon übernommen, %s fehlt aber seither –"
-                  " nichts übernommen. Alpe startet erst wieder, wenn %s da ist (etwa aus %s) oder %s nicht mehr da ist."
-                  % (zeige(neu), zeige(neu), zeige(os.path.join(ordner, "sicherung.tar.gz")), zeige(alt)))
-        else:
-            daten = _dateien({"ordner": ordner, "protokoll": protokoll}, True)
-            if eintrag.get("status") in (None, "nur_dateien"):    # einen angefangenen vollen Schritt 4 lässt es stehen
-                eintrag.update({"status": "nur_dateien", "nur_dateien": time.strftime("%Y-%m-%dT%H:%M:%S"),
-                                "daten": daten})
-                schreibe_protokoll(ordner, protokoll)
-            if os.path.isfile(neu) and not vorher_da:
-                print("alpe umzug --nur-dateien: Einstellungen übernommen (%s); den Rest holt «alpe umzug» nach."
-                      % zeige(neu))
+        daten = _dateien({"ordner": ordner, "protokoll": protokoll}, True)
+        if eintrag.get("status") in (None, "nur_dateien", "wartet"):  # einen angefangenen vollen Schritt 4 lässt es stehen
+            eintrag.pop("wartet_auf", None)
+            eintrag.pop("meldung", None)
+            eintrag.update({"status": "nur_dateien", "nur_dateien": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                            "daten": daten})
+            schreibe_protokoll(ordner, protokoll)
+        if os.path.isfile(neu) and not vorher_da:
+            print("alpe umzug --nur-dateien: Einstellungen übernommen (%s); den Rest holt «alpe umzug» nach."
+                  % zeige(neu))
+    except SchrittWartet as warten:
+        # Nr. 153 (5): ein Ziel liegt hinter einem Ordner-Verweis – Status «wartet», nichts kopiert
+        eintrag = protokoll["schritte"].setdefault("dateien", {})
+        if eintrag.get("status") in (None, "nur_dateien"):
+            eintrag.update({"status": "wartet", "wartet_auf": warten.worauf, "meldung": str(warten)})
+            schreibe_protokoll(ordner, protokoll)
+        print("alpe umzug --nur-dateien: %s" % warten)
     except (SchrittFehler, RuntimeError, OSError) as fehler:
         print("alpe umzug --nur-dateien: %s" % fehler)
     finally:
@@ -1112,6 +1353,14 @@ def befund():
         funde.append("%s → %s (verdeckt /usr/bin/alpe)" % (zeige(lokal), os.readlink(lokal)))
     if os.path.isdir(os.path.join(HOME, "dux-shell")):
         funde.append("Shell-Code von 1.0: ~/dux-shell (bleibt)")
+    # Nr. 153 (5): Ordner, die Verweise sind – in den Quellen (nur genannt, nicht kopiert) und auf den Wegen, auf denen
+    # der Umzug schreiben würde (dort hält er an)
+    for v in ordner_verweise():
+        funde.append("Ordner als Verweis: ~/%s → %s (Quelle; wird nicht kopiert, nur genannt)"
+                     % (v, os.readlink(os.path.join(HOME, v))))
+    for v in sorted(set(filter(None, [verweis_auf_weg(UMZUG)])) | set(schreib_verweise(dateien_paare(False)))):
+        funde.append("Ordner als Verweis: %s → %s (der Umzug schreibt nicht hindurch und hält dort an)"
+                     % (zeige(v), os.readlink(v)))
     desktop = os.environ.get("XDG_CURRENT_DESKTOP", "")
     if "KDE" in desktop.upper() or "KWIN" in desktop.upper():
         system = "kde"
@@ -1184,7 +1433,9 @@ SCHRITTE = (
 # --- Abläufe --------------------------------------------------------------------------------------------------------
 
 
-def status_text(s):
+def status_text(s, worauf=None):
+    if s == "wartet" and worauf == "Verweis":
+        return "wartet auf das Auflösen eines Ordner-Verweises"
     return {"fertig": "fertig", "begonnen": "begonnen, wird fortgesetzt", "zurueckgenommen": "zurückgenommen",
             "fehler": "angehalten", "wartet": "wartet auf Paket",
             "nur_dateien": "nur Dateien (der volle Umzug holt den Rest nach)"}.get(s, "offen")
@@ -1205,6 +1456,9 @@ def probelauf():
     if not ctx["befund"]["erkannt"] and ordner is None:
         print("Keine Einrichtung von Alpe 1.0 gefunden – nichts umzuziehen.")
         return 0
+    v = verweis_auf_weg(UMZUG)
+    if v:                                         # derselbe Halt wie beim Umzug (Nr. 153 (5); Prüfer zu 0.1, Frage 2)
+        print("Der Umzug hielte sofort an und schriebe nichts (Rückgabewert 4): " + verweis_meldung(v))
     if sperre_gehalten():
         print("Ein Umzug läuft gerade (Sperre %s)." % zeige(os.path.join(UMZUG, "sperre")))
     neu = protokoll is None or protokoll.get("status") == "zurueckgenommen"
@@ -1216,8 +1470,8 @@ def probelauf():
     if neu and ordner is not None:
         print("Ein neuer Umzug legt eine weitere Generation unter %s/<Zeitstempel>/ an." % zeige(UMZUG))
     for nr, (name, titel, probe, _aus, _zurueck) in enumerate(SCHRITTE, 1):
-        s = "offen" if neu else protokoll.get("schritte", {}).get(name, {}).get("status", "offen")
-        print("Schritt %d – %s: %s" % (nr, titel, status_text(s)))
+        e = {} if neu else protokoll.get("schritte", {}).get(name, {})
+        print("Schritt %d – %s: %s" % (nr, titel, status_text(e.get("status", "offen"), e.get("wartet_auf"))))
         for zeile in probe(ctx):
             print("    " + zeile)
     return 0
@@ -1238,7 +1492,7 @@ def generation_sicherstellen():
         else:
             # weitere Generation: erst vollständig im Aufbau-Ordner, dann umbenennen – nie ein halber Ordner
             aufbau = os.path.join(UMZUG, "%s%s.%d.neu" % (GEN_TEMP, os.path.basename(ordner), os.getpid()))
-            os.mkdir(aufbau)
+            eigener_ordner(aufbau)                     # 0700 (Nr. 153 (6)); nach dem Umbenennen die Generation
             schreibe_protokoll(aufbau, protokoll)
             abbruchstelle("vor dem Umbenennen der neuen Generation")
             os.rename(aufbau, ordner)
@@ -1254,6 +1508,11 @@ def umziehen():
     if not ctx["befund"]["erkannt"] and (ordner is None or protokoll.get("status") == "zurueckgenommen"):
         print("Keine Einrichtung von Alpe 1.0 gefunden – nichts umzuziehen.")
         return 0
+    v = verweis_auf_weg(UMZUG)
+    if v:
+        # Nr. 153 (5): auch Protokoll, Sperre und Archiv entstünden hinter dem Verweis – nichts schreiben, fortsetzbar
+        print("Umzug angehalten, nichts geschrieben: " + verweis_meldung(v))
+        return 4
     sperre = sperre_nehmen()
     if sperre is None:
         print("Ein anderer Umzug läuft gerade (Sperre %s) – später nochmals «alpe umzug»." % zeige(os.path.join(UMZUG, "sperre")))
@@ -1276,7 +1535,7 @@ def umziehen():
                 print("Schritt %d – %s: %s" % (nr, titel, fehler))
                 return 1
             except SchrittWartet as warten:
-                eintrag.update({"status": "wartet", "meldung": str(warten)})
+                eintrag.update({"status": "wartet", "wartet_auf": warten.worauf, "meldung": str(warten)})
                 schreibe_protokoll(ordner, protokoll)
                 print("Schritt %d – %s: %s" % (nr, titel, warten))
                 return 4
@@ -1291,6 +1550,7 @@ def umziehen():
                 return 1
             eintrag.update({"status": "fertig", "fertig": time.strftime("%Y-%m-%dT%H:%M:%S")})
             eintrag.pop("meldung", None)
+            eintrag.pop("wartet_auf", None)
             if daten is not None:
                 eintrag["daten"] = daten
             schreibe_protokoll(ordner, protokoll)
@@ -1323,11 +1583,18 @@ def zuruecknehmen(nur_zeigen):
         return rc
     offen = [(nr, s) for nr, s in enumerate(SCHRITTE, 1)
              if protokoll["schritte"].get(s[0], {}).get("status") in ZURUECKZUNEHMEN]
+    v = verweis_auf_weg(UMZUG)
     if nur_zeigen:
         print("Rückweg – Probelauf (ändert nichts): %s" % zeige(os.path.join(ordner, "protokoll.json")))
+        if v:
+            print("Der Rückweg hielte an, nichts geschrieben: " + verweis_meldung(v))
+            return 0
         for nr, (name, titel, *_r) in reversed(offen):
             print("Schritt %d – %s: würde zurückgenommen" % (nr, titel))
         return 0
+    if v:                                         # nie durch einen Ordner-Verweis schreiben (Nr. 153 (5))
+        print("Rückweg angehalten, nichts geschrieben: " + verweis_meldung(v))
+        return 4
     sperre = sperre_nehmen()
     if sperre is None:
         print("Ein anderer Umzug läuft gerade (Sperre) – später nochmals «alpe umzug --zurueck».")

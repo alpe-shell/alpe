@@ -213,7 +213,14 @@ try:
               and all(os.path.isdir(os.path.join(heim, d)) for d in (".local/state/dms/pam", ".local/state/dms/wellbeing",
                                                                        ".cache/dms/lyrics")),
               "%s: Autostart-Drop-in (After=dms.service), matugen-Vorlage mit dank16, pam/, wellbeing/, lyrics/" % art)
-    check("dms-cmd-" in kuerzel, "kde: Befehlskürzel dms-cmd-* mit dms-Befehl")
+    # Nr. 153 (3): die Kennungen, die dms-bridge.js von 1.0 wirklich anmeldet; kein dms-cmd-* (KWin-Skripte) und kein
+    # dms-lock; dazu der eigene Fall «unbekannte Aktion»
+    kennungen_10 = ("dms-launcher", "dms-clipboard", "dms-processlist", "dms-settings", "dms-notifications",
+                    "dms-control-center", "dms-dash", "dms-powermenu", "dms-notepad", "alpe-grip-begin", "alpe-grip-end")
+    check(all("\n%s=" % k in kuerzel for k in kennungen_10) and "dms-cmd-" not in kuerzel and "dms-lock" not in kuerzel
+          and "\ndms-unbekannt=" in kuerzel and "[net.local.dms-screenshot.desktop]" in kuerzel,
+          "kde: Kürzel mit den Kennungen von 1.0 (dms-bridge.js), Fall «unbekannte Aktion», Befehlskürzel net.local.* mit "
+          "dms-Befehl; kein dms-cmd-*, kein dms-lock (Nr. 153 (3))")
     check(os.path.isfile(os.path.join(hyp, ".config/hypr/hyprlock.conf.vor-alpe")),
           "hyprland: hyprlock.conf.vor-alpe")
     check('require("dms.binds")' in lies(hyp, ".config/hypr/hyprland.lua"),
@@ -314,7 +321,7 @@ try:
         sich = (baeume.baue_kde if art == "kde" else baeume.baue_hyprland)(heim, mit_umzug_ordner=mit_umzug_ordner)
         return heim, sich
 
-    def lauf(heim, desktop, *args, extra=None, ueber_alpe=False):
+    def lauf(heim, desktop, *args, extra=None, ueber_alpe=False, umask=None):
         """Ein Lauf des Umzugs – prüft als Erstes, dass HEIM unter dem Temp-Ordner liegt (sonst Abbruch, rc 2)."""
         baeume.heim_pruefen(heim)
         zusatz = dict(attrappen)
@@ -323,7 +330,8 @@ try:
         env = baeume.umgebung(heim, desktop, pfad_vorne=[fallen], extra=zusatz)
         befehl = (["bash", os.path.join(REPO, "tools", "alpe"), "umzug"] if ueber_alpe else [sys.executable, "-I", UMZUG])
         return subprocess.run(befehl + list(args), capture_output=True, text=True, timeout=120, env=env,
-                              stdin=subprocess.DEVNULL, cwd=heim)
+                              stdin=subprocess.DEVNULL, cwd=heim,
+                              preexec_fn=(lambda: os.umask(umask)) if umask is not None else None)
 
     def ohne_eigene(st):
         """Stand ohne die eigenen Dateien des Umzugs unter umzug-1.1/ (Ausnahme der Schutzliste, Plan 7.10)."""
@@ -363,7 +371,7 @@ try:
             ordner.add(".config/alpe")
         # F1.3b: eigene Plugin-Kopien von ~/.config/alpe/plugins nach plugins.beiseite/<Zeit>/ (laut Protokoll)
         plan = d.get("plugins_beiseite") or {}
-        weg_erlaubt = tuple(".config/alpe/plugins/%s" % i for i in plan.get("ids", []))
+        weg_erlaubt = tuple(".config/alpe/plugins/%s" % i for i in plan.get("ordner", plan.get("ids", [])))
         neu_erlaubt = (".config/alpe/plugins.beiseite/%s" % plan["zeit"],) if plan.get("zeit") else ()
         if weg_erlaubt:
             ordner |= {".config/alpe/plugins", ".config/alpe/plugins.beiseite"}
@@ -380,15 +388,22 @@ try:
     def nach_rueckweg(st0, heim):
         """Nach dem Rückweg: wie vorher bis auf die eigenen Dateien des Umzugs und die Sicherung des Sperr-Layouts, die
         Schritt 4 einmal anlegt und die liegen bleibt (Nr. 149 (4), Plan 7.7)."""
-        # F1.3b: neue Unterordner unter plugins.beiseite/ bleiben (Sicherungen des Umzugs, 7.7); zurückkopierte Plugins
-        # unter ~/.config/alpe/plugins haben gleichen Inhalt, gleiche Rechte und Zeiten, aber neue Inodes
-        bestand = {k for k in st0 if k.startswith(".config/alpe/plugins.beiseite/")}
+        # F1.3b, gebunden an das Protokoll (C-d): nur der Unterordner plugins.beiseite/<Zeit>/ aus dem Protokoll bleibt
+        # (Sicherung des Umzugs, 7.7) samt der Zeit von plugins.beiseite; nur die laut Protokoll zurückkopierten
+        # Plugin-Ordner haben neue Inodes (gleicher Inhalt, gleiche Rechte und Zeiten). Die Zeit von
+        # ~/.config/alpe/plugins setzt der Rückweg zurück (Nr. 153 (9)).
+        plan = juengstes(heim).get("schritte", {}).get("dateien", {}).get("plugins_beiseite") or {}
+        zeit = plan.get("zeit")
+        neue_b = (".config/alpe/plugins.beiseite/%s" % zeit,) if zeit else ()
+        kopiert = tuple(".config/alpe/plugins/%s" % o for o in plan.get("ordner", plan.get("ids", [])))
+
+        def unter(pfad, wurzeln):
+            return any(pfad == w or pfad.startswith(w + "/") for w in wurzeln)
         return [u for u in baeume.unterschiede(ohne_eigene(st0), ohne_eigene(baeume.stand(heim)))
                 if u != "neu: " + LAYOUT_NEU
-                and not (u.startswith("neu: .config/alpe/plugins.beiseite/") and u[5:] not in bestand)
-                and u != "geändert (Änderungszeit): .config/alpe/plugins.beiseite"
-                and u != "geändert (Änderungszeit): .config/alpe/plugins"
-                and not (u.startswith("geändert (Inode): .config/alpe/plugins/"))]
+                and not (u.startswith("neu: ") and unter(u[5:], neue_b))
+                and not (zeit and u == "geändert (Änderungszeit): .config/alpe/plugins.beiseite")
+                and not (u.startswith("geändert (Inode): ") and unter(u.split(": ", 1)[1], kopiert))]
 
     # Schutzliste: eine Stelle im Werkzeug, gleich der Erwartung aus Plan 7.10
     check(tuple(werkzeug.SCHUTZ_NAMEN) == tuple(baeume.SCHUTZ_NAMEN),
@@ -1229,18 +1244,19 @@ try:
     check(zr.returncode == 0 and not os.path.lexists(ziel_v) and nach_rueckweg(st0, heim) == [],
           "G2: Rückweg nimmt auch den kopierten Verweis zurück", zr.stdout + str(nach_rueckweg(st0, heim)))
 
-    # M2: Schritt 4 fertig, settings.json danach gelöscht → --nur-dateien übernimmt nichts, meldet es richtig, rc 1
+    # M2: Schritt 4 fertig, settings.json danach gelöscht → --nur-dateien übernimmt nichts; seit Nr. 153 (8) rc 0 mit
+    # der Meldung «Umzug schon erfolgt» (vorher rc 1, F5 geparkt)
     heim, sich = baum("hyprland")
     lauf(heim, "Hyprland")
     os.remove(os.path.join(heim, ".config/alpe/settings.json"))
     st1 = baeume.stand(heim)
     nd = lauf(heim, "Hyprland", "--nur-dateien")
-    check(nd.returncode == 1 and "fehlt aber seither" in nd.stdout and "übernommen (" not in nd.stdout
-          and "startet erst wieder" in nd.stdout
+    check(nd.returncode == 0 and "Umzug schon erfolgt – Alpe startet mit Werkseinstellungen" in nd.stdout
+          and "übernommen (" not in nd.stdout
           and not os.path.exists(os.path.join(heim, ".config/alpe/settings.json"))
           and baeume.unterschiede(st1, baeume.stand(heim)) == [],
-          "M2: Schritt 4 fertig, settings.json gelöscht: --nur-dateien übernimmt nichts, meldet das, Rückgabewert 1 "
-          "(Verhalten geparkt, F5)", nd.stdout)
+          "M2: Schritt 4 fertig, settings.json gelöscht: --nur-dateien übernimmt nichts, meldet «Umzug schon erfolgt», "
+          "Rückgabewert 0 (Nr. 153 (8))", nd.stdout)
 
     # M3: ein angefangener voller Schritt 4 – --nur-dateien kopiert nur die drei Dateien, der Status bleibt «begonnen»
     for n in range(1, 150):
@@ -1382,50 +1398,70 @@ try:
     PB = ".config/alpe/plugins.beiseite"
     for art, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
         heim, sich = baum(art)
+        st0 = baeume.stand(heim)
         st_dms = baeume.stand(heim, [".config/dms/plugins"])
-        st_sport = baeume.stand(heim, [".config/alpe/plugins/alpeSport"])
-        st_fremd = baeume.stand(heim, [".config/alpe/plugins/notizFremd", ".config/alpe/plugins/halbFremd"])
+        kopien = ("alpeSport", "radar-alt")                    # zwei Nutzerkopien, eine unter fremdem Ordnernamen
+        st_kopie = {n: baeume.stand(heim, [".config/alpe/plugins/" + n]) for n in kopien}
+        fremde = [".config/alpe/plugins/" + n for n in ("notizFremd", "halbFremd", "listeFremd", "knopfFremd")]
+        st_fremd = baeume.stand(heim, fremde)
         st_alt_b = baeume.stand(heim, [PB + "/20261021-091500"])
         pr = lauf(heim, desktop, "--check")
-        check(pr.returncode == 0 and "plugins.beiseite/<Zeit>/: alpeSport" in pr.stdout
-              and "wetterFremd" in pr.stdout and "halbFremd" in pr.stdout,
-              "%s: Probelauf nennt die eigene Plugin-Kopie und die Plugins, die unter 1.1 nicht laden" % art, pr.stdout)
+        check(pr.returncode == 0 and "plugins.beiseite/<Zeit>/: alpeSport, radar-alt (ID alpeRadar)" in pr.stdout
+              and "wetterFremd" in pr.stdout and "halbFremd" in pr.stdout
+              and "~/.config/dms/plugins bleiben liegen" in pr.stdout and "alpeSport" in pr.stdout,
+              "%s: Probelauf nennt die eigenen Plugin-Kopien (auch unter fremdem Ordnernamen, an der ID erkannt – C-a), "
+              "die liegenbleibenden unter ~/.config/dms/plugins und die Plugins, die unter 1.1 nicht laden" % art, pr.stdout)
         r = lauf(heim, desktop)
-        plan = juengstes(heim)["schritte"].get("dateien", {}).get("plugins_beiseite", {})
-        ziel = os.path.join(heim, PB, plan.get("zeit", "?"), "alpeSport")
-        verschoben = baeume.stand(heim, [PB + "/%s/alpeSport" % plan.get("zeit", "?")])
-        gleich_verschoben = (len(verschoben) == len(st_sport) and all(
-            a[:2] + a[3:] == b[:2] + b[3:] and a[2] == b[2]
-            for a, b in zip([st_sport[k] for k in sorted(st_sport)], [verschoben[k] for k in sorted(verschoben)])))
-        check(r.returncode == 0 and plan.get("status") == "beiseite" and plan.get("ids") == ["alpeSport"]
-              and not os.path.lexists(os.path.join(heim, ".config/alpe/plugins/alpeSport")) and os.path.isdir(ziel)
-              and gleich_verschoben,
-              "%s: die Nutzerkopie des mitgelieferten alpeSport geht nach plugins.beiseite/<Zeit>/ (verschoben: gleicher "
-              "Inhalt, gleiche Inodes und Zeiten)" % art, r.stdout + str(plan))
+        d4 = juengstes(heim)["schritte"].get("dateien", {})
+        plan = d4.get("plugins_beiseite", {})
+
+        def gleich_ohne_inode(vorher, nachher, inode_gleich):
+            a = [vorher[k] for k in sorted(vorher)]
+            b = [nachher[k] for k in sorted(nachher)]
+            return len(a) == len(b) and all(x[:2] + x[3:] == y[:2] + y[3:] and (x[2] == y[2]) == inode_gleich
+                                            for x, y in zip(a, b))
+        verschoben = {n: baeume.stand(heim, [PB + "/%s/%s" % (plan.get("zeit", "?"), n)]) for n in kopien}
+        check(r.returncode == 0 and plan.get("status") == "beiseite" and plan.get("ids") == ["alpeSport", "alpeRadar"]
+              and plan.get("ordner") == list(kopien)
+              and not any(os.path.lexists(os.path.join(heim, ".config/alpe/plugins", n)) for n in kopien)
+              and all(gleich_ohne_inode(st_kopie[n], verschoben[n], True) for n in kopien),
+              "%s: beide Nutzerkopien mitgelieferter Plugins (alpeSport, radar-alt mit ID alpeRadar) gehen nach "
+              "plugins.beiseite/<Zeit>/ (verschoben: gleicher Inhalt, gleiche Inodes und Zeiten)" % art, r.stdout + str(plan))
+        check(d4.get("plugins_dms_liegen") == [{"id": "alpeMeteoSwiss", "ordner": "alpeMeteoSwiss"},
+                                              {"id": "alpeRadar", "ordner": "alpeRadar"},
+                                              {"id": "alpeSport", "ordner": "alpeSport"},
+                                              {"id": "claudeCodeUsage", "ordner": "claudeCodeUsage"},
+                                              {"id": "alpeSport", "ordner": "sport-kopie"}],
+              "%s: Nr. 153 (7) – die Kopien mitgelieferter Plugins unter ~/.config/dms/plugins bleiben, ihre IDs und "
+              "Ordner stehen im Protokoll (auch sport-kopie, an der ID erkannt)" % art, d4.get("plugins_dms_liegen"))
         check(baeume.unterschiede(st_dms, baeume.stand(heim, [".config/dms/plugins"])) == []
-              and baeume.unterschiede(st_fremd, baeume.stand(heim, [".config/alpe/plugins/notizFremd",
-                                                                     ".config/alpe/plugins/halbFremd"])) == []
+              and baeume.unterschiede(st_fremd, baeume.stand(heim, fremde)) == []
               and baeume.unterschiede(st_alt_b, baeume.stand(heim, [PB + "/20261021-091500"])) == []
               and not any(os.path.lexists(os.path.join(heim, ".config/alpe/plugins", n))
-                          for n in ("alpeRadar", "alpeMeteoSwiss", "claudeCodeUsage", "wetterFremd")),
+                          for n in ("alpeRadar", "alpeMeteoSwiss", "claudeCodeUsage", "wetterFremd", "sport-kopie")),
               "%s: ~/.config/dms/plugins unberührt, fremde und angepasste Plugins bleiben, der bestehende Unterordner "
               "von plugins.beiseite bytegleich, nichts aus ~/.config/dms/plugins kopiert" % art)
-        meld = juengstes(heim)["schritte"].get("dateien", {}).get("plugin_meldungen", [])
+        meld = d4.get("plugin_meldungen", [])
         check(any(m.startswith("wetterFremd") and "eingeschaltet" in m and "nicht ohne Anpassung" in m for m in meld)
               and any(m.startswith("halbFremd") and "alte Namen" in m for m in meld)
-              and not any(m.startswith(("notizFremd", "alpe", "claude")) for m in meld)
+              and any(m.startswith("listeFremd") and "alte Namen" in m for m in meld)
+              and any(m.startswith("knopfFremd") and "alte Namen" in m for m in meld)
+              and not any(m.startswith(("notizFremd", "alpe", "claude", "sport-kopie")) for m in meld)
+              and all("https://github.com/alpe-shell/alpe/blob/main/docs/plugins-anpassen.md" in m for m in meld)
               and "Plugin wetterFremd" in r.stdout,
-              "%s: Meldungen – fremdes Plugin ohne Fassung für 1.1 (eingeschaltet), angepasste Fassung mit alten Namen; "
-              "keine für die angepasste ohne alte Namen und für mitgelieferte" % art, meld)
+              "%s: Meldungen – fremdes Plugin ohne Fassung für 1.1 (eingeschaltet), angepasste Fassungen mit alten "
+              "Namen (qs.DCommon; «requires» mit \"dms\" in der Array-Form; D*-Typ ohne Import – C-b), je mit der "
+              "Adresse der Anleitung (sie liegt nicht im Paket – C-e); keine für sauber angepasste (auch mit DropArea) "
+              "und für mitgelieferte" % art, meld)
         st_neu_b = baeume.stand(heim, [PB + "/" + plan.get("zeit", "?")])
         zr = lauf(heim, desktop, "--zurueck")
-        zurueck = baeume.stand(heim, [".config/alpe/plugins/alpeSport"])
-        check(zr.returncode == 0 and all(a[:2] + a[3:] == b[:2] + b[3:] for a, b in zip(
-                  [st_sport[k] for k in sorted(st_sport)], [zurueck[k] for k in sorted(zurueck)]))
-              and len(zurueck) == len(st_sport)
-              and baeume.unterschiede(st_neu_b, baeume.stand(heim, [PB + "/" + plan.get("zeit", "?")])) == [],
-              "%s: Rückweg kopiert alpeSport zurück (Inhalt, Rechte, Zeiten); plugins.beiseite/<Zeit>/ bleibt bytegleich"
-              % art, zr.stdout)
+        zurueck = {n: baeume.stand(heim, [".config/alpe/plugins/" + n]) for n in kopien}
+        check(zr.returncode == 0 and all(gleich_ohne_inode(st_kopie[n], zurueck[n], False) for n in kopien)
+              and baeume.unterschiede(st_neu_b, baeume.stand(heim, [PB + "/" + plan.get("zeit", "?")])) == []
+              and nach_rueckweg(st0, heim) == [],
+              "%s: Rückweg kopiert beide Plugins zurück (Inhalt, Rechte, Zeiten; neue Inodes), plugins.beiseite/<Zeit>/ "
+              "bleibt bytegleich, die Zeit von ~/.config/alpe/plugins ist wieder die alte; sonst wie vorher" % art,
+              zr.stdout + str(nach_rueckweg(st0, heim)))
 
     # --nur-dateien legt die eigene Plugin-Kopie ebenfalls beiseite (Nr. 152 (8): «und die Plugins»)
     heim, sich = baum("kde")
@@ -1450,6 +1486,200 @@ try:
           and nach_rueckweg(st0, heim) == [],
           "Abbruch mitten im Beiseitelegen, dann Rückweg: Plugin zurück, Aufbau-Ordner weg, Baum wie vorher",
           ab.stdout + zr.stdout + str(aufbau) + str(nach_rueckweg(st0, heim)))
+
+    # ==== 0.2 des Nachtlaufs vom 05.12.2026: Auflagen C-c, C-f zu F1.3b, Entscheide Nr. 153 (5), (6), (8), (9) ======
+    def werkzeug_code(heim, code):
+        """Ein Stück Python mit dem Werkzeug als Modul «u» im Temp-HOME HEIM (Fallen vorne im PATH)."""
+        baeume.heim_pruefen(heim)
+        voll = ("import importlib.util, json, os\ns = importlib.util.spec_from_file_location('u', %r); "
+                "u = importlib.util.module_from_spec(s); s.loader.exec_module(u)\n" % UMZUG) + code
+        env = baeume.umgebung(heim, "KDE", pfad_vorne=[fallen], extra={"ALPE_UMZUG_NUR_TEMP": "1"})
+        return subprocess.run([sys.executable, "-I", "-c", voll], capture_output=True, text=True, timeout=60, env=env,
+                              stdin=subprocess.DEVNULL)
+
+    # C-c: der Aufbau-Ordner unter plugins.beiseite/ nur über beiseite_aufbau, exklusiv
+    heim, sich = baum("kde")
+    st_b = baeume.stand(heim, [PB + "/20261021-091500"])
+    cc = werkzeug_code(heim, "a = u.beiseite_aufbau('.20261130-120000.42.neu', False)\nprint('angelegt', a)\n"
+                             "try:\n    u.beiseite_aufbau('.20261130-120000.42.neu', False)\n    print('ZWEITES MAL')\n"
+                             "except FileExistsError:\n    print('exklusiv')\n"
+                             "print('fortsetzen', u.beiseite_aufbau('.20261130-120000.42.neu', True) == a)\n"
+                             "for falsch in ('20261021-091500', '../x.1.neu', '.x.neu'):\n"
+                             "    try:\n        u.beiseite_aufbau(falsch, True)\n        print('NICHT ABGELEHNT', falsch)\n"
+                             "    except ValueError:\n        pass\n")
+    check(cc.returncode == 0 and "exklusiv" in cc.stdout and "fortsetzen True" in cc.stdout
+          and "ZWEITES" not in cc.stdout and "NICHT ABGELEHNT" not in cc.stdout
+          and baeume.unterschiede(st_b, baeume.stand(heim, [PB + "/20261021-091500"])) == [],
+          "C-c: beiseite_aufbau legt den Aufbau-Ordner exklusiv an (ein zweites Mal: FileExistsError), nimmt einen "
+          "vorhandenen nur zum Fortsetzen, lehnt fremde Namen ab; der bestehende Unterordner bleibt bytegleich",
+          cc.stdout + cc.stderr)
+
+    # C-f: Rückweg, wenn ~/.config/alpe/plugins inzwischen fehlt, und wenn ein Plugin dort inzwischen wieder liegt
+    heim, sich = baum("kde")
+    lauf(heim, "KDE")
+    shutil.rmtree(os.path.join(heim, ".config/alpe/plugins"))
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(zr.returncode == 0 and os.path.isfile(os.path.join(heim, ".config/alpe/plugins/alpeSport/plugin.json"))
+          and os.path.isfile(os.path.join(heim, ".config/alpe/plugins/radar-alt/plugin.json")),
+          "C-f: Rückweg ohne ~/.config/alpe/plugins legt den Ordner an und kopiert beide Plugins zurück", zr.stdout + zr.stderr)
+    heim, sich = baum("hyprland")
+    lauf(heim, "Hyprland")
+    baeume.datei(heim, ".config/alpe/plugins/alpeSport/plugin.json", '{"id": "alpeSport", "von": "1.1"}\n')
+    zr = lauf(heim, "Hyprland", "--zurueck")
+    check(zr.returncode == 0 and "Plugin alpeSport nicht zurückkopiert" in zr.stdout and "gibt es inzwischen" in zr.stdout
+          and '"von": "1.1"' in open(os.path.join(heim, ".config/alpe/plugins/alpeSport/plugin.json"), encoding="utf-8").read()
+          and os.path.isdir(os.path.join(heim, ".config/alpe/plugins/radar-alt")),
+          "C-f: Rückweg nennt ein übersprungenes Plugin (es gibt es inzwischen), lässt es stehen, kopiert das andere zurück",
+          zr.stdout)
+
+    # Nr. 153 (6): Rechte – Archiv, Protokoll und Sperre 0600, eigene Ordner 0700, auch mit Umask 000
+    heim, sich = baum("kde", mit_umzug_ordner=False)
+    r = lauf(heim, "KDE", umask=0)
+    lauf(heim, "KDE", "--zurueck", umask=0)
+    r2 = lauf(heim, "KDE", umask=0)
+    gens = gen_ordner(heim)
+
+    def modus(rel_pfad):
+        try:
+            return oct(os.stat(os.path.join(heim, rel_pfad)).st_mode & 0o777)
+        except OSError:
+            return None
+    rechte = {p: modus(p) for p in (U, U + "/protokoll.json", U + "/sicherung.tar.gz", U + "/sperre")}
+    if gens:
+        rechte.update({p: modus(p) for p in (U + "/" + gens[-1], U + "/%s/protokoll.json" % gens[-1],
+                                             U + "/%s/sicherung.tar.gz" % gens[-1])})
+    check(r.returncode == 0 and r2.returncode == 0 and len(gens) == 1 and rechte[U] == "0o700"
+          and all(v == ("0o700" if not k.endswith((".json", ".gz", "sperre")) else "0o600") for k, v in rechte.items()),
+          "Nr. 153 (6): mit Umask 000 – umzug-1.1 und die zweite Generation 0700, Protokolle, Archive und Sperre 0600",
+          rechte)
+
+    # Nr. 153 (5), Dateien: Verweis auf eine Datei → Inhalt des Ziels zusätzlich unter eigenem Präfix ins Archiv, ausser
+    # das Ziel liegt in einer Sicherung
+    heim, sich = baum("kde")
+    baeume.datei(heim, "dotfiles/farben.json", '{"akzent": "blau"}\n')
+    baeume.verweis(heim, ".config/dms/verweis-farben.json", "../../dotfiles/farben.json")
+    baeume.verweis(heim, ".config/dms/verweis-sicherung.json", "settings.json.bak")
+    st_sich = baeume.stand(heim, sich)
+    r = lauf(heim, "KDE")
+    with tarfile.open(os.path.join(heim, U, "sicherung.tar.gz"), "r:gz") as tar:
+        namen = {m.name: m for m in tar.getmembers()}
+        farbe = (tar.extractfile(namen[".alpe-umzug-verweisziele/.config/dms/verweis-farben.json"]).read()
+                 if ".alpe-umzug-verweisziele/.config/dms/verweis-farben.json" in namen else b"")
+    check(r.returncode == 0 and namen.get(".config/dms/verweis-farben.json") is not None
+          and namen[".config/dms/verweis-farben.json"].issym() and farbe == b'{"akzent": "blau"}\n'
+          and ".alpe-umzug-verweisziele/.config/dms/verweis-sicherung.json" not in namen
+          and not any(n.startswith(".alpe-umzug-verweisziele/") and "thema-verweis" in n for n in namen)
+          and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+          "Nr. 153 (5): Verweis auf eine Datei – im Archiv der Verweis und der Inhalt des Ziels unter "
+          ".alpe-umzug-verweisziele/; kein Inhalt für ein Ziel in einer Sicherung oder ein fehlendes Ziel",
+          sorted(n for n in namen if n.startswith(".alpe-umzug")))
+
+    # Nr. 153 (5), Ordner: ~/.local/state/alpe ist ein Verweis → Schritt 1 nennt ihn, Schritt 4 hält mit «wartet»,
+    # nichts wird hindurch geschrieben; nach dem Auflösen setzt «alpe umzug» fort
+    heim, sich = baum("hyprland")
+    os.rename(os.path.join(heim, ".local/state/alpe"), os.path.join(heim, "dotfiles-zustand"))
+    baeume.verweis(heim, ".local/state/alpe", "../../dotfiles-zustand")
+    st_ziel = baeume.stand(heim, ["dotfiles-zustand"])
+    pr = lauf(heim, "Hyprland", "--check")
+    r = lauf(heim, "Hyprland")
+    d4 = juengstes(heim)["schritte"].get("dateien", {})
+    pr2 = lauf(heim, "Hyprland", "--check")
+    check(pr.returncode == 0 and "Ordner als Verweis: ~/.local/state/alpe" in pr.stdout and "hält an" in pr.stdout
+          and r.returncode == 4 and d4.get("status") == "wartet" and d4.get("wartet_auf") == "Verweis"
+          and "~/.local/state/alpe ist ein Verweis" in r.stdout and "Verweis auflösen" in r.stdout
+          and not d4.get("dateien") and baeume.unterschiede(st_ziel, baeume.stand(heim, ["dotfiles-zustand"])) == []
+          and "wartet auf das Auflösen eines Ordner-Verweises" in pr2.stdout,
+          "Nr. 153 (5): Ordner-Verweis auf dem Weg von Schritt 4 – Schritt 1 nennt ihn, Schritt 4 hält mit «wartet» "
+          "(Ordner und Ausweg in der Meldung), nichts hindurch geschrieben, Probelauf zeigt den Status",
+          pr.stdout + r.stdout + pr2.stdout)
+    nd = lauf(heim, "Hyprland", "--nur-dateien")
+    check(nd.returncode == 1 and "ist ein Verweis" in nd.stdout
+          and baeume.unterschiede(st_ziel, baeume.stand(heim, ["dotfiles-zustand"])) == [],
+          "Nr. 153 (5): --nur-dateien hält ebenso an (rc 1), nichts hindurch geschrieben", nd.stdout)
+    os.remove(os.path.join(heim, ".local/state/alpe"))
+    os.rename(os.path.join(heim, "dotfiles-zustand"), os.path.join(heim, ".local/state/alpe"))
+    r = lauf(heim, "Hyprland")
+    check(r.returncode == 0 and juengstes(heim)["schritte"]["dateien"]["status"] == "fertig"
+          and os.path.isfile(os.path.join(heim, ".local/state/alpe/session.json")),
+          "Nr. 153 (5): nach dem Auflösen des Verweises setzt «alpe umzug» fort, Schritt 4 fertig", r.stdout)
+
+    # Nr. 153 (5): umzug-1.1 selbst hinter einem Ordner-Verweis (~/.config/alpe) → nichts geschrieben, rc 4
+    heim, sich = baum("kde")
+    os.rename(os.path.join(heim, ".config/alpe"), os.path.join(heim, "dotfiles-alpe"))
+    baeume.verweis(heim, ".config/alpe", "../dotfiles-alpe")
+    st_ganz = baeume.stand(heim)
+    pr = lauf(heim, "KDE", "--check")
+    r = lauf(heim, "KDE")
+    nd = lauf(heim, "KDE", "--nur-dateien")
+    check(pr.returncode == 0 and "hielte sofort an" in pr.stdout
+          and r.returncode == 4 and "nichts geschrieben" in r.stdout and "~/.config/alpe ist ein Verweis" in r.stdout
+          and nd.returncode == 1 and "Verweis auflösen" in nd.stdout and baeume.unterschiede(st_ganz, baeume.stand(heim)) == [],
+          "Nr. 153 (5): liegt umzug-1.1 hinter einem Ordner-Verweis, zeigt der Probelauf den Halt, und weder der Umzug "
+          "(rc 4) noch --nur-dateien (rc 1, Ordner und Ausweg in der Meldung) schreiben etwas – der ganze Baum bleibt "
+          "gleich (sha256, Inode, mtime, auch im Ziel des Verweises)", pr.stdout + r.stdout + nd.stdout)
+    # Prüfer zu 0.1, Frage 2: Halt nur, wenn wirklich geschrieben werden müsste – nach einem Umzug ist ~/.config/alpe
+    # ein Verweis geworden: mit settings.json startet Alpe; ohne (Fall Nr. 153 (8)) ebenfalls; der Rückweg hält an
+    heim, sich = baum("hyprland")
+    lauf(heim, "Hyprland")
+    os.rename(os.path.join(heim, ".config/alpe"), os.path.join(heim, "dotfiles-alpe"))
+    baeume.verweis(heim, ".config/alpe", "../dotfiles-alpe")
+    st_ganz = baeume.stand(heim)
+    nd1 = lauf(heim, "Hyprland", "--nur-dateien")
+    zr = lauf(heim, "Hyprland", "--zurueck")
+    zc = lauf(heim, "Hyprland", "--zurueck", "--check")
+    gleich1 = baeume.unterschiede(st_ganz, baeume.stand(heim)) == []
+    if os.path.exists(os.path.join(heim, "dotfiles-alpe/settings.json")):      # robust für Gegenproben
+        os.remove(os.path.join(heim, "dotfiles-alpe/settings.json"))
+    st_ganz = baeume.stand(heim)
+    nd2 = lauf(heim, "Hyprland", "--nur-dateien")
+    check(nd1.returncode == 0 and zr.returncode == 4 and "Rückweg angehalten, nichts geschrieben" in zr.stdout
+          and zc.returncode == 0 and "hielte an" in zc.stdout and gleich1
+          and nd2.returncode == 0 and "Umzug schon erfolgt" in nd2.stdout
+          and baeume.unterschiede(st_ganz, baeume.stand(heim)) == [],
+          "Prüfer zu 0.1, Frage 2: ~/.config/alpe nach dem Umzug ein Verweis – --nur-dateien mit settings.json rc 0, "
+          "ohne (Nr. 153 (8)) rc 0 «Umzug schon erfolgt»; der Rückweg hält an (rc 4), der Probelauf zeigt es; nichts "
+          "geschrieben", nd1.stdout + zr.stdout + zc.stdout + nd2.stdout)
+
+    # Nr. 153 (8): Schritt 4 fertig bzw. «nur Dateien», settings.json danach gelöscht → --nur-dateien rc 0, kopiert
+    # nichts, meldet «Umzug schon erfolgt – Alpe startet mit Werkseinstellungen»
+    neu_settings = ".config/alpe/settings.json"
+    for art, vorweg in (("kde", ()), ("hyprland", ("--nur-dateien",))):
+        heim, sich = baum(art)
+        desktop = "KDE" if art == "kde" else "Hyprland"
+        erst = lauf(heim, desktop, *vorweg)
+        status = juengstes(heim)["schritte"].get("dateien", {}).get("status")
+        if os.path.exists(os.path.join(heim, neu_settings)):
+            os.remove(os.path.join(heim, neu_settings))
+        st1 = baeume.stand(heim)
+        nd = lauf(heim, desktop, "--nur-dateien")
+        check(erst.returncode == 0 and status == ("fertig" if not vorweg else "nur_dateien") and nd.returncode == 0
+              and "Umzug schon erfolgt – Alpe startet mit Werkseinstellungen" in nd.stdout
+              and not os.path.lexists(os.path.join(heim, neu_settings)) and baeume.unterschiede(st1, baeume.stand(heim)) == [],
+              "Nr. 153 (8): Schritt 4 «%s», settings.json danach gelöscht – --nur-dateien endet mit 0, kopiert und "
+              "schreibt nichts, meldet «Umzug schon erfolgt»" % status, nd.stdout)
+
+    # Nr. 153 (9): Ordnerzeiten nur in den Bäumen …/alpe, und nur, wenn seit dem Ende von Schritt 4 unverändert
+    heim, sich = baum("hyprland")
+    shutil.rmtree(os.path.join(heim, ".local/state/alpe"))         # Schritt 4 legt ~/.local/state/alpe neu an
+    st0 = baeume.stand(heim)
+    lauf(heim, "Hyprland")
+    zr = lauf(heim, "Hyprland", "--zurueck")
+    rest = nach_rueckweg(st0, heim)
+    check(zr.returncode == 0 and sorted(rest) == ["geändert (Änderungszeit): .local/state", "neu: .local/state/alpe"],
+          "Nr. 153 (9): ausserhalb der Bäume …/alpe (~/.local/state) wird die Ordnerzeit nicht zurückgesetzt; "
+          "~/.local/state/alpe bleibt mit der Layout-Sicherung (7.7)", rest)
+    heim, sich = baum("kde")
+    st0 = baeume.stand(heim)
+    lauf(heim, "KDE")
+    baeume.datei(heim, ".config/alpe/von-1.1.json", "{}\n")         # 1.1 schreibt nach dem Umzug in ~/.config/alpe
+    os.utime(os.path.join(heim, ".config/alpe"), ns=(baeume.ALT_NS + 5, baeume.ALT_NS + 5))
+    zr = lauf(heim, "KDE", "--zurueck")
+    rest = nach_rueckweg(st0, heim)
+    check(zr.returncode == 0 and "Ordnerzeit bleibt (seit dem Umzug geändert): ~/.config/alpe" in zr.stdout
+          and "Ordnerzeit bleibt (seit dem Umzug geändert): ~/.config/alpe/plugins" not in zr.stdout
+          and sorted(rest) == ["geändert (Änderungszeit): .config/alpe", "neu: .config/alpe/von-1.1.json"],
+          "Nr. 153 (9): eine Ordnerzeit in …/alpe, die sich seit dem Ende von Schritt 4 geändert hat, bleibt (genannt)",
+          zr.stdout + str(rest))
 
     check(not os.path.exists(fallen_protokoll) and open(attrappen_protokoll, encoding="utf-8").read() == attrappen_vorher,
           "F1.1–F1.3b: kein fremdes Programm aufgerufen (keine Falle – auch kein sudo, pacman, paru, dnf –, keine Attrappe)",

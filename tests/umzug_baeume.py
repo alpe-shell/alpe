@@ -186,10 +186,10 @@ SESSION_10 = '{"isLightMode": false, "wallpaperPath": "", "weatherLocation": "Be
 PLUGIN_EINSTELLUNGEN_10 = '{"alpeMeteoSwiss": {"enabled": true, "ort": "999001"}, "wetterFremd": {"enabled": true}}\n'
 
 
-def _plugin(heim, rel_ordner, pid, qml):
+def _plugin(heim, rel_ordner, pid, qml, zusatz=""):
     datei(heim, rel_ordner + "/plugin.json",
-          '{\n    "id": "%s",\n    "name": "%s",\n    "version": "1.0.0",\n    "component": "./Haupt.qml"\n}\n'
-          % (pid, pid))
+          '{\n    "id": "%s",\n    "name": "%s",\n    "version": "1.0.0",%s\n    "component": "./Haupt.qml"\n}\n'
+          % (pid, pid, zusatz))
     datei(heim, rel_ordner + "/Haupt.qml", qml)
 
 
@@ -222,6 +222,9 @@ def _gemeinsam(heim, art, mit_umzug_ordner):
     _plugin(heim, ".config/dms/plugins/wetterFremd", "wetterFremd",
             "import QtQuick\nimport qs.DCommon\nDankBarPill {}\n")
     _plugin(heim, ".config/dms/plugins/notizFremd", "notizFremd", "import QtQuick\nItem {}\n")
+    # eine Kopie eines mitgelieferten Plugins unter einem anderen Ordnernamen: erkannt an der ID (C-a zu F1.3b); sie
+    # bleibt liegen, ihre ID kommt ins Protokoll (Nr. 153 (7))
+    _plugin(heim, ".config/dms/plugins/sport-kopie", "alpeSport", "import QtQuick\nItem {}\n")
     datei(heim, ".config/dms/plugins/.repos/beispiel-repo/README", "fremdes Plugin-Repository (Testbaum)\n")
     # ~/.config/alpe: Marken und Dateien von 1.0, ohne settings.json (0.8 Nr. 100); dazu Sicherungen von Alpe und ein
     # angepasstes fremdes Plugin (0.8 Nr. 69)
@@ -230,11 +233,19 @@ def _gemeinsam(heim, art, mit_umzug_ordner):
     datei(heim, ".config/alpe/titelleisten-eingerichtet-2", "")
     datei(heim, ".config/alpe/pakete", "kitty\nfastfetch\n")
     datei(heim, ".config/alpe/hyprlock.conf", "# hyprlock von Alpe 1.0 (Testbaum)\n")
-    _plugin(heim, ".config/alpe/plugins/notizFremd", "notizFremd", "import QtQuick\nimport qs.Alpe\nItem {}\n")
+    _plugin(heim, ".config/alpe/plugins/notizFremd", "notizFremd", "import QtQuick\nimport qs.Alpe\nItem { DropArea {} }\n")
     # eine Nutzerkopie eines mitgelieferten Plugins unter ~/.config/alpe/plugins (verdeckte das des Pakets) und ein
     # angepasstes fremdes Plugin, das noch alte Namen trägt
     _plugin(heim, ".config/alpe/plugins/alpeSport", "alpeSport", "import QtQuick\nItem {} // Nutzerkopie (Testbaum)\n")
     _plugin(heim, ".config/alpe/plugins/halbFremd", "halbFremd", "import QtQuick\nimport qs.DCommon\nItem {}\n")
+    # eine zweite Nutzerkopie eines mitgelieferten Plugins, Ordnername anders als die ID (C-a, C-d zu F1.3b)
+    _plugin(heim, ".config/alpe/plugins/radar-alt", "alpeRadar", "import QtQuick\nItem {} // zweite Kopie (Testbaum)\n")
+    # angepasste fremde Plugins, die nur noch an weniger offensichtlichen alten Namen hängen (C-b zu F1.3b): «requires»
+    # mit "dms" in der Array-Form neben einem anderen Eintrag, ein D*-Typ aus qs.DCommon.Widgets ohne Import in der Datei;
+    # notizFremd (oben) bleibt sauber – auch mit DropArea, das kein alter Name ist
+    _plugin(heim, ".config/alpe/plugins/listeFremd", "listeFremd", "import QtQuick\nItem {}\n",
+            '\n    "requires": ["quickshell", "dms"],')
+    _plugin(heim, ".config/alpe/plugins/knopfFremd", "knopfFremd", "import QtQuick\nDButton {}\n")
     datei(heim, ".config/alpe/design-sicherung/20261020-081500/settings.json", EINSTELLUNGEN_10)
     datei(heim, ".config/alpe/plugins.beiseite/20261021-091500/alpeRadar/plugin.json", '{"id": "alpeRadar"}\n')
     # ein Ordner umzug-1.1 mit fremdem Inhalt, aber ohne Protokoll: der Umzug legt seine Dateien daneben, ändert
@@ -355,16 +366,26 @@ def baue_kde(heim, mit_umzug_ordner=True):
     datei(heim, ".config/kscreenlockerrc",
           "[Greeter]\nShell=org.alpe.desktop\n\n[Greeter][LnF][General]\nStyle=alpe\nLayout=links\n")
     datei(heim, ".config/plasmashellrc", "[Shell]\nShellPackage=org.alpe.desktop\n")
-    # Kürzel von 1.0 (dms-*) neben schon vorhandenen von 1.1 (alpe-*), Befehlskürzel mit dms-Befehlen
+    # Kürzel von 1.0 neben schon vorhandenen von 1.1 (alpe-*), Befehlskürzel mit dms-Befehlen. Kennungen wie sie
+    # dms-bridge.js von 1.0 anmeldet (Plan 7.9, 0.8 Nr. 153 (3)): dms-launcher, -clipboard, -processlist, -settings,
+    # -notifications, -control-center, -dash, -powermenu, -notepad, dazu ohne Taste alpe-grip-begin/-end; eigene
+    # Tasten (dms-dash, dms-clipboard) neben den Vorgaben. Eigener Fall «unbekannte Aktion»: dms-unbekannt meldet 1.0 nicht an.
     datei(heim, ".config/kglobalshortcutsrc",
           "[kwin]\n"
           "dms-launcher=Meta+Space,Meta+Space,Alpe: Starter\n"
-          "dms-lock=Meta+L,Meta+L,Alpe: Sperren\n"
-          "dms-dash=Meta+D\\tMeta+Shift+D,Meta+D,Alpe: Übersicht\n"
-          "dms-clipboard=Meta+V,Meta+V,Alpe: Zwischenablage\n"
+          "dms-dash=Meta+D\\tMeta+Shift+D,Meta+Shift+D,Alpe: Dashboard\n"
+          "dms-clipboard=Meta+V,Meta+Shift+V,Alpe: Zwischenablage\n"
+          "dms-processlist=Meta+M,Meta+M,Alpe: Systemmonitor\n"
+          "dms-settings=Meta+\\,,Meta+\\,,Alpe: Einstellungen\n"
+          "dms-notifications=Meta+N,Meta+N,Alpe: Benachrichtigungen\n"
+          "dms-control-center=Meta+Shift+C,Meta+Shift+C,Alpe: Kontrollzentrum\n"
+          "dms-powermenu=Meta+Shift+X,Meta+Shift+X,Alpe: Energiemenü\n"
+          "dms-notepad=none,none,Alpe: Notizblock\n"
+          "alpe-grip-begin=none,none,Alpe: Fenster greifen (intern)\n"
+          "alpe-grip-end=none,none,Alpe: Fenster loslassen (intern)\n"
+          "dms-unbekannt=Meta+Shift+U,none,Unbekannte Aktion (Testfall: meldet 1.0 nicht an)\n"
           "alpe-launcher=none,Meta+Space,Alpe: Starter\n"
           "alpe-settings=Meta+I,Meta+I,Alpe: Einstellungen\n"
-          "dms-cmd-1=Meta+Shift+S,none,dms screenshot region\n"
           "\n[net.local.dms-screenshot.desktop]\n_launch=Print,none,Bildschirmfoto (dms)\n"
           "\n[services][net.local.dms-screenshot.desktop]\n_launch=Print\n")
     datei(heim, ".local/share/applications/net.local.dms-screenshot.desktop",
