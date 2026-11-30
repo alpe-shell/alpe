@@ -1988,14 +1988,13 @@ try:
           and plan.get("probe") == "bestanden" and "zuerst Probe des Sperrpakets aus dem Paket" in pr.stdout
           and plan.get("lockscreen", {}).get("rc") == 0 and "ist bereits eingeschaltet" in r.stdout
           and any(a.startswith("kscreenlocker_greet --testing --shell org.alpe.desktop") for a in aufrufe)
-          and aufrufe.index([a for a in aufrufe if a.startswith("kscreenlocker_greet")][0])
-          < aufrufe.index("kwriteconfig6 --file plasmashellrc --group Shell --key ShellPackage org.alpe.desktop")
+          and not any(a.startswith("kwriteconfig6") for a in aufrufe)
           and not os.path.exists(os.path.join(heim, ".cache/alpe/lock-probe.log"))
           and plan.get("shellpackage_vorher") == "org.alpe.desktop" and plan.get("stil_vorher") == "alpe"
           and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [] and r2.returncode == 0
           and baeume.unterschiede(ohne_eigene(st1), ohne_eigene(baeume.stand(heim))) == [],
           "F1.5 (KDE): Probelauf nennt Probe, Kopie und lockscreen.sh, ändert nichts; die Probe mit dem Systempaket läuft "
-          "auch bei ShellPackage org.alpe.desktop (Nutzer von 1.0) und vor dem Setzen, ohne Spur in ~/.cache/alpe; die Kopie "
+          "auch bei ShellPackage org.alpe.desktop (Nutzer von 1.0), schreibt nichts (C1), ohne Spur in ~/.cache/alpe; die Kopie "
           "ohne Marke liegt bytegleich im Archiv und ist danach weg; ShellPackage und Stil von vorher im Protokoll; "
           "Sicherungen bytegleich; zweiter Lauf ohne Wirkung", pr.stdout + r.stdout + str(aufrufe) + str(plan))
     zr = lauf(heim, "KDE", "--zurueck")
@@ -2117,6 +2116,59 @@ try:
     check(r.returncode == 1 and "nicht vollständig und unverändert im Archiv" in r.stdout
           and baeume.unterschiede(st_k, baeume.stand(heim, [KOPIE])) == [],
           "F1.5: eine Kopie, die vom Archiv abweicht, wird nicht entfernt (Schritt 5 angehalten, Kopie bytegleich)", r.stdout)
+    # C1: dasselbe mit ShellPackage vorher leer – die Archivprüfung kommt vor der Probe, nichts wird geschrieben
+    heim, sich = baum("kde")
+    baeume.datei(heim, ".config/plasmashellrc", "[Shell]\n")
+    lauf(heim, "KDE", extra={"ALPE_UMZUG_WURZEL": leer_wurzel, "ATTRAPPE_KREADCONFIG6_AUSGABE": ""})
+    baeume.datei(heim, KOPIE + "/metadata.json", '{"geändert": true}\n')
+    st_k = baeume.stand(heim, [KOPIE, ".config/plasmashellrc"])
+    vorher_a = open(attrappen_protokoll, encoding="utf-8").read()
+    r = lauf(heim, "KDE", extra={"ATTRAPPE_KREADCONFIG6_AUSGABE": ""})
+    aufrufe = attrappen_seit(vorher_a)
+    check(r.returncode == 1 and "nicht vollständig und unverändert im Archiv" in r.stdout
+          and not any(a.startswith(("kwriteconfig6", "kscreenlocker_greet")) for a in aufrufe)
+          and baeume.unterschiede(st_k, baeume.stand(heim, [KOPIE, ".config/plasmashellrc"])) == [],
+          "C1 zu F1.5: ShellPackage vorher leer, Kopie weicht vom Archiv ab – angehalten vor der Probe, nichts geschrieben "
+          "(kein kwriteconfig6, kein Greeter), Kopie und plasmashellrc bytegleich", r.stdout + str(aufrufe))
+    # C2: Abbruch zwischen bestandener Probe und Entfernen der Kopie (vorher kein ShellPackage), danach steht es auf
+    # org.alpe.desktop – der Rückweg löscht den Schlüssel wieder (Zweig «probe» im Rückweg)
+    for n in range(1, 400):
+        heim, sich = baum("kde")
+        baeume.datei(heim, ".config/plasmashellrc", "[Shell]\n")
+        ab = lauf(heim, "KDE", extra={"ALPE_UMZUG_ABBRUCH": str(n), "ATTRAPPE_KREADCONFIG6_AUSGABE": ""})
+        p5 = sperre_plan(heim)
+        if ab.returncode == 0:
+            check(False, "C2 zu F1.5: keine Abbruchstelle zwischen Probe und Entfernen gefunden")
+            break
+        if p5.get("probe") == "bestanden" and p5.get("kopie_status") == "geplant" and p5.get("lockscreen") is None:
+            baeume.datei(heim, ".config/plasmashellrc", "[Shell]\nShellPackage=org.alpe.desktop\n")
+            vorher_a = open(attrappen_protokoll, encoding="utf-8").read()
+            zr = lauf(heim, "KDE", "--zurueck")
+            check(zr.returncode == 0 and attrappen_seit(vorher_a) == [
+                      "kwriteconfig6 --file plasmashellrc --group Shell --key ShellPackage --delete"]
+                  and os.path.isdir(os.path.join(heim, KOPIE)),
+                  "C2 zu F1.5: Abbruch zwischen Probe und Entfernen (Stelle %d) – der Rückweg setzt ShellPackage wie vorher "
+                  "(--delete), die Kopie liegt noch da" % n, zr.stdout)
+            break
+        shutil.rmtree(heim, ignore_errors=True)
+    # C3: kwriteconfig6 scheitert im Rückweg → genannt («NICHT zurückgesetzt»); lockscreen.sh mit Zeitüberschreitung bzw.
+    # Startfehler → SchrittFehler statt Traceback
+    heim, sich = baum("kde")
+    lauf(heim, "KDE")
+    baeume.datei(heim, ".config/plasmashellrc", "[Shell]\nShellPackage=anders.paket\n")
+    zr = lauf(heim, "KDE", "--zurueck", extra={"ATTRAPPE_KWRITECONFIG6_RC": "1"})
+    check(zr.returncode == 0 and "ShellPackage NICHT zurückgesetzt (kwriteconfig6 scheiterte)" in zr.stdout,
+          "C3 zu F1.5: scheitert kwriteconfig6 im Rückweg, wird es genannt statt «wie vorher» gemeldet", zr.stdout)
+    c3 = werkzeug_code(heim, "import subprocess\n"
+                             "def zeit(*a, **k):\n    raise subprocess.TimeoutExpired('lockscreen.sh', 120)\n"
+                             "def start(*a, **k):\n    raise FileNotFoundError(2, 'kein bash')\n"
+                             "for f in (zeit, start):\n    u.subprocess.run = f\n"
+                             "    try:\n        u._lockscreen(['install'])\n        print('KEIN FEHLER')\n"
+                             "    except u.SchrittFehler as e:\n        print('SchrittFehler:', e)\n")
+    check(c3.returncode == 0 and c3.stdout.count("SchrittFehler: lockscreen.sh install nicht durchgelaufen") == 2
+          and "KEIN FEHLER" not in c3.stdout and "Traceback" not in c3.stderr,
+          "C3 zu F1.5: Zeitüberschreitung und Startfehler von lockscreen.sh → SchrittFehler («nicht durchgelaufen»)",
+          c3.stdout + c3.stderr)
 
     # Ordner-Verweis ~/.local/share/plasma/shells → Schritt 5 wartet, nichts entfernt
     heim, sich = baum("kde")

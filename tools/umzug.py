@@ -1507,8 +1507,9 @@ def sperre_probe(ctx):
                           "danach entfernt" % zeige(SPERR_KOPIE))
         elif art == "mit_marke":
             zeilen.append("Nutzerkopie %s mit Marke %s: bleibt" % (zeige(SPERR_KOPIE), SPERR_MARKE))
-        zeilen.insert(0, "zuerst Probe des Sperrpakets aus dem Paket («lockscreen.sh use alpe», unsichtbar; scheitert sie, "
-                         "hält Schritt 5 an, bevor etwas geändert ist)")
+        zeilen.insert(0, "zuerst Probe des Sperrpakets aus dem Paket («lockscreen.sh use alpe» ohne Schreiben; unsichtbar, "
+                         "bricht der Greeter ohne QML-Fehler ab, 5 s sichtbar wiederholt; scheitert sie, hält Schritt 5 "
+                         "an, bevor etwas geändert ist)")
         zeilen.append("dann «lockscreen.sh install» mit dem Paket (ShellPackage nur bei Erfolg); ShellPackage jetzt: "
                       "%s" % (kde_wert("plasmashellrc", "[Shell]", "ShellPackage") or "<Vorgabe>"))
         v = verweis_auf_weg(SHELLS)
@@ -1546,6 +1547,12 @@ def sperre_aus(ctx):
             raise SchrittWartet("wartet – " + "\n    ".join(verweis_meldung(v) for v in verweise), "Verweis")
         eintrag["plan"] = plan
         schreibe_protokoll(ordner, protokoll)
+    if (plan["kopie"] == "ohne_marke" and plan["kopie_status"] == "geplant" and os.path.lexists(SPERR_KOPIE)
+            and not _kopie_im_archiv(os.path.join(ordner, "sicherung.tar.gz"))):
+        # C1 zu F1.5: die lesende Prüfung zuerst – vor der Probe und vor jeder Änderung
+        raise SchrittFehler("Nutzerkopie %s liegt nicht vollständig und unverändert im Archiv – nicht entfernt "
+                            "(wohl nach dem Sichern geändert). Ausweg: die Kopie selbst beiseitelegen (etwa nach "
+                            "~/org.alpe.desktop.alt verschieben), dann nochmals «alpe umzug»" % zeige(SPERR_KOPIE))
     if plan["system"] == "kde" and not plan.get("probe"):
         # Nachbesserung 1 zu F1.5 (Plan 7.2 Schritt 5: «Probe mit dem Systempaket, ShellPackage nur bei Erfolg»): die Probe
         # läuft vor jeder Änderung und immer, auch wenn ShellPackage schon org.alpe.desktop ist (so bei jedem Nutzer von
@@ -1555,8 +1562,11 @@ def sperre_aus(ctx):
         # Umzug hinterlässt keine Spur in ~/.cache/alpe; der Schluss kommt ins Protokoll des Umzugs
         leer = tempfile.mkdtemp(prefix="alpe-umzug-probe-")
         try:
+            # C1 zu F1.5: kwriteconfig6 ist während der Probe ohne Wirkung (das Builtin «true» der Shell) – «use alpe»
+            # setzte bei Erfolg sonst ShellPackage; das tut erst «lockscreen.sh install» nach dem Entfernen der Kopie
             aus = _lockscreen(["use", "alpe"], {"XDG_DATA_HOME": os.path.join(leer, "daten"),
-                                                "XDG_CACHE_HOME": os.path.join(leer, "cache")})
+                                                "XDG_CACHE_HOME": os.path.join(leer, "cache"),
+                                                "ALPE_KWRITECONFIG": "true"})
             probe_log = _lies(os.path.join(leer, "cache", "alpe", "lock-probe.log")).splitlines()[-20:]
         finally:
             shutil.rmtree(leer, ignore_errors=True)
