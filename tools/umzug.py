@@ -7,7 +7,8 @@
     alpe umzug --nur-dateien   nur die Einstellungen, von «alpe start» aufgerufen: settings.json, plugin_settings.json,
                                session.json und die Plugins (Nutzerkopien mitgelieferter Plugins beiseite)
     alpe umzug aufraeumen      alte Ordner von 1.0 entfernen (kommt mit F1.10)
-    Option --jetzt             Units sofort umschalten (nur an einem Terminal und nach Rückfrage; kommt mit F1.7)
+    Option --jetzt             Units sofort umschalten (nur an einem Terminal und nach Rückfrage; seit F1.7): daemon-reload,
+                               dms.service anhalten, alpe.service starten – ohne --jetzt nichts davon
 
 Aufbau (Plan 7.10): ein Schritt je Funktion mit Probelauf (probe), Ausführung (aus) und Rückweg (zurueck). Das Protokoll
 ~/.config/alpe/umzug-1.1/protokoll.json hält je Schritt den Status (begonnen, fertig, fehler – angezeigt «angehalten»,
@@ -228,6 +229,10 @@ def rueckweg_verweise(protokoll):
         wege |= {os.path.join(KONF, "alpe", "plugins"), os.path.join(KONF, "alpe", "plugins.beiseite")}
     if (d.get("wireplumber") or {}).get("fall") in ("nur_alt", "beide"):             # F1.4
         wege.add(os.path.join(KONF, "wireplumber", "wireplumber.conf.d"))
+    dp = protokoll.get("schritte", {}).get("dienste", {}).get("plan") or {}          # F1.7
+    if dp.get("wants") or dp.get("dropins") or dp.get("kde_conf") == "angelegt":
+        wege.add(SYSTEMD)
+        wege |= {os.path.dirname(os.path.join(HOME, w["neu"])) for w in dp.get("wants", [])}
     sp = protokoll.get("schritte", {}).get("sperre", {}).get("plan") or {}           # F1.5
     if sp.get("kopie") == "ohne_marke":
         wege.add(SHELLS)
@@ -1722,6 +1727,266 @@ def sperre_zurueck(ctx):
         plan["kopie_status"] = "zurueckgenommen"
 
 
+# --- Schritt «Dienste» (F1.7; Plan 7.2 Schritt 7; 0.8 Nr. 120, 151 (1), 152 (3), (6), (7), 153 (2)) -------------------
+# Der Umzug ändert nur wants-Verweise und Drop-ins. Units startet oder stoppt er nur mit --jetzt, an einem Terminal und
+# nach Rückfrage (Auftrag vom 05.12.2026, 1.2); ohne --jetzt ruft er weder start noch stop noch daemon-reload auf.
+
+SYSTEMD = os.path.join(KONF, "systemd", "user")
+UNIT_PAKET = "/usr/lib/systemd/user/alpe.service"          # Ziel der neuen wants-Verweise (wie «systemctl enable»)
+KDE_CONF = os.path.join(SYSTEMD, "alpe.service.d", "kde.conf")
+EIGENER_BAU = re.compile(r"dux-shell|/alpe/shell|\.local/lib/alpe|/alpe/core")
+HINWEIS_ANMELDEN = ("Wirksam ab der nächsten Anmeldung – jetzt abmelden und neu anmelden, oder an einem Terminal "
+                    "«alpe umzug --jetzt» (fragt vorher)")
+
+
+def dropin_inhalt():
+    """DROPIN_INHALT aus tools/kde-sitzung.sh – eine Stelle für den Inhalt von kde.conf (Nr. 152 (7), 153 (2))."""
+    m = re.search(r'^DROPIN_INHALT="(.*?)"$', _lies(os.path.join(ALPE_DIR, "tools", "kde-sitzung.sh")), re.S | re.M)
+    if not m:
+        raise SchrittFehler("DROPIN_INHALT in tools/kde-sitzung.sh nicht gefunden – kde.conf nicht angelegt")
+    return m.group(1) + "\n"                                # wie «printf '%s\n'» in kde-sitzung.sh
+
+
+def dienste_befund():
+    """Nur lesend: wants-Verweise auf dms.service, Drop-ins der Unit von 1.0 samt Einordnung ihrer Zeilen."""
+    wants, dropins = [], []
+    try:
+        namen = sorted(os.listdir(SYSTEMD))
+    except FileNotFoundError:
+        namen = []
+    for n in namen:
+        alt = os.path.join(SYSTEMD, n, "dms.service")
+        if n.endswith(".wants") and os.path.lexists(alt):
+            wants.append({"ziel": n[:-len(".wants")], "alt": rel(alt),
+                          "neu": rel(os.path.join(SYSTEMD, n, "alpe.service")), "status": "geplant"})
+    ordner = os.path.join(SYSTEMD, "dms.service.d")
+    for n in (sorted(os.listdir(ordner)) if os.path.isdir(ordner) and not os.path.islink(ordner) else []):
+        p = os.path.join(ordner, n)
+        if not n.endswith(".conf") or ist_geschuetzt(p):
+            continue
+        uebersetzt, genannt, bau = [], [], []
+        for zeile in _lies(p).splitlines():
+            z = zeile.strip()
+            if not z or z.startswith(("#", ";", "[")):
+                continue
+            if z in ("Environment=QT_QPA_PLATFORMTHEME=kde", 'Environment="QT_QPA_PLATFORMTHEME=kde"'):
+                uebersetzt.append(z)
+            elif z.startswith("ExecStart=") and EIGENER_BAU.search(z):
+                bau.append(z)
+            else:
+                genannt.append(z)
+        dropins.append({"datei": rel(p), "uebersetzt": uebersetzt, "genannt": genannt, "eigener_bau": bau,
+                        "status": "geplant"})
+    return wants, dropins
+
+
+def _verweis_exklusiv(ziel, pfad):
+    """Verweis PFAD → ZIEL anlegen, nie überschreibend (Temp-Verweis, dann os.link). True = angelegt oder schon genau so da."""
+    if os.path.lexists(pfad):
+        return os.path.islink(pfad) and os.readlink(pfad) == ziel
+    temp = "%s.%d.neu" % (pfad, os.getpid())
+    if os.path.lexists(temp):
+        os.remove(temp)
+    os.symlink(ziel, temp)
+    try:
+        os.link(temp, pfad, follow_symlinks=False)
+    except FileExistsError:
+        os.remove(temp)
+        return os.path.islink(pfad) and os.readlink(pfad) == ziel
+    os.remove(temp)
+    ordner_sync(os.path.dirname(pfad))
+    return True
+
+
+def _datei_exklusiv(pfad, daten):
+    """Datei PFAD mit DATEN anlegen, nie überschreibend (Temp-Datei mit fsync, dann os.link). True = angelegt."""
+    if os.path.lexists(pfad):
+        return False
+    temp = "%s.%d.neu" % (pfad, os.getpid())
+    with open(temp, "wb") as handle:
+        handle.write(daten)
+        handle.flush()
+        os.fsync(handle.fileno())
+    abbruchstelle("vor dem Anlegen von %s" % os.path.basename(pfad))
+    try:
+        os.link(temp, pfad)
+    except FileExistsError:
+        os.remove(temp)
+        return False
+    os.remove(temp)
+    ordner_sync(os.path.dirname(pfad))
+    return True
+
+
+def dienste_probe(ctx):
+    wants, dropins = dienste_befund()
+    zeilen = []
+    for w in wants:
+        zeilen.append("Unit von 1.0 aus, alpe.service ein: ~/%s → ~/%s (Verweis auf %s); der alte Verweis kommt ins Archiv"
+                      % (w["alt"], w["neu"], UNIT_PAKET))
+    for d in dropins:
+        zeilen.append("Drop-in ~/%s: ins Archiv, dann entfernt" % d["datei"])
+        for z in d["genannt"]:
+            zeilen.append("    nicht übernommen (nur genannt): %s" % z)
+        for z in d["eigener_bau"]:
+            zeilen.append("    eigener Bau aus 1.0 (nur genannt; wer weiter entwickelt: «alpe entwicklung ein»): %s" % z)
+    if _system(ctx) == "kde":
+        if os.path.lexists(KDE_CONF):
+            zeilen.append("~/%s liegt schon da – bleibt, wie sie ist" % rel(KDE_CONF))
+        else:
+            zeilen.append("~/%s wird angelegt (QT_QPA_PLATFORMTHEME=kde, wie «alpe kde ein»)" % rel(KDE_CONF))
+        maske = os.path.join(SYSTEMD, "plasma-plasmashell.service")
+        zeilen.append("plasma-plasmashell.service: %s (nicht geändert)"
+                      % ("maskiert" if os.path.islink(maske) and os.readlink(maske) == "/dev/null"
+                         else "NICHT maskiert – «alpe kde ein» schaltet es ab"))
+    v = verweis_auf_weg(SYSTEMD)
+    if v and (wants or dropins):
+        zeilen.append("hält an (Status «wartet»): " + verweis_meldung(v))
+    zeilen.append("ohne --jetzt kein «systemctl start», «stop» oder «daemon-reload»; gemeldet wird: " + HINWEIS_ANMELDEN)
+    return zeilen
+
+
+def dienste_aus(ctx):
+    """F1.7: wants-Verweise dms.service → alpe.service (gleiche Targets), Drop-ins der Unit von 1.0 erst nach dem Abgleich
+    mit dem Archiv entfernen, unter KDE kde.conf mit DROPIN_INHALT anlegen (eine vorhandene bleibt). Erst geplant ins
+    Protokoll, dann ausgeführt (fortsetzbar). Kein start, stop, daemon-reload."""
+    protokoll, ordner = ctx["protokoll"], ctx["ordner"]
+    eintrag = protokoll["schritte"].setdefault("dienste", {})
+    plan = eintrag.get("plan")
+    archiv = os.path.join(ordner, "sicherung.tar.gz")
+    if plan is None:
+        wants, dropins = dienste_befund()
+        system = _system(ctx)
+        kde = None
+        if system == "kde":
+            kde = "vorhanden" if os.path.lexists(KDE_CONF) else "anlegen"
+        v = verweis_auf_weg(SYSTEMD) if (wants or dropins or kde == "anlegen") else None
+        for w in wants:
+            v = v or verweis_auf_weg(os.path.join(HOME, os.path.dirname(w["neu"])))
+        if not v and kde == "anlegen":
+            v = verweis_auf_weg(os.path.dirname(KDE_CONF))
+        if v:
+            raise SchrittWartet("wartet – " + verweis_meldung(v), "Verweis")
+        plan = {"system": system, "wants": wants, "dropins": dropins, "kde_conf": kde,
+                "kde_ordner_neu": kde == "anlegen" and not os.path.lexists(os.path.dirname(KDE_CONF)),
+                "dropin_ordner": rel(os.path.join(SYSTEMD, "dms.service.d"))}
+        eintrag["plan"] = plan
+        schreibe_protokoll(ordner, protokoll)
+    for w in plan["wants"]:
+        if w["status"] == "fertig":
+            continue
+        alt, neu = os.path.join(HOME, w["alt"]), os.path.join(HOME, w["neu"])
+        if not _verweis_exklusiv(UNIT_PAKET, neu):
+            raise SchrittFehler("~/%s gibt es schon mit anderem Ziel – nicht überschrieben" % w["neu"])
+        abbruchstelle("nach dem Anlegen von %s" % w["neu"])
+        if os.path.lexists(alt):
+            if not _im_archiv(archiv, alt):
+                raise SchrittFehler("~/%s liegt nicht unverändert im Archiv – nicht entfernt" % w["alt"])
+            os.remove(alt)
+            ordner_sync(os.path.dirname(alt))
+            abbruchstelle("nach dem Entfernen von %s" % w["alt"])
+        w["status"] = "fertig"
+        schreibe_protokoll(ordner, protokoll)
+        print("    %s: dms.service → alpe.service" % w["ziel"])
+    if plan["kde_conf"] == "anlegen":
+        if plan["kde_ordner_neu"] and not os.path.isdir(os.path.dirname(KDE_CONF)):
+            os.mkdir(os.path.dirname(KDE_CONF))
+        inhalt = dropin_inhalt().encode("utf-8")
+        if not _datei_exklusiv(KDE_CONF, inhalt) and _lies(KDE_CONF).encode("utf-8") != inhalt:
+            raise SchrittFehler("~/%s entstand zwischen Planen und Anlegen mit anderem Inhalt – nicht überschrieben"
+                                % rel(KDE_CONF))
+        plan["kde_conf"] = "angelegt"
+        schreibe_protokoll(ordner, protokoll)
+        print("    ~/%s angelegt (QT_QPA_PLATFORMTHEME=kde)" % rel(KDE_CONF))
+    elif plan["kde_conf"] == "vorhanden":
+        print("    ~/%s liegt schon da – bleibt, wie sie ist" % rel(KDE_CONF))
+    for d in plan["dropins"]:
+        if d["status"] == "fertig":
+            continue
+        p = os.path.join(HOME, d["datei"])
+        if os.path.lexists(p):
+            if not _im_archiv(archiv, p):
+                raise SchrittFehler("Drop-in ~/%s liegt nicht unverändert im Archiv – nicht entfernt" % d["datei"])
+            os.remove(p)
+            ordner_sync(os.path.dirname(p))
+            abbruchstelle("nach dem Entfernen von %s" % os.path.basename(p))
+        d["status"] = "fertig"
+        schreibe_protokoll(ordner, protokoll)
+        print("    Drop-in ~/%s entfernt (liegt im Archiv)" % d["datei"])
+        for z in d["genannt"]:
+            print("        nicht übernommen: %s" % z)
+        for z in d["eigener_bau"]:
+            print("        eigener Bau aus 1.0, nur genannt (weiter entwickeln: «alpe entwicklung ein»): %s" % z)
+    dropin_ordner = os.path.join(HOME, plan["dropin_ordner"])
+    if plan["dropins"] and os.path.isdir(dropin_ordner) and not os.path.islink(dropin_ordner) \
+            and not os.listdir(dropin_ordner):
+        plan["dropin_ordner_entfernt"] = True              # vorher vermerkt – ein Abbruch dazwischen setzt fort
+        schreibe_protokoll(ordner, protokoll)
+        os.rmdir(dropin_ordner)
+        ordner_sync(os.path.dirname(dropin_ordner))
+        abbruchstelle("nach dem Entfernen von dms.service.d")
+    print("    " + HINWEIS_ANMELDEN)
+    return {"wants": [w["ziel"] for w in plan["wants"]], "dropins": len(plan["dropins"]), "kde_conf": plan["kde_conf"]}
+
+
+def dienste_zurueck(ctx):
+    """Rückweg (7.10 F1.7): alpe.service-Verweise, die der Umzug angelegt hat, weg; die alten Verweise und Drop-ins aus dem
+    Archiv zurück; nur eine vom Umzug angelegte, unveränderte kde.conf weg. Kein start, stop, daemon-reload."""
+    eintrag = ctx["protokoll"]["schritte"].get("dienste", {})
+    plan = eintrag.get("plan") or {}
+    archiv = os.path.join(ctx["ordner"], "sicherung.tar.gz")
+    if plan.get("kde_conf") == "angelegt":
+        if os.path.isfile(KDE_CONF) and not os.path.islink(KDE_CONF) and _lies(KDE_CONF) == dropin_inhalt():
+            os.remove(KDE_CONF)
+            abbruchstelle("nach dem Entfernen von kde.conf")
+            print("    ~/%s entfernt (vom Umzug angelegt)" % rel(KDE_CONF))
+        elif os.path.lexists(KDE_CONF):
+            print("    ~/%s seit dem Umzug geändert – bleibt" % rel(KDE_CONF))
+        if plan.get("kde_ordner_neu"):                     # auch nach einem Abbruch: der leere, selbst angelegte Ordner
+            try:
+                os.rmdir(os.path.dirname(KDE_CONF))
+            except OSError:
+                pass
+    namen = []
+    if plan.get("dropin_ordner_entfernt") or any(d.get("status") == "fertig" for d in plan.get("dropins", [])):
+        namen.append(plan["dropin_ordner"])
+    namen += [d["datei"] for d in plan.get("dropins", []) if not os.path.lexists(os.path.join(HOME, d["datei"]))]
+    for w in reversed(plan.get("wants", [])):
+        neu = os.path.join(HOME, w["neu"])
+        if os.path.islink(neu) and os.readlink(neu) == UNIT_PAKET:
+            os.remove(neu)
+            abbruchstelle("nach dem Entfernen von %s" % w["neu"])
+        if not os.path.lexists(os.path.join(HOME, w["alt"])):
+            namen.append(w["alt"])
+    if namen:
+        aus_archiv(archiv, namen)
+        print("    Unit von 1.0 wieder eingeschaltet, Drop-ins zurück (aus dem Archiv): %d Einträge" % len(namen))
+    print("    " + HINWEIS_ANMELDEN.replace("«alpe umzug --jetzt» (fragt vorher)", "Units von Hand umschalten"))
+
+
+def umschalten_jetzt():
+    """--jetzt (Auftrag vom 05.12.2026, 1.2; Nr. 152 (3)): nur an einem Terminal und nach Rückfrage – daemon-reload,
+    dms.service anhalten, alpe.service starten (über ALPE_SYSTEMCTL). Gibt den Rückgabewert für main zurück."""
+    systemctl = os.environ.get("ALPE_SYSTEMCTL", "systemctl")
+    print("Jetzt umschalten? systemctl --user daemon-reload, stop dms.service, start alpe.service – die Shell von 1.0 "
+          "endet dabei. [j/N] ", end="")
+    sys.stdout.flush()
+    antwort = sys.stdin.readline().strip().lower()
+    if antwort not in ("j", "ja", "y"):
+        print("Nichts umgeschaltet. " + HINWEIS_ANMELDEN)
+        return 0
+    rc = 0
+    for befehl in (["daemon-reload"], ["stop", "dms.service"], ["start", "alpe.service"]):
+        try:
+            r = subprocess.run([systemctl, "--user"] + befehl, stdin=subprocess.DEVNULL, timeout=90, check=False)
+            rc = rc or r.returncode
+        except (subprocess.TimeoutExpired, OSError) as fehler:
+            print("systemctl --user %s: %s" % (" ".join(befehl), fehler))
+            rc = 1
+    print("Umgeschaltet." if rc == 0 else "Umschalten nicht vollständig (Rückgabewert %d) – abmelden und neu anmelden" % rc)
+    return 0 if rc == 0 else 1
+
+
 def _dateien_angefangen():
     """Nur lesend: hat ein abgebrochener Lauf Schritt 4 angefangen (Dateien noch «geplant»)? Dann setzt
     «--nur-dateien» fort, auch wenn settings.json schon da ist."""
@@ -1922,6 +2187,8 @@ SCHRITTE = (
     ("paket", "Paket", paket_probe, paket_aus, paket_zurueck),
     ("dateien", "Dateien", dateien_probe, dateien_aus, dateien_zurueck),
     ("sperre", "Sperrbildschirm und Standbild", sperre_probe, sperre_aus, sperre_zurueck),
+    # F1.7 vor F1.6 umgesetzt (Auftrag 1.1); die Kürzel (Plan 7.2 Schritt 6) kommen mit F1.6 davor
+    ("dienste", "Dienste", dienste_probe, dienste_aus, dienste_zurueck),
 )
 
 # --- Abläufe --------------------------------------------------------------------------------------------------------
@@ -2138,8 +2405,22 @@ def main(argv=None):
         print("alpe umzug aufraeumen: kommt mit F1.10 (Plan 7.10) – noch nicht verfügbar, nichts geändert.")
         return 3
     if args.jetzt:
-        print("alpe umzug --jetzt: kommt mit F1.7 (Plan 7.10) – noch nicht verfügbar, nichts geändert.")
-        return 3
+        # F1.7: Units sofort umschalten nur an einem Terminal und nach Rückfrage (Nr. 152 (3)); nichts geändert, wenn nicht
+        if args.check or args.zurueck or args.nur_dateien:
+            print("alpe umzug: --jetzt lässt sich nicht mit --check, --zurueck oder --nur-dateien verbinden – nichts "
+                  "geändert.")
+            return 2
+        if not sys.stdin.isatty():
+            print("alpe umzug --jetzt: nur an einem Terminal (es fragt vor dem Umschalten) – nichts geändert.")
+            return 2
+        rc = umziehen()
+        if rc != 0:
+            return rc
+        _ordner, protokoll = aktuelle_generation()
+        if (protokoll or {}).get("schritte", {}).get("dienste", {}).get("status") != "fertig":
+            print("alpe umzug --jetzt: Schritt «Dienste» ist nicht fertig – nichts umgeschaltet.")
+            return 1
+        return umschalten_jetzt()
     if args.nur_dateien:
         if args.check or args.zurueck:
             print("alpe umzug: --nur-dateien lässt sich nicht mit --check oder --zurueck verbinden – nichts geändert.")

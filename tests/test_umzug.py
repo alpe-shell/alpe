@@ -382,6 +382,24 @@ try:
         neu_erlaubt = (".config/alpe/plugins.beiseite/%s" % plan["zeit"],) if plan.get("zeit") else ()
         if weg_erlaubt:
             ordner |= {".config/alpe/plugins", ".config/alpe/plugins.beiseite"}
+        # F1.7: Schritt «Dienste» laut Protokoll – alte wants-Verweise und Drop-ins weg, neue Verweise und kde.conf da,
+        # Zeiten der betroffenen Ordner
+        dp = juengstes(heim).get("schritte", {}).get("dienste", {}).get("plan") or {}
+        for w in dp.get("wants", []):
+            if w.get("status") == "fertig":
+                weg_erlaubt += (w["alt"],)
+                neu_erlaubt += (w["neu"],)
+                ordner.add(os.path.dirname(w["alt"]))
+        for dd in dp.get("dropins", []):
+            if dd.get("status") == "fertig":
+                weg_erlaubt += (dd["datei"],)
+                ordner.add(os.path.dirname(dd["datei"]))
+        if dp.get("dropin_ordner_entfernt"):
+            weg_erlaubt += (dp["dropin_ordner"],)
+            ordner.add(".config/systemd/user")
+        if dp.get("kde_conf") == "angelegt":
+            neu_erlaubt += (".config/systemd/user/alpe.service.d",)
+            ordner |= {".config/systemd/user", ".config/systemd/user/alpe.service.d"}
         # F1.5: Schritt 5 laut Protokoll – die Nutzerkopie ohne Marke weg (samt der Zeit von plasma/shells), Standbilder neu
         sp = juengstes(heim).get("schritte", {}).get("sperre", {}).get("plan") or {}
         if sp.get("kopie") == "ohne_marke" and sp.get("kopie_status") == "entfernt":
@@ -432,6 +450,20 @@ try:
                         "neu: %s/51-alpe-audio-aliases.conf.vor-umzug" % WP}
         # F1.5, gebunden an das Protokoll: die Nutzerkopie kommt aus dem Archiv zurück (neue Inodes, Inhalt, Rechte und
         # Zeiten gleich), die Zeit von plasma/shells bleibt verändert (ausserhalb von …/alpe, Nr. 153 (9))
+        # F1.7, gebunden an das Protokoll: zurückgespielte Verweise und Drop-ins aus dem Archiv (neue Inodes), die Zeiten
+        # von systemd/user und der .wants-Ordner (ausserhalb von …/alpe)
+        dp = juengstes(heim).get("schritte", {}).get("dienste", {}).get("plan") or {}
+        if dp:
+            for w in dp.get("wants", []):
+                erlaubt |= {"geändert (Inode): " + w["alt"], "geändert (Änderungszeit): " + os.path.dirname(w["alt"])}
+            for dd in dp.get("dropins", []):
+                erlaubt.add("geändert (Inode): " + dd["datei"])
+            if dp.get("dropin_ordner_entfernt"):
+                erlaubt.add("geändert (Inode): " + dp["dropin_ordner"])
+            if dp.get("dropins") and not dp.get("dropin_ordner_entfernt"):
+                erlaubt.add("geändert (Änderungszeit): " + dp["dropin_ordner"])
+            if dp.get("dropin_ordner_entfernt") or dp.get("kde_ordner_neu"):
+                erlaubt.add("geändert (Änderungszeit): .config/systemd/user")
         sp = juengstes(heim).get("schritte", {}).get("sperre", {}).get("plan") or {}
         kopie_zurueck = ()
         if sp.get("kopie") == "ohne_marke" and sp.get("kopie_status") == "zurueckgenommen":
@@ -776,8 +808,10 @@ try:
     heim, sich = baum("kde")
     st0 = baeume.stand(heim)
     af, jt = lauf(heim, "KDE", "aufraeumen"), lauf(heim, "KDE", "--jetzt")
-    check(af.returncode == 3 and jt.returncode == 3 and baeume.unterschiede(st0, baeume.stand(heim)) == [],
-          "aufraeumen, --jetzt: noch nicht verfügbar (Rückgabewert 3), nichts geändert", af.stdout + jt.stdout)
+    check(af.returncode == 3 and jt.returncode == 2 and "nur an einem Terminal" in jt.stdout
+          and baeume.unterschiede(st0, baeume.stand(heim)) == [],
+          "aufraeumen: noch nicht verfügbar (Rückgabewert 3); --jetzt ohne Terminal: Rückgabewert 2 (F1.7); nichts geändert",
+          af.stdout + jt.stdout)
     nur_temp = subprocess.run([sys.executable, "-I", UMZUG, "--check"], capture_output=True, text=True, timeout=30,
                               stdin=subprocess.DEVNULL, env={"HOME": "/var/empty", "ALPE_UMZUG_NUR_TEMP": "1",
                                                              "PATH": fallen + os.pathsep + "/usr/bin:/bin"})
@@ -2278,6 +2312,126 @@ try:
           "F1.5: Standbild schon da bzw. eigenes Video gleichen Namens – nichts kopiert, nichts geändert; kein «alpe design "
           "apply»", r.stdout)
 
+    # ==== F1.7: Dienste (Plan 7.2 Schritt 7; Nr. 152 (3), (6), (7), 153 (2); Auftrag 1.2) ================================
+    SD = ".config/systemd/user"
+    kde_inhalt = subprocess.run(["bash", "-c", 'eval "$(grep -A2 "^DROPIN_INHALT=" "$1")"; printf "%s\\n" "$DROPIN_INHALT"',
+                                 "x", os.path.join(REPO, "tools/kde-sitzung.sh")], capture_output=True, text=True,
+                                timeout=30, env={"PATH": "/usr/bin:/bin"}).stdout
+
+    def dienste_plan(heim):
+        return juengstes(heim).get("schritte", {}).get("dienste", {}).get("plan") or {}
+
+    heim, sich = baum("kde")
+    st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+    dropins_vorher = {n: lies(heim, SD + "/dms.service.d/" + n) for n in ("thema.conf", "zz-alpe-name.conf",
+                                                                         "zz-alpe-backend.conf")}
+    pr = lauf(heim, "KDE", "--check")
+    gleich_probe = baeume.unterschiede(st0, baeume.stand(heim)) == []
+    vorher_a = open(attrappen_protokoll, encoding="utf-8").read()
+    r = lauf(heim, "KDE")
+    aufrufe = attrappen_seit(vorher_a)
+    wants_neu = os.path.join(heim, SD, "graphical-session.target.wants/alpe.service")
+    check(pr.returncode == 0 and gleich_probe and "graphical-session.target.wants/dms.service" in pr.stdout
+          and "nicht übernommen (nur genannt): Environment=QT_QPA_PLATFORMTHEME_QT6=kde" in pr.stdout
+          and "nicht übernommen (nur genannt): Environment=MALLOC_ARENA_MAX=2 ALPE_SHELL_ARENA=1" in pr.stdout
+          and "eigener Bau aus 1.0" in pr.stdout and "kde.conf wird angelegt" in pr.stdout
+          and "plasma-plasmashell.service: maskiert" in pr.stdout
+          and "ohne --jetzt kein «systemctl start», «stop» oder «daemon-reload»" in pr.stdout
+          and "Wirksam ab der nächsten Anmeldung" in pr.stdout,
+          "F1.7 (KDE): Probelauf nennt Verweise, Drop-ins samt nicht übernommener Zeilen und eigenem Bau, kde.conf, die "
+          "Maske und was ohne --jetzt gemeldet wird; ändert nichts", pr.stdout)
+    check(r.returncode == 0 and os.path.islink(wants_neu) and os.readlink(wants_neu) == "/usr/lib/systemd/user/alpe.service"
+          and not os.path.lexists(os.path.join(heim, SD, "graphical-session.target.wants/dms.service"))
+          and not os.path.lexists(os.path.join(heim, SD, "dms.service.d"))
+          and kde_inhalt.startswith("# Angelegt von «alpe kde ein»") and lies(heim, SD + "/alpe.service.d/kde.conf") == kde_inhalt
+          and not any(a.startswith("systemctl") for a in aufrufe) and "Wirksam ab der nächsten Anmeldung" in r.stdout
+          and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == []
+          and os.path.islink(os.path.join(heim, SD, "plasma-plasmashell.service")),
+          "F1.7 (KDE): dms.service → alpe.service in graphical-session.target.wants, Drop-ins von 1.0 weg (im Archiv), "
+          "kde.conf genau mit DROPIN_INHALT aus kde-sitzung.sh; kein systemctl (kein start, stop, daemon-reload); Maske "
+          "bleibt; Sicherungen bytegleich", r.stdout + str(aufrufe))
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(zr.returncode == 0 and not os.path.lexists(wants_neu)
+          and os.path.islink(os.path.join(heim, SD, "graphical-session.target.wants/dms.service"))
+          and {n: lies(heim, SD + "/dms.service.d/" + n) for n in dropins_vorher} == dropins_vorher
+          and not os.path.lexists(os.path.join(heim, SD, "alpe.service.d")) and nach_rueckweg(st0, heim) == [],
+          "F1.7 (KDE): Rückweg – alpe.service-Verweis weg, dms.service und die Drop-ins aus dem Archiv zurück, die vom "
+          "Umzug angelegte kde.conf weg; Baum wie vorher", zr.stdout + str(nach_rueckweg(st0, heim)))
+
+    # Hyprland: hyprland-session.target, Drop-in von bootstrap.sh mit eigenem Bau (nur genannt), keine kde.conf
+    heim, sich = baum("hyprland")
+    r = lauf(heim, "Hyprland")
+    wants_h = os.path.join(heim, SD, "hyprland-session.target.wants/alpe.service")
+    check(r.returncode == 0 and os.path.islink(wants_h) and "eigener Bau aus 1.0" in r.stdout and "dux-shell" in r.stdout
+          and not os.path.lexists(os.path.join(heim, SD, "alpe.service.d"))
+          and dienste_plan(heim).get("kde_conf") is None,
+          "F1.7 (Hyprland): hyprland-session.target.wants/alpe.service, eigener Bau auf ~/dux-shell nur genannt, keine "
+          "kde.conf", r.stdout)
+
+    # Eine vorhandene kde.conf bleibt (genannt) und auch nach dem Rückweg; eine nach dem Umzug geänderte ebenso
+    heim, sich = baum("kde")
+    baeume.datei(heim, SD + "/alpe.service.d/kde.conf", "[Service]\nEnvironment=QT_QPA_PLATFORMTHEME=kde\n# eigene\n")
+    st_k = baeume.stand(heim, [SD + "/alpe.service.d"])
+    r = lauf(heim, "KDE")
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(r.returncode == 0 and "liegt schon da – bleibt" in r.stdout and dienste_plan(heim).get("kde_conf") == "vorhanden"
+          and zr.returncode == 0 and baeume.unterschiede(st_k, baeume.stand(heim, [SD + "/alpe.service.d"])) == [],
+          "F1.7: eine vorhandene kde.conf bleibt unverändert und wird genannt, auch nach dem Rückweg (Nr. 153 (2))",
+          r.stdout + zr.stdout)
+    heim, sich = baum("kde")
+    lauf(heim, "KDE")
+    baeume.datei(heim, SD + "/alpe.service.d/kde.conf", kde_inhalt + "# danach geändert\n")
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(zr.returncode == 0 and "seit dem Umzug geändert – bleibt" in zr.stdout
+          and "# danach geändert" in lies(heim, SD + "/alpe.service.d/kde.conf"),
+          "F1.7: eine nach dem Umzug geänderte kde.conf entfernt der Rückweg nicht", zr.stdout)
+
+    # Drop-in nach dem Sichern geändert → nicht entfernt, angehalten; Ordner-Verweis auf einen .wants-Ordner → wartet
+    heim, sich = baum("kde")
+    lauf(heim, "KDE", extra={"ALPE_UMZUG_WURZEL": leer_wurzel})
+    baeume.datei(heim, SD + "/dms.service.d/thema.conf", "[Service]\nEnvironment=GEAENDERT=1\n")
+    r = lauf(heim, "KDE")
+    check(r.returncode == 1 and "nicht unverändert im Archiv" in r.stdout
+          and os.path.isfile(os.path.join(heim, SD, "dms.service.d/thema.conf")),
+          "F1.7: ein nach dem Sichern geänderter Drop-in wird nicht entfernt (angehalten)", r.stdout)
+    heim, sich = baum("kde")
+    os.rename(os.path.join(heim, SD, "graphical-session.target.wants"), os.path.join(heim, "dotfiles-wants"))
+    baeume.verweis(heim, SD + "/graphical-session.target.wants", os.path.join(heim, "dotfiles-wants"))
+    st_z = baeume.stand(heim, ["dotfiles-wants", SD + "/dms.service.d"])
+    r = lauf(heim, "KDE")
+    check(r.returncode == 4 and juengstes(heim)["schritte"].get("dienste", {}).get("wartet_auf") == "Verweis"
+          and baeume.unterschiede(st_z, baeume.stand(heim, ["dotfiles-wants", SD + "/dms.service.d"])) == [],
+          "F1.7: .wants-Ordner als Verweis – Schritt «Dienste» wartet, nichts geändert", r.stdout)
+
+    # --jetzt: nur an einem Terminal (Pseudo-Terminal) und nach Rückfrage – «n»: kein systemctl; «j»: daemon-reload,
+    # stop dms.service, start alpe.service über die Attrappe, in dieser Reihenfolge
+    def lauf_pty(heim, antwort, *args):
+        baeume.heim_pruefen(heim)
+        zusatz = dict(attrappen)
+        zusatz.update({"ALPE_UMZUG_NUR_TEMP": "1", "ALPE_UMZUG_WURZEL": wurzel,
+                       "XDG_DATA_DIRS": os.path.join(wurzel, "usr", "share"),
+                       "ATTRAPPE_KREADCONFIG6_AUSGABE": "org.alpe.desktop"})
+        env = baeume.umgebung(heim, "KDE", pfad_vorne=[fallen], extra=zusatz)
+        master, slave = os.openpty()
+        p = subprocess.Popen([sys.executable, "-I", UMZUG] + list(args), stdin=slave, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, text=True, env=env, cwd=heim)
+        os.close(slave)
+        os.write(master, antwort.encode() + b"\n")
+        out, err = p.communicate(timeout=180)
+        os.close(master)
+        return p.returncode, out + err
+    for antwort, erwartet in (("n", []), ("j", ["systemctl --user daemon-reload", "systemctl --user stop dms.service",
+                                                 "systemctl --user start alpe.service"])):
+        heim, sich = baum("kde")
+        vorher_a = open(attrappen_protokoll, encoding="utf-8").read()
+        rc, aus = lauf_pty(heim, antwort, "--jetzt")
+        aufrufe = [a for a in attrappen_seit(vorher_a) if a.startswith("systemctl")]
+        check(rc == 0 and "Jetzt umschalten?" in aus and aufrufe == erwartet
+              and juengstes(heim)["schritte"]["dienste"]["status"] == "fertig",
+              "F1.7: --jetzt am (Pseudo-)Terminal, Antwort «%s» – %s" % (
+                  antwort, "nichts umgeschaltet" if not erwartet else "daemon-reload, stop dms.service, start alpe.service"),
+              aus[-600:] + str(aufrufe))
+
     # Nr. 153 (8): Schritt 4 fertig bzw. «nur Dateien», settings.json danach gelöscht → --nur-dateien rc 0, kopiert
     # nichts, meldet «Umzug schon erfolgt – Alpe startet mit Werkseinstellungen»
     neu_settings = ".config/alpe/settings.json"
@@ -2323,15 +2477,20 @@ try:
     # plasmashellrc, kscreenlockerrc) und den Greeter; jede andere Attrappe (systemctl, busctl, qdbus6, Pakete …) bleibt
     # unberührt
     neue_aufrufe = open(attrappen_protokoll, encoding="utf-8").read()[len(attrappen_vorher):].splitlines()
+    # F1.7: systemctl nur im einen Lauf mit --jetzt und der Antwort «j» – genau diese drei Aufrufe, je einmal
+    jetzt = ["systemctl --user daemon-reload", "systemctl --user stop dms.service", "systemctl --user start alpe.service"]
+    systemctl_ok = [a for a in neue_aufrufe if a.startswith("systemctl")] == jetzt
+    neue_aufrufe = [a for a in neue_aufrufe if not a.startswith("systemctl")]
     fremd = [a for a in neue_aufrufe if not (
         (a.startswith("kreadconfig6 --file ") and a.split()[2] in ("plasmashellrc", "kscreenlockerrc"))
         or a.startswith("kscreenlocker_greet --testing --shell org.alpe.desktop")
         or (a.startswith("kwriteconfig6 --file ") and a.split()[2] in ("plasmashellrc", "kscreenlockerrc")))]
     check(not os.path.exists(fallen_protokoll) and open(attrappen_protokoll, encoding="utf-8").read().startswith(attrappen_vorher)
-          and not fremd,
-          "F1.1–F1.5: kein fremdes Programm aufgerufen (keine Falle – auch kein sudo, pacman, paru, dnf –), Attrappen nur "
-          "kreadconfig6, kwriteconfig6 (plasmashellrc, kscreenlockerrc) und der Greeter (%d Aufrufe)" % len(neue_aufrufe),
-          open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")
+          and not fremd and systemctl_ok,
+          "F1.1–F1.7: kein fremdes Programm aufgerufen (keine Falle – auch kein sudo, pacman, paru, dnf –), Attrappen nur "
+          "kreadconfig6, kwriteconfig6 (plasmashellrc, kscreenlockerrc), der Greeter und systemctl nur dreimal im Lauf "
+          "mit --jetzt und «j» (%d Aufrufe)" % len(neue_aufrufe),
+          (open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "") + str(fremd))
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
     for h in heime:
