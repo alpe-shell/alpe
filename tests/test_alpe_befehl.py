@@ -283,6 +283,8 @@ try:
         handle.write("import os, sys, time\nleer = 'stdin-leer' if sys.stdin.read() == '' else 'stdin-belegt'\n"
                      "open(%r, 'a').write('umzug ' + ' '.join(sys.argv[1:]) + ' ' + leer + '\\n')\n"
                      "time.sleep(float(os.environ.get('ATTRAPPE_UMZUG_SCHLAF', '0')))\n"
+                     "if os.environ.get('ATTRAPPE_UMZUG_TEXT'):\n"
+                     "    print(os.environ['ATTRAPPE_UMZUG_TEXT'])\n"
                      "if os.environ.get('ATTRAPPE_UMZUG_ANLEGEN'):\n"
                      "    open(%r, 'w').write('{}\\n')\n"
                      "sys.exit(int(os.environ.get('ATTRAPPE_UMZUG_RC', '0')))\n" % (liste, neue_settings))
@@ -307,13 +309,46 @@ try:
           and not any("alpe-dienst" in a for a in aufrufe),
           "start: Umzug über der Zeitgrenze (ALPE_UMZUG_ZEITGRENZE) → abgebrochen, eigene Meldung, rc 78, kein run",
           [rc, aufrufe, stdout])
-    # eine Zeitgrenze über 80 s (ab 90 s bräche systemd ab) gilt nicht – es bleibt bei 60 s; der Lauf geht durch
+    # eine Zeitgrenze ausserhalb von 1 bis 45 s gilt nicht – es bleibt bei 30 s (Plan 0.8 Nr. 153 (10)); der Lauf geht durch
     pid, rc, stdout, aufrufe = start("--session", skript_pfad=os.path.join(baum_start, "tools", "alpe"),
                                      ATTRAPPE_UMZUG_ANLEGEN="1", ALPE_UMZUG_ZEITGRENZE="300")
     check(rc == 0 and aufrufe[:1] == ["umzug --nur-dateien stdin-leer"],
-          "start: ALPE_UMZUG_ZEITGRENZE=300 wird verworfen (Vorgabe 60 s), der Start geht durch", [rc, aufrufe, stdout])
+          "start: ALPE_UMZUG_ZEITGRENZE=300 wird verworfen, der Start geht durch", [rc, aufrufe, stdout])
     if os.path.exists(neue_settings):
         os.remove(neue_settings)
+    # Die wirksame Grenze, trennend über eine Attrappe für timeout (ALPE_TIMEOUT, C-d zu F1.3b): sie hält die Argumente
+    # fest und endet mit ATTRAPPE_TIMEOUT_RC, ohne den Umzug zu starten
+    attrappe_timeout = os.path.join(stubs, "timeout")
+    skript(attrappe_timeout, 'echo "timeout $1 $2 $3" >> "%s"\nexit "${ATTRAPPE_TIMEOUT_RC:-0}"\n' % liste)
+    for wert, erwartet in ((None, "30"), ("300", "30"), ("abc", "30"), ("0", "30"), ("46", "30"), ("45", "45"),
+                           ("1", "1"), ("", "30")):
+        zusatz = {"ALPE_TIMEOUT": attrappe_timeout}
+        if wert is not None:
+            zusatz["ALPE_UMZUG_ZEITGRENZE"] = wert
+        pid, rc, stdout, aufrufe = start("--session", skript_pfad=os.path.join(baum_start, "tools", "alpe"), **zusatz)
+        check(aufrufe[:1] == ["timeout -k 5 %s" % erwartet] and rc == 78,
+              "start: ALPE_UMZUG_ZEITGRENZE=%r → timeout -k 5 %s (Vorgabe 30 s, zulässig 1 bis 45 s; Nr. 153 (10))"
+              % (wert, erwartet), [rc, aufrufe, stdout])
+    for code in ("124", "137"):
+        pid, rc, stdout, aufrufe = start("--session", skript_pfad=os.path.join(baum_start, "tools", "alpe"),
+                                         ALPE_TIMEOUT=attrappe_timeout, ATTRAPPE_TIMEOUT_RC=code)
+        check(rc == 78 and "länger als 30 s" in stdout and not any("alpe-dienst" in a for a in aufrufe),
+              "start: timeout endet mit %s (%s) → eigene Meldung «länger als 30 s», rc 78, kein run"
+              % (code, "TERM" if code == "124" else "KILL nach 5 s"), [rc, aufrufe, stdout])
+    # Nr. 153 (8): «Umzug schon erfolgt» (rc 0, settings.json fehlt) → Alpe startet mit Werkseinstellungen
+    pid, rc, stdout, aufrufe = start("--session", skript_pfad=os.path.join(baum_start, "tools", "alpe"),
+                                     ATTRAPPE_UMZUG_TEXT="alpe umzug --nur-dateien: Umzug schon erfolgt – Alpe startet mit "
+                                                         "Werkseinstellungen (Testfall)")
+    check(rc == 0 and aufrufe == ["umzug --nur-dateien stdin-leer", "alpe-dienst shell-path",
+                                  "alpe-dienst pid=%d -c /srv/alpe/shell run --session" % pid]
+          and "Umzug schon erfolgt" in stdout and "startet mit Werkseinstellungen (Umzug schon erfolgt)" in stdout
+          and not os.path.exists(neue_settings),
+          "start: Umzug meldet «Umzug schon erfolgt» (rc 0, settings.json fehlt) → Start mit Werkseinstellungen "
+          "(Nr. 153 (8)); die Meldung des Umzugs steht in der Ausgabe", [rc, aufrufe, stdout])
+    pid, rc, stdout, aufrufe = start("--session", skript_pfad=os.path.join(baum_start, "tools", "alpe"),
+                                     ATTRAPPE_UMZUG_TEXT="anderer Text")
+    check(rc == 78 and "fehlt nach dem Umzug" in stdout,
+          "start: rc 0 ohne settings.json und ohne die Meldung «Umzug schon erfolgt» → weiter rc 78", [rc, aufrufe, stdout])
     # Mit settings.json von 1.1 startet es trotz der Datei von 1.0
     with open(neue_settings, "w", encoding="utf-8") as handle:
         handle.write(gerettet if gerettet is not None else "{}\n")
@@ -350,9 +385,35 @@ try:
     aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", ALPE_PACMAN=os.path.join(tmp, "kein-pacman"),
                           ALPE_RPM=os.path.join(stubs, "rpm"), ATTRAPPE_RPM_ALT="dms dgop")
     check("Pakete von Alpe 1.0 noch installiert: dms dgop" in aus.stdout and "dnf remove --assumeno dms dgop" in aus.stdout
-          and [a for a in aufrufe if a.startswith("rpm")] == ["rpm -q dms", "rpm -q dms-shell", "rpm -q dms-cli", "rpm -q dgop"],
-          "doctor dienst: Pakete von 1.0 unter Fedora (rpm) nach 7.2 Schritt 9", [aus.stdout, aufrufe])
+          and [a for a in aufrufe if a.startswith("rpm")] == ["rpm -q dms", "rpm -q dms-cli", "rpm -q dgop"],
+          "doctor dienst: Pakete von 1.0 unter Fedora (rpm) nach 7.2 Schritt 9 – dms, dms-cli, dgop, kein dms-shell "
+          "(Plan 0.8 Nr. 153)", [aus.stdout, aufrufe])
     # alpe-namen-ausnahme: umzug-ende
+    # «alpe doctor sport» (Auftrag vom 05.12.2026, 0.2): Nutzerkopie zuerst, sonst das Plugin des Pakets (hier eines
+    # eigenen Baums mit einer Attrappe für «sport selftest»); erst wenn beides fehlt: «Sport-Plugin fehlt»
+    baum_sport = os.path.join(tmp, "baum-sport")
+    os.makedirs(os.path.join(baum_sport, "tools"))
+    shutil.copy2(ALPE, os.path.join(baum_sport, "tools", "alpe"))
+    alpe_sport = os.path.join(baum_sport, "tools", "alpe")
+    aus, aufrufe = alpe("doctor", "sport", skript_pfad=alpe_sport)
+    check("Sport-Plugin fehlt" in aus.stdout, "doctor sport: weder Nutzerkopie noch Plugin des Pakets → «Sport-Plugin "
+          "fehlt»", aus.stdout)
+    os.makedirs(os.path.join(baum_sport, "plugins", "alpeSport"))
+    skript(os.path.join(baum_sport, "plugins", "alpeSport", "sport"), 'echo "Paket: $*"\nexit 0\n')
+    aus, aufrufe = alpe("doctor", "sport", skript_pfad=alpe_sport)
+    check("Sport-Plugin fehlt" not in aus.stdout and "Sport: alle Quellen erreichbar (%s)"
+          % os.path.join(baum_sport, "plugins", "alpeSport", "sport") in aus.stdout and "Paket: selftest --text" in aus.stdout,
+          "doctor sport: Nutzerkopie beiseitegelegt, das Paket liefert das Plugin → keine Warnung «Sport-Plugin fehlt», "
+          "der Selbsttest des Pakets läuft", aus.stdout)
+    nutzer_sport = os.path.join(heim, ".config", "alpe", "plugins", "alpeSport")
+    os.makedirs(nutzer_sport, exist_ok=True)
+    skript(os.path.join(nutzer_sport, "sport"), 'echo "Nutzerkopie: $*"\nexit 1\n')
+    aus, aufrufe = alpe("doctor", "sport", skript_pfad=alpe_sport)
+    check("Sport: nicht alle Quellen erreichbar (%s)" % os.path.join(nutzer_sport, "sport") in aus.stdout
+          and "Nutzerkopie: selftest --text" in aus.stdout,
+          "doctor sport: eine Nutzerkopie geht vor (sie gälte), ihr Ergebnis wird gemeldet", aus.stdout)
+    shutil.rmtree(nutzer_sport)
+
     # Muster für «Shell läuft ausserhalb der Unit» trifft die Befehlszeile von «alpe start» (Nachbesserung 1)
     muster = re.search(r"\"\$PGREP\" -u \"\$USER\" -f '([^']+)'", text).group(1)
     check(re.search(muster, "/usr/bin/alpe-dienst -c /usr/share/alpe/shell run --session")

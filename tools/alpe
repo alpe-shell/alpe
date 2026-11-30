@@ -3,8 +3,9 @@
 # (alpe-dienst aus dem Paket, im Entwicklungsmodus der eigene Bau), etwa «alpe ipc call …».
 #
 #   alpe version [--short]  Alpe, Shell-Stand, Hintergrunddienst (--short: eine Zeile, für fastfetch)
-#   alpe doctor [dienst|pakete] prüft die Einrichtung und nennt, was fehlt (dienst: nur Dienst, Version,
-#                           Alpe 1.0; pakete: nur Symbolthemen kora und breeze und ihre Herkunft)
+#   alpe doctor [dienst|pakete|sport] prüft die Einrichtung und nennt, was fehlt (dienst: nur Dienst, Version,
+#                           Alpe 1.0; pakete: nur Symbolthemen kora und breeze und ihre Herkunft; sport: nur das
+#                           Sport-Plugin, Nutzerkopie vor dem des Pakets)
 #   alpe ram                Speicher und Rechenzeit der Shell (RSS, PSS, privat)
 #   alpe fastfetch          fastfetch mit Alpe-Logo und Version (immer aktuell)
 #   alpe kopfleiste [MODUS] Proton VPN: Kopfleiste schlank|weg|aus|status
@@ -45,6 +46,7 @@ MAKE="${ALPE_MAKE:-make}"
 GIT="${ALPE_GIT:-git}"
 PARU="${ALPE_PARU:-paru}"
 SUDO="${ALPE_SUDO:-sudo}"
+TIMEOUT="${ALPE_TIMEOUT:-timeout}"
 
 say() { printf '%s\n' "$*"; }
 ok() { printf '  \033[32m✓\033[0m %s\n' "$*"; }
@@ -152,14 +154,14 @@ doctor_dienst() {
     # Alpe 1.0 (bis Umzug-Ende): Unit und Pakete von 1.0 nur abfragen (E4.18)
     # alpe-namen-ausnahme: umzug-ende – Unit und Pakete von 1.0
     "$SYSTEMCTL" --user is-active --quiet dms.service 2>/dev/null && warn "Alpe 1.0 läuft noch (dms.service) – zuerst alpe umzug"
-    # Pakete von 1.0 wie Plan 7.2 Schritt 9: Arch dux-shell und dux-gop, Fedora dms, dms-shell, dms-cli, dgop; nur
-    # abfragen, zum Entfernen erst zeigen lassen (Nachbesserung 1)
+    # Pakete von 1.0 wie Plan 7.2 Schritt 9: Arch dux-shell und dux-gop, Fedora dms, dms-cli, dgop (kein dms-shell, Plan
+    # 0.8 Nr. 153); nur abfragen, zum Entfernen erst zeigen lassen (Nachbesserung 1)
     local alt_pakete=() p
     if command -v "$PACMAN" >/dev/null 2>&1; then
         for p in dux-shell dux-gop; do "$PACMAN" -Q "$p" >/dev/null 2>&1 && alt_pakete+=("$p"); done
         [ "${#alt_pakete[@]}" -gt 0 ] && warn "Pakete von Alpe 1.0 noch installiert: ${alt_pakete[*]} – nach dem Umzug zuerst zeigen: pacman -Rs --print ${alt_pakete[*]}, dann selbst: sudo pacman -Rns ${alt_pakete[*]}"
     elif command -v "$RPM" >/dev/null 2>&1; then
-        for p in dms dms-shell dms-cli dgop; do "$RPM" -q "$p" >/dev/null 2>&1 && alt_pakete+=("$p"); done
+        for p in dms dms-cli dgop; do "$RPM" -q "$p" >/dev/null 2>&1 && alt_pakete+=("$p"); done
         [ "${#alt_pakete[@]}" -gt 0 ] && warn "Pakete von Alpe 1.0 noch installiert: ${alt_pakete[*]} – nach dem Umzug zuerst zeigen: dnf remove --assumeno ${alt_pakete[*]}, dann selbst: sudo dnf remove ${alt_pakete[*]}"
     fi
     # alpe-namen-ausnahme: umzug-ende
@@ -249,6 +251,20 @@ doctor_pakete() {
     fi
 }
 
+# Teil «Sport» von doctor (allein als «alpe doctor sport»): die Nutzerkopie zuerst (sie gälte), sonst das Plugin des
+# Pakets bzw. des Repositorys – nach dem Beiseitelegen der Nutzerkopie im Umzug liefert es das Paket, dann gibt es keine
+# Warnung «Sport-Plugin fehlt» mehr (Auftrag vom 05.12.2026, 0.2)
+doctor_sport() {
+    local sport out
+    sport="${XDG_CONFIG_HOME:-$HOME/.config}/alpe/plugins/alpeSport/sport"
+    [ -x "$sport" ] || sport="$ALPE_DIR/plugins/alpeSport/sport"
+    if [ -x "$sport" ]; then
+        if out="$("$TIMEOUT" 60 "$sport" selftest --text 2>&1)"; then ok "Sport: alle Quellen erreichbar ($sport)"
+        else warn "Sport: nicht alle Quellen erreichbar ($sport)"; fi
+        printf '%s\n' "$out" | sed 's/^/      /'
+    else warn "Sport-Plugin fehlt – alpe einrichten"; fi
+}
+
 cmd_doctor() {
     local v b missing
     say "Alpe $(alpe_version || echo '?') – Prüfung"
@@ -270,12 +286,7 @@ cmd_doctor() {
     say "Werkzeuge"
     for t in python3 ffmpeg git; do have "$t" && ok "$t" || warn "$t fehlt"; done
     python3 -c 'import h5py' 2>/dev/null && ok "h5py (Radar)" || warn "h5py fehlt (Radar)"
-    sport="${XDG_CONFIG_HOME:-$HOME/.config}/alpe/plugins/alpeSport/sport"
-    if [ -x "$sport" ]; then
-        if out="$(timeout 60 "$sport" selftest --text 2>&1)"; then ok "Sport: alle Quellen erreichbar"
-        else warn "Sport: nicht alle Quellen erreichbar"; fi
-        printf '%s\n' "$out" | sed 's/^/      /'
-    else warn "Sport-Plugin fehlt – alpe einrichten"; fi
+    doctor_sport
     # Alpe: Mitteilungen des Sport-Hintergrunddiensts
     have notify-send && ok "notify-send (Sport-Mitteilungen)" || ok "Sport-Mitteilungen über gdbus (notify-send fehlt, geht auch so)"
     ff="${XDG_CONFIG_HOME:-$HOME/.config}/fastfetch"
@@ -654,7 +665,7 @@ version|--version|-v) shift; cmd_version "${1:-}" ;;
 fastfetch) shift; exec python3 "$ALPE_DIR/tools/fastfetch.py" "$@" ;;
 kopfleiste) shift; exec python3 "$ALPE_DIR/tools/kopfleiste.py" "$@" ;;
 titelleisten) shift; ALPE_SHELL_DIR="$SHELL_DIR" exec python3 "$ALPE_DIR/tools/titelleisten.py" "$@" ;;
-doctor) case "${2:-}" in dienst) doctor_dienst ;; pakete) doctor_pakete ;; *) cmd_doctor ;; esac ;;
+doctor) case "${2:-}" in dienst) doctor_dienst ;; pakete) doctor_pakete ;; sport) doctor_sport ;; *) cmd_doctor ;; esac ;;
 ram) cmd_ram ;;
 update) shift; cmd_update "$@" ;;
 backup) shift; cmd_backup "${1:-}" ;;
@@ -681,21 +692,30 @@ start)
     # alpe-namen-ausnahme: umzug-ende
     if [ ! -f "$konf/alpe/settings.json" ] && [ -f "$alt_einstellungen" ]; then
         if [ -f "$ALPE_DIR/tools/umzug.py" ]; then
-            # F1.3a (Plan 7.10): ohne Terminal (stdin leer), mit Zeitgrenze unter TimeoutStartSec=90s der Unit (Werte über
-            # 80 s gelten nicht), KILL 5 s nach TERM, danach nochmals prüfen
-            grenze="${ALPE_UMZUG_ZEITGRENZE:-60}"
-            [[ $grenze =~ ^[0-9]+$ ]] && [ "$grenze" -ge 1 ] && [ "$grenze" -le 80 ] || grenze=60
-            timeout -k 5 "$grenze" python3 "$ALPE_DIR/tools/umzug.py" --nur-dateien </dev/null
+            # F1.3a (Plan 7.10): ohne Terminal (stdin leer), mit Zeitgrenze unter TimeoutStartSec=90s der Unit, KILL 5 s
+            # nach TERM, danach nochmals prüfen. Plan 0.8 Nr. 153 (10): Vorgabe 30 s, zulässig 1 bis 45 s (sonst 30 s),
+            # damit bis READY=1 genug für den Start der Shell bleibt
+            grenze="${ALPE_UMZUG_ZEITGRENZE:-30}"
+            [[ $grenze =~ ^[0-9]+$ ]] && [ "$grenze" -ge 1 ] && [ "$grenze" -le 45 ] || grenze=30
+            # die Ausgabe wird gezeigt und gelesen: Nr. 153 (8) – «Umzug schon erfolgt» ohne settings.json startet trotzdem
+            umzug_aus="$("$TIMEOUT" -k 5 "$grenze" python3 "$ALPE_DIR/tools/umzug.py" --nur-dateien </dev/null)"
             umzug_rc=$?
+            [ -n "$umzug_aus" ] && printf '%s\n' "$umzug_aus"
             if [ "$umzug_rc" = 124 ] || [ "$umzug_rc" = 137 ]; then
                 say "alpe start: Umzug der Einstellungen von 1.0 brauchte länger als $grenze s und wurde abgebrochen – alpe umzug"
                 exit 78
             elif [ "$umzug_rc" != 0 ]; then
-                say "alpe start: Umzug der Einstellungen von 1.0 gescheitert – alpe umzug"
+                say "alpe start: Umzug der Einstellungen von 1.0 gescheitert (Meldung oben) – alpe umzug"
                 exit 78
             fi
-            [ -f "$konf/alpe/settings.json" ] \
-                || { say "alpe start: ~/.config/alpe/settings.json fehlt nach dem Umzug der Einstellungen – alpe umzug"; exit 78; }
+            if [ ! -f "$konf/alpe/settings.json" ]; then
+                if [[ $umzug_aus == *"Umzug schon erfolgt – Alpe startet mit Werkseinstellungen"* ]]; then
+                    say "alpe start: Alpe startet mit Werkseinstellungen (Umzug schon erfolgt)"
+                else
+                    say "alpe start: ~/.config/alpe/settings.json fehlt nach dem Umzug der Einstellungen – alpe umzug"
+                    exit 78
+                fi
+            fi
         else
             say "alpe start: Die Einstellungen von Alpe 1.0 sind noch nicht übernommen – zuerst «alpe umzug». Alpe 1.1 startet bis dahin nicht."
             exit 78
