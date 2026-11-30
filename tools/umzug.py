@@ -1079,17 +1079,36 @@ def wireplumber_befund():
             (True, True): "beide"}[(os.path.lexists(alt), os.path.lexists(neu))]
 
 
-def _im_archiv(archiv, name, sha):
-    """Liegt NAME mit dem Inhalt SHA (sha256) im Archiv?"""
+def _im_archiv(archiv, pfad):
+    """Liegt PFAD unverändert im Archiv – eine Datei mit gleichem Inhalt (sha256), ein Verweis mit gleichem Ziel (A3)?"""
+    name = rel(pfad)
     try:
         with tarfile.open(archiv, "r:gz") as tar:
             m = tar.getmember(name)
-            if not m.isfile():
+            if os.path.islink(pfad):
+                return m.issym() and m.linkname == os.readlink(pfad)
+            if not m.isfile() or not os.path.isfile(pfad):
                 return False
             with tar.extractfile(m) as handle:
-                return hashlib.sha256(handle.read()).hexdigest() == sha
+                return hashlib.sha256(handle.read()).hexdigest() == _sha256(pfad)
     except (KeyError, OSError, tarfile.TarError, EOFError):
         return False
+
+
+def _umbenennen_ohne_ueberschreiben(quelle, ziel):
+    """QUELLE nach ZIEL im selben Ordner, nie über eine vorhandene Datei (Hinweis 4 der Prüfung zu F1.4): erst ein
+    zweiter Name (os.link, scheitert, wenn ZIEL schon da ist), dann den alten entfernen. Ist ZIEL schon ein zweiter Name
+    derselben Datei (Abbruch dazwischen), wird nur der alte entfernt. True = umbenannt, False = ZIEL ist eine andere Datei."""
+    try:
+        os.link(quelle, ziel, follow_symlinks=False)
+    except FileExistsError:
+        a, b = os.lstat(quelle), os.lstat(ziel)
+        if (a.st_dev, a.st_ino) != (b.st_dev, b.st_ino):
+            return False
+    abbruchstelle("zwischen Verknüpfen und Entfernen von %s" % os.path.basename(quelle))
+    os.remove(quelle)
+    ordner_sync(os.path.dirname(ziel))
+    return True
 
 
 def wireplumber_probe():
@@ -1113,17 +1132,20 @@ def wireplumber_aus(ctx, eintrag):
         schreibe_protokoll(ordner, protokoll)
     if plan["status"] != "geplant":
         return
-    if plan["fall"] == "nur_alt":
-        if os.path.lexists(alt) and not os.path.lexists(neu):
-            os.rename(alt, neu)
-            ordner_sync(o)
+    if plan["fall"] == "nur_alt" and os.path.lexists(alt):
+        if _umbenennen_ohne_ueberschreiben(alt, neu):
             abbruchstelle("nach dem Umbenennen von %s" % WP_ALT)
+            print("    WirePlumber: %s → %s" % (WP_ALT, WP_NEU))
+        else:
+            # die neue entstand inzwischen (1.1 schrieb sie): jetzt der Fall «beide», nichts überschrieben
+            plan["fall"] = "beide"
+            schreibe_protokoll(ordner, protokoll)
+    elif plan["fall"] == "nur_alt":
         print("    WirePlumber: %s → %s" % (WP_ALT, WP_NEU))
-    elif plan["fall"] == "beide":
+    if plan["fall"] == "beide":
         if os.path.lexists(alt):
             if "sicherung" not in plan:
-                if os.path.isfile(alt) and not os.path.islink(alt) and _im_archiv(
-                        os.path.join(ordner, "sicherung.tar.gz"), rel(alt), _sha256(alt)):
+                if _im_archiv(os.path.join(ordner, "sicherung.tar.gz"), alt):
                     plan["sicherung"] = "archiv"
                 else:
                     ziel = alt + ".vor-umzug"
@@ -1146,15 +1168,15 @@ def wireplumber_zurueck(ctx, eintrag):
     Sicherung zurück und die neue geht weg – vorher als 51-alpe-audio-aliases.conf.vor-umzug gesichert (bleibt, 7.7)."""
     plan = eintrag.get("wireplumber") or {}
     o, alt, neu = wp_pfade()
-    if plan.get("fall") == "nur_alt":
-        if os.path.lexists(neu) and not os.path.lexists(alt):
-            os.rename(neu, alt)
-            ordner_sync(o)
-            abbruchstelle("nach dem Zurückbenennen von %s" % WP_NEU)
-            print("    WirePlumber: %s → %s (aktueller Stand)" % (WP_NEU, WP_ALT))
-        elif os.path.lexists(neu) and os.path.lexists(alt):
-            print("    WirePlumber: %s und %s liegen beide da (1.0 schrieb nach dem Umzug neu) – nichts umbenannt; eine "
-                  "davon von Hand entfernen" % (WP_ALT, WP_NEU))
+    if plan.get("fall") in ("nur_alt", "keine"):
+        # A2: auch im Fall «keine» – eine nach dem Umzug von 1.1 angelegte neue Datei kommt unter den alten Namen (7.7)
+        if os.path.lexists(neu):
+            if _umbenennen_ohne_ueberschreiben(neu, alt):
+                abbruchstelle("nach dem Zurückbenennen von %s" % WP_NEU)
+                print("    WirePlumber: %s → %s (aktueller Stand)" % (WP_NEU, WP_ALT))
+            else:
+                print("    WirePlumber: %s und %s liegen beide da (1.0 schrieb nach dem Umzug neu) – nichts umbenannt; "
+                      "eine davon von Hand entfernen" % (WP_ALT, WP_NEU))
     elif plan.get("fall") == "beide" and plan.get("sicherung"):
         if not os.path.lexists(alt):
             if plan["sicherung"] == "archiv":

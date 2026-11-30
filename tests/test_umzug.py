@@ -1761,10 +1761,13 @@ try:
                       "beide": lambda: wp_da(heim) == [WA] and lies(heim, WA) == alt_inhalt
                       and lies(heim, WN + ".vor-umzug") == INHALT_NEU,
                       "keine": lambda: wp_da(heim) == []}[fall]()
+        was = {"nur_alt": "Rückweg benennt die Datei zurück auf den alten Namen",
+               "nur_neu": "Rückweg lässt die schon vorher neue Datei stehen",
+               "beide": "Rückweg holt die alte aus der Sicherung, sichert die neue als *.vor-umzug und entfernt sie",
+               "keine": "Rückweg lässt den Ordner ohne Datei"}[fall]
         check(zr.returncode == 0 and zurueck_ok and rest == []
               and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
-              "F1.4, Fall «%s»: Rückweg stellt den alten Namen her (im Fall «beide» die alte aus der Sicherung, die neue "
-              "als *.vor-umzug gesichert und weg), höchstens eine Datei; Baum wie vorher, Sicherungen bytegleich" % fall,
+              "F1.4, Fall «%s»: %s; höchstens eine Datei, Baum wie vorher, Sicherungen bytegleich" % (fall, was),
               zr.stdout + str(rest) + str(wp_da(heim)))
 
     # Rückweg im aktuellen Stand: Gerätenamen, die 1.1 nach dem Umzug vergeben hat, bleiben (Plan 7.7)
@@ -1774,6 +1777,95 @@ try:
     zr = lauf(heim, "Hyprland", "--zurueck")
     check(zr.returncode == 0 and wp_da(heim) == [WA] and "nach dem Umzug" in lies(heim, WA),
           "F1.4: Rückweg benennt im aktuellen Stand zurück – nach dem Umzug vergebene Gerätenamen bleiben", zr.stdout)
+
+    # A2 zu F1.4: Fall «keine», nach dem Umzug legt 1.1 die neue Datei an – der Rückweg benennt sie auf den alten Namen
+    heim, sich = wp_baum("keine")
+    lauf(heim, "KDE")
+    baeume.datei(heim, WN, "-- Gerätename von 1.1 (Testbaum)\n")
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(zr.returncode == 0 and wp_da(heim) == [WA] and "von 1.1" in lies(heim, WA),
+          "A2: Fall «keine», nach dem Umzug von 1.1 angelegt – der Rückweg benennt sie auf den alten Namen (Plan 7.7)",
+          zr.stdout)
+    # Wahl (3): Fall «nur_alt», 1.0 schrieb die alte nach dem Umzug neu – der Rückweg benennt nichts um, nennt beide
+    heim, sich = wp_baum("nur_alt")
+    lauf(heim, "KDE")
+    baeume.datei(heim, WA, "-- von 1.0 nach dem Umzug neu geschrieben (Testbaum)\n")
+    vorher_beide = {n: lies(heim, n) for n in (WA, WN)}
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(zr.returncode == 0 and "liegen beide da" in zr.stdout and wp_da(heim) == [WA, WN]
+          and {n: lies(heim, n) for n in (WA, WN)} == vorher_beide,
+          "Wahl (3) zu F1.4: liegen beim Rückweg beide da, benennt er nichts um, nennt beide, ändert keine (rc 0)", zr.stdout)
+    # A3: Fall «beide», die alte Datei ist ein Verweis – gleich im Archiv, also über das Archiv; der Rückweg legt den
+    # Verweis als Verweis zurück
+    heim, sich = baum("hyprland")
+    baeume.datei(heim, "dotfiles-wp/51-dms-audio-aliases.conf", "-- Dotfiles (Testbaum)\n")
+    os.remove(os.path.join(heim, WA))
+    baeume.verweis(heim, WA, os.path.join(heim, "dotfiles-wp/51-dms-audio-aliases.conf"))
+    baeume.datei(heim, WN, INHALT_NEU)
+    st0 = baeume.stand(heim)
+    lauf(heim, "Hyprland")
+    wp = juengstes(heim)["schritte"]["dateien"].get("wireplumber") or {}
+    weg = wp_da(heim) == [WN]
+    zr = lauf(heim, "Hyprland", "--zurueck")
+    check(weg and wp.get("sicherung") == "archiv" and zr.returncode == 0 and os.path.islink(os.path.join(heim, WA))
+          and os.readlink(os.path.join(heim, WA)) == os.path.join(heim, "dotfiles-wp/51-dms-audio-aliases.conf")
+          and nach_rueckweg(st0, heim) == [],
+          "A3: alte Datei als Verweis im Fall «beide» – über das Archiv (gleicher linkname), der Rückweg legt den Verweis "
+          "als Verweis zurück; Baum wie vorher", zr.stdout + str(wp) + str(nach_rueckweg(st0, heim)))
+
+    # A1: Fall «beide», die alte weicht vom Archiv ab (nach Schritt 2 geändert) → vorher *.vor-umzug daneben; Abbruch an
+    # jeder Stelle; eine schon vorhandene, abweichende *.vor-umzug hält den Schritt an; Rückweg über *.vor-umzug
+    leer_wurzel = os.path.join(tmp, "wurzel-leer")
+    os.makedirs(leer_wurzel, exist_ok=True)
+
+    def wp_abweichend(art="kde"):
+        heim, sich = wp_baum("beide", art)
+        lauf(heim, "KDE", extra={"ALPE_UMZUG_WURZEL": leer_wurzel})       # hält bei Schritt 3, Archiv mit der alten
+        baeume.datei(heim, WA, "-- nach dem Sichern geändert (Testbaum)\n")
+        return heim, sich
+    heim, sich = wp_abweichend()
+    st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+    r = lauf(heim, "KDE")
+    wp = juengstes(heim)["schritte"]["dateien"].get("wireplumber") or {}
+    vor = WA + ".vor-umzug"
+    zr = lauf(heim, "KDE", "--zurueck")
+    rest = [u for u in nach_rueckweg(st0, heim) if u not in ("neu: " + vor, "geändert (Inode): " + WA)]
+    check(r.returncode == 0 and wp.get("sicherung") == vor and zr.returncode == 0 and wp_da(heim) == [WA]
+          and lies(heim, WA) == "-- nach dem Sichern geändert (Testbaum)\n" and lies(heim, vor) == lies(heim, WA)
+          and rest == [] and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+          "A1: alte Datei weicht vom Archiv ab – vorher als *.vor-umzug gesichert, dann entfernt; der Rückweg holt sie "
+          "aus der *.vor-umzug zurück; Sicherungen bytegleich", r.stdout + zr.stdout + str(rest))
+    heim, sich = wp_abweichend("hyprland")
+    baeume.datei(heim, WA + ".vor-umzug", "-- eine ältere, andere Sicherung (Testbaum)\n")
+    st_v = baeume.stand(heim, [WA + ".vor-umzug"])
+    r = lauf(heim, "KDE")
+    check(r.returncode == 1 and "nichts entfernt" in r.stdout and wp_da(heim) == [WA, WN]
+          and juengstes(heim)["schritte"]["dateien"].get("status") == "fehler"
+          and baeume.unterschiede(st_v, baeume.stand(heim, [WA + ".vor-umzug"])) == [],
+          "A1: eine schon vorhandene, abweichende *.vor-umzug hält Schritt 4 an (rc 1, nichts entfernt, sie bleibt "
+          "bytegleich)", r.stdout)
+    stellen_v = 0
+    for n in range(1, 400):
+        heim, sich = wp_abweichend()
+        st_sich = baeume.stand(heim, sich)
+        ab = lauf(heim, "KDE", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode == 0:
+            break
+        if (juengstes(heim)["schritte"].get("dateien", {}).get("wireplumber") or {}).get("status") != "geplant":
+            shutil.rmtree(heim, ignore_errors=True)
+            continue
+        stellen_v += 1
+        fort = lauf(heim, "KDE")
+        check(ab.returncode == 99 and fort.returncode == 0 and wp_da(heim) == [WN]
+              and lies(heim, WA + ".vor-umzug") == "-- nach dem Sichern geändert (Testbaum)\n"
+              and not [x for x in os.listdir(os.path.join(heim, WP)) if x.endswith(".neu")]
+              and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+              "A1: Weg über *.vor-umzug, Abbruch an Stelle %d: fortgesetzt, Sicherung vollständig, keine Temp-Reste" % n,
+              ab.stdout[-300:] + fort.stdout[-300:])
+        shutil.rmtree(heim, ignore_errors=True)
+    else:
+        check(False, "A1: Abbruchschleife endete nicht")
+    check(stellen_v >= 3, "A1: Abbruchstellen auf dem Weg über *.vor-umzug erzwungen: %d" % stellen_v)
 
     # Abbruch an jeder Stelle im Fall «beide» (Hinweg), dann fortgesetzt: nie ein halber Stand, Sicherungen bytegleich
     stellen_wp = 0
