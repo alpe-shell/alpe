@@ -375,6 +375,13 @@ try:
         neu_erlaubt = (".config/alpe/plugins.beiseite/%s" % plan["zeit"],) if plan.get("zeit") else ()
         if weg_erlaubt:
             ordner |= {".config/alpe/plugins", ".config/alpe/plugins.beiseite"}
+        # F1.4: WirePlumber laut Protokoll – die alte Datei weg (umbenannt bzw. entfernt), die neue da, Zeit des Ordners
+        wp = d.get("wireplumber") or {}
+        if wp.get("fall") in ("nur_alt", "beide") and wp.get("status") == "fertig":
+            weg_erlaubt += (WP + "/51-dms-audio-aliases.conf",)
+            ordner.add(WP)
+            if wp["fall"] == "nur_alt":
+                neu_erlaubt += (WP + "/51-alpe-audio-aliases.conf",)
 
         def unter(pfad, wurzeln):
             return any(pfad == w or pfad.startswith(w + "/") for w in wurzeln)
@@ -384,6 +391,7 @@ try:
                 and not (u.startswith("geändert (Änderungszeit): ") and u.split(": ", 1)[1] in ordner)]
 
     LAYOUT_NEU = ".local/state/alpe/layout.vorher.json"
+    WP = ".config/wireplumber/wireplumber.conf.d"
 
     def nach_rueckweg(st0, heim):
         """Nach dem Rückweg: wie vorher bis auf die eigenen Dateien des Umzugs und die Sicherung des Sperr-Layouts, die
@@ -392,15 +400,25 @@ try:
         # (Sicherung des Umzugs, 7.7) samt der Zeit von plugins.beiseite; nur die laut Protokoll zurückkopierten
         # Plugin-Ordner haben neue Inodes (gleicher Inhalt, gleiche Rechte und Zeiten). Die Zeit von
         # ~/.config/alpe/plugins setzt der Rückweg zurück (Nr. 153 (9)).
-        plan = juengstes(heim).get("schritte", {}).get("dateien", {}).get("plugins_beiseite") or {}
+        d4 = juengstes(heim).get("schritte", {}).get("dateien", {})
+        plan = d4.get("plugins_beiseite") or {}
         zeit = plan.get("zeit")
         neue_b = (".config/alpe/plugins.beiseite/%s" % zeit,) if zeit else ()
         kopiert = tuple(".config/alpe/plugins/%s" % o for o in plan.get("ordner", plan.get("ids", [])))
+        # F1.4, gebunden an das Protokoll: die Zeit von wireplumber.conf.d (ausserhalb von …/alpe, Nr. 153 (9)); im Fall
+        # «beide» die alte aus der Sicherung zurück (neuer Inode), die neue weg und als *.vor-umzug gesichert (Plan 7.7)
+        wp = d4.get("wireplumber") or {}
+        erlaubt = set()
+        if wp.get("fall") in ("nur_alt", "beide"):
+            erlaubt.add("geändert (Änderungszeit): " + WP)
+        if wp.get("fall") == "beide" and wp.get("sicherung"):
+            erlaubt |= {"geändert (Inode): %s/51-dms-audio-aliases.conf" % WP, "weg: %s/51-alpe-audio-aliases.conf" % WP,
+                        "neu: %s/51-alpe-audio-aliases.conf.vor-umzug" % WP}
 
         def unter(pfad, wurzeln):
             return any(pfad == w or pfad.startswith(w + "/") for w in wurzeln)
         return [u for u in baeume.unterschiede(ohne_eigene(st0), ohne_eigene(baeume.stand(heim)))
-                if u != "neu: " + LAYOUT_NEU
+                if u != "neu: " + LAYOUT_NEU and u not in erlaubt
                 and not (u.startswith("neu: ") and unter(u[5:], neue_b))
                 and not (zeit and u == "geändert (Änderungszeit): .config/alpe/plugins.beiseite")
                 and not (u.startswith("geändert (Inode): ") and unter(u.split(": ", 1)[1], kopiert))]
@@ -811,9 +829,13 @@ try:
         check(len(verweise) == 3 and all(m[n].issym() for n in verweise)
               and m[".local/bin/alpe"].linkname == os.path.join(heim, "alpe/tools/alpe"),
               "%s: Verweise als Verweise im Archiv (~/.local/bin/alpe, DankMaterialShell, wants)" % art)
+        def jetzt(n):
+            """Pfad im Baum nach dem Umzug: die WirePlumber-Datei trägt seit F1.4 den neuen Namen (gleicher Inhalt)."""
+            p = os.path.join(heim, n)
+            return p if os.path.lexists(p) else p.replace("51-dms-audio-aliases", "51-alpe-audio-aliases")
         with tarfile.open(archiv, "r:gz") as tar:
-            gleich = all(n in m and tar.extractfile(m[n]).read() == open(os.path.join(heim, n), "rb").read()
-                         and m[n].mtime == baeume.ALT_NS // 10**9 and m[n].mode == os.stat(os.path.join(heim, n)).st_mode & 0o7777
+            gleich = all(n in m and tar.extractfile(m[n]).read() == open(jetzt(n), "rb").read()
+                         and m[n].mtime == baeume.ALT_NS // 10**9 and m[n].mode == os.stat(jetzt(n)).st_mode & 0o7777
                          for n in (".config/dms/settings.json", ".local/lib/alpe/alpe",
                                    ".config/wireplumber/wireplumber.conf.d/51-dms-audio-aliases.conf"))
         p = protokoll(heim)["schritte"]["sichern"]
@@ -1680,6 +1702,143 @@ try:
           and os.listdir(os.path.join(heim, aufbau_rel)) == []
           and os.path.isdir(os.path.join(heim, ".config/alpe/plugins/alpeSport")),
           "K3: erster Lauf mit schon vorhandenem Aufbau-Ordner – exklusiv abgelehnt, nichts hineingelegt", k3.stdout + k3.stderr)
+
+    # ==== F1.4: WirePlumber (Plan 7.2 Schritt 4, 7.7; 0.8 Nr. 73) ====================================================
+    WA, WN = WP + "/51-dms-audio-aliases.conf", WP + "/51-alpe-audio-aliases.conf"
+    INHALT_NEU = "-- von 1.1 vor dem Umzug (Testbaum)\n"
+    _lies_streng = lies
+
+    def lies(heim, rel):                     # noqa: F811 – robust für Gegenproben: fehlt die Datei, None statt Absturz
+        return _lies_streng(heim, rel) if os.path.exists(os.path.join(heim, rel)) else None
+
+    def wp_baum(fall, art="kde"):
+        heim, sich = baum(art)
+        if fall == "nur_neu":
+            os.rename(os.path.join(heim, WA), os.path.join(heim, WN))
+        elif fall == "beide":
+            baeume.datei(heim, WN, INHALT_NEU)
+        elif fall == "keine":
+            os.remove(os.path.join(heim, WA))
+        return heim, sich
+
+    def wp_da(heim):
+        return [n for n in (WA, WN) if os.path.lexists(os.path.join(heim, n))]
+
+    probe_text = {"nur_alt": "51-dms-audio-aliases.conf → 51-alpe-audio-aliases.conf", "nur_neu": "schon unter dem neuen Namen",
+                  "beide": "liegen beide da", "keine": None}
+    for fall in ("nur_alt", "nur_neu", "beide", "keine"):
+        heim, sich = wp_baum(fall)
+        alt_inhalt = lies(heim, WA) if os.path.exists(os.path.join(heim, WA)) else None
+        st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+        pr = lauf(heim, "KDE", "--check")
+        gleich_probe = baeume.unterschiede(st0, baeume.stand(heim)) == []
+        r = lauf(heim, "KDE")
+        d4 = juengstes(heim)["schritte"].get("dateien", {})
+        wp = d4.get("wireplumber") or {}
+        nachher = wp_da(heim)
+        st1 = baeume.stand(heim)
+        r2 = lauf(heim, "KDE")
+        zweiter = [u for u in baeume.unterschiede(ohne_eigene(st1), ohne_eigene(baeume.stand(heim)))]
+        erwartet = {"nur_alt": [WN], "nur_neu": [WN], "beide": [WN], "keine": []}[fall]
+        inhalt_ok = {"nur_alt": lambda: lies(heim, WN) == alt_inhalt, "nur_neu": lambda: True,
+                     "beide": lambda: lies(heim, WN) == INHALT_NEU, "keine": lambda: True}[fall]()
+        check(pr.returncode == 0 and gleich_probe and (probe_text[fall] in pr.stdout if probe_text[fall]
+                                                       else "WirePlumber" not in pr.stdout)
+              and r.returncode == 0 and wp.get("fall") == fall and wp.get("status") == "fertig" and nachher == erwartet
+              and inhalt_ok and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == []
+              and r2.returncode == 0 and zweiter == [],
+              "F1.4, Fall «%s»: Probelauf nennt es und ändert nichts; danach höchstens eine Datei (%s), Inhalt unverändert; "
+              "Sicherungen bytegleich; ein zweiter Lauf ändert nichts" % (fall, nachher), pr.stdout + r.stdout + str(zweiter))
+        if fall == "beide":
+            with tarfile.open(os.path.join(heim, U, "sicherung.tar.gz"), "r:gz") as tar:
+                im_archiv = tar.extractfile(WA).read().decode() == alt_inhalt
+            check(im_archiv and wp.get("sicherung") == "archiv",
+                  "F1.4, Fall «beide»: die alte Datei liegt mit gleichem Inhalt im Archiv, bevor sie entfernt wird", wp)
+        zr = lauf(heim, "KDE", "--zurueck")
+        rest = nach_rueckweg(st0, heim)
+        zurueck_ok = {"nur_alt": lambda: wp_da(heim) == [WA] and lies(heim, WA) == alt_inhalt,
+                      "nur_neu": lambda: wp_da(heim) == [WN],
+                      "beide": lambda: wp_da(heim) == [WA] and lies(heim, WA) == alt_inhalt
+                      and lies(heim, WN + ".vor-umzug") == INHALT_NEU,
+                      "keine": lambda: wp_da(heim) == []}[fall]()
+        check(zr.returncode == 0 and zurueck_ok and rest == []
+              and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+              "F1.4, Fall «%s»: Rückweg stellt den alten Namen her (im Fall «beide» die alte aus der Sicherung, die neue "
+              "als *.vor-umzug gesichert und weg), höchstens eine Datei; Baum wie vorher, Sicherungen bytegleich" % fall,
+              zr.stdout + str(rest) + str(wp_da(heim)))
+
+    # Rückweg im aktuellen Stand: Gerätenamen, die 1.1 nach dem Umzug vergeben hat, bleiben (Plan 7.7)
+    heim, sich = wp_baum("nur_alt", "hyprland")
+    lauf(heim, "Hyprland")
+    baeume.datei(heim, WN, "-- Gerätename von 1.1 nach dem Umzug (Testbaum)\n")
+    zr = lauf(heim, "Hyprland", "--zurueck")
+    check(zr.returncode == 0 and wp_da(heim) == [WA] and "nach dem Umzug" in lies(heim, WA),
+          "F1.4: Rückweg benennt im aktuellen Stand zurück – nach dem Umzug vergebene Gerätenamen bleiben", zr.stdout)
+
+    # Abbruch an jeder Stelle im Fall «beide» (Hinweg), dann fortgesetzt: nie ein halber Stand, Sicherungen bytegleich
+    stellen_wp = 0
+    for n in range(1, 400):
+        heim, sich = wp_baum("beide")
+        st_sich = baeume.stand(heim, sich)
+        ab = lauf(heim, "KDE", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode == 0:
+            break
+        if "51-dms-audio-aliases.conf" not in ab.stdout and "WirePlumber" not in ab.stdout \
+                and juengstes(heim)["schritte"].get("dateien", {}).get("wireplumber") is None:
+            shutil.rmtree(heim, ignore_errors=True)
+            continue
+        stellen_wp += 1
+        zwischen = wp_da(heim)
+        fort = lauf(heim, "KDE")
+        check(ab.returncode == 99 and zwischen in ([WA, WN], [WN]) and fort.returncode == 0 and wp_da(heim) == [WN]
+              and lies(heim, WN) == INHALT_NEU and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+              "F1.4, Fall «beide», Abbruch an Stelle %d: Zwischenstand %s, der nächste Lauf setzt fort, danach nur die neue; "
+              "Sicherungen bytegleich" % (n, zwischen), ab.stdout[-300:] + fort.stdout[-300:])
+        shutil.rmtree(heim, ignore_errors=True)
+    else:
+        check(False, "F1.4: Abbruchschleife «beide» endete nicht")
+    check(stellen_wp >= 3, "F1.4: Abbruchstellen im WirePlumber-Teil (Fall «beide») erzwungen: %d" % stellen_wp)
+
+    # Abbruch an jeder Stelle des Rückwegs im Fall «beide»: der nächste Rückweg setzt fort, Baum wie vorher
+    stellen_zr = 0
+    for n in range(1, 200):
+        heim, sich = wp_baum("beide", "hyprland")
+        st0 = baeume.stand(heim)
+        lauf(heim, "Hyprland")
+        ab = lauf(heim, "Hyprland", "--zurueck", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode == 0:
+            break
+        stellen_zr += 1
+        fort = lauf(heim, "Hyprland", "--zurueck")
+        rest = nach_rueckweg(st0, heim)
+        check(ab.returncode == 99 and fort.returncode == 0 and rest == [] and wp_da(heim) == [WA],
+              "F1.4, Fall «beide», Rückweg mit Abbruch an Stelle %d: fortgesetzt, Baum wie vorher, nur die alte Datei" % n,
+              ab.stdout[-300:] + fort.stdout[-300:] + str(rest))
+        shutil.rmtree(heim, ignore_errors=True)
+    else:
+        check(False, "F1.4: Abbruchschleife im Rückweg endete nicht")
+    check(stellen_zr >= 3, "F1.4: Abbruchstellen im Rückweg (Fall «beide») erzwungen: %d" % stellen_zr)
+
+    # --nur-dateien rührt WirePlumber nicht an (Nr. 152 (8)); ein Ordner-Verweis auf wireplumber.conf.d hält Schritt 4 an
+    heim, sich = wp_baum("nur_alt")
+    nd = lauf(heim, "KDE", "--nur-dateien")
+    check(nd.returncode == 0 and wp_da(heim) == [WA] and "wireplumber" not in juengstes(heim)["schritte"]["dateien"],
+          "F1.4: --nur-dateien benennt die WirePlumber-Datei nicht um", nd.stdout)
+    heim, sich = wp_baum("nur_alt", "hyprland")
+    os.rename(os.path.join(heim, WP), os.path.join(heim, "dotfiles-wp"))
+    baeume.verweis(heim, WP, os.path.join(heim, "dotfiles-wp"))
+    st_ziel = baeume.stand(heim, ["dotfiles-wp"])
+    r = lauf(heim, "Hyprland")
+    check(r.returncode == 4 and "wireplumber.conf.d ist ein Verweis" in r.stdout
+          and baeume.unterschiede(st_ziel, baeume.stand(heim, ["dotfiles-wp"])) == [],
+          "F1.4: wireplumber.conf.d als Ordner-Verweis – Schritt 4 wartet, nichts umbenannt (Nr. 153 (5))", r.stdout)
+
+    # Die Shell schreibt und liest nur noch den neuen Namen (AudioService.qml); die Ausnahme der Namensliste ist weg
+    audio = open(os.path.join(REPO, "shell/Services/AudioService.qml"), encoding="utf-8").read()
+    ausnahmen = open(os.path.join(REPO, "tools/namen-ausnahmen.txt"), encoding="utf-8").read()
+    check("51-dms-audio-aliases" not in audio and audio.count("/wireplumber/wireplumber.conf.d/51-alpe-audio-aliases.conf") == 1
+          and "51-dms-audio-aliases" not in ausnahmen,
+          "F1.4: AudioService.qml nur mit 51-alpe-audio-aliases.conf, Eintrag der Ausnahmeliste (Frist F1) entfernt")
 
     # Nr. 153 (8): Schritt 4 fertig bzw. «nur Dateien», settings.json danach gelöscht → --nur-dateien rc 0, kopiert
     # nichts, meldet «Umzug schon erfolgt – Alpe startet mit Werkseinstellungen»

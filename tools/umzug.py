@@ -225,6 +225,8 @@ def rueckweg_verweise(protokoll):
     wege |= {os.path.join(HOME, o) for o in list(d.get("ordner_neu", [])) + list(d.get("ordnerzeiten", {}))}
     if (d.get("plugins_beiseite") or {}).get("ordner") or (d.get("plugins_beiseite") or {}).get("ids"):
         wege |= {os.path.join(KONF, "alpe", "plugins"), os.path.join(KONF, "alpe", "plugins.beiseite")}
+    if (d.get("wireplumber") or {}).get("fall") in ("nur_alt", "beide"):             # F1.4
+        wege.add(os.path.join(KONF, "wireplumber", "wireplumber.conf.d"))
     return sorted({v for v in (verweis_auf_weg(w) for w in wege) if v})
 
 
@@ -832,7 +834,7 @@ def ordner_verweise():
 LAYOUT_ALT = ("alpe", "layout.vorher.json")
 
 
-def schreib_verweise(paare):
+def schreib_verweise(paare, wireplumber=False):
     """Nur lesend: Ordner-Verweise auf den Wegen, auf denen Schritt 4 schreiben würde – die Zielordner der Dateien, der
     Ort der Layout-Sicherung und, wenn Plugins beiseite müssen, ~/.config/alpe/plugins und plugins.beiseite (Nr. 153
     (5)). Durch sie schreibt der Umzug nicht; der Schritt hält mit «wartet» an."""
@@ -841,6 +843,8 @@ def schreib_verweise(paare):
         wege.add(os.path.join(STATE, LAYOUT_ALT[0]))
     if plugin_befund()[0]:
         wege |= {os.path.join(KONF, "alpe", "plugins"), os.path.join(KONF, "alpe", "plugins.beiseite")}
+    if wireplumber and wireplumber_befund() in ("nur_alt", "beide"):     # F1.4, nur im vollen Schritt 4
+        wege.add(wp_pfade()[0])
     return sorted({v for v in (verweis_auf_weg(w) for w in wege) if v})
 
 # --- Schritt 4, Plugins (F1.3b; Plan 7.2 Schritt 4, 0.8 Nr. 32, 69) -------------------------------------------------
@@ -1056,6 +1060,120 @@ def plugins_zurueck(eintrag):
         plan["status"] = "zurueckgenommen"
 
 
+# --- Schritt 4, WirePlumber (F1.4; Plan 7.2 Schritt 4, 7.7; 0.8 Nr. 73) ---------------------------------------------
+# WirePlumber liest jede Datei in wireplumber.conf.d – es liegen darum nie beide Namen dort (ausser 1.0 schreibt den alten
+# nach dem Umzug neu, solange es in der laufenden Sitzung noch läuft; dann nennt der Probelauf beide).
+
+WP_ALT, WP_NEU = "51-dms-audio-aliases.conf", "51-alpe-audio-aliases.conf"
+
+
+def wp_pfade():
+    ordner = os.path.join(KONF, "wireplumber", "wireplumber.conf.d")
+    return ordner, os.path.join(ordner, WP_ALT), os.path.join(ordner, WP_NEU)
+
+
+def wireplumber_befund():
+    """Nur lesend: «keine», «nur_alt», «nur_neu» oder «beide»."""
+    _o, alt, neu = wp_pfade()
+    return {(False, False): "keine", (True, False): "nur_alt", (False, True): "nur_neu",
+            (True, True): "beide"}[(os.path.lexists(alt), os.path.lexists(neu))]
+
+
+def _im_archiv(archiv, name, sha):
+    """Liegt NAME mit dem Inhalt SHA (sha256) im Archiv?"""
+    try:
+        with tarfile.open(archiv, "r:gz") as tar:
+            m = tar.getmember(name)
+            if not m.isfile():
+                return False
+            with tar.extractfile(m) as handle:
+                return hashlib.sha256(handle.read()).hexdigest() == sha
+    except (KeyError, OSError, tarfile.TarError, EOFError):
+        return False
+
+
+def wireplumber_probe():
+    fall = wireplumber_befund()
+    return {"keine": [], "nur_neu": ["WirePlumber: %s liegt schon unter dem neuen Namen – bleibt" % WP_NEU],
+            "nur_alt": ["WirePlumber: %s → %s (umbenannt, Inhalt unverändert; nie beide im Ordner)" % (WP_ALT, WP_NEU)],
+            "beide": ["WirePlumber: %s und %s liegen beide da – %s bleibt, die alte geht in die Sicherung (Archiv) "
+                      "und wird entfernt" % (WP_ALT, WP_NEU, WP_NEU)]}[fall]
+
+
+def wireplumber_aus(ctx, eintrag):
+    """F1.4: 51-dms-audio-aliases.conf → 51-alpe-audio-aliases.conf umbenennen (os.rename im selben Ordner – atomar, nie
+    beide). Liegen beide da, bleibt die neue; die alte wird erst entfernt, wenn sie mit gleichem Inhalt im Archiv liegt
+    (sonst vorher als *.vor-umzug daneben gesichert). Erst geplant ins Protokoll, dann ausgeführt (fortsetzbar)."""
+    protokoll, ordner = ctx["protokoll"], ctx["ordner"]
+    o, alt, neu = wp_pfade()
+    plan = eintrag.get("wireplumber")
+    if plan is None:
+        plan = {"fall": wireplumber_befund(), "status": "geplant"}
+        eintrag["wireplumber"] = plan
+        schreibe_protokoll(ordner, protokoll)
+    if plan["status"] != "geplant":
+        return
+    if plan["fall"] == "nur_alt":
+        if os.path.lexists(alt) and not os.path.lexists(neu):
+            os.rename(alt, neu)
+            ordner_sync(o)
+            abbruchstelle("nach dem Umbenennen von %s" % WP_ALT)
+        print("    WirePlumber: %s → %s" % (WP_ALT, WP_NEU))
+    elif plan["fall"] == "beide":
+        if os.path.lexists(alt):
+            if "sicherung" not in plan:
+                if os.path.isfile(alt) and not os.path.islink(alt) and _im_archiv(
+                        os.path.join(ordner, "sicherung.tar.gz"), rel(alt), _sha256(alt)):
+                    plan["sicherung"] = "archiv"
+                else:
+                    ziel = alt + ".vor-umzug"
+                    if not sicherung_anlegen(alt, ziel) and not (os.path.isfile(ziel) and _sha256(ziel) == _sha256(alt)):
+                        raise SchrittFehler("WirePlumber: %s weicht vom Archiv ab und %s gibt es schon mit anderem Inhalt –"
+                                            " nichts entfernt" % (zeige(alt), zeige(ziel)))
+                    plan["sicherung"] = rel(ziel)
+                schreibe_protokoll(ordner, protokoll)
+            os.remove(alt)
+            ordner_sync(o)
+            abbruchstelle("nach dem Entfernen von %s" % WP_ALT)
+        print("    WirePlumber: %s bleibt, %s entfernt (gesichert: %s)" % (WP_NEU, WP_ALT, plan.get("sicherung")))
+    plan["status"] = "fertig"
+    schreibe_protokoll(ordner, protokoll)
+
+
+def wireplumber_zurueck(ctx, eintrag):
+    """Rückweg (Plan 7.7): den neuen Namen im aktuellen Stand der Datei zurück auf den alten (Gerätenamen nach dem Umzug
+    bleiben), nie beide. Hat der Umzug die alte neben einer schon vorhandenen neuen entfernt, kommt die alte aus der
+    Sicherung zurück und die neue geht weg – vorher als 51-alpe-audio-aliases.conf.vor-umzug gesichert (bleibt, 7.7)."""
+    plan = eintrag.get("wireplumber") or {}
+    o, alt, neu = wp_pfade()
+    if plan.get("fall") == "nur_alt":
+        if os.path.lexists(neu) and not os.path.lexists(alt):
+            os.rename(neu, alt)
+            ordner_sync(o)
+            abbruchstelle("nach dem Zurückbenennen von %s" % WP_NEU)
+            print("    WirePlumber: %s → %s (aktueller Stand)" % (WP_NEU, WP_ALT))
+        elif os.path.lexists(neu) and os.path.lexists(alt):
+            print("    WirePlumber: %s und %s liegen beide da (1.0 schrieb nach dem Umzug neu) – nichts umbenannt; eine "
+                  "davon von Hand entfernen" % (WP_ALT, WP_NEU))
+    elif plan.get("fall") == "beide" and plan.get("sicherung"):
+        if not os.path.lexists(alt):
+            if plan["sicherung"] == "archiv":
+                aus_archiv(os.path.join(ctx["ordner"], "sicherung.tar.gz"), [rel(alt)])
+            else:
+                _exklusiv(os.path.join(HOME, plan["sicherung"]), alt, WP_ALT)
+            print("    WirePlumber: %s aus der Sicherung zurück" % WP_ALT)
+        if os.path.lexists(neu) and os.path.lexists(alt):
+            ziel = neu + ".vor-umzug"
+            if sicherung_anlegen(neu, ziel) or (os.path.isfile(ziel) and _sha256(ziel) == _sha256(neu)):
+                os.remove(neu)
+                ordner_sync(o)
+                abbruchstelle("nach dem Entfernen von %s" % WP_NEU)
+                print("    WirePlumber: %s entfernt (gesichert als %s)" % (WP_NEU, zeige(ziel)))
+            else:
+                print("    WirePlumber: %s bleibt – %s gibt es schon mit anderem Inhalt; eine der Dateien von Hand "
+                      "entfernen" % (WP_NEU, zeige(ziel)))
+
+
 def dateien_probe(ctx):
     paare = dateien_paare(False)
     vom_umzug = set()
@@ -1075,7 +1193,7 @@ def dateien_probe(ctx):
         zeilen.append("Sicherung des Sperr-Layouts einmal nach %s kopiert (Nr. 149 (4))" % zeige(os.path.join(STATE, *LAYOUT_ALT)))
     for v in ordner_verweise():
         zeilen.append("Verweis auf einen Ordner, wird nicht kopiert (nur genannt): ~/%s" % v)
-    for v in schreib_verweise(paare):
+    for v in schreib_verweise(paare, wireplumber=True):
         zeilen.append("hält an (Status «wartet»): " + verweis_meldung(v))
     namen, ids, meldungen, liegen = plugin_befund()
     if namen:
@@ -1086,6 +1204,14 @@ def dateien_probe(ctx):
                       "Protokoll, für «alpe umzug aufraeumen»): %s" % ", ".join(e["id"] for e in liegen))
     zeilen.append("Plugins: fremde bleiben, wo sie sind; mitgelieferte kommen aus dem Paket")
     zeilen += ["Plugin " + m for m in meldungen]
+    vorschau = {}
+    if ctx.get("ordner_vorschau"):
+        try:
+            vorschau = lies_protokoll(ctx["ordner_vorschau"]).get("schritte", {}).get("dateien", {}).get("wireplumber") or {}
+        except (OSError, ValueError):
+            pass
+    if vorschau.get("status") != "fertig":
+        zeilen += wireplumber_probe()
     return zeilen
 
 
@@ -1107,7 +1233,7 @@ def _dateien(ctx, nur):
         la, ln = os.path.join(CACHE, *LAYOUT_ALT), os.path.join(STATE, *LAYOUT_ALT)
         if os.path.isfile(la) and not os.path.islink(la):
             paare.append((la, ln))
-    verweise = schreib_verweise(paare)
+    verweise = schreib_verweise(paare, wireplumber=not nur)
     if verweise:                                  # nie durch einen Ordner-Verweis schreiben (Nr. 153 (5))
         raise SchrittWartet("wartet – " + "\n    ".join(verweis_meldung(v) for v in verweise), "Verweis")
     geplant = []
@@ -1157,6 +1283,8 @@ def _dateien(ctx, nur):
     meldungen = plugins_beiseite(ctx, eintrag)
     for m in meldungen:
         print("    Plugin %s" % m)
+    if not nur:                                    # F1.4: nur der volle Schritt 4, nicht «--nur-dateien» (Nr. 152 (8))
+        wireplumber_aus(ctx, eintrag)
     # Nr. 153 (9): Änderungszeiten der vermerkten Ordner innerhalb der Bäume …/alpe am Ende von Schritt 4 – der Rückweg
     # setzt einen Ordner nur zurück, wenn seine Zeit seither unverändert ist
     nachher = eintrag.setdefault("ordnerzeiten_nachher", {})
@@ -1214,6 +1342,7 @@ def dateien_zurueck(ctx):
         eintrag["ordnerzeiten_zurueck"] = zuruecksetzen
         if "ordner" in ctx:
             schreibe_protokoll(ctx["ordner"], ctx["protokoll"])
+    wireplumber_zurueck(ctx, eintrag)
     plugins_zurueck(eintrag)
     for e in reversed(eintrag.get("dateien", [])):
         z = os.path.join(HOME, e["ziel"])
@@ -1374,7 +1503,7 @@ def befund():
     for v in ordner_verweise():
         funde.append("Ordner als Verweis: ~/%s → %s (Quelle; wird nicht kopiert, nur genannt)"
                      % (v, os.readlink(os.path.join(HOME, v))))
-    for v in sorted(set(filter(None, [verweis_auf_weg(UMZUG)])) | set(schreib_verweise(dateien_paare(False)))):
+    for v in sorted(set(filter(None, [verweis_auf_weg(UMZUG)])) | set(schreib_verweise(dateien_paare(False), wireplumber=True))):
         funde.append("Ordner als Verweis: %s → %s (der Umzug schreibt nicht hindurch und hält dort an)"
                      % (zeige(v), os.readlink(v)))
     desktop = os.environ.get("XDG_CURRENT_DESKTOP", "")
