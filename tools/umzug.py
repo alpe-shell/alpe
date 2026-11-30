@@ -1507,7 +1507,9 @@ def sperre_probe(ctx):
                           "danach entfernt" % zeige(SPERR_KOPIE))
         elif art == "mit_marke":
             zeilen.append("Nutzerkopie %s mit Marke %s: bleibt" % (zeige(SPERR_KOPIE), SPERR_MARKE))
-        zeilen.append("dann «lockscreen.sh install» mit dem Paket (Probe; ShellPackage nur bei Erfolg); ShellPackage jetzt: "
+        zeilen.insert(0, "zuerst Probe des Sperrpakets aus dem Paket («lockscreen.sh use alpe», unsichtbar; scheitert sie, "
+                         "hält Schritt 5 an, bevor etwas geändert ist)")
+        zeilen.append("dann «lockscreen.sh install» mit dem Paket (ShellPackage nur bei Erfolg); ShellPackage jetzt: "
                       "%s" % (kde_wert("plasmashellrc", "[Shell]", "ShellPackage") or "<Vorgabe>"))
         v = verweis_auf_weg(SHELLS)
         if v and art == "ohne_marke":
@@ -1544,14 +1546,40 @@ def sperre_aus(ctx):
             raise SchrittWartet("wartet – " + "\n    ".join(verweis_meldung(v) for v in verweise), "Verweis")
         eintrag["plan"] = plan
         schreibe_protokoll(ordner, protokoll)
+    if plan["system"] == "kde" and not plan.get("probe"):
+        # Nachbesserung 1 zu F1.5 (Plan 7.2 Schritt 5: «Probe mit dem Systempaket, ShellPackage nur bei Erfolg»): die Probe
+        # läuft vor jeder Änderung und immer, auch wenn ShellPackage schon org.alpe.desktop ist (so bei jedem Nutzer von
+        # 1.0). Mit einem leeren XDG_DATA_HOME findet sie das Sperrpaket des Pakets, nicht die Nutzerkopie, die es verdeckt.
+        # Scheitert sie, hält Schritt 5 an, bevor die Kopie entfernt ist (nichts geändert ausser dem Protokoll der Probe).
+        # Auch das Protokoll der Probe (lockscreen.sh: <XDG_CACHE_HOME>/alpe/lock-probe.log) entsteht im Temp-Ordner – der
+        # Umzug hinterlässt keine Spur in ~/.cache/alpe; der Schluss kommt ins Protokoll des Umzugs
+        leer = tempfile.mkdtemp(prefix="alpe-umzug-probe-")
+        try:
+            aus = _lockscreen(["use", "alpe"], {"XDG_DATA_HOME": os.path.join(leer, "daten"),
+                                                "XDG_CACHE_HOME": os.path.join(leer, "cache")})
+            probe_log = _lies(os.path.join(leer, "cache", "alpe", "lock-probe.log")).splitlines()[-20:]
+        finally:
+            shutil.rmtree(leer, ignore_errors=True)
+        for zeile in aus.stdout.splitlines():
+            print("    " + zeile.strip())
+        plan["probe_log"] = probe_log
+        if aus.returncode != 0:
+            schreibe_protokoll(ordner, protokoll)
+            raise SchrittFehler("Probe des Sperrpakets aus dem Paket nicht bestanden – nichts entfernt, ShellPackage "
+                                "bleibt (Meldungen der Probe im Protokoll). Ausweg: das Paket alpe-shell prüfen "
+                                "(Sperrbildschirm ansehen: «bash %s show»), dann nochmals «alpe umzug»"
+                                % os.path.join(ALPE_DIR, "tools", "lockscreen.sh"))
+        plan["probe"] = "bestanden"
+        schreibe_protokoll(ordner, protokoll)
     if plan["kopie"] == "ohne_marke" and plan["kopie_status"] == "geplant":
         weg = os.path.join(SHELLS, ".org.alpe.desktop.%d.weg" % os.getpid())
         reste = [n for n in os.listdir(SHELLS) if n.startswith(".org.alpe.desktop.") and n.endswith(".weg")] \
             if os.path.isdir(SHELLS) else []
         if os.path.lexists(SPERR_KOPIE):
             if not _kopie_im_archiv(os.path.join(ordner, "sicherung.tar.gz")):
-                raise SchrittFehler("Nutzerkopie %s liegt nicht vollständig und unverändert im Archiv – nicht entfernt"
-                                    % zeige(SPERR_KOPIE))
+                raise SchrittFehler("Nutzerkopie %s liegt nicht vollständig und unverändert im Archiv – nicht entfernt "
+                                    "(wohl nach dem Sichern geändert). Ausweg: die Kopie selbst beiseitelegen (etwa nach "
+                                    "~/org.alpe.desktop.alt verschieben), dann nochmals «alpe umzug»" % zeige(SPERR_KOPIE))
             os.rename(SPERR_KOPIE, weg)
             ordner_sync(SHELLS)
             abbruchstelle("nach dem Beiseitelegen der Nutzerkopie")
@@ -1564,15 +1592,17 @@ def sperre_aus(ctx):
         print("    Nutzerkopie %s ohne Marke entfernt (liegt im Archiv)" % zeige(SPERR_KOPIE))
     elif plan["kopie"] == "mit_marke":
         print("    Nutzerkopie %s mit Marke bleibt" % zeige(SPERR_KOPIE))
-    if plan["system"] == "kde" and plan["lockscreen"] is None:
-        aus = subprocess.run(["bash", os.path.join(ALPE_DIR, "tools", "lockscreen.sh"), "install"],
-                             stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+    if plan["system"] == "kde" and (plan["lockscreen"] is None or plan["lockscreen"].get("status") == "begonnen"):
+        # der Beginn steht vorher im Protokoll: auch ein gescheitertes oder abgebrochenes install nimmt der Rückweg zurück
+        plan["lockscreen"] = {"status": "begonnen"}
+        schreibe_protokoll(ordner, protokoll)
+        aus = _lockscreen(["install"])
         for zeile in aus.stdout.splitlines():
             print("    " + zeile.strip())
         if aus.returncode != 0:
             raise SchrittFehler("lockscreen.sh install endete mit %d – Sperrbildschirm nicht eingerichtet"
                                 % aus.returncode)
-        plan["lockscreen"] = {"rc": aus.returncode, "ausgabe": aus.stdout.splitlines()[-12:]}
+        plan["lockscreen"] = {"status": "fertig", "rc": aus.returncode, "ausgabe": aus.stdout.splitlines()[-12:]}
         schreibe_protokoll(ordner, protokoll)
     for s in plan["standbilder"]:
         if s["status"] != "geplant":
@@ -1591,13 +1621,35 @@ def sperre_aus(ctx):
             "shellpackage_vorher": plan["shellpackage_vorher"]}
 
 
+def _lockscreen(argumente, umgebung=None):
+    """tools/lockscreen.sh aus dem eigenen Baum (im Paket <PREFIX>/share/alpe/tools), ohne Terminal, mit Zeitgrenze.
+    Zeitüberschreitung und Startfehler halten den Schritt an (SchrittFehler), statt abzustürzen."""
+    env = dict(os.environ)
+    env.update(umgebung or {})
+    try:
+        return subprocess.run(["bash", os.path.join(ALPE_DIR, "tools", "lockscreen.sh")] + argumente,
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120, env=env)
+    except (subprocess.TimeoutExpired, OSError) as fehler:
+        raise SchrittFehler("lockscreen.sh %s nicht durchgelaufen (%s)" % (" ".join(argumente), fehler))
+
+
 def _kde_setzen(datei, gruppen, schluessel, wert):
-    """Über kwriteconfig6 (ALPE_KWRITECONFIG) einen Wert setzen oder (WERT None) löschen."""
+    """Über kwriteconfig6 (ALPE_KWRITECONFIG) einen Wert setzen oder (WERT None) löschen. True bei Erfolg."""
     befehl = [os.environ.get("ALPE_KWRITECONFIG", "kwriteconfig6"), "--file", datei]
     for g in gruppen:
         befehl += ["--group", g]
     befehl += ["--key", schluessel] + (["--delete"] if wert is None else [wert])
-    subprocess.run(befehl, stdin=subprocess.DEVNULL, timeout=30, check=False)
+    try:
+        return subprocess.run(befehl, stdin=subprocess.DEVNULL, timeout=30, check=False).returncode == 0
+    except (subprocess.TimeoutExpired, OSError):
+        return False
+
+
+def _shell_paket_da(name):
+    """Nur lesend: findet Plasma das Shell-Paket NAME (~/.local/share, dann XDG_DATA_DIRS)? Wie shell_dir in
+    tools/lockscreen.sh."""
+    basen = [DATEN] + [d for d in os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share").split(":") if d]
+    return any(os.path.isdir(os.path.join(b, "plasma", "shells", name)) for b in basen)
 
 
 def sperre_zurueck(ctx):
@@ -1617,13 +1669,25 @@ def sperre_zurueck(ctx):
                 os.utime(o, ns=(os.stat(o).st_atime_ns, s["ordner_vorher"]))
             abbruchstelle("nach dem Entfernen des Standbilds %s" % os.path.basename(z))
         s["status"] = "zurueckgenommen"
-    if plan.get("system") == "kde" and plan.get("lockscreen") is not None:
-        if kde_wert("plasmashellrc", "[Shell]", "ShellPackage") != plan.get("shellpackage_vorher"):
-            _kde_setzen("plasmashellrc", ["Shell"], "ShellPackage", plan.get("shellpackage_vorher"))
-            print("    ShellPackage wie vorher: %s" % (plan.get("shellpackage_vorher") or "<Vorgabe>"))
+    if plan.get("system") == "kde" and (plan.get("lockscreen") is not None or plan.get("probe")):
+        vorher = plan.get("shellpackage_vorher")
+        if kde_wert("plasmashellrc", "[Shell]", "ShellPackage") != vorher:
+            # nie einen Wert schreiben, der ins Leere zeigt (Prüfer zu F1.5, Befund 3; Frage B2 geparkt): ein von
+            # «lockscreen.sh install» nach alte-shells verschobenes Paket wird nur genannt
+            if vorher not in (None, "org.alpe.desktop") and not _shell_paket_da(vorher):
+                print("    ShellPackage nicht zurückgesetzt: das Paket «%s» gibt es nicht mehr (verschoben nach %s?)"
+                      % (vorher, zeige(os.path.join(DATEN, "alpe", "alte-shells"))))
+            elif _kde_setzen("plasmashellrc", ["Shell"], "ShellPackage", vorher):
+                print("    ShellPackage wie vorher: %s" % (vorher or "<Vorgabe>"))
+            else:
+                print("    ShellPackage NICHT zurückgesetzt (kwriteconfig6 scheiterte) – von Hand: %s"
+                      % (vorher or "<Vorgabe>"))
         if kde_wert("kscreenlockerrc", "[Greeter][LnF][General]", "Style") != plan.get("stil_vorher"):
-            _kde_setzen("kscreenlockerrc", ["Greeter", "LnF", "General"], "Style", plan.get("stil_vorher"))
-            print("    Stil des Sperrbildschirms wie vorher: %s" % (plan.get("stil_vorher") or "<Vorgabe>"))
+            if _kde_setzen("kscreenlockerrc", ["Greeter", "LnF", "General"], "Style", plan.get("stil_vorher")):
+                print("    Stil des Sperrbildschirms wie vorher: %s" % (plan.get("stil_vorher") or "<Vorgabe>"))
+            else:
+                print("    Stil NICHT zurückgesetzt (kwriteconfig6 scheiterte) – von Hand: %s"
+                      % (plan.get("stil_vorher") or "<Vorgabe>"))
     if plan.get("kopie") == "ohne_marke" and plan.get("kopie_status") in ("entfernt", "geplant"):
         # eigene Reste eines Abbruchs (womöglich halb gelöscht) gehen weg; zurück kommt die Kopie immer aus dem Archiv,
         # das vor dem Entfernen als vollständig geprüft wurde
