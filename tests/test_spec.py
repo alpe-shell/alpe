@@ -80,6 +80,12 @@ for name, inhalt in (("%description", abschnitt("description")), ("Kopf der Spec
     flach = " ".join(inhalt.replace("#", " ").split())
     check(re.search(r"[Ee]ingeschaltet wird[^.;]*alpe einrichten", flach) is None,
           "%s: «eingeschaltet wird» nicht mit «alpe einrichten» (schaltet seit N2 nie um)" % name)
+    # über Satzgrenzen hinweg (Auftrag vom 05.12.2026, 0.2): jede Nennung von «alpe einrichten» sagt in den nächsten
+    # Wörtern, dass es nie umschaltet – auch ein «Eingeschaltet wird Alpe. Dazu alpe einrichten.» fällt so auf
+    falsch = [flach[max(0, m.start() - 40):m.end() + 60] for m in re.finditer(r"alpe einrichten", flach)
+              if not re.search(r"\bnie\b|\bnicht\b", flach[m.end():m.end() + 60])]
+    check(not falsch, "%s: jede Nennung von «alpe einrichten» sagt gleich danach «nie» bzw. «nicht» (über Satzgrenzen "
+          "hinweg geprüft): %s" % (name, falsch))
     check("alpe systemd enable" in flach and "alpe kde ein" in flach,
           "%s: nennt «alpe systemd enable» und «alpe kde ein» zum Einschalten" % name)
 # Logo-Code unter MIT (Nachtlauf vom 03.12.2026, 2.3): Kommentar am Lizenzfeld und LIESMICH nennen es
@@ -239,6 +245,23 @@ check(len(skript_filter) == 13 and not falsch,
       "rpmlintrc: 13 Skripte einzeln gefiltert, je eine Datei ohne x-Recht mit Shebang im Repository (falsch: %s)" % falsch)
 check(not any(re.search(r"/\s*$|/\)|\.\*|\(\w+\|", f) for f in filter_ if f.startswith("non-executable-script")),
       "rpmlintrc: kein Filter für ganze Ordner oder mit Mustern")
+# Plan 0.8 Nr. 153 (4): umgekehrt – jedes Skript in TOOLS des Makefiles mit Shebang und ohne x-Recht hat seinen Filter
+# (sonst meldete rpmlint am Mac non-executable-script); tools/umzug.py hat 755 und braucht keinen
+makefile = open(os.path.join(REPO, "Makefile"), encoding="utf-8").read()
+m_tools = re.search(r"^TOOLS\s*:=\s*((?:.*\\\n)*.*)$", makefile, re.M)
+tools = m_tools.group(1).replace("\\\n", " ").split() if m_tools else []
+gefiltert = {f.replace("\\.", ".").split()[1] for f in skript_filter}
+ohne_filter = []
+for t in tools:
+    pfad = os.path.join(REPO, "tools", t)
+    if (os.path.isfile(pfad) and not os.stat(pfad).st_mode & 0o111 and open(pfad, "rb").read(2) == b"#!"
+            and "/usr/share/alpe/tools/%s" % t not in gefiltert):
+        ohne_filter.append(t)
+check(len(tools) >= 14 and "umzug.py" in tools and not ohne_filter,
+      "rpmlintrc: jedes Skript in TOOLS mit Shebang ohne x-Recht hat einen Filter (%d in TOOLS; ohne Filter: %s)"
+      % (len(tools), ohne_filter))
+umzug_modus = os.stat(os.path.join(REPO, "tools", "umzug.py")).st_mode & 0o777
+check(umzug_modus == 0o755, "tools/umzug.py hat 755 (Plan 0.8 Nr. 153 (4)), ist %s" % oct(umzug_modus))
 
 print("\n%s" % ("alle Prüfungen bestanden" if not failures else "%d FEHLER" % failures))
 sys.exit(1 if failures else 0)
