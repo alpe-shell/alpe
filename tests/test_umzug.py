@@ -47,6 +47,7 @@ if os.environ.get("ALPE_UMZUG_SELBSTPROBE"):
 
 import fnmatch  # noqa: E402
 import json  # noqa: E402
+import re  # noqa: E402
 import shutil  # noqa: E402
 import subprocess  # noqa: E402
 
@@ -382,6 +383,16 @@ try:
         neu_erlaubt = (".config/alpe/plugins.beiseite/%s" % plan["zeit"],) if plan.get("zeit") else ()
         if weg_erlaubt:
             ordner |= {".config/alpe/plugins", ".config/alpe/plugins.beiseite"}
+        # F1.6: Schritt «Kürzel» laut Protokoll – umgeschriebene Befehlskürzel (Inhalt, Inode, Zeit) samt neuer
+        # *.vor-alpe-1.1 daneben und der Zeit ihres Ordners
+        kp = juengstes(heim).get("schritte", {}).get("kuerzel", {}).get("plan") or {}
+        geaendert_ok = set()
+        for b in kp.get("befehle", []):
+            if b.get("status") == "fertig" and b.get("ersetzungen"):
+                geaendert_ok.add(b["datei"])
+                ordner.add(os.path.dirname(b["datei"]))
+                if b.get("sicherung"):
+                    neu.add(b["sicherung"])
         # F1.7: Schritt «Dienste» laut Protokoll – alte wants-Verweise und Drop-ins weg, neue Verweise und kde.conf da,
         # Zeiten der betroffenen Ordner
         dp = juengstes(heim).get("schritte", {}).get("dienste", {}).get("plan") or {}
@@ -425,7 +436,8 @@ try:
         return [u for u in baeume.unterschiede(ohne_eigene(st0), ohne_eigene(st1))
                 if not (u.startswith("neu: ") and (u[5:] in neu or unter(u[5:], neu_erlaubt)))
                 and not (u.startswith("weg: ") and unter(u[5:], weg_erlaubt))
-                and not (u.startswith("geändert (Änderungszeit): ") and u.split(": ", 1)[1] in ordner)]
+                and not (u.startswith("geändert (Änderungszeit): ") and u.split(": ", 1)[1] in ordner)
+                and not (u.startswith("geändert (") and u.split(": ", 1)[1] in geaendert_ok)]
 
     LAYOUT_NEU = ".local/state/alpe/layout.vorher.json"
     WP = ".config/wireplumber/wireplumber.conf.d"
@@ -453,6 +465,16 @@ try:
                         "neu: %s/51-alpe-audio-aliases.conf.vor-umzug" % WP}
         # F1.5, gebunden an das Protokoll: die Nutzerkopie kommt aus dem Archiv zurück (neue Inodes, Inhalt, Rechte und
         # Zeiten gleich), die Zeit von plasma/shells bleibt verändert (ausserhalb von …/alpe, Nr. 153 (9))
+        # F1.6, gebunden an das Protokoll: zurückgeschriebene Befehlskürzel (gleicher Inhalt, neuer Inode, neue Zeit), ihre
+        # *.vor-alpe-1.1 bleiben (7.7), die Zeit ihres Ordners
+        kp = juengstes(heim).get("schritte", {}).get("kuerzel", {}).get("plan") or {}
+        for b in kp.get("befehle", []):
+            if b.get("ersetzungen"):
+                erlaubt |= {"geändert (Änderungszeit, Inode): " + b["datei"], "geändert (Inode, Änderungszeit): " + b["datei"],
+                            "geändert (Inode): " + b["datei"], "geändert (Änderungszeit): " + b["datei"],
+                            "geändert (Änderungszeit): " + os.path.dirname(b["datei"])}
+                if b.get("sicherung"):
+                    erlaubt.add("neu: " + b["sicherung"])
         # F1.7, gebunden an das Protokoll: zurückgespielte Verweise und Drop-ins aus dem Archiv (neue Inodes), die Zeiten
         # von systemd/user und der .wants-Ordner (ausserhalb von …/alpe)
         dp = juengstes(heim).get("schritte", {}).get("dienste", {}).get("plan") or {}
@@ -2025,7 +2047,8 @@ try:
           and plan.get("probe") == "bestanden" and "zuerst Probe des Sperrpakets aus dem Paket" in pr.stdout
           and plan.get("lockscreen", {}).get("rc") == 0 and "ist bereits eingeschaltet" in r.stdout
           and any(a.startswith("kscreenlocker_greet --testing --shell org.alpe.desktop") for a in aufrufe)
-          and not any(a.startswith("kwriteconfig6") for a in aufrufe)
+          and not any(a.startswith(("kwriteconfig6 --file plasmashellrc", "kwriteconfig6 --file kscreenlockerrc"))
+                      for a in aufrufe)
           and not os.path.exists(os.path.join(heim, ".cache/alpe/lock-probe.log"))
           and plan.get("shellpackage_vorher") == "org.alpe.desktop" and plan.get("stil_vorher") == "alpe"
           and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [] and r2.returncode == 0
@@ -2315,6 +2338,117 @@ try:
           "F1.5: Standbild schon da bzw. eigenes Video gleichen Namens – nichts kopiert, nichts geändert; kein «alpe design "
           "apply»", r.stdout)
 
+    # ==== F1.6, Teil im Umzug: Kürzel (Plan 7.2 Schritt 6; Nr. 44, 152 (4), 153 (1), (3)) ================================
+    NL = ".local/share/applications/net.local.dms-screenshot.desktop"
+
+    def kuerzel_plan(heim):
+        return juengstes(heim).get("schritte", {}).get("kuerzel", {}).get("plan") or {}
+
+    # Tabelle 7.4: das gemeinsame Umschreiben (auch für F1.8)
+    tb = werkzeug_code(baum("kde")[0], "for z in %r:\n    print(json.dumps(u.befehl_neu(z), ensure_ascii=False))\n" % [
+        "Exec=dms screenshot full", 'bind = SUPER, L, exec, dms ipc call lock lock', "exec-once = dms run",
+        "dms restart", "dms dank16 --json", "dms ipc call dankdash wallpaper", "dms ipc call settings dankbar_widgets",
+        "source = /usr/share/dms/x.conf", "dms kill", "xdg-open dms://x", "Exec=kitty -e dms-tool"])
+    erg = [json.loads(z) for z in tb.stdout.splitlines()] if tb.returncode == 0 else []
+    check([e[0] for e in erg] == [
+        "Exec=alpe-dienst screenshot full", "bind = SUPER, L, exec, alpe-dienst ipc call lock lock", "exec-once = alpe start",
+        "alpe restart", "alpe-dienst palette16 --json", "alpe-dienst ipc call dash toggle wallpaper",
+        "alpe-dienst ipc call settings bar_widgets", "source = /usr/share/dms/x.conf", "dms kill",
+        "xdg-open dms://x", "Exec=kitty -e dms-tool"]
+          and erg[8][1] and erg[9][1] and not erg[0][1],
+          "F1.6: Befehle nach Tabelle 7.4 umgeschrieben (ipc, Unterbefehle, run/restart, dank16, dankdash, Seiten-IDs); "
+          "Pfade und Namen mit «dms» bleiben; «dms kill» und «dms://» bleiben mit Hinweis", tb.stdout + tb.stderr)
+
+    heim, sich = baum("kde")
+    st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+    nl_vorher = lies(heim, NL)
+    pr = lauf(heim, "KDE", "--check")
+    gleich_probe = baeume.unterschiede(st0, baeume.stand(heim)) == []
+    vorher_a = open(attrappen_protokoll, encoding="utf-8").read()
+    r = lauf(heim, "KDE")
+    aufrufe = attrappen_seit(vorher_a)
+    kp = kuerzel_plan(heim)
+    bus = [a for a in aufrufe if a.startswith("busctl")]
+    erwartet_bus = (["busctl --user call org.kde.KWin /Scripting org.kde.kwin.Scripting unloadScript s dms-bridge"]
+                    + ["busctl --user call org.kde.kglobalaccel /kglobalaccel org.kde.KGlobalAccel unregister ss kwin %s" % k
+                       for k in sorted(["dms-launcher", "dms-clipboard", "dms-processlist", "dms-settings",
+                                        "dms-notifications", "dms-control-center", "dms-dash", "dms-powermenu",
+                                        "dms-notepad"])])
+    check(pr.returncode == 0 and gleich_probe and "dms-dash: Tasten «Meta+D und Meta+Shift+D» gemerkt" in pr.stdout
+          and "unbekannte Aktion dms-unbekannt" in pr.stdout and "«Exec=dms screenshot full» → «Exec=alpe-dienst screenshot "
+          "full»" in pr.stdout and "WindowClasses: dev.duxlabs.shell → io.github.alpe_shell.Alpe" in pr.stdout,
+          "F1.6 (KDE): Probelauf nennt gemerkte Tasten (auch eigene), die unbekannte Aktion, das umgeschriebene "
+          "Befehlskürzel und WindowClasses; ändert nichts", pr.stdout)
+    check(r.returncode == 0 and bus == erwartet_bus and kp.get("unbekannt") == ["dms-unbekannt"]
+          and kp["tasten"]["dms-dash"]["tasten"] == "Meta+D\\tMeta+Shift+D" and kp["tasten"]["dms-dash"]["ziel"] == "alpe-dash"
+          and sorted(kp["abgemeldet"]) == sorted(kp["tasten"]) and len(kp["tasten"]) == 9
+          and "Exec=alpe-dienst screenshot full" in lies(heim, NL) and lies(heim, NL + ".vor-alpe-1.1") == nl_vorher
+          and "kwriteconfig6 --file kwinrc --group Effect-better-blur-dx --key WindowClasses io.github.alpe_shell.Alpe"
+          in aufrufe and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == []
+          and juengstes(heim)["schritte"]["kuerzel"]["status"] == "fertig",
+          "F1.6 (KDE): Tasten der 9 Aktionen von 1.0 im Protokoll (eigene Tasten wie bei dms-dash), erst die Brücke entladen, "
+          "dann genau diese 9 abgemeldet (nicht dms-unbekannt, nicht alpe-*), Befehlskürzel umgeschrieben mit *.vor-alpe-1.1, "
+          "WindowClasses auf die neue App-ID; Sicherungen bytegleich", r.stdout + str(bus) + str(kp)[:600])
+    vorher_a = open(attrappen_protokoll, encoding="utf-8").read()
+    zr = lauf(heim, "KDE", "--zurueck")
+    aufrufe = attrappen_seit(vorher_a)
+    check(zr.returncode == 0 and lies(heim, NL) == nl_vorher
+          and "kwriteconfig6 --file kglobalshortcutsrc --group kwin --key dms-dash Meta+D\\tMeta+Shift+D,Meta+Shift+D,"
+              "Alpe: Dashboard" in aufrufe
+          and len([a for a in aufrufe if a.startswith("kwriteconfig6 --file kglobalshortcutsrc")]) == 9
+          and nach_rueckweg(st0, heim) == [],
+          "F1.6 (KDE): Rückweg – Befehle zurück auf 1.0, die gemerkten Tasten der 9 Aktionen zurück in kglobalshortcutsrc; "
+          "Baum wie vorher (bis auf Inode und Zeit der zurückgeschriebenen Datei und die bleibende *.vor-alpe-1.1)",
+          zr.stdout + str(aufrufe) + str(nach_rueckweg(st0, heim)))
+
+    # Abmelden scheitert (läuft KWin nicht?) → Schritt angehalten, fortsetzbar; Hyprland: nichts unter KDE-Namen
+    heim, sich = baum("kde")
+    r = lauf(heim, "KDE", extra={"ATTRAPPE_BUSCTL_RC_UNREGISTER": "1"})
+    r2 = lauf(heim, "KDE")
+    check(r.returncode == 1 and "liess sich nicht abmelden" in r.stdout and r2.returncode == 0
+          and juengstes(heim)["schritte"]["kuerzel"]["status"] == "fertig" and len(kuerzel_plan(heim)["abgemeldet"]) == 9,
+          "F1.6: scheitert das Abmelden, hält der Schritt an (rc 1); der nächste Lauf setzt fort", r.stdout + r2.stdout)
+    heim, sich = baum("hyprland")
+    vorher_a = open(attrappen_protokoll, encoding="utf-8").read()
+    r = lauf(heim, "Hyprland")
+    check(r.returncode == 0 and kuerzel_plan(heim) == {"system": "hyprland"}
+          and not [a for a in attrappen_seit(vorher_a) if a.startswith("busctl")],
+          "F1.6 (Hyprland): Schritt «Kürzel» ohne Wirkung (Hyprland-Kürzel kommen mit F1.8), kein busctl", r.stdout)
+    # eine schon vorhandene *.vor-alpe-1.1 bleibt bytegleich (keine zweite Sicherung)
+    heim, sich = baum("kde")
+    baeume.datei(heim, NL + ".vor-alpe-1.1", "ältere Sicherung (Testbaum)\n")
+    st_v = baeume.stand(heim, [NL + ".vor-alpe-1.1"])
+    r = lauf(heim, "KDE")
+    check(r.returncode == 0 and baeume.unterschiede(st_v, baeume.stand(heim, [NL + ".vor-alpe-1.1"])) == []
+          and (kuerzel_plan(heim).get("befehle") or [{"sicherung": "?"}])[0].get("sicherung") is None
+          and "alpe-dienst" in (lies(heim, NL) or ""),
+          "F1.6: eine schon vorhandene *.vor-alpe-1.1 bleibt bytegleich, umgeschrieben wird trotzdem", r.stdout)
+    # Abbruch an jeder Stelle des Schritts «Kürzel»: fortgesetzt, jede Aktion genau einmal abgemeldet, keine Temp-Reste
+    stellen6 = 0
+    for n in range(1, 400):
+        heim, sich = baum("kde")
+        vorher_a = open(attrappen_protokoll, encoding="utf-8").read()
+        ab = lauf(heim, "KDE", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode == 0:
+            break
+        if not kuerzel_plan(heim):
+            shutil.rmtree(heim, ignore_errors=True)
+            continue
+        stellen6 += 1
+        fort = lauf(heim, "KDE")
+        unreg = [a for a in attrappen_seit(vorher_a) if " unregister " in a]
+        apps = os.path.join(heim, ".local/share/applications")
+        # Abmelden ist wiederholbar: bricht der Lauf zwischen dem Abmelden und dem Vermerk ab, meldet der nächste die eine
+        # Aktion nochmals ab – höchstens eine doppelt
+        check(ab.returncode == 99 and fort.returncode == 0 and len(set(unreg)) == 9 and len(unreg) <= 10
+              and not [x for x in os.listdir(apps) if x.endswith(".neu")] and "alpe-dienst" in lies(heim, NL),
+              "F1.6, Abbruch an Stelle %d im Schritt «Kürzel»: fortgesetzt, alle 9 Aktionen abgemeldet (höchstens eine "
+              "doppelt), keine Temp-Reste" % n, ab.stdout[-300:] + fort.stdout[-300:] + str(unreg))
+        shutil.rmtree(heim, ignore_errors=True)
+    else:
+        check(False, "F1.6: Abbruchschleife endete nicht")
+    check(stellen6 >= 10, "F1.6: Abbruchstellen im Schritt «Kürzel» erzwungen: %d" % stellen6)
+
     # ==== F1.7: Dienste (Plan 7.2 Schritt 7; Nr. 152 (3), (6), (7), 153 (2); Auftrag 1.2) ================================
     SD = ".config/systemd/user"
     kde_inhalt = subprocess.run(["bash", "-c", 'eval "$(grep -A2 "^DROPIN_INHALT=" "$1")"; printf "%s\\n" "$DROPIN_INHALT"',
@@ -2583,7 +2717,13 @@ try:
     fremd = [a for a in neue_aufrufe if not (
         (a.startswith("kreadconfig6 --file ") and a.split()[2] in ("plasmashellrc", "kscreenlockerrc"))
         or a.startswith("kscreenlocker_greet --testing --shell org.alpe.desktop")
-        or (a.startswith("kwriteconfig6 --file ") and a.split()[2] in ("plasmashellrc", "kscreenlockerrc")))]
+        or (a.startswith("kwriteconfig6 --file ") and a.split()[2] in ("plasmashellrc", "kscreenlockerrc", "kwinrc",
+                                                                         "kglobalshortcutsrc"))
+        # F1.6: die Brücke von 1.0 entladen und genau ihre Aktionen abmelden
+        or a == "busctl --user call org.kde.KWin /Scripting org.kde.kwin.Scripting unloadScript s dms-bridge"
+        or re.fullmatch(r"busctl --user call org\.kde\.kglobalaccel /kglobalaccel org\.kde\.KGlobalAccel unregister ss "
+                        r"kwin dms-(launcher|clipboard|processlist|settings|notifications|control-center|dash|powermenu|"
+                        r"notepad)", a))]
     check(not os.path.exists(fallen_protokoll) and open(attrappen_protokoll, encoding="utf-8").read().startswith(attrappen_vorher)
           and not fremd and systemctl_ok,
           "F1.1–F1.7: kein fremdes Programm aufgerufen (keine Falle – auch kein sudo, pacman, paru, dnf –), Attrappen nur "

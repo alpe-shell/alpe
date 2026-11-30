@@ -229,6 +229,8 @@ def rueckweg_verweise(protokoll):
         wege |= {os.path.join(KONF, "alpe", "plugins"), os.path.join(KONF, "alpe", "plugins.beiseite")}
     if (d.get("wireplumber") or {}).get("fall") in ("nur_alt", "beide"):             # F1.4
         wege.add(os.path.join(KONF, "wireplumber", "wireplumber.conf.d"))
+    kp = protokoll.get("schritte", {}).get("kuerzel", {}).get("plan") or {}          # F1.6
+    wege |= {os.path.dirname(os.path.join(HOME, b["datei"])) for b in kp.get("befehle", [])}
     dp = protokoll.get("schritte", {}).get("dienste", {}).get("plan") or {}          # F1.7
     if dp.get("wants") or dp.get("dropins") or dp.get("kde_conf") == "angelegt":
         wege.add(SYSTEMD)
@@ -1727,6 +1729,247 @@ def sperre_zurueck(ctx):
         plan["kopie_status"] = "zurueckgenommen"
 
 
+# --- Befehle und IPC-Ziele umschreiben (Tabelle Plan 7.4 Schritt 6, gemeinsam für F1.6 und F1.8; 0.8 Nr. 44) -----------
+
+# «dms» gilt nur als Befehl (nicht nach Buchstabe, «/», «.» oder «-»), nie als Teil eines Pfads oder Namens
+SEITEN_IDS = {"dankbar_settings": "bar_settings", "dankbar_appearance": "bar_appearance", "dankbar_dot": "bar_dot",
+              "dankbar_widgets": "bar_widgets", "dankbar": "bar", "dank_dash": "dash", "dank_island": "island",
+              "dankdot": "dot"}
+
+
+def befehl_neu(zeile):
+    """Eine Zeile nach der Tabelle 7.4 umschreiben: (neue Zeile, Hinweise). Unveränderte Zeilen kommen gleich zurück."""
+    hinweise = []
+    neu = zeile
+    if "dms://" in neu:
+        hinweise.append("«dms://…» entfällt (0.8 Nr. 14) – Zeile bleibt: %s" % zeile.strip())
+    neu = re.sub(r'(?<![\w/.\-])dms\s+(run|restart)\b', lambda m: "alpe " + ("start" if m.group(1) == "run" else "restart"),
+                 neu)
+    if re.search(r'(?<![\w/.\-])dms\s+kill\b', neu):
+        hinweise.append("«dms kill» hat keine Entsprechung – Zeile bleibt: %s" % zeile.strip())
+    neu = re.sub(r'(?<![\w/.\-])dms\s+dank16\b', "alpe-dienst palette16", neu)
+    neu = re.sub(r'(?<![\w/.\-])dms(?=\s+(?!kill\b)[\w-])', "alpe-dienst", neu)
+    neu = re.sub(r'\bipc call dankdash wallpaper\b', "ipc call dash toggle wallpaper", neu)
+    for alt, ersatz in SEITEN_IDS.items():
+        neu = re.sub(r'(\bipc call settings \w+ )%s\b' % alt, r'\g<1>' + ersatz, neu)
+        neu = re.sub(r'(\bipc call settings )%s\b' % alt, r'\g<1>' + ersatz, neu)
+    return neu, hinweise
+
+
+def _ersetze_atomar(pfad, alt_text, neu_text):
+    """Eine bestehende Datei über eine Temp-Datei im selben Ordner und Umbenennen ersetzen – nur, wenn sie noch ALT_TEXT
+    enthält (sonst False, nichts geändert). Die Rechte bleiben die der Datei vorher; nie in eine Sicherung, nie durch
+    einen Verweis."""
+    if ist_geschuetzt(pfad) or ist_geschuetzt(os.path.realpath(os.path.dirname(pfad))) or os.path.islink(pfad):
+        raise RuntimeError("Schutzliste/Verweis: %s wird nicht geschrieben" % zeige(pfad))
+    if _lies(pfad) != alt_text:
+        return False
+    _eigene_reste(pfad)
+    st = os.stat(pfad)
+    temp = "%s.%d.neu" % (pfad, os.getpid())
+    with open(temp, "w", encoding="utf-8") as handle:
+        handle.write(neu_text)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.chmod(temp, st.st_mode & 0o7777)
+    abbruchstelle("vor dem Umbenennen von %s" % os.path.basename(pfad))
+    os.replace(temp, pfad)
+    ordner_sync(os.path.dirname(pfad))
+    abbruchstelle("nach dem Umbenennen von %s" % os.path.basename(pfad))
+    return True
+
+
+# --- Schritt «Kürzel» (F1.6; Plan 7.2 Schritt 6; 0.8 Nr. 44, 152 (4), 153 (1), (3)) ------------------------------------
+# Liest die Tasten der Aktionen, die dms-bridge.js von 1.0 anmeldet (aus kglobalshortcutsrc, dem Speicher von
+# kglobalaccel), merkt sie im Protokoll, entlädt die Brücke von 1.0 und meldet ihre Aktionen sofort ab (busctl über
+# ALPE_BUSCTL). Die gemerkten Tasten setzt die Shell von 1.1 beim ersten Start selbst (eigener Commit, Nr. 153 (1)).
+
+KENNUNGEN_10 = ("dms-launcher", "dms-clipboard", "dms-processlist", "dms-settings", "dms-notifications",
+                "dms-control-center", "dms-dash", "dms-powermenu", "dms-notepad")
+APP_ID_ALT, APP_ID_NEU = "dev.duxlabs.shell", "io.github.alpe_shell.Alpe"
+BLUR_GRUPPE = "[Effect-better-blur-dx]"
+
+
+def _kde_gruppe(datei, gruppe):
+    """Nur lesend: {Schlüssel: roher Wert} einer Gruppe einer KDE-Konfiguration unter ~/.config."""
+    aus, aktuell = {}, None
+    for zeile in _lies(os.path.join(KONF, datei)).splitlines():
+        z = zeile.strip()
+        if z.startswith("["):
+            aktuell = z
+        elif aktuell == gruppe and "=" in z:
+            k, v = z.split("=", 1)
+            aus[k.strip()] = v
+    return aus
+
+
+def kuerzel_befund():
+    """Nur lesend: bekannte Aktionen von 1.0 mit ihren Tasten (aktuell, Vorgabe, Name), unbekannte dms-*-Aktionen,
+    eigene Befehlskürzel (net.local.*.desktop) mit Zeilen, die nach Tabelle 7.4 umgeschrieben würden, WindowClasses."""
+    kwin = _kde_gruppe("kglobalshortcutsrc", "[kwin]")
+    tasten, unbekannt = {}, []
+    for k, v in sorted(kwin.items()):
+        if not k.startswith("dms-"):
+            continue
+        if k in KENNUNGEN_10:
+            teile = re.split(r'(?<!\\),', v, 2) + ["", ""]
+            tasten[k] = {"tasten": teile[0], "vorgabe": teile[1], "name": teile[2], "ziel": "alpe-" + k[4:]}
+        else:
+            unbekannt.append(k)
+    befehle = []
+    ordner = os.path.join(DATEN, "applications")
+    for n in (sorted(os.listdir(ordner)) if os.path.isdir(ordner) else []):
+        p = os.path.join(ordner, n)
+        if not (n.startswith("net.local.") and n.endswith(".desktop")) or os.path.islink(p) or ist_geschuetzt(p):
+            continue
+        ersetzungen, hinweise = [], []
+        for zeile in _lies(p).splitlines():
+            if zeile.startswith("Exec="):
+                neu, h = befehl_neu(zeile)
+                hinweise += h
+                if neu != zeile:
+                    ersetzungen.append([zeile, neu])
+        if ersetzungen or hinweise:
+            befehle.append({"datei": rel(p), "ersetzungen": ersetzungen, "hinweise": hinweise, "status": "geplant"})
+    klassen = _kde_gruppe("kwinrc", BLUR_GRUPPE).get("WindowClasses")
+    return tasten, unbekannt, befehle, klassen
+
+
+def _busctl(*argumente):
+    befehl = [os.environ.get("ALPE_BUSCTL", "busctl"), "--user"] + list(argumente)
+    try:
+        return subprocess.run(befehl, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30).returncode
+    except (subprocess.TimeoutExpired, OSError):
+        return 1
+
+
+def kuerzel_probe(ctx):
+    if _system(ctx) != "kde":
+        return ["kein KDE – Kürzel unter Hyprland kommen mit F1.8"]
+    tasten, unbekannt, befehle, klassen = kuerzel_befund()
+    zeilen = []
+    for k, t in tasten.items():
+        zeilen.append("%s: Tasten «%s» gemerkt, Aktion sofort abgemeldet; die Shell setzt sie auf %s"
+                      % (k, t["tasten"].replace("\\t", " und "), t["ziel"]))
+    if tasten:
+        zeilen.insert(0, "KWin-Skript dms-bridge wird entladen (busctl), danach die Aktionen von 1.0 abgemeldet")
+    zeilen += ["unbekannte Aktion %s (meldet 1.0 nicht an): bleibt, nur genannt" % k for k in unbekannt]
+    for b in befehle:
+        for alt, neu in b["ersetzungen"]:
+            zeilen.append("Befehlskürzel ~/%s: «%s» → «%s» (Sicherung *.vor-alpe-1.1)" % (b["datei"], alt, neu))
+        zeilen += ["Befehlskürzel ~/%s: %s" % (b["datei"], h) for h in b["hinweise"]]
+    if klassen and APP_ID_ALT in klassen.split("\\n"):
+        zeilen.append("kwinrc %s WindowClasses: %s → %s" % (BLUR_GRUPPE, APP_ID_ALT, APP_ID_NEU))
+    return zeilen
+
+
+def kuerzel_aus(ctx):
+    """F1.6, Teil im Umzug: unter KDE Tasten merken, Brücke von 1.0 entladen, ihre Aktionen abmelden; Befehle der eigenen
+    Befehlskürzel umschreiben (je Datei *.vor-alpe-1.1, nur wenn es sie noch nicht gibt); WindowClasses. Erst geplant ins
+    Protokoll, dann ausgeführt (fortsetzbar)."""
+    protokoll, ordner = ctx["protokoll"], ctx["ordner"]
+    eintrag = protokoll["schritte"].setdefault("kuerzel", {})
+    plan = eintrag.get("plan")
+    if plan is None:
+        if _system(ctx) != "kde":
+            eintrag["plan"] = {"system": _system(ctx)}
+            schreibe_protokoll(ordner, protokoll)
+            return {"system": _system(ctx)}
+        tasten, unbekannt, befehle, klassen = kuerzel_befund()
+        verweise = sorted({v for v in (verweis_auf_weg(os.path.dirname(os.path.join(HOME, b["datei"])))
+                                       for b in befehle) if v})
+        if verweise:
+            raise SchrittWartet("wartet – " + "\n    ".join(verweis_meldung(v) for v in verweise), "Verweis")
+        plan = {"system": "kde", "tasten": tasten, "unbekannt": unbekannt, "befehle": befehle,
+                "bruecke": "geplant", "abgemeldet": [],
+                "klassen": {"vorher": klassen, "status": "geplant"} if klassen and APP_ID_ALT in klassen.split("\\n")
+                else None}
+        eintrag["plan"] = plan
+        schreibe_protokoll(ordner, protokoll)
+    if plan.get("system") != "kde":
+        return {"system": plan.get("system")}
+    if plan["tasten"] and plan["bruecke"] == "geplant":
+        # die Brücke von 1.0 entladen (sie meldete ihre Aktionen sonst wieder an); fehlt sie, ist das kein Fehler
+        rc = _busctl("call", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting", "unloadScript", "s", "dms-bridge")
+        plan["bruecke"] = "entladen" if rc == 0 else "nicht geladen (rc %d)" % rc
+        schreibe_protokoll(ordner, protokoll)
+    for k in plan["tasten"]:
+        if k in plan["abgemeldet"]:
+            continue
+        rc = _busctl("call", "org.kde.kglobalaccel", "/kglobalaccel", "org.kde.KGlobalAccel", "unregister", "ss", "kwin", k)
+        if rc != 0:
+            raise SchrittFehler("%s liess sich nicht abmelden (busctl rc %d) – läuft KWin? Danach nochmals «alpe umzug»"
+                                % (k, rc))
+        plan["abgemeldet"].append(k)
+        schreibe_protokoll(ordner, protokoll)
+        abbruchstelle("nach dem Abmelden von %s" % k)
+    for k in plan["unbekannt"]:
+        print("    unbekannte Aktion %s: bleibt (meldet 1.0 nicht an)" % k)
+    for b in plan["befehle"]:
+        if b["status"] != "geplant":
+            continue
+        p = os.path.join(HOME, b["datei"])
+        alt = _lies(p)
+        if b["ersetzungen"]:
+            neu = "\n".join(_ersetze_zeile(z, b["ersetzungen"]) for z in alt.split("\n"))
+            if neu != alt:
+                if "sicherung" not in b:
+                    b["sicherung"] = rel(p + ".vor-alpe-1.1") if sicherung_anlegen(p, p + ".vor-alpe-1.1") else None
+                    schreibe_protokoll(ordner, protokoll)
+                _ersetze_atomar(p, alt, neu)
+        b["status"] = "fertig"
+        schreibe_protokoll(ordner, protokoll)
+        for z_alt, z_neu in b["ersetzungen"]:
+            print("    ~/%s: «%s» → «%s»" % (b["datei"], z_alt, z_neu))
+        for h in b["hinweise"]:
+            print("    ~/%s: %s" % (b["datei"], h))
+    if plan["klassen"] and plan["klassen"]["status"] == "geplant":
+        neu = "\n".join(APP_ID_NEU if c == APP_ID_ALT else c for c in plan["klassen"]["vorher"].split("\\n"))
+        if not _kde_setzen("kwinrc", ["Effect-better-blur-dx"], "WindowClasses", neu):
+            raise SchrittFehler("kwinrc WindowClasses nicht umgestellt (kwriteconfig6 scheiterte)")
+        plan["klassen"]["nachher"] = neu.replace("\n", "\\n")
+        plan["klassen"]["status"] = "fertig"
+        schreibe_protokoll(ordner, protokoll)
+    return {"gemerkt": sorted(plan["tasten"]), "unbekannt": plan["unbekannt"], "befehle": len(plan["befehle"])}
+
+
+def _ersetze_zeile(zeile, ersetzungen):
+    for alt, neu in ersetzungen:
+        if zeile == alt:
+            return neu
+    return zeile
+
+
+def kuerzel_zurueck(ctx):
+    """Rückweg: Befehle im aktuellen Stand zurück (nur Zeilen, die noch genau so umgeschrieben sind), WindowClasses wie
+    vorher (nur, wenn noch der Wert des Umzugs gilt), die gemerkten Tasten der Aktionen von 1.0 zurück in
+    kglobalshortcutsrc (kwriteconfig6) – kglobalaccel liest sie beim nächsten Start, die Brücke von 1.0 meldet ihre
+    Aktionen mit diesen Tasten wieder an (gefolgert; wirksam ab dem nächsten Neustart)."""
+    plan = ctx["protokoll"]["schritte"].get("kuerzel", {}).get("plan") or {}
+    if plan.get("system") != "kde":
+        return
+    for b in reversed(plan.get("befehle", [])):
+        p = os.path.join(HOME, b["datei"])
+        if not b["ersetzungen"] or not os.path.isfile(p):
+            continue
+        rueck = [[neu, alt] for alt, neu in b["ersetzungen"]]
+        alt_text = _lies(p)
+        neu_text = "\n".join(_ersetze_zeile(z, rueck) for z in alt_text.split("\n"))
+        if neu_text != alt_text:
+            _ersetze_atomar(p, alt_text, neu_text)
+            print("    ~/%s: Befehle zurück auf 1.0" % b["datei"])
+    k = plan.get("klassen")
+    if k and k.get("status") == "fertig" and _kde_gruppe("kwinrc", BLUR_GRUPPE).get("WindowClasses") == k.get("nachher"):
+        _kde_setzen("kwinrc", ["Effect-better-blur-dx"], "WindowClasses", k["vorher"].replace("\\n", "\n"))
+    for name in plan.get("abgemeldet", []):
+        t = plan["tasten"][name]
+        wert = "%s,%s,%s" % (t["tasten"], t["vorgabe"], t["name"])
+        if not _kde_setzen("kglobalshortcutsrc", ["kwin"], name, wert):
+            print("    %s: Tasten nicht zurückgeschrieben (kwriteconfig6 scheiterte) – von Hand: %s" % (name, wert))
+    if plan.get("abgemeldet"):
+        print("    Tasten der Aktionen von 1.0 zurück in kglobalshortcutsrc (wirksam ab dem nächsten Neustart)")
+
+
 # --- Schritt «Dienste» (F1.7; Plan 7.2 Schritt 7; 0.8 Nr. 120, 151 (1), 152 (3), (6), (7), 153 (2)) -------------------
 # Der Umzug ändert nur wants-Verweise und Drop-ins. Units startet oder stoppt er nur mit --jetzt, an einem Terminal und
 # nach Rückfrage (Auftrag vom 05.12.2026, 1.2); ohne --jetzt ruft er weder start noch stop noch daemon-reload auf.
@@ -2248,8 +2491,8 @@ SCHRITTE = (
     ("paket", "Paket", paket_probe, paket_aus, paket_zurueck),
     ("dateien", "Dateien", dateien_probe, dateien_aus, dateien_zurueck),
     ("sperre", "Sperrbildschirm und Standbild", sperre_probe, sperre_aus, sperre_zurueck),
-    # F1.7 vor F1.6 umgesetzt (Auftrag 1.1); die Kürzel (Plan 7.2 Schritt 6) kommen mit F1.6 davor
-    ("dienste", "Dienste", dienste_probe, dienste_aus, dienste_zurueck),
+    ("kuerzel", "Kürzel", kuerzel_probe, kuerzel_aus, kuerzel_zurueck),     # Plan 7.2 Schritt 6 (F1.6)
+    ("dienste", "Dienste", dienste_probe, dienste_aus, dienste_zurueck),     # Plan 7.2 Schritt 7 (F1.7)
 )
 
 # --- Abläufe --------------------------------------------------------------------------------------------------------
