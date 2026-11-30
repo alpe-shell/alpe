@@ -106,7 +106,9 @@ def umgebung(heim, desktop, pfad_vorne=(), extra=None):
 # tools/kde-sitzung.sh; ALPE_LOGINCTL, ALPE_JOURNALCTL, ALPE_SYSTEMD_RUN kommen dazu, sobald der Umzug sie braucht)
 ATTRAPPEN = {"systemctl": "ALPE_SYSTEMCTL", "kwriteconfig6": "ALPE_KWRITECONFIG", "kreadconfig6": "ALPE_KREADCONFIG",
              "busctl": "ALPE_BUSCTL", "qdbus6": "ALPE_QDBUS", "pacman": "ALPE_PACMAN", "paru": "ALPE_PARU",
-             "dnf": "ALPE_DNF", "rpm": "ALPE_RPM", "hyprctl": "ALPE_HYPRCTL", "sudo": "ALPE_SUDO"}
+             "dnf": "ALPE_DNF", "rpm": "ALPE_RPM", "hyprctl": "ALPE_HYPRCTL", "sudo": "ALPE_SUDO",
+             # F1.5: der Greeter der Probe in tools/lockscreen.sh (ALPE_GREETER ersetzt die Suche ganz)
+             "kscreenlocker_greet": "ALPE_GREETER"}
 
 
 def attrappen_anlegen(ordner, protokoll):

@@ -55,6 +55,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -227,6 +228,10 @@ def rueckweg_verweise(protokoll):
         wege |= {os.path.join(KONF, "alpe", "plugins"), os.path.join(KONF, "alpe", "plugins.beiseite")}
     if (d.get("wireplumber") or {}).get("fall") in ("nur_alt", "beide"):             # F1.4
         wege.add(os.path.join(KONF, "wireplumber", "wireplumber.conf.d"))
+    sp = protokoll.get("schritte", {}).get("sperre", {}).get("plan") or {}           # F1.5
+    if sp.get("kopie") == "ohne_marke":
+        wege.add(SHELLS)
+    wege |= {os.path.dirname(os.path.join(HOME, s["ziel"])) for s in sp.get("standbilder", [])}
     return sorted({v for v in (verweis_auf_weg(w) for w in wege) if v})
 
 
@@ -587,6 +592,7 @@ def aus_archiv(archiv, namen):
     Sicherung zählt als Sicherung). Eigene Temp-Reste eines Abbruchs werden vorher entfernt. Gibt (zurückgespielt,
     übersprungen) zurück."""
     zurueck, uebersprungen = [], []
+    ordnerzeiten = []                                # F1.5: Zeiten der Ordner aus dem Archiv, gesetzt nach dem Inhalt
     with tarfile.open(archiv, "r:gz") as tar:
         mitglieder = {m.name: m for m in tar.getmembers()}
         for name in namen:
@@ -603,6 +609,7 @@ def aus_archiv(archiv, namen):
                     continue
                 os.makedirs(ziel, exist_ok=True)
                 os.chmod(ziel, m.mode)
+                ordnerzeiten.append((ziel, m.mtime))
             else:
                 os.makedirs(os.path.dirname(ziel), exist_ok=True)
                 ordner_ziel, basis = os.path.split(ziel)
@@ -627,6 +634,9 @@ def aus_archiv(archiv, namen):
                 ordner_sync(os.path.dirname(ziel))
                 abbruchstelle("nach dem Zurückspielen von %s" % basis)
             zurueck.append(name)
+    for ziel, mtime in sorted(ordnerzeiten, key=lambda e: e[0].count(os.sep), reverse=True):
+        if os.path.isdir(ziel) and not os.path.islink(ziel):
+            os.utime(ziel, (mtime, mtime))
     return zurueck, uebersprungen
 
 
@@ -1323,7 +1333,7 @@ def _dateien(ctx, nur):
 def alpe_baum(o):
     """Liegt der Ordner O (relativ zu HOME) in einem der Bäume …/alpe (~/.config/alpe, ~/.local/state/alpe,
     ~/.cache/alpe samt allem darunter)? Nur dort setzt der Rückweg Ordnerzeiten zurück (Nr. 153 (9))."""
-    for basis in (KONF, STATE, CACHE):
+    for basis in (KONF, STATE, CACHE, DATEN):
         b = rel(os.path.join(basis, "alpe"))
         if not os.path.isabs(b) and (o == b or o.startswith(b + "/")):
             return True
@@ -1394,6 +1404,248 @@ def dateien_zurueck(ctx):
         if os.path.isdir(p) and not os.path.islink(p) and not ist_geschuetzt(p):
             os.utime(p, ns=(os.stat(p).st_atime_ns, ns))
     return None
+
+
+# --- Schritt 5: Sperrbildschirm (KDE), Standbild (beide Systeme) – F1.5; Plan 7.2 Schritt 5, 0.8 Nr. 106, 152 (9), (13)
+
+SHELLS = os.path.join(DATEN, "plasma", "shells")
+SPERR_KOPIE = os.path.join(SHELLS, "org.alpe.desktop")
+SPERR_MARKE = "alpe-sperrpaket"
+VIDEOS = (".mp4", ".webm", ".mkv", ".mov")
+
+
+def kde_wert(datei, gruppe, schluessel):
+    """Nur lesend: Wert von SCHLUESSEL in der Gruppe GRUPPE (etwa «[Greeter][LnF][General]») einer KDE-Konfiguration
+    unter ~/.config; None, wenn es ihn nicht gibt."""
+    aktuell = None
+    for zeile in _lies(os.path.join(KONF, datei)).splitlines():
+        z = zeile.strip()
+        if z.startswith("["):
+            aktuell = z
+        elif aktuell == gruppe and "=" in z and z.split("=", 1)[0].strip() == schluessel:
+            return z.split("=", 1)[1].strip()
+    return None
+
+
+def _sperr_kopie_art():
+    """«ohne_marke» (Kopie aus 1.0, verdeckt das Paket), «mit_marke» (von make sperrpaket, bleibt) oder None."""
+    if not os.path.lexists(SPERR_KOPIE):
+        return None
+    if os.path.isdir(SPERR_KOPIE) and not os.path.islink(SPERR_KOPIE) and os.path.isfile(
+            os.path.join(SPERR_KOPIE, SPERR_MARKE)):
+        return "mit_marke"
+    return "ohne_marke"
+
+
+def _kopie_eintraege():
+    """Alle Pfade der Nutzerkopie (der Ordner selbst, darunter alles), wie Schritt 2 sie ins Archiv legt."""
+    if os.path.islink(SPERR_KOPIE) or not os.path.isdir(SPERR_KOPIE):
+        return [SPERR_KOPIE]
+    aus = [SPERR_KOPIE]
+    for wurzel, ordner, dateien in os.walk(SPERR_KOPIE):
+        ordner.sort()
+        aus += [os.path.join(wurzel, n) for n in ordner + sorted(dateien)]
+    return aus
+
+
+def _kopie_im_archiv(archiv):
+    """Liegt die ganze Nutzerkopie unverändert im Archiv (jede Datei mit gleichem Inhalt, jeder Verweis mit gleichem Ziel,
+    jeder Ordner)? Erst dann wird sie entfernt (Nr. 152 (9): «ins Archiv, dann entfernen»)."""
+    try:
+        with tarfile.open(archiv, "r:gz") as tar:
+            namen = {m.name: m for m in tar.getmembers()}
+    except (OSError, tarfile.TarError, EOFError):
+        return False
+    for p in _kopie_eintraege():
+        m = namen.get(rel(p))
+        if m is None:
+            return False
+        if os.path.isdir(p) and not os.path.islink(p):
+            if not m.isdir():
+                return False
+        elif not _im_archiv(archiv, p):
+            return False
+    return True
+
+
+def standbild_paare():
+    """Nr. 106 (iii), (iv), Nr. 152 (13): Videos des Designs im Ordner des eingespielten Designs
+    (<XDG_DATA_HOME>/alpe/design/) ohne ihr Standbild – (Bild aus dem Paket, Ziel neben dem Video). Ein Video zählt nur,
+    wenn das Paket dasselbe Video (gleicher Name, gleicher Inhalt) samt Standbild liefert; eigene Videos nie."""
+    paket = {}
+    for wurzel, _o, dateien in os.walk(os.path.join(ALPE_DIR, "design")):
+        for d in dateien:
+            stamm, endung = os.path.splitext(d)
+            if endung.lower() in VIDEOS and os.path.isfile(os.path.join(wurzel, stamm + ".jpg")):
+                paket.setdefault(d, (os.path.join(wurzel, d), os.path.join(wurzel, stamm + ".jpg")))
+    paare = []
+    for wurzel, ordner, dateien in os.walk(os.path.join(DATEN, "alpe", "design")):
+        ordner[:] = sorted(o for o in ordner if not ist_geschuetzt(os.path.join(wurzel, o)))
+        for d in sorted(dateien):
+            if d not in paket:
+                continue
+            video, ziel = os.path.join(wurzel, d), os.path.join(wurzel, os.path.splitext(d)[0] + ".jpg")
+            if os.path.lexists(ziel) or os.path.islink(video) or not os.path.isfile(video):
+                continue
+            p_video, p_bild = paket[d]
+            if os.path.getsize(video) == os.path.getsize(p_video) and _sha256(video) == _sha256(p_video):
+                paare.append((p_bild, ziel))
+    return paare
+
+
+def _system(ctx):
+    pruefen = (ctx.get("protokoll") or {}).get("schritte", {}).get("pruefen", {}).get("daten") or {}
+    return pruefen.get("system") or (ctx.get("befund") or {}).get("system") or ""
+
+
+def sperre_probe(ctx):
+    zeilen = []
+    if _system(ctx) == "kde":
+        art = _sperr_kopie_art()
+        if art == "ohne_marke":
+            zeilen.append("Nutzerkopie %s ohne Marke (aus 1.0, verdeckt das Paket): kommt ins Archiv (Schritt 2) und wird "
+                          "danach entfernt" % zeige(SPERR_KOPIE))
+        elif art == "mit_marke":
+            zeilen.append("Nutzerkopie %s mit Marke %s: bleibt" % (zeige(SPERR_KOPIE), SPERR_MARKE))
+        zeilen.append("dann «lockscreen.sh install» mit dem Paket (Probe; ShellPackage nur bei Erfolg); ShellPackage jetzt: "
+                      "%s" % (kde_wert("plasmashellrc", "[Shell]", "ShellPackage") or "<Vorgabe>"))
+        v = verweis_auf_weg(SHELLS)
+        if v and art == "ohne_marke":
+            zeilen.append("hält an (Status «wartet»): " + verweis_meldung(v))
+    else:
+        zeilen.append("kein KDE – Sperrpaket entfällt")
+    for quelle, ziel in standbild_paare():
+        zeilen.append("Standbild aus dem Paket neben das Video des Designs: %s" % zeige(ziel))
+    return zeilen
+
+
+def sperre_aus(ctx):
+    """F1.5 (Plan 7.2 Schritt 5): unter KDE eine Nutzerkopie des Sperrpakets ohne Marke erst entfernen, wenn sie
+    vollständig im Archiv liegt (über einen Namen .org.alpe.desktop.<pid>.weg im selben Ordner, dann löschen); dann
+    «lockscreen.sh install» mit dem Paket (es prüft und setzt ShellPackage nur bei Erfolg); ShellPackage und Stil von vorher
+    ins Protokoll. Auf beiden Systemen das Standbild aus dem Paket neben das Video des eingespielten Designs, nur wo es fehlt
+    (Nr. 106); «alpe design apply» wird nie aufgerufen. Erst geplant ins Protokoll, dann ausgeführt (fortsetzbar)."""
+    protokoll, ordner = ctx["protokoll"], ctx["ordner"]
+    eintrag = protokoll["schritte"].setdefault("sperre", {})
+    plan = eintrag.get("plan")
+    if plan is None:
+        system = _system(ctx)
+        plan = {"system": system, "kopie": _sperr_kopie_art() if system == "kde" else None,
+                "shellpackage_vorher": kde_wert("plasmashellrc", "[Shell]", "ShellPackage"),
+                "stil_vorher": kde_wert("kscreenlockerrc", "[Greeter][LnF][General]", "Style"),
+                "standbilder": [{"quelle": q, "ziel": rel(z), "sha256": _sha256(q), "status": "geplant"}
+                                for q, z in standbild_paare()],
+                "kopie_status": "geplant", "lockscreen": None}
+        wege = [os.path.dirname(os.path.join(HOME, s["ziel"])) for s in plan["standbilder"]]
+        if plan["kopie"] == "ohne_marke":
+            wege.append(SHELLS)
+        verweise = sorted({v for v in (verweis_auf_weg(w) for w in wege) if v})
+        if verweise:                               # nie durch einen Ordner-Verweis schreiben (Nr. 153 (5))
+            raise SchrittWartet("wartet – " + "\n    ".join(verweis_meldung(v) for v in verweise), "Verweis")
+        eintrag["plan"] = plan
+        schreibe_protokoll(ordner, protokoll)
+    if plan["kopie"] == "ohne_marke" and plan["kopie_status"] == "geplant":
+        weg = os.path.join(SHELLS, ".org.alpe.desktop.%d.weg" % os.getpid())
+        reste = [n for n in os.listdir(SHELLS) if n.startswith(".org.alpe.desktop.") and n.endswith(".weg")] \
+            if os.path.isdir(SHELLS) else []
+        if os.path.lexists(SPERR_KOPIE):
+            if not _kopie_im_archiv(os.path.join(ordner, "sicherung.tar.gz")):
+                raise SchrittFehler("Nutzerkopie %s liegt nicht vollständig und unverändert im Archiv – nicht entfernt"
+                                    % zeige(SPERR_KOPIE))
+            os.rename(SPERR_KOPIE, weg)
+            ordner_sync(SHELLS)
+            abbruchstelle("nach dem Beiseitelegen der Nutzerkopie")
+            reste.append(os.path.basename(weg))
+        for n in reste:                            # eigener Name eines Laufs (auch eines abgebrochenen), nie fremdes
+            p = os.path.join(SHELLS, n)
+            shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
+        plan["kopie_status"] = "entfernt"
+        schreibe_protokoll(ordner, protokoll)
+        print("    Nutzerkopie %s ohne Marke entfernt (liegt im Archiv)" % zeige(SPERR_KOPIE))
+    elif plan["kopie"] == "mit_marke":
+        print("    Nutzerkopie %s mit Marke bleibt" % zeige(SPERR_KOPIE))
+    if plan["system"] == "kde" and plan["lockscreen"] is None:
+        aus = subprocess.run(["bash", os.path.join(ALPE_DIR, "tools", "lockscreen.sh"), "install"],
+                             stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+        for zeile in aus.stdout.splitlines():
+            print("    " + zeile.strip())
+        if aus.returncode != 0:
+            raise SchrittFehler("lockscreen.sh install endete mit %d – Sperrbildschirm nicht eingerichtet"
+                                % aus.returncode)
+        plan["lockscreen"] = {"rc": aus.returncode, "ausgabe": aus.stdout.splitlines()[-12:]}
+        schreibe_protokoll(ordner, protokoll)
+    for s in plan["standbilder"]:
+        if s["status"] != "geplant":
+            continue
+        ziel = os.path.join(HOME, s["ziel"])
+        # Zeit des Ordners vor dem Kopieren (Nr. 153 (9): der Rückweg setzt sie zurück, wenn sie seither gleich blieb)
+        s.setdefault("ordner_vorher", os.stat(os.path.dirname(ziel)).st_mtime_ns)
+        schreibe_protokoll(ordner, protokoll)
+        if not kopiere_exklusiv(s["quelle"], ziel) and not (os.path.isfile(ziel) and _sha256(ziel) == s["sha256"]):
+            raise SchrittFehler("Standbild %s entstand zwischen Planen und Kopieren – nicht überschrieben" % zeige(ziel))
+        s["status"] = "neu"
+        s["ordner_nachher"] = os.stat(os.path.dirname(ziel)).st_mtime_ns
+        schreibe_protokoll(ordner, protokoll)
+        print("    Standbild aus dem Paket: %s" % zeige(ziel))
+    return {"kopie": plan["kopie"], "standbilder": len(plan["standbilder"]),
+            "shellpackage_vorher": plan["shellpackage_vorher"]}
+
+
+def _kde_setzen(datei, gruppen, schluessel, wert):
+    """Über kwriteconfig6 (ALPE_KWRITECONFIG) einen Wert setzen oder (WERT None) löschen."""
+    befehl = [os.environ.get("ALPE_KWRITECONFIG", "kwriteconfig6"), "--file", datei]
+    for g in gruppen:
+        befehl += ["--group", g]
+    befehl += ["--key", schluessel] + (["--delete"] if wert is None else [wert])
+    subprocess.run(befehl, stdin=subprocess.DEVNULL, timeout=30, check=False)
+
+
+def sperre_zurueck(ctx):
+    """Rückweg (7.10 F1.5): vom Umzug kopierte Standbilder weg (nur unverändert), ShellPackage und Stil wie vorher (nur,
+    wenn sie heute anders sind), die Nutzerkopie aus dem Archiv zurück (samt Zeiten der Ordner)."""
+    eintrag = ctx["protokoll"]["schritte"].get("sperre", {})
+    plan = eintrag.get("plan") or {}
+    for s in reversed(plan.get("standbilder", [])):
+        z = os.path.join(HOME, s["ziel"])
+        o = os.path.dirname(z)
+        if s["status"] in ("neu", "geplant") and os.path.isfile(z) and not os.path.islink(z) and _sha256(z) == s["sha256"]:
+            # Nr. 153 (9): die Ordnerzeit zurück, wenn sie seit dem Kopieren gleich blieb (Entscheid vor dem Entfernen)
+            zeit_zurueck = s.get("ordner_vorher") is not None and os.stat(o).st_mtime_ns in (
+                s.get("ordner_nachher"), s.get("ordner_vorher"))
+            os.remove(z)
+            if zeit_zurueck and alpe_baum(rel(o)):
+                os.utime(o, ns=(os.stat(o).st_atime_ns, s["ordner_vorher"]))
+            abbruchstelle("nach dem Entfernen des Standbilds %s" % os.path.basename(z))
+        s["status"] = "zurueckgenommen"
+    if plan.get("system") == "kde" and plan.get("lockscreen") is not None:
+        if kde_wert("plasmashellrc", "[Shell]", "ShellPackage") != plan.get("shellpackage_vorher"):
+            _kde_setzen("plasmashellrc", ["Shell"], "ShellPackage", plan.get("shellpackage_vorher"))
+            print("    ShellPackage wie vorher: %s" % (plan.get("shellpackage_vorher") or "<Vorgabe>"))
+        if kde_wert("kscreenlockerrc", "[Greeter][LnF][General]", "Style") != plan.get("stil_vorher"):
+            _kde_setzen("kscreenlockerrc", ["Greeter", "LnF", "General"], "Style", plan.get("stil_vorher"))
+            print("    Stil des Sperrbildschirms wie vorher: %s" % (plan.get("stil_vorher") or "<Vorgabe>"))
+    if plan.get("kopie") == "ohne_marke" and plan.get("kopie_status") in ("entfernt", "geplant"):
+        # eigene Reste eines Abbruchs (womöglich halb gelöscht) gehen weg; zurück kommt die Kopie immer aus dem Archiv,
+        # das vor dem Entfernen als vollständig geprüft wurde
+        reste = [n for n in os.listdir(SHELLS) if n.startswith(".org.alpe.desktop.") and n.endswith(".weg")] \
+            if os.path.isdir(SHELLS) else []
+        for n in reste:
+            p = os.path.join(SHELLS, n)
+            shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
+        if not os.path.lexists(SPERR_KOPIE) or plan.get("kopie_zurueck") == "begonnen":
+            # der Beginn steht vorher im Protokoll – ein abgebrochenes Zurückspielen setzt der nächste Rückweg fort
+            plan["kopie_zurueck"] = "begonnen"
+            schreibe_protokoll(ctx["ordner"], ctx["protokoll"])
+            archiv = os.path.join(ctx["ordner"], "sicherung.tar.gz")
+            with tarfile.open(archiv, "r:gz") as tar:
+                praefix = rel(SPERR_KOPIE)
+                namen = [m.name for m in tar.getmembers() if m.name == praefix or m.name.startswith(praefix + "/")]
+            aus_archiv(archiv, namen)
+            print("    Nutzerkopie %s aus dem Archiv zurück" % zeige(SPERR_KOPIE))
+        else:
+            print("    Nutzerkopie %s liegt inzwischen wieder da – bleibt, wie sie ist" % zeige(SPERR_KOPIE))
+        plan["kopie_zurueck"] = "fertig"
+        plan["kopie_status"] = "zurueckgenommen"
 
 
 def _dateien_angefangen():
@@ -1595,6 +1847,7 @@ SCHRITTE = (
     ("sichern", "Sichern", sichern_probe, sichern_aus, sichern_zurueck),
     ("paket", "Paket", paket_probe, paket_aus, paket_zurueck),
     ("dateien", "Dateien", dateien_probe, dateien_aus, dateien_zurueck),
+    ("sperre", "Sperrbildschirm und Standbild", sperre_probe, sperre_aus, sperre_zurueck),
 )
 
 # --- Abläufe --------------------------------------------------------------------------------------------------------

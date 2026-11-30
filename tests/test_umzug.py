@@ -314,6 +314,9 @@ try:
     wurzel = os.path.join(tmp, "wurzel")                       # Dateien des Pakets alpe-shell (Plan 7.2 Schritt 3)
     for p in ("usr/bin/alpe", "usr/lib/systemd/user/alpe.service"):
         baeume.datei(wurzel, p, "Attrappe des Pakets\n")
+    # F1.5: das Sperrpaket des Pakets (mit Marke, wie «make sperrpaket» es baut)
+    baeume.datei(wurzel, "usr/share/plasma/shells/org.alpe.desktop/metadata.json", '{"KPlugin": {"Id": "org.alpe.desktop"}}\n')
+    baeume.datei(wurzel, "usr/share/plasma/shells/org.alpe.desktop/alpe-sperrpaket", "")
 
     def baum(art, mit_umzug_ordner=True):
         heim = baeume.neues_heim("alpe-test-umzug-f11-%s-" % art)
@@ -325,7 +328,11 @@ try:
         """Ein Lauf des Umzugs – prüft als Erstes, dass HEIM unter dem Temp-Ordner liegt (sonst Abbruch, rc 2)."""
         baeume.heim_pruefen(heim)
         zusatz = dict(attrappen)
-        zusatz.update({"ALPE_UMZUG_NUR_TEMP": "1", "ALPE_UMZUG_WURZEL": wurzel})
+        # F1.5: lockscreen.sh sucht das Sperrpaket in XDG_DATA_DIRS – nur in der Paketwurzel des Tests; kreadconfig6
+        # meldet wie plasmashellrc des Baums «org.alpe.desktop» (dann ohne Probe; die Probe prüft F1.5 eigens)
+        zusatz.update({"ALPE_UMZUG_NUR_TEMP": "1", "ALPE_UMZUG_WURZEL": wurzel,
+                       "XDG_DATA_DIRS": os.path.join(wurzel, "usr", "share"),
+                       "ATTRAPPE_KREADCONFIG6_AUSGABE": "org.alpe.desktop"})
         zusatz.update(extra or {})
         env = baeume.umgebung(heim, desktop, pfad_vorne=[fallen], extra=zusatz)
         befehl = (["bash", os.path.join(REPO, "tools", "alpe"), "umzug"] if ueber_alpe else [sys.executable, "-I", UMZUG])
@@ -375,6 +382,15 @@ try:
         neu_erlaubt = (".config/alpe/plugins.beiseite/%s" % plan["zeit"],) if plan.get("zeit") else ()
         if weg_erlaubt:
             ordner |= {".config/alpe/plugins", ".config/alpe/plugins.beiseite"}
+        # F1.5: Schritt 5 laut Protokoll – die Nutzerkopie ohne Marke weg (samt der Zeit von plasma/shells), Standbilder neu
+        sp = juengstes(heim).get("schritte", {}).get("sperre", {}).get("plan") or {}
+        if sp.get("kopie") == "ohne_marke" and sp.get("kopie_status") == "entfernt":
+            weg_erlaubt += (".local/share/plasma/shells/org.alpe.desktop",)
+            ordner.add(".local/share/plasma/shells")
+        for s in sp.get("standbilder", []):
+            if s.get("status") == "neu":
+                neu_erlaubt += (s["ziel"],)
+                ordner.add(os.path.dirname(s["ziel"]))
         # F1.4: WirePlumber laut Protokoll – die alte Datei weg (umbenannt bzw. entfernt), die neue da, Zeit des Ordners
         wp = d.get("wireplumber") or {}
         if wp.get("fall") in ("nur_alt", "beide") and wp.get("status") == "fertig":
@@ -414,6 +430,13 @@ try:
         if wp.get("fall") == "beide" and wp.get("sicherung"):
             erlaubt |= {"geändert (Inode): %s/51-dms-audio-aliases.conf" % WP, "weg: %s/51-alpe-audio-aliases.conf" % WP,
                         "neu: %s/51-alpe-audio-aliases.conf.vor-umzug" % WP}
+        # F1.5, gebunden an das Protokoll: die Nutzerkopie kommt aus dem Archiv zurück (neue Inodes, Inhalt, Rechte und
+        # Zeiten gleich), die Zeit von plasma/shells bleibt verändert (ausserhalb von …/alpe, Nr. 153 (9))
+        sp = juengstes(heim).get("schritte", {}).get("sperre", {}).get("plan") or {}
+        kopie_zurueck = ()
+        if sp.get("kopie") == "ohne_marke" and sp.get("kopie_status") == "zurueckgenommen":
+            erlaubt.add("geändert (Änderungszeit): .local/share/plasma/shells")
+            kopie_zurueck = (".local/share/plasma/shells/org.alpe.desktop",)
 
         def unter(pfad, wurzeln):
             return any(pfad == w or pfad.startswith(w + "/") for w in wurzeln)
@@ -421,7 +444,7 @@ try:
                 if u != "neu: " + LAYOUT_NEU and u not in erlaubt
                 and not (u.startswith("neu: ") and unter(u[5:], neue_b))
                 and not (zeit and u == "geändert (Änderungszeit): .config/alpe/plugins.beiseite")
-                and not (u.startswith("geändert (Inode): ") and unter(u.split(": ", 1)[1], kopiert))]
+                and not (u.startswith("geändert (Inode): ") and unter(u.split(": ", 1)[1], kopiert + kopie_zurueck))]
 
     # Schutzliste: eine Stelle im Werkzeug, gleich der Erwartung aus Plan 7.10
     check(tuple(werkzeug.SCHUTZ_NAMEN) == tuple(baeume.SCHUTZ_NAMEN),
@@ -1932,6 +1955,187 @@ try:
           and "51-dms-audio-aliases" not in ausnahmen,
           "F1.4: AudioService.qml nur mit 51-alpe-audio-aliases.conf, Eintrag der Ausnahmeliste (Frist F1) entfernt")
 
+    # ==== F1.5: Schritt 5 – Sperrbildschirm (KDE), Standbild (Plan 7.2 Schritt 5; 0.8 Nr. 106, 152 (9), (13)) =========
+    KOPIE = ".local/share/plasma/shells/org.alpe.desktop"
+    U5 = ".config/alpe/umzug-1.1"
+
+    def attrappen_seit(stand_text):
+        return open(attrappen_protokoll, encoding="utf-8").read()[len(stand_text):].splitlines()
+
+    def sperre_plan(heim):
+        return juengstes(heim)["schritte"].get("sperre", {}).get("plan") or {}
+
+    def schritt5(heim):                                    # robust für Gegenproben gegen Stände ohne Schritt 5
+        return juengstes(heim).get("schritte", {}).get("sperre", {})
+
+    # KDE: Probelauf, dann Kopie ohne Marke ins Archiv (bytegleich) und weg, lockscreen.sh install, zweiter Lauf ohne Wirkung
+    heim, sich = baum("kde")
+    st0, st_sich, st_kopie = baeume.stand(heim), baeume.stand(heim, sich), baeume.stand(heim, [KOPIE])
+    pr = lauf(heim, "KDE", "--check")
+    gleich_probe = baeume.unterschiede(st0, baeume.stand(heim)) == []
+    vorher_a = open(attrappen_protokoll, encoding="utf-8").read()
+    r = lauf(heim, "KDE")
+    aufrufe = attrappen_seit(vorher_a)
+    plan = sperre_plan(heim)
+    with tarfile.open(os.path.join(heim, U5, "sicherung.tar.gz"), "r:gz") as tar:
+        im_archiv = all(tar.extractfile(n).read() == open(os.path.join(baeume_sicherungen["kde"][0], n), "rb").read()
+                        for n in (KOPIE + "/metadata.json", KOPIE + "/contents/lockscreen/LockScreen.qml"))
+    st1 = baeume.stand(heim)
+    r2 = lauf(heim, "KDE")
+    check(pr.returncode == 0 and gleich_probe and "Nutzerkopie ~/%s ohne Marke" % KOPIE in pr.stdout
+          and "lockscreen.sh install" in pr.stdout and r.returncode == 0 and plan.get("kopie") == "ohne_marke"
+          and plan.get("kopie_status") == "entfernt" and not os.path.lexists(os.path.join(heim, KOPIE)) and im_archiv
+          and plan.get("lockscreen", {}).get("rc") == 0 and "ist bereits eingeschaltet" in r.stdout
+          and any(a.startswith("kreadconfig6 --file plasmashellrc") for a in aufrufe)
+          and not any(a.startswith("kwriteconfig6") or a.startswith("kscreenlocker_greet") for a in aufrufe)
+          and plan.get("shellpackage_vorher") == "org.alpe.desktop" and plan.get("stil_vorher") == "alpe"
+          and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [] and r2.returncode == 0
+          and baeume.unterschiede(ohne_eigene(st1), ohne_eigene(baeume.stand(heim))) == [],
+          "F1.5 (KDE): Probelauf nennt Kopie und lockscreen.sh, ändert nichts; die Kopie ohne Marke liegt bytegleich im "
+          "Archiv und ist danach weg; lockscreen.sh install (ShellPackage schon org.alpe.desktop – keine Probe, kein "
+          "Schreiben); ShellPackage und Stil von vorher im Protokoll; Sicherungen bytegleich; zweiter Lauf ohne Wirkung",
+          pr.stdout + r.stdout + str(aufrufe) + str(plan))
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(zr.returncode == 0 and baeume.unterschiede(st_kopie, baeume.stand(heim, [KOPIE])) != []
+          and all(u.startswith("geändert (Inode): ") for u in baeume.unterschiede(st_kopie, baeume.stand(heim, [KOPIE])))
+          and nach_rueckweg(st0, heim) == [],
+          "F1.5 (KDE): Rückweg spielt die Kopie aus dem Archiv zurück (Inhalt, Rechte, Zeiten auch der Ordner gleich; neue "
+          "Inodes); Baum wie vorher", zr.stdout + str(nach_rueckweg(st0, heim)))
+
+    # Kopie mit Marke bleibt; Hyprland: kein lockscreen.sh
+    heim, sich = baum("kde")
+    baeume.datei(heim, KOPIE + "/alpe-sperrpaket", "")
+    st_k = baeume.stand(heim, [KOPIE])
+    r = lauf(heim, "KDE")
+    check(r.returncode == 0 and sperre_plan(heim).get("kopie") == "mit_marke"
+          and baeume.unterschiede(st_k, baeume.stand(heim, [KOPIE])) == [] and "mit Marke bleibt" in r.stdout,
+          "F1.5: eine Kopie mit Marke alpe-sperrpaket bleibt bytegleich", r.stdout)
+    heim, sich = baum("hyprland")
+    vorher_a = open(attrappen_protokoll, encoding="utf-8").read()
+    r = lauf(heim, "Hyprland")
+    plan = sperre_plan(heim)
+    check(r.returncode == 0 and plan.get("system") == "hyprland" and plan.get("lockscreen") is None
+          and plan.get("kopie") is None and attrappen_seit(vorher_a) == []
+          and schritt5(heim).get("status") == "fertig",
+          "F1.5 (Hyprland): kein Sperrpaket, kein lockscreen.sh, keine Attrappe; Schritt 5 fertig", r.stdout + str(plan))
+
+    # Probe: ShellPackage noch nicht gesetzt (kreadconfig6 meldet nichts) → Probe über den Greeter, ShellPackage gesetzt;
+    # Probe nicht bestanden → nichts gesetzt; Rückweg setzt ShellPackage und Stil wie vorher, wenn sie heute anders sind
+    heim, sich = baum("kde")
+    vorher_a = open(attrappen_protokoll, encoding="utf-8").read()
+    r = lauf(heim, "KDE", extra={"ATTRAPPE_KREADCONFIG6_AUSGABE": ""})
+    aufrufe = attrappen_seit(vorher_a)
+    check(r.returncode == 0 and "Probe bestanden" in r.stdout
+          and any(a.startswith("kscreenlocker_greet --testing --shell org.alpe.desktop") for a in aufrufe)
+          and "kwriteconfig6 --file plasmashellrc --group Shell --key ShellPackage org.alpe.desktop" in aufrufe,
+          "F1.5: ShellPackage nicht gesetzt – Probe über den Greeter (Attrappe), bei Erfolg ShellPackage gesetzt",
+          r.stdout + str(aufrufe))
+    baeume.datei(heim, ".config/plasmashellrc", "[Shell]\nShellPackage=org.kde.plasma.desktop\n")
+    baeume.datei(heim, ".config/kscreenlockerrc",
+                 "[Greeter]\nShell=org.alpe.desktop\n\n[Greeter][LnF][General]\nStyle=hyprlock\nLayout=links\n")
+    vorher_a = open(attrappen_protokoll, encoding="utf-8").read()
+    zr = lauf(heim, "KDE", "--zurueck")
+    aufrufe = attrappen_seit(vorher_a)
+    check(zr.returncode == 0
+          and "kwriteconfig6 --file plasmashellrc --group Shell --key ShellPackage org.alpe.desktop" in aufrufe
+          and "kwriteconfig6 --file kscreenlockerrc --group Greeter --group LnF --group General --key Style alpe" in aufrufe,
+          "F1.5: Rückweg setzt ShellPackage und Stil wie vorher (aus dem Protokoll), weil sie heute anders sind",
+          zr.stdout + str(aufrufe))
+    heim, sich = baum("kde")
+    vorher_a = open(attrappen_protokoll, encoding="utf-8").read()
+    r = lauf(heim, "KDE", extra={"ATTRAPPE_KREADCONFIG6_AUSGABE": "", "ATTRAPPE_KSCREENLOCKER_GREET_AUSGABE": "falling back"})
+    aufrufe = attrappen_seit(vorher_a)
+    check(r.returncode == 0 and "Probe nicht bestanden" in r.stdout and not any("ShellPackage" in a and "kwriteconfig6" in a
+                                                                                 for a in aufrufe),
+          "F1.5: Probe nicht bestanden – ShellPackage wird nicht gesetzt (nur bei Erfolg)", r.stdout + str(aufrufe))
+
+    # lockscreen.sh scheitert (Sperrpaket fehlt) → Schritt 5 angehalten, danach fortgesetzt
+    heim, sich = baum("kde")
+    leer_daten = os.path.join(tmp, "daten-leer")
+    os.makedirs(leer_daten, exist_ok=True)
+    r = lauf(heim, "KDE", extra={"XDG_DATA_DIRS": leer_daten})
+    s5 = schritt5(heim)
+    r2 = lauf(heim, "KDE")
+    check(r.returncode == 1 and s5.get("status") == "fehler" and "lockscreen.sh install endete mit 1" in r.stdout
+          and r2.returncode == 0 and schritt5(heim).get("status") == "fertig",
+          "F1.5: scheitert lockscreen.sh install, hält Schritt 5 an (rc 1); der nächste Lauf setzt fort", r.stdout + r2.stdout)
+
+    # Die Kopie weicht vom Archiv ab (nach Schritt 2 geändert) → nicht entfernt, Schritt 5 angehalten
+    heim, sich = baum("kde")
+    lauf(heim, "KDE", extra={"ALPE_UMZUG_WURZEL": leer_wurzel})            # hält bei Schritt 3, Archiv mit der Kopie
+    baeume.datei(heim, KOPIE + "/metadata.json", '{"geändert": true}\n')
+    st_k = baeume.stand(heim, [KOPIE])
+    r = lauf(heim, "KDE")
+    check(r.returncode == 1 and "nicht vollständig und unverändert im Archiv" in r.stdout
+          and baeume.unterschiede(st_k, baeume.stand(heim, [KOPIE])) == [],
+          "F1.5: eine Kopie, die vom Archiv abweicht, wird nicht entfernt (Schritt 5 angehalten, Kopie bytegleich)", r.stdout)
+
+    # Ordner-Verweis ~/.local/share/plasma/shells → Schritt 5 wartet, nichts entfernt
+    heim, sich = baum("kde")
+    os.rename(os.path.join(heim, ".local/share/plasma/shells"), os.path.join(heim, "dotfiles-shells"))
+    baeume.verweis(heim, ".local/share/plasma/shells", os.path.join(heim, "dotfiles-shells"))
+    st_z = baeume.stand(heim, ["dotfiles-shells"])
+    r = lauf(heim, "KDE")
+    check(r.returncode == 4 and schritt5(heim).get("wartet_auf") == "Verweis"
+          and baeume.unterschiede(st_z, baeume.stand(heim, ["dotfiles-shells"])) == [],
+          "F1.5: ~/.local/share/plasma/shells als Ordner-Verweis – Schritt 5 wartet, nichts entfernt", r.stdout)
+
+    # Abbruch an jeder Stelle von Schritt 5 (KDE), dann fortgesetzt: keine Reste .org.alpe.desktop.*.weg, Sicherungen gleich
+    stellen5 = 0
+    for n in range(1, 400):
+        heim, sich = baum("kde")
+        st_sich = baeume.stand(heim, sich)
+        ab = lauf(heim, "KDE", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode == 0:
+            break
+        if not sperre_plan(heim):
+            shutil.rmtree(heim, ignore_errors=True)
+            continue
+        stellen5 += 1
+        fort = lauf(heim, "KDE")
+        shells = os.path.join(heim, ".local/share/plasma/shells")
+        check(ab.returncode == 99 and fort.returncode == 0 and not os.path.lexists(os.path.join(heim, KOPIE))
+              and not [x for x in os.listdir(shells) if x.endswith(".weg")]
+              and schritt5(heim).get("status") == "fertig"
+              and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+              "F1.5, Abbruch an Stelle %d in Schritt 5: fortgesetzt, Kopie weg, keine Reste, Sicherungen bytegleich" % n,
+              ab.stdout[-300:] + fort.stdout[-300:])
+        shutil.rmtree(heim, ignore_errors=True)
+    else:
+        check(False, "F1.5: Abbruchschleife endete nicht")
+    check(stellen5 >= 4, "F1.5: Abbruchstellen in Schritt 5 erzwungen: %d" % stellen5)
+
+    # Standbild (beide Systeme): Video des Designs ohne Bild → Bild aus dem Paket daneben; mit Bild oder eigenem Video:
+    # nichts; Rückweg entfernt nur das kopierte, unveränderte Bild
+    video_rel = ".local/share/alpe/design/bilder/jagged-peaks-wolkenzug.mp4"
+    bild_rel = video_rel[:-4] + ".jpg"
+    paket_bild = os.path.join(REPO, "design/kde/bilder/jagged-peaks-wolkenzug.jpg")
+    for art, desktop in (("hyprland", "Hyprland"), ("kde", "KDE")):
+        heim, sich = baum(art)
+        os.makedirs(os.path.dirname(os.path.join(heim, video_rel)))
+        shutil.copy2(os.path.join(REPO, "design/kde/bilder/jagged-peaks-wolkenzug.mp4"), os.path.join(heim, video_rel))
+        st0 = baeume.stand(heim)
+        pr = lauf(heim, desktop, "--check")
+        r = lauf(heim, desktop)
+        kopiert = os.path.isfile(os.path.join(heim, bild_rel)) and open(os.path.join(heim, bild_rel), "rb").read() \
+            == open(paket_bild, "rb").read()
+        zr = lauf(heim, desktop, "--zurueck")
+        check(pr.returncode == 0 and "Standbild aus dem Paket" in pr.stdout and r.returncode == 0 and kopiert
+              and zr.returncode == 0 and not os.path.lexists(os.path.join(heim, bild_rel)) and nach_rueckweg(st0, heim) == [],
+              "F1.5 (%s): Video des Designs ohne Standbild – das Bild aus dem Paket kommt daneben (Probelauf nennt es); der "
+              "Rückweg entfernt es, Baum wie vorher" % art, pr.stdout + r.stdout + zr.stdout + str(nach_rueckweg(st0, heim)))
+    heim, sich = baum("hyprland")
+    os.makedirs(os.path.dirname(os.path.join(heim, video_rel)))
+    shutil.copy2(os.path.join(REPO, "design/kde/bilder/jagged-peaks-wolkenzug.mp4"), os.path.join(heim, video_rel))
+    baeume.datei(heim, bild_rel, "eigenes Standbild (Testbaum)\n")
+    baeume.datei(heim, ".local/share/alpe/design/bilder/eigen/jagged-peaks-wolkenzug.mp4", "eigenes Video (Testbaum)\n")
+    st_d = baeume.stand(heim, [".local/share/alpe/design"])
+    r = lauf(heim, "Hyprland")
+    check(r.returncode == 0 and sperre_plan(heim).get("standbilder") == []
+          and baeume.unterschiede(st_d, baeume.stand(heim, [".local/share/alpe/design"])) == [],
+          "F1.5: Standbild schon da bzw. eigenes Video gleichen Namens – nichts kopiert, nichts geändert; kein «alpe design "
+          "apply»", r.stdout)
+
     # Nr. 153 (8): Schritt 4 fertig bzw. «nur Dateien», settings.json danach gelöscht → --nur-dateien rc 0, kopiert
     # nichts, meldet «Umzug schon erfolgt – Alpe startet mit Werkseinstellungen»
     neu_settings = ".config/alpe/settings.json"
@@ -1973,8 +2177,17 @@ try:
           "Nr. 153 (9): eine Ordnerzeit in …/alpe, die sich seit dem Ende von Schritt 4 geändert hat, bleibt (genannt)",
           zr.stdout + str(rest))
 
-    check(not os.path.exists(fallen_protokoll) and open(attrappen_protokoll, encoding="utf-8").read() == attrappen_vorher,
-          "F1.1–F1.3b: kein fremdes Programm aufgerufen (keine Falle – auch kein sudo, pacman, paru, dnf –, keine Attrappe)",
+    # Seit F1.5 ruft Schritt 5 unter KDE «lockscreen.sh install» mit Attrappen für kreadconfig6, kwriteconfig6 (nur
+    # plasmashellrc, kscreenlockerrc) und den Greeter; jede andere Attrappe (systemctl, busctl, qdbus6, Pakete …) bleibt
+    # unberührt
+    neue_aufrufe = open(attrappen_protokoll, encoding="utf-8").read()[len(attrappen_vorher):].splitlines()
+    fremd = [a for a in neue_aufrufe if not (
+        a.startswith("kreadconfig6 ") or a.startswith("kscreenlocker_greet --testing --shell org.alpe.desktop")
+        or (a.startswith("kwriteconfig6 --file ") and a.split()[2] in ("plasmashellrc", "kscreenlockerrc")))]
+    check(not os.path.exists(fallen_protokoll) and open(attrappen_protokoll, encoding="utf-8").read().startswith(attrappen_vorher)
+          and not fremd,
+          "F1.1–F1.5: kein fremdes Programm aufgerufen (keine Falle – auch kein sudo, pacman, paru, dnf –), Attrappen nur "
+          "kreadconfig6, kwriteconfig6 (plasmashellrc, kscreenlockerrc) und der Greeter (%d Aufrufe)" % len(neue_aufrufe),
           open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
