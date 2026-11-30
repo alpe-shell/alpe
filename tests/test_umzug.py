@@ -2407,8 +2407,8 @@ try:
           and baeume.unterschiede(st_z, baeume.stand(heim, ["dotfiles-wants", SD + "/dms.service.d"])) == [],
           "F1.7: .wants-Ordner als Verweis – Schritt «Dienste» wartet, nichts geändert", r.stdout)
 
-    # --jetzt: nur an einem Terminal (Pseudo-Terminal) und nach Rückfrage – «n»: kein systemctl; «j»: daemon-reload,
-    # stop dms.service, start alpe.service über die Attrappe, in dieser Reihenfolge
+    # --jetzt: nur an einem Terminal (Pseudo-Terminal) und nach Rückfrage – «n»: kein systemctl; «j»: daemon-reload, dann
+    # start alpe.service über die Attrappe (dms.service hält systemd über Conflicts= an)
     def lauf_pty(heim, antwort, *args, extra=None):
         baeume.heim_pruefen(heim)
         zusatz = dict(attrappen)
@@ -2446,6 +2446,26 @@ try:
     aufrufe = [a for a in attrappen_seit(vorher_a) if a.startswith("systemctl")]
     check(rc == 1 and aufrufe == ["systemctl --user daemon-reload"] and "scheiterte" in aus,
           "F1.7, Nachbesserung 1: scheitert daemon-reload, startet --jetzt nichts (Rückgabewert 1)", aus[-400:] + str(aufrufe))
+    # D1 zu F1.7: daemon-reload gelingt, start scheitert → Rückgabewert 1, Meldung nennt den möglichen Stand und den Ausweg
+    heim, sich = baum("kde")
+    lauf(heim, "KDE")
+    vorher_a = open(attrappen_protokoll, encoding="utf-8").read()
+    rc, aus = lauf_pty(heim, "j", "--jetzt", extra={"ATTRAPPE_SYSTEMCTL_RC_START": "1"})
+    aufrufe = [a for a in attrappen_seit(vorher_a) if a.startswith("systemctl")]
+    check(rc == 1 and aufrufe == ["systemctl --user daemon-reload", "systemctl --user start alpe.service"]
+          and "womöglich schon angehalten" in aus and "systemctl --user status alpe.service" in aus
+          and "systemctl --user start dms.service" in aus and "alpe umzug --zurueck" in aus,
+          "D1 zu F1.7: scheitert «start alpe.service», nennt --jetzt den möglichen Stand (dms.service womöglich angehalten, "
+          "Start läuft womöglich weiter) und den Ausweg; Rückgabewert 1", aus[-700:] + str(aufrufe))
+    # D2 zu F1.7: ohne Verweis von 1.0, aber mit schon eingeschaltetem alpe.service (KDE) – kein «selbst einschalten»
+    heim, sich = baum("kde")
+    os.remove(os.path.join(heim, SD, "graphical-session.target.wants/dms.service"))
+    baeume.verweis(heim, SD + "/graphical-session.target.wants/alpe.service", "/usr/lib/systemd/user/alpe.service")
+    r = lauf(heim, "KDE")
+    check(r.returncode == 0 and "alpe.service ist schon eingeschaltet (graphical-session.target)" in r.stdout
+          and "selbst einschalten" not in r.stdout,
+          "D2 zu F1.7: KDE ohne Verweis von 1.0, alpe.service schon eingeschaltet – so genannt, kein Rat zum Einschalten",
+          r.stdout)
     # --jetzt mit --check, --zurueck oder --nur-dateien: Rückgabewert 2, nichts geändert (auch am Terminal)
     heim, sich = baum("kde")
     st0 = baeume.stand(heim)
@@ -2554,8 +2574,10 @@ try:
     # plasmashellrc, kscreenlockerrc) und den Greeter; jede andere Attrappe (systemctl, busctl, qdbus6, Pakete …) bleibt
     # unberührt
     neue_aufrufe = open(attrappen_protokoll, encoding="utf-8").read()[len(attrappen_vorher):].splitlines()
-    # F1.7: systemctl nur im einen Lauf mit --jetzt und der Antwort «j» – genau diese drei Aufrufe, je einmal
-    jetzt = ["systemctl --user daemon-reload", "systemctl --user start alpe.service", "systemctl --user daemon-reload"]
+    # F1.7: systemctl nur in den drei Läufen mit --jetzt und der Antwort «j» (gelingt; daemon-reload scheitert; start
+    # scheitert) – genau diese fünf Aufrufe in dieser Folge
+    jetzt = ["systemctl --user daemon-reload", "systemctl --user start alpe.service", "systemctl --user daemon-reload",
+             "systemctl --user daemon-reload", "systemctl --user start alpe.service"]
     systemctl_ok = [a for a in neue_aufrufe if a.startswith("systemctl")] == jetzt
     neue_aufrufe = [a for a in neue_aufrufe if not a.startswith("systemctl")]
     fremd = [a for a in neue_aufrufe if not (
@@ -2565,8 +2587,8 @@ try:
     check(not os.path.exists(fallen_protokoll) and open(attrappen_protokoll, encoding="utf-8").read().startswith(attrappen_vorher)
           and not fremd and systemctl_ok,
           "F1.1–F1.7: kein fremdes Programm aufgerufen (keine Falle – auch kein sudo, pacman, paru, dnf –), Attrappen nur "
-          "kreadconfig6, kwriteconfig6 (plasmashellrc, kscreenlockerrc), der Greeter und systemctl nur dreimal im Lauf "
-          "mit --jetzt und «j» (%d Aufrufe)" % len(neue_aufrufe),
+          "kreadconfig6, kwriteconfig6 (plasmashellrc, kscreenlockerrc), der Greeter und systemctl nur in den drei Läufen "
+          "mit --jetzt und «j» (%d übrige Aufrufe)" % len(neue_aufrufe),
           (open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "") + str(fremd))
 finally:
     shutil.rmtree(tmp, ignore_errors=True)

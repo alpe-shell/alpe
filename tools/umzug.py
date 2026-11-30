@@ -1743,6 +1743,21 @@ HINWEIS_OHNE_VERWEIS = ("Keine Unit von 1.0 war eingeschaltet – alpe.service s
                         "unter Hyprland «alpe systemd enable»")
 
 
+def hinweis_dienste(wants):
+    """Was der Schritt am Ende meldet: mit Verweisen von 1.0 «wirksam ab dem Neustart»; ohne sie, ob alpe.service schon
+    eingeschaltet ist (ein Verweis <ziel>.wants/alpe.service) – sonst, wie man es einschaltet (D2 zu F1.7)."""
+    if wants:
+        return HINWEIS_ANMELDEN
+    try:
+        an = sorted(n[:-len(".wants")] for n in os.listdir(SYSTEMD)
+                    if n.endswith(".wants") and os.path.lexists(os.path.join(SYSTEMD, n, "alpe.service")))
+    except FileNotFoundError:
+        an = []
+    if an:
+        return "Keine Unit von 1.0 war eingeschaltet; alpe.service ist schon eingeschaltet (%s)" % ", ".join(an)
+    return HINWEIS_OHNE_VERWEIS
+
+
 def dropin_inhalt():
     """DROPIN_INHALT aus tools/kde-sitzung.sh – eine Stelle für den Inhalt von kde.conf (Nr. 152 (7), 153 (2))."""
     m = re.search(r'^DROPIN_INHALT="(.*?)"$', _lies(os.path.join(ALPE_DIR, "tools", "kde-sitzung.sh")), re.S | re.M)
@@ -1859,7 +1874,7 @@ def dienste_probe(ctx):
     if v and (wants or dropins):
         zeilen.append("hält an (Status «wartet»): " + verweis_meldung(v))
     zeilen.append("ohne --jetzt kein «systemctl start», «stop» oder «daemon-reload»; gemeldet wird: "
-                  + (HINWEIS_ANMELDEN if wants else HINWEIS_OHNE_VERWEIS))
+                  + hinweis_dienste(wants))
     return zeilen
 
 
@@ -1952,7 +1967,7 @@ def dienste_aus(ctx):
         os.rmdir(dropin_ordner)
         ordner_sync(os.path.dirname(dropin_ordner))
         abbruchstelle("nach dem Entfernen von dms.service.d")
-    print("    " + (HINWEIS_ANMELDEN if plan["wants"] else HINWEIS_OHNE_VERWEIS))
+    print("    " + hinweis_dienste(plan["wants"]))
     return {"wants": [w["ziel"] for w in plan["wants"]], "dropins": len(plan["dropins"]), "kde_conf": plan["kde_conf"]}
 
 
@@ -1996,8 +2011,9 @@ def dienste_zurueck(ctx):
 
 
 def umschalten_jetzt():
-    """--jetzt (Auftrag vom 05.12.2026, 1.2; Nr. 152 (3)): nur an einem Terminal und nach Rückfrage – daemon-reload,
-    dms.service anhalten, alpe.service starten (über ALPE_SYSTEMCTL). Gibt den Rückgabewert für main zurück."""
+    """--jetzt (Auftrag vom 05.12.2026, 1.2; Nr. 152 (3)): nur an einem Terminal und nach Rückfrage – daemon-reload, dann
+    alpe.service starten (über ALPE_SYSTEMCTL); dms.service hält systemd dabei über Conflicts= an, zuerst wegen
+    After=dms.service. Gibt den Rückgabewert für main zurück."""
     # Nachbesserung 1 zu F1.7: kein eigenes «stop dms.service» – ein Terminal aus dem Starter von 1.0 liegt in der cgroup
     # von dms.service und ende sonst samt Umzug vor dem Start. «start alpe.service» allein genügt: Conflicts=dms.service
     # in alpe.service lässt systemd die Unit von 1.0 in derselben Transaktion anhalten, und der Auftrag läuft im Manager
@@ -2016,9 +2032,17 @@ def umschalten_jetzt():
         except (subprocess.TimeoutExpired, OSError) as fehler:
             print("systemctl --user %s: %s" % (" ".join(befehl), fehler))
             rc = 1
+        if rc != 0 and befehl[0] == "daemon-reload":
+            print("systemctl --user daemon-reload scheiterte (Rückgabewert %d) – nichts weiter umgeschaltet. %s"
+                  % (rc, HINWEIS_ANMELDEN.split(" – ")[0]))
+            return 1
         if rc != 0:
-            print("systemctl --user %s scheiterte (Rückgabewert %d) – nichts weiter umgeschaltet. %s"
-                  % (" ".join(befehl), rc, HINWEIS_ANMELDEN.split(" – ")[0]))
+            # D1 zu F1.7: hier kann systemd dms.service schon angehalten haben (Conflicts=), und bei einer
+            # Zeitüberschreitung läuft der Start im Dienst-Manager weiter – den möglichen Stand und den Ausweg nennen
+            print("systemctl --user start alpe.service scheiterte oder brauchte zu lange (Rückgabewert %d). dms.service ist "
+                  "womöglich schon angehalten; bei einer Zeitüberschreitung läuft der Start im Dienst-Manager weiter. "
+                  "Nachsehen: systemctl --user status alpe.service – zurück zur Shell von 1.0: systemctl --user start "
+                  "dms.service, oder ganz zurück: alpe umzug --zurueck" % rc)
             return 1
     print("Umgeschaltet: alpe.service läuft, dms.service ist angehalten.")
     return 0

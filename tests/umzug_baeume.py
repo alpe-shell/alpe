@@ -120,10 +120,17 @@ def attrappen_anlegen(ordner, protokoll):
     for name, variable in ATTRAPPEN.items():
         gross = name.upper().replace("-", "_")
         pfad = os.path.join(ordner, "attrappe-" + name)
+        # Rückgabewert je Wort der Befehlszeile (D1 zu F1.7): ATTRAPPE_<NAME>_RC_<WORT> (Wort gross, Sonderzeichen «_»)
+        # geht vor ATTRAPPE_<NAME>_RC – etwa ATTRAPPE_SYSTEMCTL_RC_START=1 nur für «systemctl … start …»
         with open(pfad, "w", encoding="utf-8") as handle:
             handle.write('#!/bin/sh\necho "%s $*" >>"%s"\n'
                          '[ -n "${ATTRAPPE_%s_AUSGABE-}" ] && printf "%%b\\n" "$ATTRAPPE_%s_AUSGABE"\n'
-                         'exit "${ATTRAPPE_%s_RC:-0}"\n' % (name, protokoll, gross, gross, gross))
+                         'for wort in "$@"; do\n'
+                         '    v="$(printf "%%s" "$wort" | tr "a-z" "A-Z" | tr -c "A-Z0-9" "_")"\n'
+                         '    eval "r=\\${ATTRAPPE_%s_RC_$v-}"\n'
+                         '    [ -n "$r" ] && exit "$r"\n'
+                         'done\n'
+                         'exit "${ATTRAPPE_%s_RC:-0}"\n' % (name, protokoll, gross, gross, gross, gross))
         os.chmod(pfad, 0o755)
         env[variable] = pfad
     return env
