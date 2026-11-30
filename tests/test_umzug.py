@@ -388,7 +388,7 @@ try:
         for w in dp.get("wants", []):
             if w.get("status") == "fertig":
                 weg_erlaubt += (w["alt"],)
-                neu_erlaubt += (w["neu"],)
+                neu.add(w["neu"])                         # genau dieser Verweis, nichts darunter oder daneben
                 ordner.add(os.path.dirname(w["alt"]))
         for dd in dp.get("dropins", []):
             if dd.get("status") == "fertig":
@@ -398,7 +398,10 @@ try:
             weg_erlaubt += (dp["dropin_ordner"],)
             ordner.add(".config/systemd/user")
         if dp.get("kde_conf") == "angelegt":
-            neu_erlaubt += (".config/systemd/user/alpe.service.d",)
+            # eng (Prüfer zu F1.7, Befund 2): genau kde.conf und der neu angelegte Ordner – kein Temp-Rest daneben
+            neu.add(".config/systemd/user/alpe.service.d/kde.conf")
+            if dp.get("kde_ordner_neu"):
+                neu.add(".config/systemd/user/alpe.service.d")
             ordner |= {".config/systemd/user", ".config/systemd/user/alpe.service.d"}
         # F1.5: Schritt 5 laut Protokoll – die Nutzerkopie ohne Marke weg (samt der Zeit von plasma/shells), Standbilder neu
         sp = juengstes(heim).get("schritte", {}).get("sperre", {}).get("plan") or {}
@@ -2337,14 +2340,15 @@ try:
           and "eigener Bau aus 1.0" in pr.stdout and "kde.conf wird angelegt" in pr.stdout
           and "plasma-plasmashell.service: maskiert" in pr.stdout
           and "ohne --jetzt kein «systemctl start», «stop» oder «daemon-reload»" in pr.stdout
-          and "Wirksam ab der nächsten Anmeldung" in pr.stdout,
+          and "Wirksam ab dem nächsten Neustart des Rechners" in pr.stdout
+          and "übernommen in kde.conf: Environment=QT_QPA_PLATFORMTHEME=kde" in pr.stdout,
           "F1.7 (KDE): Probelauf nennt Verweise, Drop-ins samt nicht übernommener Zeilen und eigenem Bau, kde.conf, die "
           "Maske und was ohne --jetzt gemeldet wird; ändert nichts", pr.stdout)
     check(r.returncode == 0 and os.path.islink(wants_neu) and os.readlink(wants_neu) == "/usr/lib/systemd/user/alpe.service"
           and not os.path.lexists(os.path.join(heim, SD, "graphical-session.target.wants/dms.service"))
           and not os.path.lexists(os.path.join(heim, SD, "dms.service.d"))
           and kde_inhalt.startswith("# Angelegt von «alpe kde ein»") and lies(heim, SD + "/alpe.service.d/kde.conf") == kde_inhalt
-          and not any(a.startswith("systemctl") for a in aufrufe) and "Wirksam ab der nächsten Anmeldung" in r.stdout
+          and not any(a.startswith("systemctl") for a in aufrufe) and "Wirksam ab dem nächsten Neustart" in r.stdout
           and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == []
           and os.path.islink(os.path.join(heim, SD, "plasma-plasmashell.service")),
           "F1.7 (KDE): dms.service → alpe.service in graphical-session.target.wants, Drop-ins von 1.0 weg (im Archiv), "
@@ -2405,12 +2409,13 @@ try:
 
     # --jetzt: nur an einem Terminal (Pseudo-Terminal) und nach Rückfrage – «n»: kein systemctl; «j»: daemon-reload,
     # stop dms.service, start alpe.service über die Attrappe, in dieser Reihenfolge
-    def lauf_pty(heim, antwort, *args):
+    def lauf_pty(heim, antwort, *args, extra=None):
         baeume.heim_pruefen(heim)
         zusatz = dict(attrappen)
         zusatz.update({"ALPE_UMZUG_NUR_TEMP": "1", "ALPE_UMZUG_WURZEL": wurzel,
                        "XDG_DATA_DIRS": os.path.join(wurzel, "usr", "share"),
                        "ATTRAPPE_KREADCONFIG6_AUSGABE": "org.alpe.desktop"})
+        zusatz.update(extra or {})
         env = baeume.umgebung(heim, "KDE", pfad_vorne=[fallen], extra=zusatz)
         master, slave = os.openpty()
         p = subprocess.Popen([sys.executable, "-I", UMZUG] + list(args), stdin=slave, stdout=subprocess.PIPE,
@@ -2420,17 +2425,89 @@ try:
         out, err = p.communicate(timeout=180)
         os.close(master)
         return p.returncode, out + err
-    for antwort, erwartet in (("n", []), ("j", ["systemctl --user daemon-reload", "systemctl --user stop dms.service",
-                                                 "systemctl --user start alpe.service"])):
+    # Nachbesserung 1: kein eigenes «stop dms.service» (Conflicts= hält es an) – nur daemon-reload, dann start
+    for antwort, erwartet, rc_soll in (("n", [], 0),
+                                       ("j", ["systemctl --user daemon-reload", "systemctl --user start alpe.service"], 0)):
         heim, sich = baum("kde")
         vorher_a = open(attrappen_protokoll, encoding="utf-8").read()
         rc, aus = lauf_pty(heim, antwort, "--jetzt")
         aufrufe = [a for a in attrappen_seit(vorher_a) if a.startswith("systemctl")]
-        check(rc == 0 and "Jetzt umschalten?" in aus and aufrufe == erwartet
+        check(rc == rc_soll and "Jetzt umschalten?" in aus and aufrufe == erwartet
               and juengstes(heim)["schritte"]["dienste"]["status"] == "fertig",
               "F1.7: --jetzt am (Pseudo-)Terminal, Antwort «%s» – %s" % (
-                  antwort, "nichts umgeschaltet" if not erwartet else "daemon-reload, stop dms.service, start alpe.service"),
+                  antwort, "nichts umgeschaltet" if not erwartet else "daemon-reload, dann nur start alpe.service (kein "
+                                                                       "eigenes stop dms.service)"),
               aus[-600:] + str(aufrufe))
+    # daemon-reload scheitert → nichts weiter (kein start), Rückgabewert 1
+    heim, sich = baum("kde")
+    lauf(heim, "KDE")
+    vorher_a = open(attrappen_protokoll, encoding="utf-8").read()
+    rc, aus = lauf_pty(heim, "j", "--jetzt", extra={"ATTRAPPE_SYSTEMCTL_RC": "1"})
+    aufrufe = [a for a in attrappen_seit(vorher_a) if a.startswith("systemctl")]
+    check(rc == 1 and aufrufe == ["systemctl --user daemon-reload"] and "scheiterte" in aus,
+          "F1.7, Nachbesserung 1: scheitert daemon-reload, startet --jetzt nichts (Rückgabewert 1)", aus[-400:] + str(aufrufe))
+    # --jetzt mit --check, --zurueck oder --nur-dateien: Rückgabewert 2, nichts geändert (auch am Terminal)
+    heim, sich = baum("kde")
+    st0 = baeume.stand(heim)
+    rcs = [lauf_pty(heim, "j", "--jetzt", weiter)[0] for weiter in ("--check", "--zurueck", "--nur-dateien")]
+    check(rcs == [2, 2, 2] and baeume.unterschiede(st0, baeume.stand(heim)) == [],
+          "F1.7, Nachbesserung 1: --jetzt mit --check, --zurueck oder --nur-dateien – Rückgabewert 2, nichts geändert", rcs)
+
+    # Nachbesserung 1: ein schon vorhandener alpe.service-Verweis bleibt nach dem Rückweg; QT_QPA_PLATFORMTHEME=kde unter
+    # Hyprland wird genannt; ohne Verweis von 1.0 der Hinweis auf «alpe kde ein» / «alpe systemd enable»
+    heim, sich = baum("kde")
+    baeume.verweis(heim, SD + "/graphical-session.target.wants/alpe.service", "/usr/lib/systemd/user/alpe.service")
+    lauf(heim, "KDE")
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(zr.returncode == 0 and os.path.islink(os.path.join(heim, SD, "graphical-session.target.wants/alpe.service"))
+          and "war schon vor dem Umzug da – bleibt" in zr.stdout,
+          "F1.7, Nachbesserung 1: ein schon vorhandener alpe.service-Verweis bleibt nach dem Rückweg", zr.stdout)
+    heim, sich = baum("hyprland")
+    baeume.datei(heim, SD + "/dms.service.d/thema.conf", "[Service]\nEnvironment=QT_QPA_PLATFORMTHEME=kde\n")
+    pr = lauf(heim, "Hyprland", "--check")
+    check("nicht übernommen (nur genannt): Environment=QT_QPA_PLATFORMTHEME=kde" in pr.stdout,
+          "F1.7, Nachbesserung 1: unter Hyprland wird auch QT_QPA_PLATFORMTHEME=kde als nicht übernommen genannt", pr.stdout)
+    heim, sich = baum("hyprland")
+    os.remove(os.path.join(heim, SD, "hyprland-session.target.wants/dms.service"))
+    r = lauf(heim, "Hyprland")
+    check(r.returncode == 0 and "Keine Unit von 1.0 war eingeschaltet" in r.stdout and "alpe systemd enable" in r.stdout
+          and "Wirksam ab dem nächsten Neustart" not in r.stdout,
+          "F1.7, Nachbesserung 1: ohne Verweis von 1.0 kein «wirksam ab …», sondern der Hinweis zum Einschalten", r.stdout)
+
+    # Abbruch an jeder Stelle des Schritts «Dienste» unter KDE: fortgesetzt bzw. gleich zurückgenommen – keine Temp-Reste,
+    # Baum wie vorher nach dem Rückweg (Prüfer zu F1.7, Befund 2)
+    def reste_dienste(heim):
+        aus = []
+        for o in (SD, SD + "/alpe.service.d", SD + "/graphical-session.target.wants"):
+            p = os.path.join(heim, o)
+            aus += [x for x in (os.listdir(p) if os.path.isdir(p) else []) if x.endswith(".neu")]
+        return aus
+    stellen7 = 0
+    for n in range(1, 400):
+        heim, sich = baum("kde")
+        st0 = baeume.stand(heim)
+        ab = lauf(heim, "KDE", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode == 0:
+            break
+        if not dienste_plan(heim):
+            shutil.rmtree(heim, ignore_errors=True)
+            continue
+        stellen7 += 1
+        heim2, _s2 = baum("kde")                                # zweiter Baum, an derselben Stelle abgebrochen,
+        st02 = baeume.stand(heim2)                              # dann gleich zurückgenommen
+        ab2 = lauf(heim2, "KDE", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        fort = lauf(heim, "KDE")
+        zr = lauf(heim2, "KDE", "--zurueck")
+        check(ab.returncode == 99 and ab2.returncode == 99 and fort.returncode == 0 and not reste_dienste(heim)
+              and lies(heim, SD + "/alpe.service.d/kde.conf") == kde_inhalt
+              and zr.returncode == 0 and not reste_dienste(heim2) and nach_rueckweg(st02, heim2) == [],
+              "F1.7, Abbruch an Stelle %d im Schritt «Dienste»: fortgesetzt (kde.conf richtig) bzw. zurückgenommen, "
+              "keine Temp-Reste, Baum nach dem Rückweg wie vorher" % n,
+              ab.stdout[-300:] + fort.stdout[-300:] + zr.stdout[-300:] + str(reste_dienste(heim2))
+              + str(nach_rueckweg(st02, heim2)))
+        shutil.rmtree(heim, ignore_errors=True)
+        shutil.rmtree(heim2, ignore_errors=True)
+    check(stellen7 >= 6, "F1.7: Abbruchstellen im Schritt «Dienste» (KDE) erzwungen: %d" % stellen7)
 
     # Nr. 153 (8): Schritt 4 fertig bzw. «nur Dateien», settings.json danach gelöscht → --nur-dateien rc 0, kopiert
     # nichts, meldet «Umzug schon erfolgt – Alpe startet mit Werkseinstellungen»
@@ -2478,7 +2555,7 @@ try:
     # unberührt
     neue_aufrufe = open(attrappen_protokoll, encoding="utf-8").read()[len(attrappen_vorher):].splitlines()
     # F1.7: systemctl nur im einen Lauf mit --jetzt und der Antwort «j» – genau diese drei Aufrufe, je einmal
-    jetzt = ["systemctl --user daemon-reload", "systemctl --user stop dms.service", "systemctl --user start alpe.service"]
+    jetzt = ["systemctl --user daemon-reload", "systemctl --user start alpe.service", "systemctl --user daemon-reload"]
     systemctl_ok = [a for a in neue_aufrufe if a.startswith("systemctl")] == jetzt
     neue_aufrufe = [a for a in neue_aufrufe if not a.startswith("systemctl")]
     fremd = [a for a in neue_aufrufe if not (

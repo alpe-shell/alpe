@@ -25,9 +25,10 @@
 #   alpe entwicklung ein [PFAD] | aus
 #                           Entwicklungsmodus: Dienst aus dem Repository bauen, Oberfläche von dort (nach «alpe restart»)
 #   alpe einrichten [--check] Alpe für diesen Benutzer einrichten (Plugins, Sperrbildschirm …; schaltet nie um)
-#   alpe umzug [--check|--zurueck|--nur-dateien]
+#   alpe umzug [--check|--zurueck|--nur-dateien|--jetzt]
 #                           Umzug von Alpe 1.0 auf 1.1 (fortsetzbar; --check: nur zeigen; --zurueck: Rückweg;
-#                           --nur-dateien: nur die Einstellungen, von «alpe start» aufgerufen; aufraeumen, --jetzt folgen)
+#                           --nur-dateien: nur die Einstellungen, von «alpe start» aufgerufen; --jetzt: danach sofort
+#                           umschalten, nur an einem Terminal und nach Rückfrage; aufraeumen folgt)
 #   alpe entfernen [--alles] Alpe entfernen (--alles: auch Einstellungen und ~/alpe; Pakete nur gezeigt; --check)
 #   alpe help               diese Übersicht
 set -uo pipefail
