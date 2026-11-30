@@ -1,6 +1,6 @@
 # Alpe – Benutzer-Unit der Shell (Plan 6.1; abgeleitet von dms.service des Ursprungs).
-# Eingeschaltet wird sie je Compositor: unter KDE «systemctl --user enable alpe.service», unter Hyprland
-# «alpe-dienst systemd enable» (hyprland-session.target). Nie zwei Shells gleichzeitig: Conflicts=dms.service.
+# Eingeschaltet wird sie je Compositor: unter KDE «alpe kde ein» (graphical-session.target, dazu der Drop-in kde.conf),
+# unter Hyprland «alpe-dienst systemd enable» (hyprland-session.target). Nie zwei Shells gleichzeitig: Conflicts=dms.service.
 [Unit]
 Description=Alpe
 PartOf=graphical-session.target

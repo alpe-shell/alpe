@@ -1484,7 +1484,8 @@ oder noch nicht vorhandene Cache-Dateien sind nicht aufgeführt). Ursache je Fal
       von hyprwm (die Datei ist nicht die offizielle Vorlage)~~ **seit Plan 0.8 Nr. 143 (28.11.2026) entfernt,
       Symbol `team_dashboard`**; Herkunft von `appimage.svg` unbelegt. Geparkt.
       Flatpak ~~und Snapcraft~~: bleibt mit Nennung (entschieden mit Plan 0.8 Nr. 130). **Snapcraft seit dem
-      Nachtlauf vom 03.12.2026 (Auftrag vom 29.11.2026, 2.1) neutral:** `snap.svg` entfernt, Symbol `package_2`.
+      Nachtlauf vom 03.12.2026 (Auftrag vom 29.11.2026, 2.1) neutral:** `snap.svg` entfernt, Symbol `package_2`;
+      `CC-BY-SA-3.0` steht seit dem Nachtlauf vom 04.12.2026 (1.1) nicht mehr im Lizenzfeld (Plan 6.2).
       **AppImage erledigt (Entscheid vom 26.11.2026, Plan 0.8 Nr. 129):** `appimage.svg` entfernt, der Starter zeigt
       das Symbol `deployed_code` aus der mitgelieferten Symbolschrift.
     - ~~`LicenseRef-Alpe-Logo`: Symbol und Zeichen von Alpe (Rechte beim Maintainer, `NOTICE`)~~ seit Plan 0.8
