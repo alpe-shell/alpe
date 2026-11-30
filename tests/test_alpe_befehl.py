@@ -335,10 +335,15 @@ try:
         check(rc == 78 and "länger als 30 s" in stdout and not any("alpe-dienst" in a for a in aufrufe),
               "start: timeout endet mit %s (%s) → eigene Meldung «länger als 30 s», rc 78, kein run"
               % (code, "TERM" if code == "124" else "KILL nach 5 s"), [rc, aufrufe, stdout])
-    # Nr. 153 (8): «Umzug schon erfolgt» (rc 0, settings.json fehlt) → Alpe startet mit Werkseinstellungen
+    # Nr. 153 (8): «Umzug schon erfolgt» (rc 0, settings.json fehlt) → Alpe startet mit Werkseinstellungen. Der Text
+    # kommt aus tools/umzug.py (SCHON_ERFOLGT); tools/alpe muss genau ihn erkennen (K2 zu 0.2)
+    m_schon = re.search(r'^SCHON_ERFOLGT = "([^"]+)"$', open(os.path.join(os.path.dirname(ALPE), "umzug.py"),
+                                                          encoding="utf-8").read(), re.M)
+    schon_erfolgt = m_schon.group(1) if m_schon else "?"
+    check(m_schon is not None and ('*"%s"*' % schon_erfolgt) in text,
+          "start: tools/alpe erkennt genau den Text SCHON_ERFOLGT aus tools/umzug.py (%r)" % schon_erfolgt)
     pid, rc, stdout, aufrufe = start("--session", skript_pfad=os.path.join(baum_start, "tools", "alpe"),
-                                     ATTRAPPE_UMZUG_TEXT="alpe umzug --nur-dateien: Umzug schon erfolgt – Alpe startet mit "
-                                                         "Werkseinstellungen (Testfall)")
+                                     ATTRAPPE_UMZUG_TEXT="alpe umzug --nur-dateien: %s (Testfall)" % schon_erfolgt)
     check(rc == 0 and aufrufe == ["umzug --nur-dateien stdin-leer", "alpe-dienst shell-path",
                                   "alpe-dienst pid=%d -c /srv/alpe/shell run --session" % pid]
           and "Umzug schon erfolgt" in stdout and "startet mit Werkseinstellungen (Umzug schon erfolgt)" in stdout

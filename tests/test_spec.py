@@ -81,7 +81,8 @@ for name, inhalt in (("%description", abschnitt("description")), ("Kopf der Spec
     check(re.search(r"[Ee]ingeschaltet wird[^.;]*alpe einrichten", flach) is None,
           "%s: «eingeschaltet wird» nicht mit «alpe einrichten» (schaltet seit N2 nie um)" % name)
     # über Satzgrenzen hinweg (Auftrag vom 05.12.2026, 0.2): jede Nennung von «alpe einrichten» sagt in den nächsten
-    # Wörtern, dass es nie umschaltet – auch ein «Eingeschaltet wird Alpe. Dazu alpe einrichten.» fällt so auf
+    # Wörtern, dass es nie umschaltet – auch ein «Eingeschaltet wird Alpe. Dazu alpe einrichten.» fällt so auf. Eine
+    # Heuristik: «nie» oder «nicht» innerhalb von 60 Zeichen; eine Verneinung, die sich auf etwas anderes bezieht, käme durch
     falsch = [flach[max(0, m.start() - 40):m.end() + 60] for m in re.finditer(r"alpe einrichten", flach)
               if not re.search(r"\bnie\b|\bnicht\b", flach[m.end():m.end() + 60])]
     check(not falsch, "%s: jede Nennung von «alpe einrichten» sagt gleich danach «nie» bzw. «nicht» (über Satzgrenzen "

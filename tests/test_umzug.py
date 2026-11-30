@@ -1640,6 +1640,47 @@ try:
           "ohne (Nr. 153 (8)) rc 0 «Umzug schon erfolgt»; der Rückweg hält an (rc 4), der Probelauf zeigt es; nichts "
           "geschrieben", nd1.stdout + zr.stdout + zc.stdout + nd2.stdout)
 
+    # K1 zu 0.2: auch der Rückweg schreibt nie durch einen Ordner-Verweis – ~/.local/state/alpe bzw.
+    # ~/.config/alpe/plugins ist nach dem Umzug ein Verweis geworden: Probelauf zeigt den Halt, Rückweg rc 4, nichts geändert
+    for verweis_rel in (".local/state/alpe", ".config/alpe/plugins"):
+        heim, sich = baum("kde")
+        lauf(heim, "KDE")
+        ziel_rel = "dotfiles-k1"
+        os.rename(os.path.join(heim, verweis_rel), os.path.join(heim, ziel_rel))
+        baeume.verweis(heim, verweis_rel, os.path.join(heim, ziel_rel))
+        st_ganz = baeume.stand(heim)
+        zc = lauf(heim, "KDE", "--zurueck", "--check")
+        zr = lauf(heim, "KDE", "--zurueck")
+        check(zc.returncode == 0 and "hielte an" in zc.stdout and "~/%s ist ein Verweis" % verweis_rel in zc.stdout
+              and zr.returncode == 4 and "Rückweg angehalten, nichts geschrieben" in zr.stdout
+              and juengstes(heim).get("status") != "zurueckgenommen"
+              and baeume.unterschiede(st_ganz, baeume.stand(heim)) == [],
+              "K1: ~/%s nach dem Umzug ein Ordner-Verweis – der Probelauf des Rückwegs zeigt den Halt, der Rückweg endet mit "
+              "4 und ändert nichts (auch nicht im Ziel des Verweises)" % verweis_rel, zc.stdout + zr.stdout)
+    # Befund 4 zu 0.2: ein Ordner-Verweis ohne Ziel zählt ebenso (Status «wartet», nicht «fehler»)
+    heim, sich = baum("hyprland")
+    shutil.rmtree(os.path.join(heim, ".local/state/alpe"))
+    baeume.verweis(heim, ".local/state/alpe", "../gibt-es-nicht")
+    r = lauf(heim, "Hyprland")
+    d4 = juengstes(heim)["schritte"].get("dateien", {})
+    check(r.returncode == 4 and d4.get("status") == "wartet" and d4.get("wartet_auf") == "Verweis"
+          and os.path.islink(os.path.join(heim, ".local/state/alpe")) and not os.path.exists(os.path.join(heim, "gibt-es-nicht")),
+          "Befund 4 zu 0.2: ~/.local/state/alpe als Verweis ohne Ziel – Schritt 4 wartet, nichts angelegt", r.stdout)
+
+    # K3 zu 0.2: beim ersten Lauf (Plan nicht aus dem Protokoll) legt plugins_beiseite den Aufbau-Ordner exklusiv an –
+    # liegt einer mit demselben Namen schon da, wird er nicht benutzt (FileExistsError), nichts verschoben
+    heim, sich = baum("kde")
+    aufbau_rel = PB + "/.20261130-120000.4242.neu"
+    os.makedirs(os.path.join(heim, aufbau_rel))
+    k3 = werkzeug_code(heim, "u.time.strftime = lambda f: '20261130-120000'\nos.getpid = lambda: 4242\n"
+                             "u.eigener_ordner(u.UMZUG)\n"
+                             "try:\n    u.plugins_beiseite({'protokoll': {'schritte': {}}, 'ordner': u.UMZUG}, {})\n"
+                             "    print('BENUTZT')\nexcept FileExistsError:\n    print('exklusiv')\n")
+    check(k3.returncode == 0 and "exklusiv" in k3.stdout and "BENUTZT" not in k3.stdout
+          and os.listdir(os.path.join(heim, aufbau_rel)) == []
+          and os.path.isdir(os.path.join(heim, ".config/alpe/plugins/alpeSport")),
+          "K3: erster Lauf mit schon vorhandenem Aufbau-Ordner – exklusiv abgelehnt, nichts hineingelegt", k3.stdout + k3.stderr)
+
     # Nr. 153 (8): Schritt 4 fertig bzw. «nur Dateien», settings.json danach gelöscht → --nur-dateien rc 0, kopiert
     # nichts, meldet «Umzug schon erfolgt – Alpe startet mit Werkseinstellungen»
     neu_settings = ".config/alpe/settings.json"

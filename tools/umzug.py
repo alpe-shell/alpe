@@ -74,7 +74,7 @@ SCHUTZ_NAMEN = (
 EIGENE_DATEIEN = ("protokoll.json", "sperre", "sicherung.tar.gz", "fertig")
 # Rechte der eigenen Dateien und Ordner (Nr. 153 (6)), unabhängig von der Umask
 EIGENE_RECHTE, EIGENE_ORDNER_RECHTE = 0o600, 0o700
-# Präfix im Archiv für den Inhalt der Ziele von Verweisen (Nr. 153 (5)); kein Pfad unter HOME beginnt so
+# Präfix im Archiv für den Inhalt der Ziele von Verweisen (Nr. 153 (5)); kein Eintrag aus archiv_eintraege beginnt so
 VERWEIS_PRAEFIX = ".alpe-umzug-verweisziele/"
 # Meldung von «--nur-dateien», wenn der Umzug schon erfolgt ist und settings.json seither fehlt (Nr. 153 (8));
 # «alpe start» erkennt den Fall an genau dieser Zeile und startet
@@ -208,11 +208,24 @@ def verweis_auf_weg(pfad):
     p = HOME
     for teil in [t for t in r.split("/") if t not in ("", ".")]:
         p = os.path.join(p, teil)
-        if os.path.islink(p) and os.path.isdir(p):
+        if os.path.islink(p):                     # auch ein Verweis ohne Ziel (K1 zu 0.2): nie hindurch schreiben
             return p
         if not os.path.lexists(p):
             return None
     return None
+
+
+def rueckweg_verweise(protokoll):
+    """Nur lesend (K1 zu 0.2, Nr. 153 (5)): Ordner-Verweise auf den Wegen, auf denen der Rückweg laut Protokoll schreiben
+    würde – umzug-1.1, die Zielordner der Dateien von Schritt 4, die neu angelegten Ordner, die Ordner mit vermerkter
+    Zeit, ~/.config/alpe/plugins und plugins.beiseite. Der Rückweg hält dann an, bevor er etwas ändert."""
+    wege = {UMZUG}
+    d = protokoll.get("schritte", {}).get("dateien", {})
+    wege |= {os.path.dirname(os.path.join(HOME, e["ziel"])) for e in d.get("dateien", [])}
+    wege |= {os.path.join(HOME, o) for o in list(d.get("ordner_neu", [])) + list(d.get("ordnerzeiten", {}))}
+    if (d.get("plugins_beiseite") or {}).get("ordner") or (d.get("plugins_beiseite") or {}).get("ids"):
+        wege |= {os.path.join(KONF, "alpe", "plugins"), os.path.join(KONF, "alpe", "plugins.beiseite")}
+    return sorted({v for v in (verweis_auf_weg(w) for w in wege) if v})
 
 
 def verweis_meldung(ordner):
@@ -952,6 +965,7 @@ def plugins_beiseite(ctx, eintrag):
     neu = os.path.join(KONF, "alpe", "plugins")
     basis = os.path.join(KONF, "alpe", "plugins.beiseite")
     plan = eintrag.get("plugins_beiseite")
+    aus_protokoll = plan is not None            # nur ein Plan aus dem Protokoll darf einen Aufbau-Ordner fortsetzen (K3)
     if plan is None:
         namen, ids, meldungen, liegen = plugin_befund()
         eintrag["plugin_meldungen"] = meldungen
@@ -975,7 +989,7 @@ def plugins_beiseite(ctx, eintrag):
     if plan["status"] == "geplant":
         ziel = os.path.join(basis, plan["zeit"])
         if not os.path.lexists(ziel):
-            aufbau = beiseite_aufbau(plan["aufbau"], fortsetzen=True)    # Ausnahme der Schutzliste (7.10)
+            aufbau = beiseite_aufbau(plan["aufbau"], fortsetzen=aus_protokoll)    # Ausnahme der Schutzliste (7.10)
             for name in plan.get("ordner", plan["ids"]):
                 quelle = os.path.join(neu, name)
                 if os.path.lexists(quelle) and not os.path.lexists(os.path.join(aufbau, name)):
@@ -1265,7 +1279,9 @@ def _schon_erfolgt():
 def nur_dateien():
     """«alpe umzug --nur-dateien» (aus «alpe start», ohne Terminal, unter der Zeitgrenze; Nr. 152 (8)): zuerst
     settings.json prüfen, erst dann die Sperre (bis 5 s warten); endet mit 0, wenn ~/.config/alpe/settings.json danach
-    da ist."""
+    da ist, und mit 0 ohne Kopie, wenn Schritt 4 schon «fertig» oder «nur Dateien» ist und settings.json seither fehlt
+    (Meldung SCHON_ERFOLGT, Nr. 153 (8)). Liegt ein Ziel hinter einem Ordner-Verweis, hält es an (Status «wartet»; liegt
+    umzug-1.1 selbst dahinter, ohne Protokoll) und endet mit 1 – ausser im Fall von Nr. 153 (8) (Nr. 153 (5))."""
     neu = os.path.join(KONF, "alpe", "settings.json")
     alt = os.path.join(KONF, "dms", "settings.json")
     if os.path.isfile(neu) and not _dateien_angefangen():
@@ -1583,17 +1599,17 @@ def zuruecknehmen(nur_zeigen):
         return rc
     offen = [(nr, s) for nr, s in enumerate(SCHRITTE, 1)
              if protokoll["schritte"].get(s[0], {}).get("status") in ZURUECKZUNEHMEN]
-    v = verweis_auf_weg(UMZUG)
+    verweise = rueckweg_verweise(protokoll)
     if nur_zeigen:
         print("Rückweg – Probelauf (ändert nichts): %s" % zeige(os.path.join(ordner, "protokoll.json")))
-        if v:
-            print("Der Rückweg hielte an, nichts geschrieben: " + verweis_meldung(v))
+        if verweise:
+            print("Der Rückweg hielte an, nichts geschrieben: " + "\n    ".join(verweis_meldung(v) for v in verweise))
             return 0
         for nr, (name, titel, *_r) in reversed(offen):
             print("Schritt %d – %s: würde zurückgenommen" % (nr, titel))
         return 0
-    if v:                                         # nie durch einen Ordner-Verweis schreiben (Nr. 153 (5))
-        print("Rückweg angehalten, nichts geschrieben: " + verweis_meldung(v))
+    if verweise:                                  # nie durch einen Ordner-Verweis schreiben (Nr. 153 (5), K1 zu 0.2)
+        print("Rückweg angehalten, nichts geschrieben: " + "\n    ".join(verweis_meldung(v) for v in verweise))
         return 4
     sperre = sperre_nehmen()
     if sperre is None:
