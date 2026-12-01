@@ -2710,7 +2710,8 @@ try:
           "da ist, sonst genannt", tz2.stdout + tz2.stderr)
 
     # Hinweg, Probelauf, Sicherungen, Rückweg (Hyprland-Baum; dazu source-Zeile der Umlenkung und ein exec-once)
-    # der Startblock, den 1.0 ohne systemd in hyprland.lua schreibt (hyprland_lua.go, transformHyprlandLuaForNonSystemd)
+    # der Startblock, den 1.0 ohne systemd in hyprland.lua schreibt (hyprland_lua.go, transformHyprlandLuaForNonSystemd),
+    # gekürzt: von den fünf hl.env-Zeilen steht eine (für die Erkennung ohne Folge)
     STARTBLOCK = ('-- DMS_STARTUP_BEGIN\nhl.env("QT_QPA_PLATFORM", "wayland;xcb")\n\nhl.on("hyprland.start", function()\n'
                   '\thl.exec_cmd("dms run")\nend)\n-- DMS_STARTUP_END\n')
 
@@ -2873,9 +2874,11 @@ try:
     r = lauf(heim, "Hyprland")
     check(r.returncode == 0 and '\thl.exec_cmd("alpe start")\n' in lies(heim, ".config/hypr/hyprland.lua")
           and "exec-once = alpe start" in lies(heim, ".config/hypr/hyprland.conf")
-          and "Start der Shell von 1.0 → «alpe start» (1.0 startete ohne systemd)" in r.stdout,
-          "F1.8a, N4: ohne systemd-Start von 1.0 wird die Startzeile «alpe start» (sonst keine Shell nach dem Umzug)",
-          r.stdout[-1200:])
+          and "Start der Shell von 1.0 → «alpe start» (1.0 startete ohne systemd)" in r.stdout
+          and "alpe systemd enable" not in r.stdout
+          and "die Shell startet über «alpe start» in der Hyprland-Konfiguration" in r.stdout,
+          "F1.8a, N4 und M1: ohne systemd-Start von 1.0 wird die Startzeile «alpe start» (sonst keine Shell nach dem "
+          "Umzug); «Dienste» rät dann nicht zusätzlich zu «alpe systemd enable» (sonst zwei Shells)", r.stdout[-1500:])
     zr = lauf(heim, "Hyprland", "--zurueck")
     check(zr.returncode == 0 and nach_rueckweg(st0, heim) == [], "F1.8a, N4: Rückweg danach – Baum wie vorher",
           zr.stdout[-600:] + str(nach_rueckweg(st0, heim)))
@@ -2914,7 +2917,7 @@ try:
     r = lauf(heim, "Hyprland")
     check(r.returncode == 0 and lies(heim, "dotfiles-hyprland.conf") == conf_vorher and os.path.islink(conf)
           and os.path.isfile(os.path.join(heim, ".config/hypr/alpe.conf"))
-          and "hyprland.conf ist ein Verweis (auf" in r.stdout and "alpe.conf bleibt: eine Datei, die ein Verweis ist" in r.stdout
+          and "hyprland.conf ist ein Verweis (auf" in r.stdout and "alpe.conf bleibt: eine Datei, die nicht umgeschrieben wird" in r.stdout
           and not os.path.lexists(conf + ".vor-alpe-1.1"),
           "F1.8a, N3: eine Konfigurationsdatei als Verweis wird nicht umgeschrieben, sondern genannt; die Umlenkung, die "
           "sie einbindet, bleibt (keine Einbindung ohne Ziel)", r.stdout[-1200:])
@@ -2966,6 +2969,54 @@ try:
     check(r.returncode != 0 and "wartet" in r.stdout and os.listdir(os.path.join(heim, "anderswo")) == []
           and hypr_plan(heim) == {},
           "F1.8a, N6: ein Zielordner in hypr/alpe/ als Verweis – der Schritt wartet, schreibt nicht hindurch", r.stdout[-800:])
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # M1: alpe.service war schon eingeschaltet (kein dms.service) – die Startzeile von 1.0 wird auskommentiert
+    heim, sich = hypr_baum()
+    sd = os.path.join(heim, ".config/systemd/user")
+    for o in os.listdir(sd):
+        if o.endswith(".wants") and os.path.lexists(os.path.join(sd, o, "dms.service")):
+            os.remove(os.path.join(sd, o, "dms.service"))
+            os.symlink("/usr/lib/systemd/user/alpe.service", os.path.join(sd, o, "alpe.service"))
+    r = lauf(heim, "Hyprland")
+    check(r.returncode == 0 and '\t-- alpe-umzug 1.1: hl.exec_cmd("dms run")\n' in lies(heim, ".config/hypr/hyprland.lua")
+          and "alpe start" not in lies(heim, ".config/hypr/hyprland.lua"),
+          "F1.8a, M1: ist alpe.service schon eingeschaltet, wird die Startzeile von 1.0 auskommentiert (ein Startweg)",
+          r.stdout[-800:])
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # M2: ein Verweis auf den Ordner hypr/dms (ohne Schrägstrich) nur, wenn hypr/alpe danach da ist
+    tm2 = werkzeug_code(baum("kde")[0], "print(json.dumps([u.hypr_zeile_neu(z, False, u._hypr_ziel_da(p))[0] for z, p in %r]))\n"
+                        % [("source = ~/.config/hypr/dms", {"alpe_inhalt": [], "alpe_ordner": False}),
+                           ("source = ~/.config/hypr/dms", {"alpe_inhalt": ["a.conf"], "alpe_ordner": True})])
+    check(tm2.returncode == 0 and json.loads(tm2.stdout) == ["source = ~/.config/hypr/dms", "source = ~/.config/hypr/alpe"],
+          "F1.8a, M2: «hypr/dms» ohne Schrägstrich nur umgeschrieben, wenn hypr/alpe danach da ist", tm2.stdout + tm2.stderr)
+
+    # M3: eine Datei unter hypr/, die kein UTF-8 ist und alpe.conf einbindet, bzw. ein gebrochener Verweis – alpe.conf bleibt
+    for fall in ("utf8", "gebrochen"):
+        heim, sich = hypr_baum()
+        if fall == "utf8":
+            baeume.datei(heim, ".config/hypr/hyprland.conf", b"# \xe4\nsource = ~/.config/hypr/alpe.conf\n")
+        else:
+            os.remove(os.path.join(heim, ".config/hypr/hyprland.conf"))
+            os.symlink(os.path.join(heim, "weg.conf"), os.path.join(heim, ".config/hypr/hyprland.conf"))
+        r = lauf(heim, "Hyprland")
+        check(r.returncode == 0 and os.path.isfile(os.path.join(heim, ".config/hypr/alpe.conf"))
+              and "alpe.conf bleibt" in r.stdout
+              and ("kein UTF-8" in r.stdout if fall == "utf8" else "gebrochener Verweis" in r.stdout),
+              "F1.8a, M3: alpe.conf bleibt, wenn eine nicht umschreibbare Datei sie einbinden könnte (%s)" % fall,
+              r.stdout[-800:])
+        shutil.rmtree(heim, ignore_errors=True)
+
+    # M4: Hinweise auch aus den Kopien (eine Startzeile in hypr/dms/extra.conf)
+    heim, sich = hypr_baum()
+    baeume.datei(heim, ".config/hypr/dms/extra.conf", "exec-once = dms run\n")
+    pr = lauf(heim, "Hyprland", "--check")
+    r = lauf(heim, "Hyprland")
+    h = "Hinweis: ~/.config/hypr/dms/extra.conf: Start der Shell von 1.0 auskommentiert"
+    check(pr.returncode == 0 and r.returncode == 0 and h in pr.stdout and h in r.stdout and r.stdout.count(h) == 1
+          and lies(heim, ".config/hypr/alpe/extra.conf") == "# alpe-umzug 1.1: exec-once = dms run\n",
+          "F1.8a, M4: Hinweise aus den Kopien im Probelauf und in der Ausgabe, ohne Doppelte", r.stdout[-800:])
     shutil.rmtree(heim, ignore_errors=True)
 
     # ==== F1.7: Dienste (Plan 7.2 Schritt 7; Nr. 152 (3), (6), (7), 153 (2); Auftrag 1.2) ================================

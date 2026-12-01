@@ -2094,9 +2094,10 @@ def kuerzel_zurueck(ctx):
 
 
 # --- Schritt «Hyprland» (F1.8a: Aufbau; Plan 7.4 Schritte 1–4; 0.8 Nr. 2, 57, 148 (5), 150 (8), 152 (10)) ------------
-# hypr/dms/ → hypr/alpe/ kopieren (die alte bleibt bis zum Aufräumen), Verweise auf hypr/dms/ umschreiben
-# (require("dms.…"), Pfade in source/dofile), die Umlenkung hypr/alpe.conf samt ihrer source-Zeile entfernen und eine
-# exec-once-Zeile mit «dms run» auskommentieren. Befehle und IPC-Ziele (Tabelle 7.4) folgen in F1.8b. Nie unter
+# hypr/dms/ → hypr/alpe/ kopieren (die alte bleibt bis zum Aufräumen), Verweise auf hypr/dms/ umschreiben, nur mit Ziel
+# in hypr/alpe/ (require("dms.…"), Pfade in source/dofile), die source-Zeile der Umlenkung hypr/alpe.conf auskommentieren
+# und die Datei entfernen, eine Startzeile mit «dms run» auskommentieren (Start über systemd) oder zu «alpe start» machen
+# (1.0 startete ohne systemd; geparkte Frage B4 zu F1.8a). Befehle und IPC-Ziele (Tabelle 7.4) folgen in F1.8b. Nie unter
 # .dms-backups/.alpe-backups, nie in eine *.vor-alpe (Auftrag 1.4): die Schutzliste gilt für jedes Ziel.
 
 HYPR = os.path.join(KONF, "hypr")
@@ -2183,17 +2184,38 @@ def _hypr_daten(q, plan):
 
 
 def _hypr_ziel_da(plan):
+    """Ziel R (relativ zu hypr/alpe/) danach da? «» heisst der Ordner selbst – nur, wenn hypr/alpe danach da ist (M2)."""
     inhalt = set(plan.get("alpe_inhalt", []))
-    return lambda r: r.rstrip("/") in inhalt or r == ""
+    return lambda r: r.rstrip("/") in inhalt if r else bool(plan.get("alpe_ordner"))
 
 
 def _hypr_start_systemd():
-    """Startete 1.0 über systemd – gibt es unter ~/.config/systemd/user einen Verweis *.wants/dms.service?"""
+    """Startet die Shell über systemd – gibt es unter ~/.config/systemd/user einen Verweis *.wants/dms.service oder,
+    schon eingeschaltet, *.wants/alpe.service (M1)?"""
     if not os.path.isdir(SYSTEMD):
         return False
     for name in os.listdir(SYSTEMD):
-        if name.endswith(".wants") and os.path.lexists(os.path.join(SYSTEMD, name, "dms.service")):
+        if name.endswith(".wants") and any(os.path.lexists(os.path.join(SYSTEMD, name, u))
+                                           for u in ("dms.service", "alpe.service")):
             return True
+    return False
+
+
+def hypr_start_ueber_zeile():
+    """Startet die Shell über eine Zeile in hypr/*.lua|*.conf – «dms run» (vor dem Schritt) oder «alpe start» (danach)?
+    Dann rät «Dienste» nicht zusätzlich zum Einschalten von alpe.service (sonst zwei Shells; M1)."""
+    if not os.path.isdir(HYPR):
+        return False
+    for name in os.listdir(HYPR):
+        p = os.path.join(HYPR, name)
+        if not _hypr_text(p) or not os.path.isfile(p) or ist_geschuetzt(p):
+            continue
+        for z in _lies(p).split("\n"):
+            if z.strip().startswith(("#", "--")):
+                continue
+            start = re.search(r'\bexec\w*\s*\(', z) if p.endswith(".lua") else re.match(r'^\s*exec(?:-once)?\s*=', z)
+            if start and re.search(DMS_BEFEHL + r'\s+run\b|(?<![\w.\-/])alpe\s+start\b', z):
+                return True
     return False
 
 
@@ -2269,7 +2291,8 @@ def hypr_befund():
     if os.path.isdir(HYPR_NEU) and not os.path.islink(HYPR_NEU):
         for ort, ordner, dateien in os.walk(HYPR_NEU):
             inhalt |= {os.path.relpath(os.path.join(ort, d), HYPR_NEU) for d in dateien}
-    vorplan = {"alpe_inhalt": sorted(inhalt), "start_systemd": start_systemd}
+    alpe_ordner = bool(paare) or (os.path.isdir(HYPR_NEU) and not os.path.islink(HYPR_NEU))
+    vorplan = {"alpe_inhalt": sorted(inhalt), "start_systemd": start_systemd, "alpe_ordner": alpe_ordner}
     ziel_da = _hypr_ziel_da(vorplan)
     kopien = []
     for q, z in paare:
@@ -2280,7 +2303,9 @@ def hypr_befund():
         else:
             daten, h = _hypr_daten_hinweise(q, vorplan)
             e.update(art="datei", sha256=hashlib.sha256(daten).hexdigest())
-            hinweise += ["~/%s: %s" % (rel(q), x) for x in h if x.startswith("Verweis auf")]
+            for x in h:                                   # M4: alle Hinweise aus den Kopien, ohne Doppelte
+                if "~/%s: %s" % (rel(q), x) not in hinweise:
+                    hinweise.append("~/%s: %s" % (rel(q), x))
         if not os.path.lexists(z):
             e["fall"] = "neu"
         elif os.path.islink(z) or os.path.isdir(z):
@@ -2299,12 +2324,21 @@ def hypr_befund():
     umschreiben, alpe_conf_bleibt = [], False
     for name in sorted(os.listdir(HYPR)) if os.path.isdir(HYPR) else []:
         p = os.path.join(HYPR, name)
-        if not _hypr_text(p) or not os.path.isfile(p) or ist_geschuetzt(p) or p == HYPR_ALPE_CONF:
+        if not _hypr_text(p) or ist_geschuetzt(p) or p == HYPR_ALPE_CONF:
+            continue
+        if os.path.islink(p) and not os.path.exists(p):
+            # M3: ein gebrochener Verweis lässt sich nicht lesen – er könnte alpe.conf einbinden: sie bleibt
+            hinweise.append("~/%s ist ein gebrochener Verweis (auf %s) – nicht umgeschrieben" % (rel(p), os.readlink(p)))
+            alpe_conf_bleibt = True
+            continue
+        if not os.path.isfile(p):
             continue
         with open(p, "rb") as handle:
-            zeilen = _hypr_zeilen(handle.read())
+            roh = handle.read()
+        zeilen = _hypr_zeilen(roh)
         if zeilen is None:
             hinweise.append("~/%s ist kein UTF-8 – nicht umgeschrieben" % rel(p))
+            alpe_conf_bleibt = alpe_conf_bleibt or b"hypr/alpe.conf" in roh       # M3
             continue
         ersetzungen, eigene = [], []
         for z in zeilen:
@@ -2327,7 +2361,8 @@ def hypr_befund():
             umschreiben.append({"datei": rel(p), "ersetzungen": ersetzungen, "hinweise": eigene, "status": "geplant"})
     alpe_conf = os.path.isfile(HYPR_ALPE_CONF) and not os.path.islink(HYPR_ALPE_CONF)
     if alpe_conf and alpe_conf_bleibt:
-        hinweise.append("~/%s bleibt: eine Datei, die ein Verweis ist, bindet sie ein" % rel(HYPR_ALPE_CONF))
+        hinweise.append("~/%s bleibt: eine Datei, die nicht umgeschrieben wird (Verweis oder kein UTF-8), bindet sie "
+                        "womöglich ein" % rel(HYPR_ALPE_CONF))
         alpe_conf = False
     aelteste = None
     b = os.path.join(HYPR, ".dms-backups")
@@ -2338,7 +2373,7 @@ def hypr_befund():
                 break
     return {"kopien": kopien, "ordner_neu": ordner_neu, "ordner_ziele": ordner_ziele, "umschreiben": umschreiben,
             "alpe_conf": alpe_conf, "aelteste": aelteste, "hinweise": hinweise, "alpe_inhalt": sorted(inhalt),
-            "start_systemd": start_systemd}
+            "start_systemd": start_systemd, "alpe_ordner": alpe_ordner}
 
 
 def hyprland_probe(ctx):
@@ -2532,6 +2567,10 @@ def hinweis_dienste(wants):
         an = []
     if an:
         return "Keine Unit von 1.0 war eingeschaltet; alpe.service ist schon eingeschaltet (%s)" % ", ".join(an)
+    if hypr_start_ueber_zeile():
+        # M1 zu F1.8a: der Schritt «Hyprland» macht die Startzeile von 1.0 zu «alpe start» – kein zweiter Startweg
+        return ("Keine Unit von 1.0 war eingeschaltet; die Shell startet über «alpe start» in der Hyprland-Konfiguration "
+                "(aus der Startzeile von 1.0) – alpe.service nicht zusätzlich einschalten (sonst zwei Shells)")
     return HINWEIS_OHNE_VERWEIS
 
 
