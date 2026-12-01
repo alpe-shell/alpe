@@ -423,6 +423,30 @@ try:
             if s.get("status") == "neu":
                 neu_erlaubt += (s["ziel"],)
                 ordner.add(os.path.dirname(s["ziel"]))
+        # F1.8a: Schritt «Hyprland» laut Protokoll – Kopien in hypr/alpe/ samt neu angelegten Ordnern, ersetzte Dateien
+        # (Inhalt, Inode, Zeit) mit ihrer *.vor-umzug, umgeschriebene Dateien mit *.vor-alpe-1.1, hypr/alpe.conf weg, die
+        # Zeiten der betroffenen Ordner
+        hp = juengstes(heim).get("schritte", {}).get("hyprland", {}).get("plan") or {}
+        for e in hp.get("kopien", []):
+            if e.get("status") == "fertig" and e["fall"] == "neu":
+                neu.add(e["ziel"])
+                ordner.add(os.path.dirname(e["ziel"]))
+            elif e.get("status") == "fertig" and e["fall"] == "ersetzen":
+                geaendert_ok.add(e["ziel"])
+                neu.add(e["ziel"] + ".vor-umzug")
+                ordner.add(os.path.dirname(e["ziel"]))
+        for o in hp.get("ordner_neu", []):
+            neu.add(o)
+            ordner.add(os.path.dirname(o))
+        for u in hp.get("umschreiben", []):
+            if u.get("status") == "fertig":
+                geaendert_ok.add(u["datei"])
+                ordner.add(os.path.dirname(u["datei"]))
+                if u.get("sicherung"):
+                    neu.add(u["sicherung"])
+        if hp.get("alpe_conf_status") == "entfernt":
+            weg_erlaubt += (".config/hypr/alpe.conf",)
+            ordner.add(".config/hypr")
         # F1.4: WirePlumber laut Protokoll – die alte Datei weg (umbenannt bzw. entfernt), die neue da, Zeit des Ordners
         wp = d.get("wireplumber") or {}
         if wp.get("fall") in ("nur_alt", "beide") and wp.get("status") == "fertig":
@@ -489,6 +513,30 @@ try:
                 erlaubt.add("geändert (Änderungszeit): " + dp["dropin_ordner"])
             if dp.get("dropin_ordner_entfernt") or dp.get("kde_ordner_neu"):
                 erlaubt.add("geändert (Änderungszeit): .config/systemd/user")
+        # F1.8a, gebunden an das Protokoll: zurückgeschriebene Dateien (gleicher Inhalt, neuer Inode, neue Zeit) und ihre
+        # bleibenden *.vor-alpe-1.1 bzw. *.vor-umzug (7.7), hypr/alpe.conf aus dem Archiv (neuer Inode), die Zeiten der
+        # Ordner unter hypr/ (ausserhalb von …/alpe, Nr. 153 (9))
+        hp = juengstes(heim).get("schritte", {}).get("hyprland", {}).get("plan") or {}
+
+        def alle_geaendert(p):
+            return {"geändert (%s): %s" % (a, p) for a in ("Änderungszeit, Inode", "Inode, Änderungszeit", "Inode",
+                                                            "Änderungszeit")}
+        if hp.get("system") == "hyprland":
+            for u in hp.get("umschreiben", []):
+                if u.get("status") in ("fertig", "geplant"):
+                    erlaubt |= alle_geaendert(u["datei"])
+                    if u.get("sicherung"):
+                        erlaubt.add("neu: " + u["sicherung"])
+            for e in hp.get("kopien", []):
+                if e["fall"] == "ersetzen":
+                    erlaubt |= alle_geaendert(e["ziel"]) | {"neu: " + e["ziel"] + ".vor-umzug"}
+                erlaubt.add("geändert (Änderungszeit): " + os.path.dirname(e["ziel"]))
+            for o in hp.get("ordner_neu", []):
+                erlaubt.add("geändert (Änderungszeit): " + os.path.dirname(o))
+            if hp.get("alpe_conf_status") == "entfernt":
+                erlaubt.add("geändert (Inode): .config/hypr/alpe.conf")
+            if hp.get("kopien") or hp.get("umschreiben") or hp.get("alpe_conf"):
+                erlaubt.add("geändert (Änderungszeit): .config/hypr")
         sp = juengstes(heim).get("schritte", {}).get("sperre", {}).get("plan") or {}
         kopie_zurueck = ()
         if sp.get("kopie") == "ohne_marke" and sp.get("kopie_status") == "zurueckgenommen":
@@ -2621,6 +2669,179 @@ try:
     else:
         check(False, "F1.6: Abbruchschleife endete nicht")
     check(stellen6 >= 10, "F1.6: Abbruchstellen im Schritt «Kürzel» erzwungen: %d" % stellen6)
+
+    # ==== F1.8a: Hyprland, Aufbau (Plan 7.4 Schritte 1–4; Nr. 2, 57, 148 (5), 150 (8), 152 (10); Auftrag 1.4) ==========
+    def hypr_plan(heim):
+        try:
+            return juengstes(heim).get("schritte", {}).get("hyprland", {}).get("plan") or {}
+        except (OSError, ValueError):
+            return {}
+
+    BL_ALT = ".config/hypr/dms/binds.lua"
+    SPERRZEILE = 'hl.bind("SUPER + L", hl.dsp.exec_cmd("dms ipc call lock lock"))'
+    # die Zeilen-Ebene: Verweise, Umlenkung, Start von 1.0; Kommentare bleiben
+    tz = werkzeug_code(baum("kde")[0], "for z, l in %r:\n    print(json.dumps(u.hypr_zeile_neu(z, l), ensure_ascii=False))\n" % [
+        ('require("dms.binds")', True), ("require 'dms.colors'", True), ('dofile(os.getenv("HOME") .. "/.config/hypr/dms/x.lua")', True),
+        ("source = ~/.config/hypr/dms/binds.conf", False), ("source = ~/.config/hypr/alpe.conf", False),
+        ("exec-once = dms run", False), ("exec-once = /usr/bin/dms run --session", False), ('hl.exec_once("dms run")', True),
+        ("# exec-once = dms run", False), ("-- require(\"dms.x\")", True), ("exec-once = waybar", False),
+        ('require("dmsx.y")', True), ("source = ~/.config/hypr/dms-alt/a.conf", False)])
+    tze = [json.loads(z) for z in tz.stdout.splitlines()] if tz.returncode == 0 else []
+    check([e[0] for e in tze] == [
+        'require("alpe.binds")', "require 'alpe.colors'", 'dofile(os.getenv("HOME") .. "/.config/hypr/alpe/x.lua")',
+        "source = ~/.config/hypr/alpe/binds.conf", "# alpe-umzug 1.1: source = ~/.config/hypr/alpe.conf",
+        "# alpe-umzug 1.1: exec-once = dms run", "# alpe-umzug 1.1: exec-once = /usr/bin/dms run --session",
+        '-- alpe-umzug 1.1: hl.exec_once("dms run")', "# exec-once = dms run", "-- require(\"dms.x\")", "exec-once = waybar",
+        'require("dmsx.y")', "source = ~/.config/hypr/dms-alt/a.conf"],
+          "F1.8a: Zeilen – require/dofile/source auf hypr/alpe/, Umlenkung alpe.conf und «exec-once … dms run» "
+          "auskommentiert (vor dem Umschreiben der Befehle, sonst würde «dms run» zu «alpe start»); Kommentare und fremde "
+          "Namen bleiben", tz.stdout + tz.stderr)
+
+    # Hinweg, Probelauf, Sicherungen, Rückweg (Hyprland-Baum; dazu source-Zeile der Umlenkung und ein exec-once)
+    def hypr_baum():
+        heim, sich = baum("hyprland")
+        baeume.datei(heim, ".config/hypr/hyprland.conf",
+                     "source = ~/.config/hypr/alpe.conf\nsource = ~/.config/hypr/dms/extra.conf\nexec-once = dms run\n")
+        baeume.datei(heim, ".config/hypr/dms/profiles/buero.lua", "-- Profil (Testbaum)\nrequire(\"dms.outputs\")\n")
+        baeume.datei(heim, ".config/hypr/dms/extra.conf", "bind = SUPER, Q, killactive\n")
+        return heim, sich
+
+    heim, sich = hypr_baum()
+    st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+    lua_vorher, conf_vorher = lies(heim, ".config/hypr/hyprland.lua"), lies(heim, ".config/hypr/hyprland.conf")
+    pr = lauf(heim, "Hyprland", "--check")
+    gleich_probe = baeume.unterschiede(st0, baeume.stand(heim)) == []
+    r = lauf(heim, "Hyprland")
+    hp = hypr_plan(heim)
+    st1 = baeume.stand(heim)
+    check(pr.returncode == 0 and gleich_probe and "~/.config/hypr/dms/binds.lua → ~/.config/hypr/alpe/binds.lua" in pr.stdout
+          and "«require(\"dms.colors\")» → «require(\"alpe.colors\")»" in pr.stdout
+          and "älteste hyprland.lua vor Alpe: ~/.config/hypr/.dms-backups/2026-09-01_08-00-00/hyprland.lua" in pr.stdout
+          and "Umlenkung wird entfernt" in pr.stdout,
+          "F1.8a: Probelauf nennt Kopien, umgeschriebene Verweise, die Umlenkung und die älteste hyprland.lua; ändert "
+          "nichts (auch keine Zeiten)", pr.stdout[-1500:])
+    check(r.returncode == 0 and juengstes(heim)["schritte"].get("hyprland", {}).get("status") == "fertig"
+          and lies(heim, ".config/hypr/alpe/binds.lua") == lies(heim, BL_ALT)
+          and lies(heim, ".config/hypr/alpe/profiles/buero.lua") == "-- Profil (Testbaum)\nrequire(\"alpe.outputs\")\n"
+          and not os.path.lexists(os.path.join(heim, ".config/hypr/alpe/binds-user.lua.vor-umzug"))
+          and 'require("alpe.binds")' in lies(heim, ".config/hypr/hyprland.lua") and "dms." not in lies(heim, ".config/hypr/hyprland.lua")
+          and lies(heim, ".config/hypr/hyprland.lua.vor-alpe-1.1") == lua_vorher
+          and lies(heim, ".config/hypr/hyprland.conf") == "# alpe-umzug 1.1: source = ~/.config/hypr/alpe.conf\n"
+              "source = ~/.config/hypr/alpe/extra.conf\n# alpe-umzug 1.1: exec-once = dms run\n"
+          and not os.path.lexists(os.path.join(heim, ".config/hypr/alpe.conf"))
+          and hp.get("aelteste") == ".config/hypr/.dms-backups/2026-09-01_08-00-00/hyprland.lua"
+          and lies(heim, BL_ALT).splitlines()[0] == SPERRZEILE
+          and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == []
+          and umzug_unterschiede(st0, st1, heim) == [],
+          "F1.8a: hypr/dms/ → hypr/alpe/ (auch Unterordner, ohne die *.vor-umzug darin), Verweise in hyprland.lua/.conf "
+          "umgeschrieben mit *.vor-alpe-1.1, Umlenkung und exec-once auskommentiert, alpe.conf weg (im Archiv), älteste "
+          "hyprland.lua im Protokoll; hypr/dms/ bleibt; .dms-backups und *.vor-alpe unverändert (Auftrag 1.4)",
+          r.stdout[-1500:] + str(umzug_unterschiede(st0, st1, heim)) + str(baeume.unterschiede(st_sich, baeume.stand(heim, sich))))
+    zweiter = lauf(heim, "Hyprland")
+    check(zweiter.returncode == 0 and baeume.unterschiede(st1, baeume.stand(heim)) == [],
+          "F1.8a: ein zweiter Lauf ändert nichts", zweiter.stdout[-600:] + str(baeume.unterschiede(st1, baeume.stand(heim))))
+    zr = lauf(heim, "Hyprland", "--zurueck")
+    check(zr.returncode == 0 and nach_rueckweg(st0, heim) == [] and lies(heim, ".config/hypr/hyprland.lua") == lua_vorher
+          and lies(heim, ".config/hypr/hyprland.conf") == conf_vorher and lies(heim, BL_ALT).splitlines()[0] == SPERRZEILE
+          and not os.path.lexists(os.path.join(heim, ".config/hypr/alpe"))
+          and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+          "F1.8a: Rückweg – Verweise zurück, Kopien und hypr/alpe/ weg, alpe.conf aus dem Archiv; die Zeile mit dem "
+          "Sperrbefehl in binds.lua genau die alte; Sicherungen unverändert (Auftrag 1.4)",
+          zr.stdout[-1200:] + str(nach_rueckweg(st0, heim)))
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # Kollisionen (7.4 Schritt 2): hypr/alpe/ gibt es schon (Alpe 1.1 lief einmal vor dem Umzug)
+    heim, sich = hypr_baum()
+    baeume.datei(heim, ".config/hypr/alpe/colors.lua", "-- Farben von 1.1\n")                     # erzeugt: 1.1 gewinnt
+    baeume.datei(heim, ".config/hypr/alpe/binds-user.lua", "-- eigene von 1.1\n")                 # von Hand: 1.0 gewinnt
+    baeume.datei(heim, ".config/hypr/alpe/windowrules.lua", lies(heim, ".config/hypr/dms/windowrules.lua"))   # gleich
+    baeume.datei(heim, ".config/hypr/alpe/layout.lua.vor-umzug", "-- Sicherung (Testbaum)\n")    # fremde Sicherung
+    st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich + [".config/hypr/alpe/layout.lua.vor-umzug"])
+    r = lauf(heim, "Hyprland")
+    hp = hypr_plan(heim)
+    faelle = {e["ziel"].rsplit("/", 1)[1]: e["fall"] for e in hp.get("kopien", []) if "/alpe/" in e["ziel"] and "/profiles/" not in e["ziel"]}
+    check(r.returncode == 0 and faelle.get("colors.lua") == "bleibt" and faelle.get("binds-user.lua") == "ersetzen"
+          and faelle.get("windowrules.lua") == "gleich" and faelle.get("layout.lua") == "neu"
+          and lies(heim, ".config/hypr/alpe/colors.lua") == "-- Farben von 1.1\n"
+          and lies(heim, ".config/hypr/alpe/binds-user.lua") == lies(heim, ".config/hypr/dms/binds-user.lua")
+          and lies(heim, ".config/hypr/alpe/binds-user.lua.vor-umzug") == "-- eigene von 1.1\n"
+          and baeume.unterschiede(st_sich, baeume.stand(heim, sich + [".config/hypr/alpe/layout.lua.vor-umzug"])) == []
+          and umzug_unterschiede(st0, baeume.stand(heim), heim) == [],
+          "F1.8a: Kollisionen – erzeugte Datei von 1.1 bleibt, von Hand gepflegte aus 1.0 gewinnt (1.1 als *.vor-umzug "
+          "daneben), gleiche bleibt; eine bestehende *.vor-umzug wird nie überschrieben", r.stdout[-1200:] + str(faelle)
+          + str(umzug_unterschiede(st0, baeume.stand(heim), heim)))
+    zr = lauf(heim, "Hyprland", "--zurueck")
+    check(zr.returncode == 0 and lies(heim, ".config/hypr/alpe/binds-user.lua") == "-- eigene von 1.1\n"
+          and lies(heim, ".config/hypr/alpe/colors.lua") == "-- Farben von 1.1\n" and nach_rueckweg(st0, heim) == [],
+          "F1.8a: Rückweg – die ersetzte Datei von 1.1 kommt aus ihrer *.vor-umzug zurück (die bleibt), die übrigen "
+          "bleiben", zr.stdout[-800:] + str(nach_rueckweg(st0, heim)))
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # Auftrag 1.4, Punkt 2.2: Abbruch an jeder Stelle des Schritts, dann fortgesetzt; danach Rückweg; Sicherungen jedes Mal
+    # unverändert, keine Temp-Reste
+    stellen8, stellen8r = 0, 0
+    for n in range(1, 500):
+        heim, sich = hypr_baum()
+        st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+        ab = lauf(heim, "Hyprland", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode == 0:
+            break
+        hp = hypr_plan(heim)
+        try:
+            status = juengstes(heim)["schritte"].get("hyprland", {}).get("status")
+        except (OSError, ValueError):
+            status = None
+        if not hp or status == "fertig":
+            shutil.rmtree(heim, ignore_errors=True)
+            continue
+        stellen8 += 1
+        sich_ab = baeume.unterschiede(st_sich, baeume.stand(heim, sich))
+        if n % 2:
+            fort = lauf(heim, "Hyprland")
+            reste = [x for o in (".config/hypr", ".config/hypr/alpe") if os.path.isdir(os.path.join(heim, o))
+                     for x in os.listdir(os.path.join(heim, o)) if x.endswith(".neu")]
+            check(ab.returncode == 99 and fort.returncode == 0 and sich_ab == []
+                  and lies(heim, ".config/hypr/alpe/binds.lua") == lies(heim, BL_ALT) and not reste
+                  and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+                  "F1.8a: Abbruch an Stelle %d, dann fortgesetzt – fertig, keine Temp-Reste, Sicherungen unverändert" % n,
+                  ab.stdout[-300:] + fort.stdout[-300:] + str(sich_ab) + str(reste))
+        else:
+            stellen8r += 1
+            zr = lauf(heim, "Hyprland", "--zurueck")
+            check(ab.returncode == 99 and zr.returncode == 0 and sich_ab == [] and nach_rueckweg(st0, heim) == []
+                  and lies(heim, BL_ALT).splitlines()[0] == SPERRZEILE
+                  and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+                  "F1.8a: Abbruch an Stelle %d, dann Rückweg – Baum wie vorher, Sperrzeile alt, Sicherungen unverändert" % n,
+                  ab.stdout[-300:] + zr.stdout[-300:] + str(nach_rueckweg(st0, heim)))
+        shutil.rmtree(heim, ignore_errors=True)
+    check(stellen8 >= 20 and stellen8r >= 10, "F1.8a: Abbruchstellen im Schritt «Hyprland» erzwungen: %d (davon %d mit "
+          "Rückweg)" % (stellen8, stellen8r))
+    stellen8z = 0
+    for n in range(1, 500):
+        heim, sich = hypr_baum()
+        st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+        lauf(heim, "Hyprland")
+        ab = lauf(heim, "Hyprland", "--zurueck", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode == 0:
+            break
+        stellen8z += 1
+        fort = lauf(heim, "Hyprland", "--zurueck")
+        check(ab.returncode == 99 and fort.returncode == 0 and nach_rueckweg(st0, heim) == []
+              and lies(heim, BL_ALT).splitlines()[0] == SPERRZEILE
+              and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+              "F1.8a/Hyprland, Rückweg mit Abbruch an Stelle %d: fortgesetzt, Baum wie vorher, Sicherungen unverändert" % n,
+              ab.stdout[-300:] + fort.stdout[-300:] + str(nach_rueckweg(st0, heim)))
+        shutil.rmtree(heim, ignore_errors=True)
+    check(stellen8z >= 20, "F1.8a: Abbruchstellen im Rückweg unter Hyprland erzwungen: %d" % stellen8z)
+
+    # KDE: der Schritt tut nichts
+    heim, sich = baum("kde")
+    st0 = baeume.stand(heim)
+    r = lauf(heim, "KDE")
+    check(r.returncode == 0 and hypr_plan(heim) == {"system": "kde"}
+          and not os.path.lexists(os.path.join(heim, ".config/hypr/alpe")),
+          "F1.8a: unter KDE tut der Schritt «Hyprland» nichts", r.stdout[-400:])
+    shutil.rmtree(heim, ignore_errors=True)
 
     # ==== F1.7: Dienste (Plan 7.2 Schritt 7; Nr. 152 (3), (6), (7), 153 (2); Auftrag 1.2) ================================
     SD = ".config/systemd/user"

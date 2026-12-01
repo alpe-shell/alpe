@@ -2093,6 +2093,274 @@ def kuerzel_zurueck(ctx):
               "die Systemeinstellungen bei den Kurzbefehlen einen Konflikt, dort die Tasten der Aktionen von Alpe 1.1 leeren")
 
 
+# --- Schritt «Hyprland» (F1.8a: Aufbau; Plan 7.4 Schritte 1–4; 0.8 Nr. 2, 57, 148 (5), 150 (8), 152 (10)) ------------
+# hypr/dms/ → hypr/alpe/ kopieren (die alte bleibt bis zum Aufräumen), Verweise auf hypr/dms/ umschreiben
+# (require("dms.…"), Pfade in source/dofile), die Umlenkung hypr/alpe.conf samt ihrer source-Zeile entfernen und eine
+# exec-once-Zeile mit «dms run» auskommentieren. Befehle und IPC-Ziele (Tabelle 7.4) folgen in F1.8b. Nie unter
+# .dms-backups/.alpe-backups, nie in eine *.vor-alpe (Auftrag 1.4): die Schutzliste gilt für jedes Ziel.
+
+HYPR = os.path.join(KONF, "hypr")
+HYPR_ALT, HYPR_NEU = os.path.join(HYPR, "dms"), os.path.join(HYPR, "alpe")
+HYPR_ALPE_CONF = os.path.join(HYPR, "alpe.conf")
+# erzeugte Dateien (7.4 Schritt 2): die Fassung aus hypr/dms/ gewinnt nur, wenn hypr/alpe/ sie noch nicht hat
+HYPR_ERZEUGT = ("outputs.lua", "layout.lua", "cursor.lua", "input.lua", "colors.lua")
+HYPR_MARKE = "alpe-umzug 1.1: "                   # vor auskommentierten Zeilen (der Rückweg entfernt genau diese Marke)
+
+
+def _hypr_text(pfad):
+    return pfad.endswith((".lua", ".conf"))
+
+
+def hypr_zeile_neu(zeile, lua):
+    """Eine Zeile mit Verweisen auf hypr/dms/ → hypr/alpe/; die source-Zeile der Umlenkung alpe.conf und eine
+    exec-once-Zeile mit «dms run» werden auskommentiert (mit HYPR_MARKE, Rückweg exakt). Gibt (neu, hinweis) zurück."""
+    kommentar = "-- " if lua else "# "
+    s = zeile.strip()
+    if s.startswith(("#", "--")):
+        return zeile, None
+    if not lua and re.match(r'^\s*source\s*=\s*\S*hypr/alpe\.conf\s*$', zeile):
+        return kommentar + HYPR_MARKE + zeile, "Umlenkung hypr/alpe.conf nicht mehr eingebunden"
+    if re.search(r'exec[-_]once', zeile) and re.search(r'(?<![\w.\-])(?:\S*/)?dms\s+run\b', zeile):
+        return kommentar + HYPR_MARKE + zeile, "Start der Shell von 1.0 auskommentiert (sonst zwei Shells)"
+    neu = re.sub(r'(require\s*\(?\s*["\'])dms\.', r'\1alpe.', zeile)
+    neu = re.sub(r'(?<![\w.\-])hypr/dms/', "hypr/alpe/", neu)
+    neu = re.sub(r'(?<![\w.\-])hypr/dms(?=["\'\s]|$)', "hypr/alpe", neu)
+    return neu, None
+
+
+def _hypr_inhalt_neu(text, lua):
+    return "\n".join(hypr_zeile_neu(z, lua)[0] for z in text.split("\n"))
+
+
+def hypr_befund():
+    """Nur lesend: was der Schritt «Hyprland» täte. → dict mit kopien (rel, art, sha256 der Quelle, sha256 des
+    Geschriebenen), umschreiben (Dateien mit Zeilen alt → neu), alpe_conf (ob es sie gibt), aelteste (Pfad der ältesten
+    hyprland.lua unter .dms-backups)."""
+    kopien, ordner_neu = [], []
+    if os.path.isdir(HYPR_ALT) and not os.path.islink(HYPR_ALT):
+        for ort, ordner, dateien in os.walk(HYPR_ALT):
+            ordner[:] = sorted(o for o in ordner if not ist_geschuetzt(os.path.join(ort, o)))
+            r_ort = os.path.relpath(ort, HYPR_ALT)
+            ziel_ort = os.path.normpath(os.path.join(HYPR_NEU, r_ort))
+            if not os.path.isdir(ziel_ort) and rel(ziel_ort) not in ordner_neu:
+                ordner_neu.append(rel(ziel_ort))
+            for name in sorted(dateien):
+                q = os.path.join(ort, name)
+                if ist_geschuetzt(q):
+                    continue                              # Sicherungen in hypr/dms/ (etwa *.vor-umzug) bleiben, wo sie sind
+                z = os.path.normpath(os.path.join(ziel_ort, name))
+                e = {"quelle": rel(q), "ziel": rel(z), "status": "geplant"}
+                if os.path.islink(q):
+                    e.update(art="verweis", verweis=os.readlink(q))
+                    neu_daten = None
+                else:
+                    with open(q, "rb") as handle:
+                        daten = handle.read()
+                    if _hypr_text(q):
+                        try:
+                            daten = _hypr_inhalt_neu(daten.decode("utf-8"), q.endswith(".lua")).encode("utf-8")
+                        except UnicodeDecodeError:
+                            pass
+                    e.update(art="datei", sha256=hashlib.sha256(daten).hexdigest())
+                    neu_daten = daten
+                if not os.path.lexists(z):
+                    e["fall"] = "neu"
+                elif os.path.islink(z) or os.path.isdir(z):
+                    e["fall"] = "bleibt"                  # ein Verweis oder Ordner in hypr/alpe/ wird nie ersetzt
+                elif os.path.dirname(z) == HYPR_NEU and name in HYPR_ERZEUGT:
+                    e["fall"] = "bleibt"                  # erzeugte Datei: die von 1.1 gewinnt
+                elif neu_daten is not None and _sha256(z) == e["sha256"]:
+                    e["fall"] = "gleich"
+                elif e["art"] == "verweis" or os.path.lexists(z + ".vor-umzug"):
+                    e["fall"] = "bleibt"                  # ohne eigene Sicherung kein Ersetzen
+                    e["grund"] = "%s.vor-umzug gibt es schon" % os.path.basename(z) if e["art"] == "datei" else "Verweis"
+                else:
+                    e["fall"] = "ersetzen"                # von Hand gepflegt oder unbekannt: die Fassung von 1.0 gewinnt
+                    e["sha256_vorher"] = _sha256(z)
+                kopien.append(e)
+    umschreiben = []
+    for name in sorted(os.listdir(HYPR)) if os.path.isdir(HYPR) else []:
+        p = os.path.join(HYPR, name)
+        if not _hypr_text(p) or not os.path.isfile(p) or os.path.islink(p) or ist_geschuetzt(p) or p == HYPR_ALPE_CONF:
+            continue
+        ersetzungen, hinweise = [], []
+        for z in _lies(p).split("\n"):
+            neu, hinweis = hypr_zeile_neu(z, p.endswith(".lua"))
+            if neu != z and [z, neu] not in ersetzungen:
+                ersetzungen.append([z, neu])
+                if hinweis:
+                    hinweise.append(hinweis)
+        if ersetzungen:
+            umschreiben.append({"datei": rel(p), "ersetzungen": ersetzungen, "hinweise": hinweise, "status": "geplant"})
+    aelteste = None
+    b = os.path.join(HYPR, ".dms-backups")
+    if os.path.isdir(b):
+        for name in sorted(os.listdir(b)):
+            if os.path.isfile(os.path.join(b, name, "hyprland.lua")):
+                aelteste = rel(os.path.join(b, name, "hyprland.lua"))
+                break
+    return {"kopien": kopien, "ordner_neu": ordner_neu, "umschreiben": umschreiben,
+            "alpe_conf": os.path.isfile(HYPR_ALPE_CONF) and not os.path.islink(HYPR_ALPE_CONF), "aelteste": aelteste}
+
+
+def hyprland_probe(ctx):
+    if _system(ctx) != "hyprland":
+        return ["kein Hyprland – nichts zu tun"]
+    bf = hypr_befund()
+    zeilen = []
+    for e in bf["kopien"]:
+        zeilen.append({"neu": "~/%s → ~/%s", "gleich": "~/%s = ~/%s (schon gleich)",
+                       "ersetzen": "~/%s → ~/%s (die Datei von 1.1 geht als *.vor-umzug daneben)",
+                       "bleibt": "~/%s: ~/%s bleibt (erzeugt bzw. %s)"}[e["fall"]]
+                      % ((e["quelle"], e["ziel"]) + ((e.get("grund", "von 1.1"),) if e["fall"] == "bleibt" else ())))
+    for u in bf["umschreiben"]:
+        for alt, neu in u["ersetzungen"]:
+            zeilen.append("~/%s: «%s» → «%s» (Sicherung *.vor-alpe-1.1)" % (u["datei"], alt.strip(), neu.strip()))
+    if bf["alpe_conf"]:
+        zeilen.append("~/%s: Umlenkung wird entfernt (im Archiv)" % rel(HYPR_ALPE_CONF))
+    if bf["aelteste"]:
+        zeilen.append("älteste hyprland.lua vor Alpe: ~/%s (bleibt, ins Protokoll)" % bf["aelteste"])
+    return zeilen or ["nichts umzuschreiben"]
+
+
+def hyprland_aus(ctx):
+    """F1.8a: erst geplant ins Protokoll, dann ausgeführt (fortsetzbar)."""
+    protokoll, ordner = ctx["protokoll"], ctx["ordner"]
+    eintrag = protokoll["schritte"].setdefault("hyprland", {})
+    plan = eintrag.get("plan")
+    if plan is None:
+        if _system(ctx) != "hyprland":
+            eintrag["plan"] = {"system": _system(ctx)}
+            schreibe_protokoll(ordner, protokoll)
+            return {"system": _system(ctx)}
+        verweise = sorted({v for v in (verweis_auf_weg(HYPR), verweis_auf_weg(HYPR_NEU)) if v})
+        if verweise:
+            raise SchrittWartet("wartet – " + "\n    ".join(verweis_meldung(v) for v in verweise), "Verweis")
+        plan = dict(hypr_befund(), system="hyprland", alpe_conf_status="geplant")
+        eintrag["plan"] = plan
+        schreibe_protokoll(ordner, protokoll)
+    if plan.get("system") != "hyprland":
+        return {"system": plan.get("system")}
+    if plan["aelteste"]:
+        print("    älteste hyprland.lua vor Alpe: ~/%s" % plan["aelteste"])
+    for o in plan["ordner_neu"]:
+        _ordner_anlegen(os.path.join(HOME, o), [])        # im Protokoll (ordner_neu)
+    for e in plan["kopien"]:
+        if e["status"] != "geplant":
+            continue
+        q, z = os.path.join(HOME, e["quelle"]), os.path.join(HOME, e["ziel"])
+        if ist_geschuetzt(z) or ist_geschuetzt(os.path.realpath(os.path.dirname(z))):
+            raise SchrittFehler("Schutzliste: %s wird nicht geschrieben" % zeige(z))
+        if e["fall"] == "neu":
+            if e["art"] == "verweis":
+                angelegt = _verweis_exklusiv(e["verweis"], z)
+            else:
+                with open(q, "rb") as handle:
+                    daten = handle.read()
+                if _hypr_text(q):
+                    try:
+                        daten = _hypr_inhalt_neu(daten.decode("utf-8"), q.endswith(".lua")).encode("utf-8")
+                    except UnicodeDecodeError:
+                        pass
+                angelegt = _datei_exklusiv(z, daten)
+                if os.path.isfile(z) and not os.path.islink(z):
+                    shutil.copystat(q, z)                 # Rechte und Zeit der Quelle, wie eine Kopie
+            if not angelegt and not _hypr_gleich(z, e):
+                raise SchrittFehler("%s entstand zwischen Planen und Kopieren – nicht überschrieben" % zeige(z))
+        elif e["fall"] == "ersetzen":
+            if not os.path.lexists(z + ".vor-umzug"):
+                if not _hypr_gleich(z, e) and os.path.isfile(z) and _sha256(z) != e["sha256_vorher"]:
+                    raise SchrittFehler("%s wurde zwischen Planen und Kopieren geändert – nicht ersetzt" % zeige(z))
+                sicherung_anlegen(z, z + ".vor-umzug")
+            if not _hypr_gleich(z, e):
+                daten = _hypr_inhalt_neu(_lies(q), q.endswith(".lua")) if _hypr_text(q) else _lies(q)
+                _ersetze_atomar(z, _lies(z), daten)
+            print("    ~/%s: die Fassung von 1.0 gewinnt, die von 1.1 liegt unter %s.vor-umzug"
+                  % (e["ziel"], os.path.basename(z)))
+        e["status"] = "fertig"
+        schreibe_protokoll(ordner, protokoll)
+        abbruchstelle("nach %s" % e["ziel"])
+    for u in plan["umschreiben"]:
+        if u["status"] != "geplant":
+            continue
+        p = os.path.join(HOME, u["datei"])
+        alt = _lies(p)
+        neu = "\n".join(_ersetze_zeile(z, u["ersetzungen"]) for z in alt.split("\n"))
+        if neu != alt:
+            if "sicherung" not in u:
+                u["sicherung"] = None if os.path.lexists(p + ".vor-alpe-1.1") else rel(p + ".vor-alpe-1.1")
+                schreibe_protokoll(ordner, protokoll)
+            if u["sicherung"]:
+                sicherung_anlegen(p, p + ".vor-alpe-1.1")
+            _ersetze_atomar(p, alt, neu)
+        u["status"] = "fertig"
+        schreibe_protokoll(ordner, protokoll)
+        for z_alt, z_neu in u["ersetzungen"]:
+            print("    ~/%s: «%s» → «%s»" % (u["datei"], z_alt.strip(), z_neu.strip()))
+    if plan["alpe_conf"] and plan["alpe_conf_status"] == "geplant":
+        if os.path.isfile(HYPR_ALPE_CONF) and not os.path.islink(HYPR_ALPE_CONF):
+            if not _im_archiv(os.path.join(ordner, "sicherung.tar.gz"), HYPR_ALPE_CONF):
+                raise SchrittFehler("%s fehlt im Archiv – nicht entfernt" % zeige(HYPR_ALPE_CONF))
+            os.remove(HYPR_ALPE_CONF)
+            ordner_sync(HYPR)
+        plan["alpe_conf_status"] = "entfernt"
+        schreibe_protokoll(ordner, protokoll)
+        print("    ~/%s entfernt (im Archiv)" % rel(HYPR_ALPE_CONF))
+    return {"kopiert": len([e for e in plan["kopien"] if e["fall"] in ("neu", "ersetzen")]),
+            "umgeschrieben": len(plan["umschreiben"]), "aelteste": plan["aelteste"]}
+
+
+def _hypr_gleich(pfad, e):
+    if e["art"] == "verweis":
+        return os.path.islink(pfad) and os.readlink(pfad) == e["verweis"]
+    return os.path.isfile(pfad) and not os.path.islink(pfad) and _sha256(pfad) == e["sha256"]
+
+
+def hyprland_zurueck(ctx):
+    """Rückweg im aktuellen Stand: umgeschriebene Zeilen zurück (nur, solange sie genau so stehen), Kopien weg (nur
+    unveränderte), ersetzte Dateien aus ihrer *.vor-umzug zurück (nur, solange die Fassung des Umzugs gilt; die
+    *.vor-umzug bleibt, 7.7), neu angelegte leere Ordner weg, hypr/alpe.conf aus dem Archiv."""
+    plan = ctx["protokoll"]["schritte"].get("hyprland", {}).get("plan") or {}
+    if plan.get("system") != "hyprland":
+        return
+    for u in reversed(plan.get("umschreiben", [])):
+        p = os.path.join(HOME, u["datei"])
+        _eigene_reste(p)
+        if u.get("sicherung"):
+            sicherung_reste_entfernen(p + ".vor-alpe-1.1")
+        if not os.path.isfile(p):
+            continue
+        rueck = [[neu, alt] for alt, neu in u["ersetzungen"]]
+        alt_text = _lies(p)
+        neu_text = "\n".join(_ersetze_zeile(z, rueck) for z in alt_text.split("\n"))
+        if neu_text != alt_text:
+            _ersetze_atomar(p, alt_text, neu_text)
+            print("    ~/%s: Verweise zurück auf hypr/dms/" % u["datei"])
+    for e in reversed(plan.get("kopien", [])):
+        z = os.path.join(HOME, e["ziel"])
+        if os.path.isdir(os.path.dirname(z)):
+            _eigene_reste(z)
+            if e["fall"] == "ersetzen":
+                sicherung_reste_entfernen(z + ".vor-umzug")
+        if e["fall"] == "neu" and os.path.lexists(z):
+            if _hypr_gleich(z, e):
+                os.remove(z)
+                abbruchstelle("nach dem Entfernen von %s" % e["ziel"])
+            else:
+                print("    nach dem Umzug geändert, bleibt: %s" % zeige(z))
+        elif e["fall"] == "ersetzen" and os.path.isfile(z + ".vor-umzug") and _hypr_gleich(z, e):
+            _ersetze_atomar(z, _lies(z), _lies(z + ".vor-umzug"))
+            print("    ~/%s: die Fassung von 1.1 zurück (aus %s.vor-umzug, die bleibt)" % (e["ziel"], os.path.basename(z)))
+    for o in sorted(plan.get("ordner_neu", []), key=len, reverse=True):
+        try:
+            os.rmdir(os.path.join(HOME, o))
+        except OSError:
+            pass
+    if plan.get("alpe_conf_status") == "entfernt" and not os.path.lexists(HYPR_ALPE_CONF):
+        aus_archiv(os.path.join(ctx["ordner"], "sicherung.tar.gz"), [rel(HYPR_ALPE_CONF)])
+        print("    ~/%s aus dem Archiv zurück" % rel(HYPR_ALPE_CONF))
+
+
 # --- Schritt «Dienste» (F1.7; Plan 7.2 Schritt 7; 0.8 Nr. 120, 151 (1), 152 (3), (6), (7), 153 (2)) -------------------
 # Der Umzug ändert nur wants-Verweise und Drop-ins. Units startet oder stoppt er nur mit --jetzt, an einem Terminal und
 # nach Rückfrage (Auftrag vom 05.12.2026, 1.2); ohne --jetzt ruft er weder start noch stop noch daemon-reload auf.
@@ -2615,6 +2883,7 @@ SCHRITTE = (
     ("dateien", "Dateien", dateien_probe, dateien_aus, dateien_zurueck),
     ("sperre", "Sperrbildschirm und Standbild", sperre_probe, sperre_aus, sperre_zurueck),
     ("kuerzel", "Kürzel", kuerzel_probe, kuerzel_aus, kuerzel_zurueck),     # Plan 7.2 Schritt 6 (F1.6)
+    ("hyprland", "Hyprland", hyprland_probe, hyprland_aus, hyprland_zurueck),  # Plan 7.4 Schritte 1–4 (F1.8a)
     ("dienste", "Dienste", dienste_probe, dienste_aus, dienste_zurueck),     # Plan 7.2 Schritt 7 (F1.7)
 )
 
