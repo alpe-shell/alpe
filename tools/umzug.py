@@ -464,7 +464,8 @@ def archiv_quellen():
     wants-Verweise, Autostart-Drop-ins, mimeapps.list, kdeglobals, die Einbindungen aus 7.6 (samt qtengine und
     ~/.emacs.d/early-init.el), alle Ausgabedateien unter den alten Namen aus core/internal/matugen/altnamen.go (Farbschemata,
     gtk, kitty, alacritty, wezterm, ghostty, foot, Discord-Clients, zed, emacs, fcitx5/themes/dms, wal/dank-pywalfox.json),
-    ~/.local/bin/{alpe,dms} (Verweise als Verweise), net.local.*.desktop, matugen/ und environment.d/."""
+    ~/.local/bin/{alpe,dms} (Verweise als Verweise), net.local.*.desktop, matugen/ und environment.d/, dazu jede Datei,
+    die der Schritt «Einbindungen» umschreiben kann (einbindung_pfade)."""
     systemd = os.path.join(KONF, "systemd", "user")
     orte = [os.path.join(KONF, "dms"), os.path.join(STATE, "dms"), os.path.join(STATE, "DankMaterialShell"),
             os.path.join(CACHE, "dms", "clipboard"), os.path.join(CACHE, "dms", "notification_history.json"),
@@ -506,6 +507,10 @@ def archiv_quellen():
                      if n.startswith(praefix)]
         except FileNotFoundError:
             pass
+    # Jede Datei, die der Schritt «Einbindungen» umschreiben kann, aus derselben Auswahl wie der Schritt – auch
+    # ~/.emacs.el, Units unter systemd/user und matugen-Vorlagen ausserhalb von ~/.config/matugen (Nachtrag zu R4, F1.9b)
+    for eintrag in EINBINDUNGEN:
+        orte += einbindung_pfade(eintrag)
     return [o for o in orte if os.path.lexists(o)]
 
 
@@ -2748,7 +2753,7 @@ EINBINDUNGEN = (
      ((".config/zed/themes/dank-zed-theme.json", ".config/zed/themes/alpe-zed-theme.json",
        (("Dynamic Base16 DankShell", "Dynamic Base16 Alpe"), ('"name": "DankShell ', '"name": "Alpe '))),)),
     ("Emacs", (".config/emacs/init.el", ".config/emacs/early-init.el", ".emacs.d/init.el", ".emacs.d/early-init.el",
-               ".emacs"), r'load-theme|custom-enabled-themes', (("dank-emacs", "alpe-emacs"),),
+               ".emacs", ".emacs.el"), r'load-theme|custom-enabled-themes', (("dank-emacs", "alpe-emacs"),),
      ((".config/emacs/themes/dank-emacs-theme.el", ".config/emacs/themes/alpe-emacs-theme.el",
        (("dank-emacs", "alpe-emacs"),)),
       (".emacs.d/themes/dank-emacs-theme.el", ".emacs.d/themes/alpe-emacs-theme.el", (("dank-emacs", "alpe-emacs"),)))),
@@ -2774,6 +2779,13 @@ _FS_AUSGABEN = tuple((".local/share/color-schemes/%s.colors" % a, ".local/share/
                                   ("DankMatugenDark", "AlpeMatugenDark")))
 EINBINDUNGEN = tuple((e[0], e[1], e[2], _FS_PAARE if e[3] is None else e[3], _FS_AUSGABEN if e[4] is None else e[4])
                      + tuple(e[5:]) for e in EINBINDUNGEN)
+# R1 zu F1.9b: Rückweg der Einträge mit Namen im aktuellen Stand – Namen von Alpe → Namen von 1.0 auf den gefilterten
+# Zeilen (Zed: nur die Themennamen aus shell/matugen/templates/alpe-zed.json, die längsten zuerst)
+EINBINDUNGEN_RUECK = {e[0]: (e[2], tuple((n, a) for a, n in e[3])) for e in EINBINDUNGEN
+                      if e[0] in ("KDE-Farbschema", "qt5ct", "qt6ct", "Emacs", "fcitx5")}
+EINBINDUNGEN_RUECK["Zed"] = (r'"(?:theme|light|dark)"', tuple(
+    ("Alpe" + s, "DankShell" + s) for s in (" Dark Transparent", " Light Transparent", " Dark", " Light"))
+    + (("Dynamic Base16 Alpe", "Dynamic Base16 DankShell"),))
 
 
 def _token(alt):
@@ -2811,22 +2823,28 @@ def _alpe_open_da():
     return any(os.path.isfile(os.path.join(o, "alpe-open.desktop")) for o in orte)
 
 
+def einbindung_pfade(eintrag):
+    """Die Dateien, die ein Eintrag aus EINBINDUNGEN umschreiben kann: seine Muster unter HOME, bei «vorlagen» die in
+    config.toml genannten Vorlagen, ohne die Schutzliste und ohne «ohne». Für den Schritt und für die Sicherung
+    (archiv_quellen), damit der Schritt keine Datei umschreibt, die nicht im Archiv liegt."""
+    muster = eintrag[1]
+    opts = eintrag[5] if len(eintrag) > 5 else {}
+    pfade = sorted({p for m in muster for p in glob.glob(os.path.join(glob.escape(HOME), m))})
+    if opts.get("vorlagen"):                              # F1.9b, Nr. 47: die in config.toml genannten Vorlagen
+        pfade += [v for k in list(pfade) for v in _matugen_vorlagen(k) if v not in pfade]
+    return [p for p in pfade if not ist_geschuetzt(p) and (os.path.isfile(p) or os.path.islink(p))
+            and not (opts.get("ohne") and re.search(opts["ohne"], p))]
+
+
 def einbindungen_befund():
     """Nur lesend: je Datei die Ersetzungen, die nötigen neuen Ausgabedateien (als Kopie der alten), GTK-Verweise und
     Hinweise."""
     dateien, neue, links, hinweise = [], [], [], []
     geplant_neu = set()
     for eintrag in EINBINDUNGEN:
-        programm, muster, filt, paare, ausgaben = eintrag[:5]
+        programm, _muster, filt, paare, ausgaben = eintrag[:5]
         opts = eintrag[5] if len(eintrag) > 5 else {}
-        pfade = sorted({p for m in muster for p in glob.glob(os.path.join(glob.escape(HOME), m))})
-        if opts.get("vorlagen"):                          # F1.9b, Nr. 47: die in config.toml genannten Vorlagen
-            pfade += [v for k in list(pfade) for v in _matugen_vorlagen(k) if v not in pfade]
-        for p in pfade:
-            if ist_geschuetzt(p) or not (os.path.isfile(p) or os.path.islink(p)):
-                continue
-            if opts.get("ohne") and re.search(opts["ohne"], p):
-                continue
+        for p in einbindung_pfade(eintrag):
             if os.path.islink(p) and programm.startswith("GTK") and os.path.basename(os.readlink(p)) == paare[0][0]:
                 # gtk.css als Verweis auf die Farbdatei (Plan 7.6): die neue Datei liegt neben dem wirklichen Ziel des
                 # Verweises; umgestellt wird nur, wenn sie danach da ist (Prüfer zu F1.9a, Befund 4)
@@ -2975,17 +2993,25 @@ def einbindungen_aus(ctx):
         if d["status"] != "geplant":
             continue
         p = os.path.join(HOME, d["datei"])
-        with open(p, "rb") as handle:
-            alt = handle.read()
-        zeilen = _hypr_zeilen(alt) or []
-        neu = "\n".join(_ersetze_zeile(z, d["ersetzungen"]) for z in zeilen).encode("utf-8")
-        if zeilen and neu != alt:
+        for _versuch in range(3):
+            # R3: schreibt ein anderes Programm (etwa ein KConfig-Schreiber in kdeglobals) zwischen Lesen und Ersetzen,
+            # liefert _ersetze_bytes False – dann neu lesen; nach drei Versuchen anhalten (fortsetzbar), nie «fertig» melden
+            with open(p, "rb") as handle:
+                alt = handle.read()
+            zeilen = _hypr_zeilen(alt) or []
+            neu = "\n".join(_ersetze_zeile(z, d["ersetzungen"]) for z in zeilen).encode("utf-8")
+            if not zeilen or neu == alt:
+                break
             if "sicherung" not in d:
                 d["sicherung"] = None if os.path.lexists(p + ".vor-alpe-1.1") else rel(p + ".vor-alpe-1.1")
                 schreibe_protokoll(ordner, protokoll)
             if d["sicherung"]:
                 sicherung_anlegen(p, p + ".vor-alpe-1.1")
-            _ersetze_bytes(p, alt, neu)
+            if _ersetze_bytes(p, alt, neu):
+                break
+        else:
+            raise SchrittFehler("~/%s wurde während des Umschreibens mehrfach geändert – nichts ersetzt; danach nochmals "
+                                "«alpe umzug»" % d["datei"])
         d["status"] = "fertig"
         schreibe_protokoll(ordner, protokoll)
         for a, n in d["ersetzungen"]:
@@ -3037,7 +3063,13 @@ def einbindungen_zurueck(ctx):
         zeilen = _hypr_zeilen(alt)
         if zeilen is None:
             continue
-        neu = "\n".join(_ersetze_zeile(z, [[n, a] for a, n in d["ersetzungen"]]) for z in zeilen).encode("utf-8")
+        zurueck = [_ersetze_zeile(z, [[n, a] for a, n in d["ersetzungen"]]) for z in zeilen]
+        if d["programm"] in EINBINDUNGEN_RUECK:
+            # R1 (7.7, «auch wenn nach dem Umzug geändert»): 1.1 setzt etwa ColorScheme=AlpeMatugenLight nach einem Wechsel
+            # hell/dunkel – die Namen von Alpe gehen auf den gefilterten Zeilen zurück auf die von 1.0
+            filt, paare = EINBINDUNGEN_RUECK[d["programm"]]
+            zurueck = [einbindung_zeile_neu(z, filt, paare) for z in zurueck]
+        neu = "\n".join(zurueck).encode("utf-8")
         if neu != alt:
             _ersetze_bytes(p, alt, neu)
             print("    %s, ~/%s: Einbindung wie vor dem Umzug" % (d["programm"], d["datei"]))

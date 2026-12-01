@@ -567,7 +567,8 @@ try:
         for dd in ep.get("dateien", []):
             erlaubt |= {"geändert (%s): %s" % (a, dd["datei"]) for a in ("Änderungszeit, Inode", "Inode, Änderungszeit",
                                                                           "Inode", "Änderungszeit")}
-            erlaubt.add("geändert (Änderungszeit): " + os.path.dirname(dd["datei"]))
+            # eine Datei direkt in HOME (~/.emacs.el, ~/.wezterm.lua): ihr Ordner heisst im Stand «.»
+            erlaubt.add("geändert (Änderungszeit): " + (os.path.dirname(dd["datei"]) or "."))
             if dd.get("sicherung"):
                 erlaubt.add("neu: " + dd["sicherung"])
         for e in ep.get("neue", []):
@@ -3586,7 +3587,8 @@ try:
             os.symlink("/usr/lib/systemd/user/alpe.service", os.path.join(sd, o, "alpe.service"))
     r = lauf(heim, "Hyprland")
     check(r.returncode == 0 and "alpe.service ist schon eingeschaltet" in r.stdout
-          and "die Startzeile von 1.0 steht noch" in r.stdout and "dotfiles" not in r.stdout.split("steht noch", 1)[-1][:0],
+          and "die Startzeile von 1.0 steht noch" in r.stdout
+          and "~/.config/hypr/hyprland.lua: hl.exec_cmd(\"dms run\")" in r.stdout.split("steht noch", 1)[-1],      # R2
           "F1.8b, Qc: auch mit schon eingeschaltetem alpe.service nennt «Dienste» eine stehengebliebene Startzeile von 1.0 "
           "(hier in einer Datei, die ein Verweis ist)", r.stdout[-1000:])
     shutil.rmtree(heim, ignore_errors=True)
@@ -3660,6 +3662,67 @@ try:
           and nach_rueckweg(st0, heim) == [] and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
           "F1.9b: Rückweg – Einbindungen, Vorlage und Autostart wie vorher, Kopien und der neue fcitx5-Ordner weg",
           zr.stdout[-1200:] + str(nach_rueckweg(st0, heim)))
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # R1: nach dem Umzug wechselt 1.1 auf hell (plasma-apply-colorscheme AlpeMatugenLight) und Zed auf «Alpe Light» – der
+    # Rückweg stellt die Namen von 1.0 her (7.7: «auch wenn nach dem Umzug geändert»)
+    heim, sich = baum_9b()
+    lauf(heim, "KDE")
+    baeume.datei(heim, ".config/kdeglobals", lies(heim, ".config/kdeglobals").replace("ColorScheme=AlpeMatugen\n",
+                                                                                         "ColorScheme=AlpeMatugenLight\n"))
+    baeume.datei(heim, ".config/zed/settings.json", '{"theme": {"light": "Alpe Light", "dark": "Alpe Dark Transparent"}}\n')
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(zr.returncode == 0 and "ColorScheme=DankMatugenLight\n" in lies(heim, ".config/kdeglobals")
+          and lies(heim, ".config/zed/settings.json") == '{"theme": {"light": "DankShell Light", "dark": "DankShell Dark Transparent"}}\n',
+          "F1.9b, R1: Rückweg der Einträge mit Namen im aktuellen Stand – nach einem Wechsel hell/dunkel durch 1.1 "
+          "DankMatugenLight, Zed-Themen von 1.0", zr.stdout[-800:] + lies(heim, ".config/kdeglobals"))
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # R3: schreibt ein anderes Programm kdeglobals zwischen Lesen und Ersetzen, wird neu gelesen (kein falsches «fertig»)
+    tr3 = werkzeug_code(baum("kde")[0], "import os\nzaehler = [0]\nalt = u._ersetze_bytes\n"
+                        "def gestoert(p, a, n):\n    if p.endswith('/kdeglobals'):\n        zaehler[0] += 1\n"
+                        "        if zaehler[0] == 1:\n            open(p, 'ab').write(b'# fremd\\n')\n    return alt(p, a, n)\n"
+                        "u._ersetze_bytes = gestoert\n"
+                        "ctx = {'protokoll': {'schritte': {}}, 'ordner': os.path.join(u.HOME, '.config/alpe/umzug-1.1')}\n"
+                        "u.einbindungen_aus(ctx)\n"
+                        "print(json.dumps([zaehler[0], open(os.path.join(u.HOME, '.config/kdeglobals')).read()]))\n")
+    r3 = json.loads(tr3.stdout.strip().splitlines()[-1]) if tr3.returncode == 0 and tr3.stdout.strip() else []
+    check(len(r3) == 2 and r3[0] == 2 and "ColorScheme=AlpeMatugen\n" in r3[1] and "# fremd\n" in r3[1],
+          "F1.9b, R3: wird kdeglobals zwischen Lesen und Ersetzen geändert, liest der Schritt neu und ersetzt dann (die "
+          "fremde Änderung bleibt)", tr3.stdout[-600:] + tr3.stderr[-600:])
+
+    # R4 und Nachtrag: ~/.emacs.el wird umgestellt; jede Datei, die der Schritt umschreiben kann (einbindung_pfade),
+    # liegt unverändert im Archiv – auch ~/.emacs.el, eine Unit unter systemd/user und eine matugen-Vorlage ausserhalb
+    # von ~/.config/matugen (archiv_quellen nimmt dieselbe Auswahl wie der Schritt)
+    heim, sich = baum_9b()
+    baeume.datei(heim, ".emacs.el", "(load-theme 'dank-emacs t)\n")
+    baeume.datei(heim, ".config/systemd/user/beispiel-nach.service", "[Unit]\nAfter=dms.service\n")
+    baeume.datei(heim, "vorlagen/fremd.conf", "farbe = {{dank16.color1}}\n")
+    baeume.datei(heim, ".config/matugen/config.toml", lies(heim, ".config/matugen/config.toml")
+                 + "\n[templates.fremd]\ninput_path = \"~/vorlagen/fremd.conf\"\noutput_path = \"~/.cache/fremd.conf\"\n")
+    neu4 = {".emacs.el": ("(load-theme 'dank-emacs t)\n", "(load-theme 'alpe-emacs t)\n"),
+            ".config/systemd/user/beispiel-nach.service": ("[Unit]\nAfter=dms.service\n", "[Unit]\nAfter=alpe.service\n"),
+            "vorlagen/fremd.conf": ("farbe = {{dank16.color1}}\n", "farbe = {{palette16.color1}}\n")}
+    ta = werkzeug_code(heim, "print(json.dumps([sorted(u.rel(p) for e in u.EINBINDUNGEN for p in u.einbindung_pfade(e)),"
+                             " [u.rel(p) for p in u.archiv_eintraege()]]))\n")
+    ra = json.loads(ta.stdout.strip().splitlines()[-1]) if ta.returncode == 0 and ta.stdout.strip() else [[], []]
+    st0 = baeume.stand(heim)
+    r = lauf(heim, "KDE")
+    try:
+        with tarfile.open(os.path.join(heim, U, "sicherung.tar.gz"), "r:gz") as tar:
+            im_tar = {m.name: tar.extractfile(m).read().decode() for m in tar.getmembers() if m.isfile()}
+    except (OSError, tarfile.TarError):
+        im_tar = {}
+    fehlen4 = [p for p in ra[0] if p not in ra[1]]
+    check(all(n in ra[0] for n in neu4) and not fehlen4 and r.returncode == 0
+          and all(lies(heim, n) == v[1] and im_tar.get(n) == v[0] for n, v in neu4.items()),
+          "F1.9b, R4: ~/.emacs.el wird umgestellt; jede Datei, die der Schritt umschreiben kann, liegt unverändert im "
+          "Archiv (auch ~/.emacs.el, eine Unit unter systemd/user, eine matugen-Vorlage ausserhalb von ~/.config/matugen)",
+          str(fehlen4) + ta.stderr[-400:] + r.stdout[-800:] + str({n: lies(heim, n) for n in neu4}))
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(zr.returncode == 0 and all(lies(heim, n) == v[0] for n, v in neu4.items()) and nach_rueckweg(st0, heim) == [],
+          "F1.9b, R4: Rückweg – ~/.emacs.el, die Unit und die Vorlage ausserhalb von ~/.config/matugen wie vorher",
+          zr.stdout[-800:] + str(nach_rueckweg(st0, heim)))
     shutil.rmtree(heim, ignore_errors=True)
 
     # Abbruch an jeder Stelle (Baum mit allen Einbindungen), dann fortgesetzt bzw. zurückgenommen
@@ -3969,7 +4032,7 @@ try:
                         r"notepad)", a))]
     check(not os.path.exists(fallen_protokoll) and open(attrappen_protokoll, encoding="utf-8").read().startswith(attrappen_vorher)
           and not fremd and systemctl_ok,
-          "F1.1–F1.7: kein fremdes Programm aufgerufen (keine Falle – auch kein sudo, pacman, paru, dnf –), Attrappen nur "
+          "F1.1–F1.9: kein fremdes Programm aufgerufen (keine Falle – auch kein sudo, pacman, paru, dnf –), Attrappen nur "
           "kreadconfig6 (plasmashellrc, kscreenlockerrc), kwriteconfig6 (plasmashellrc, kscreenlockerrc, kwinrc, "
           "kglobalshortcutsrc, kwinrulesrc), der Greeter, busctl (Brücke von 1.0 entladen, ihre neun Aktionen abmelden) und "
           "systemctl nur in den drei Läufen mit --jetzt und «j» (%d übrige Aufrufe)" % len(neue_aufrufe),
