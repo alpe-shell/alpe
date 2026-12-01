@@ -1807,13 +1807,14 @@ BLUR_GRUPPE = "[Effect-better-blur-dx]"
 
 def kconfig_entmaskieren(roh):
     """Wert aus einer KConfig-Datei → Zeichenkette (printableToString in kconfigini.cpp: «\\\\» → «\\», «\\t» → TAB,
-    «\\n», «\\r», «\\s» am Anfang). Nachbesserung 1 zu F1.6."""
+    «\\n», «\\r», «\\s» (am Anfang und am Ende); «\\,» und «\\;» bleiben samt Backslash (K-b); «\\xHH» wird nicht
+    behandelt – stringToPrintable schreibt es nur für Steuerzeichen). Nachbesserung 1 zu F1.6."""
     aus, i = [], 0
     while i < len(roh):
         c = roh[i]
         if c == "\\" and i + 1 < len(roh):
             n = roh[i + 1]
-            aus.append({"\\": "\\", "t": "\t", "n": "\n", "r": "\r", "s": " ", ";": ";", ",": ","}.get(n, "\\" + n))
+            aus.append({"\\": "\\", "t": "\t", "n": "\n", "r": "\r", "s": " "}.get(n, "\\" + n))
             i += 2
             continue
         aus.append(c)
@@ -1980,6 +1981,7 @@ def kuerzel_aus(ctx):
         if rc != 0:
             raise SchrittFehler("%s liess sich nicht abmelden (busctl rc %d) – läuft KWin? Danach nochmals «alpe umzug»"
                                 % (k, rc))
+        abbruchstelle("nach dem Abmelden von %s, vor dem Vermerk" % k)   # K-a: der Rückweg deckt diese Lücke ab
         plan["abgemeldet"].append(k)
         schreibe_protokoll(ordner, protokoll)
         abbruchstelle("nach dem Abmelden von %s" % k)
@@ -2019,6 +2021,7 @@ def kuerzel_aus(ctx):
             continue
         if not _kde_setzen("kwinrulesrc", [r["gruppe"][1:-1]], "wmclass", kconfig_entmaskieren(r["nachher"])):
             raise SchrittFehler("kwinrulesrc %s nicht umgestellt (kwriteconfig6 scheiterte)" % r["gruppe"])
+        abbruchstelle("nach dem Umstellen der Regel %s, vor dem Vermerk" % r["gruppe"])   # K-c: wiederholbar
         r["status"] = "fertig"
         schreibe_protokoll(ordner, protokoll)
         print("    kwinrulesrc %s: Fensterklasse → %s" % (r["gruppe"], APP_ID_NEU))
@@ -2059,13 +2062,17 @@ def kuerzel_zurueck(ctx):
     for r in plan.get("regeln", []):
         if r.get("status") == "fertig" and _kde_gruppe("kwinrulesrc", r["gruppe"]).get("wmclass") == r["nachher"]:
             _kde_setzen("kwinrulesrc", [r["gruppe"][1:-1]], "wmclass", kconfig_entmaskieren(r["vorher"]))
-    for name in plan.get("abgemeldet", []):
+    # K-a: sobald die Brücke nicht mehr «geplant» ist, die Tasten aller gemerkten Aktionen – auch einer, die abgemeldet,
+    # aber wegen eines Abbruchs noch nicht vermerkt ist (unregister lässt kglobalaccel den Eintrag aus der Datei
+    # entfernen); für eine noch angemeldete ist es derselbe Wert
+    zurueck = sorted(plan.get("tasten", {})) if plan.get("bruecke", "geplant") != "geplant" else []
+    for name in zurueck:
         t = plan["tasten"][name]
         # wie KGlobalAccel sie speichert: Liste (Tasten, Vorgabe, Name), mehrere Tasten mit TAB, keine als «none»
         wert = kconfig_liste_schreiben(["\t".join(t["tasten"]) or "none", "\t".join(t["vorgabe"]) or "none", t["name"]])
         if not _kde_setzen("kglobalshortcutsrc", ["kwin"], name, wert):
             print("    %s: Tasten nicht zurückgeschrieben (kwriteconfig6 scheiterte) – von Hand: %s" % (name, wert))
-    if plan.get("abgemeldet"):
+    if zurueck:
         # Prüfer zu F1.6a, Befund 2: ein laufendes kglobalaccel schreibt die Gruppe «kwin» womöglich aus dem Speicher neu
         # (ohne die abgemeldeten dms-*) – darum jetzt neu starten (gefolgert, für die echten Tests in der KDE-VM)
         print("    Tasten der Aktionen von 1.0 zurück in kglobalshortcutsrc – jetzt den Rechner neu starten (ein laufendes "

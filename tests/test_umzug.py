@@ -2377,6 +2377,12 @@ try:
           and ["Meta+D\tMeta+Shift+D", "Meta+Shift+D", "Alpe: Dashboard"] in [p[0] for p in paare],
           "F1.6, Nachbesserung 1: KConfig-Werte richtig gelesen (Meta+, / Meta+\\ / zwei Tasten mit TAB) und so geschrieben, "
           "dass kwriteconfig6 genau die Zeile der Datei ergibt", rt.stdout + rt.stderr)
+    # K-b: «\,» und «\;» behält printableToString samt Backslash (von Hand bearbeitete Dateien)
+    kb = werkzeug_code(baum("kde")[0], "print(json.dumps([u.kconfig_entmaskieren(v) for v in %r]))\n"
+                                       % ["a\\,b", "a\\;b", "\\sx\\s", "a\\\\b\\tc"])
+    check(kb.returncode == 0 and json.loads(kb.stdout) == ["a\\,b", "a\\;b", " x ", "a\\b\tc"],
+          "F1.6, K-b: «\\,» und «\\;» behalten den Backslash wie in KConfig; «\\s», «\\\\», «\\t» aufgelöst",
+          kb.stdout + kb.stderr)
 
     heim, sich = baum("kde")
     st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
@@ -2454,19 +2460,68 @@ try:
     regel = lies(heim, ".config/kwinrulesrc") + "\n[a1b2c3d4-0000-4000-8000-00000000beef]\nDescription=Alpe-Fenster\n" \
         "wmclass=dev.duxlabs.shell\nwmclassmatch=1\n"
     baeume.datei(heim, ".config/kwinrulesrc", regel)
+    regel_hin = ("kwriteconfig6 --file kwinrulesrc --group a1b2c3d4-0000-4000-8000-00000000beef --key wmclass "
+                 "io.github.alpe_shell.Alpe")
+    regel_rueck = ("kwriteconfig6 --file kwinrulesrc --group a1b2c3d4-0000-4000-8000-00000000beef --key wmclass "
+                   "dev.duxlabs.shell")
+    st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+    pr = lauf(heim, "KDE", "--check")
+    gleich_probe = baeume.unterschiede(st0, baeume.stand(heim)) == []
     vorher_a = open(attrappen_protokoll, encoding="utf-8").read()
     r = lauf(heim, "KDE")
     hin = [a for a in attrappen_seit(vorher_a) if "kwinrulesrc" in a]
+    sich_hin = baeume.unterschiede(st_sich, baeume.stand(heim, sich))
     baeume.datei(heim, ".config/kwinrulesrc", regel.replace("wmclass=dev.duxlabs.shell", "wmclass=io.github.alpe_shell.Alpe"))
     vorher_a = open(attrappen_protokoll, encoding="utf-8").read()
     zr = lauf(heim, "KDE", "--zurueck")
     rueck = [a for a in attrappen_seit(vorher_a) if "kwinrulesrc" in a]
-    check(r.returncode == 0 and hin == ["kwriteconfig6 --file kwinrulesrc --group a1b2c3d4-0000-4000-8000-00000000beef "
-                                        "--key wmclass io.github.alpe_shell.Alpe"]
-          and rueck == ["kwriteconfig6 --file kwinrulesrc --group a1b2c3d4-0000-4000-8000-00000000beef --key wmclass "
-                        "dev.duxlabs.shell"],
-          "F1.6, Nachbesserung 1: Fensterregel mit wmclass dev.duxlabs.shell → io.github.alpe_shell.Alpe; Rückweg zurück, "
-          "nur solange der Wert des Umzugs gilt", r.stdout + str(hin) + str(rueck))
+    check(pr.returncode == 0 and gleich_probe
+          and "kwinrulesrc [a1b2c3d4-0000-4000-8000-00000000beef] wmclass: dev.duxlabs.shell → io.github.alpe_shell.Alpe"
+          in pr.stdout
+          and r.returncode == 0 and hin == [regel_hin] and rueck == [regel_rueck] and sich_hin == []
+          and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+          "F1.6, Nachbesserung 1 und K-c: Fensterregel mit wmclass dev.duxlabs.shell → io.github.alpe_shell.Alpe; Probelauf "
+          "nennt sie und ändert nichts; Rückweg zurück; Sicherungen nach Hin- und Rückweg unverändert",
+          pr.stdout + r.stdout + str(hin) + str(rueck) + str(sich_hin))
+    shutil.rmtree(heim, ignore_errors=True)
+    # K-c: Gegenfall – wmclass inzwischen von Hand geändert → der Rückweg lässt die Regel
+    heim, sich = baum("kde")
+    baeume.datei(heim, ".config/kwinrulesrc", regel)
+    lauf(heim, "KDE")
+    baeume.datei(heim, ".config/kwinrulesrc", regel.replace("wmclass=dev.duxlabs.shell", "wmclass=meine.app"))
+    vorher_a = open(attrappen_protokoll, encoding="utf-8").read()
+    zr = lauf(heim, "KDE", "--zurueck")
+    rueck = [a for a in attrappen_seit(vorher_a) if "kwinrulesrc" in a]
+    check(zr.returncode == 0 and rueck == [] and "wmclass=meine.app" in lies(heim, ".config/kwinrulesrc"),
+          "F1.6, K-c: Rückweg lässt eine Regel, deren wmclass inzwischen von Hand geändert ist", zr.stdout + str(rueck))
+    shutil.rmtree(heim, ignore_errors=True)
+    # K-c: Abbruch zwischen Umstellen und Vermerk der Regel → fortgesetzt, Regel umgestellt, Rückweg zurück
+    regel_stellen = 0
+    for n in range(1, 400):
+        heim, sich = baum("kde")
+        baeume.datei(heim, ".config/kwinrulesrc", regel)
+        vorher_a = open(attrappen_protokoll, encoding="utf-8").read()
+        ab = lauf(heim, "KDE", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode == 0:
+            break
+        if "der Regel" not in ab.stdout:
+            shutil.rmtree(heim, ignore_errors=True)
+            continue
+        regel_stellen += 1
+        fort = lauf(heim, "KDE")
+        hin = [a for a in attrappen_seit(vorher_a) if "kwinrulesrc" in a]
+        regeln = kuerzel_plan(heim).get("regeln", [])
+        baeume.datei(heim, ".config/kwinrulesrc",
+                     regel.replace("wmclass=dev.duxlabs.shell", "wmclass=io.github.alpe_shell.Alpe"))
+        vorher_a = open(attrappen_protokoll, encoding="utf-8").read()
+        zr = lauf(heim, "KDE", "--zurueck")
+        rueck = [a for a in attrappen_seit(vorher_a) if "kwinrulesrc" in a]
+        check(ab.returncode == 99 and fort.returncode == 0 and set(hin) == {regel_hin} and len(hin) <= 2
+              and [x["status"] for x in regeln] == ["fertig"] and zr.returncode == 0 and rueck == [regel_rueck],
+              "F1.6, K-c: Abbruch an Stelle %d bei der Regel in kwinrulesrc: fortgesetzt (höchstens einmal doppelt "
+              "gesetzt, derselbe Wert), Rückweg zurück" % n, ab.stdout[-300:] + fort.stdout[-300:] + str(hin) + str(rueck))
+        shutil.rmtree(heim, ignore_errors=True)
+    check(regel_stellen >= 1, "F1.6, K-c: Abbruchstellen bei der Regel in kwinrulesrc erzwungen: %d" % regel_stellen)
 
     # Nachbesserung 1, Befund 4: Rückweg nach einem Abbruch im Schritt «Kürzel» und Abbruch im Rückweg selbst (KDE)
     stellen6r = 0
@@ -2480,13 +2535,21 @@ try:
             shutil.rmtree(heim, ignore_errors=True)
             continue
         stellen6r += 1
+        bruecke = kuerzel_plan(heim).get("bruecke", "geplant")
+        vorher_a = open(attrappen_protokoll, encoding="utf-8").read()
         zr = lauf(heim, "KDE", "--zurueck")
+        tasten_rueck = [a for a in attrappen_seit(vorher_a) if a.startswith("kwriteconfig6 --file kglobalshortcutsrc")]
         rest = nach_rueckweg(st0, heim)
         apps = os.path.join(heim, ".local/share/applications")
+        # K-a: ist die Brücke nicht mehr «geplant», schreibt der Rückweg die Tasten aller neun gemerkten Aktionen zurück
+        # (auch einer, die abgemeldet, aber noch nicht vermerkt ist) und sagt «neu starten»; sonst keine
+        k_a = (len(tasten_rueck) == 9 and "jetzt den Rechner neu starten" in zr.stdout) if bruecke != "geplant" \
+            else (tasten_rueck == [] and "neu starten" not in zr.stdout)
         check(ab.returncode == 99 and zr.returncode == 0 and rest == [] and lies(heim, NL) == nl_vorher
-              and not [x for x in os.listdir(apps) if x.endswith(".neu")],
+              and not [x for x in os.listdir(apps) if x.endswith(".neu")] and k_a,
               "F1.6, Abbruch an Stelle %d im Schritt «Kürzel», dann Rückweg: Befehle wie vorher, keine Temp-Reste, Baum wie "
-              "vorher (eine neue *.vor-alpe-1.1 steht im Protokoll)" % n, ab.stdout[-300:] + zr.stdout[-300:] + str(rest))
+              "vorher (eine neue *.vor-alpe-1.1 steht im Protokoll); Tasten zurück, sobald die Brücke nicht mehr «geplant» "
+              "ist (K-a)" % n, ab.stdout[-300:] + zr.stdout[-300:] + str(rest) + bruecke + str(tasten_rueck))
         shutil.rmtree(heim, ignore_errors=True)
     check(stellen6r >= 10, "F1.6: Rückweg nach Abbrüchen im Schritt «Kürzel» erzwungen: %d" % stellen6r)
     stellen6z = 0
@@ -2514,7 +2577,8 @@ try:
         ab = lauf(heim, "KDE", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
         if ab.returncode == 0:
             break
-        if not kuerzel_plan(heim):
+        if not kuerzel_plan(heim) or juengstes(heim)["schritte"].get("kuerzel", {}).get("status") == "fertig":
+            # nur Stellen im Schritt «Kürzel» (die danach liegen im Schritt «Dienste»; Textauflage zu F1.6a-n1)
             shutil.rmtree(heim, ignore_errors=True)
             continue
         stellen6 += 1
