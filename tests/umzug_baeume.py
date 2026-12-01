@@ -442,8 +442,9 @@ def baue_hyprland(heim, mit_umzug_ordner=True):
     datei(heim, ".config/hypr/dms/cursor.lua", "-- Mauszeiger (Testbaum)\n")
     datei(heim, ".config/hypr/dms/input.lua", "-- Eingabe (Testbaum)\n")
     datei(heim, ".config/hypr/dms/windowrules.lua",
-          "-- DMS-RULE: Rechner (dms_rule_1)\nhl.window_rule({ name = \"dms_rule_1\", match = { class = \"rechner\" }, float = true })\n"
-          "hl.window_rule({ name = \"dms-floating-windows\", match = { class = \"dialog\" }, float = true })\n")
+          # Form von 1.0 (hyprland_parser.go, formatLuaManagedHyprRule): Kopf «-- DMS-RULE: id=…, name=…», dann die Regel
+          "-- DMS-RULE: id=dms_rule_1, name=Rechner\nhl.window_rule({ match = { class = \"rechner\" }, float = true })\n\n"
+          "-- DMS-RULE: id=dms-floating-windows, name=Dialoge\nhl.window_rule({ match = { class = \"dialog\" }, float = true })\n")
     # Sicherungen des Dienstes von 1.0 im Aufbau von deployer.go (<Zeit>/hyprland.lua, <Zeit>/dms/binds.lua): die
     # hyprland.lua von vor Alpe ist die älteste (Nr. 152 (10)); eine spätere enthält noch das alte Ziel dankdash
     _sicherungsordner(heim, ".dms-backups", "2026-09-01_08-00-00", "hyprland.lua", "-- Hyprland vor Alpe (Testbaum)\n")

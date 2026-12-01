@@ -1924,7 +1924,7 @@ def _busctl(*argumente):
 
 def kuerzel_probe(ctx):
     if _system(ctx) != "kde":
-        return ["kein KDE – Kürzel unter Hyprland kommen mit F1.8"]
+        return ["kein KDE – Kürzel unter Hyprland stehen in hypr/ (Schritt «Hyprland»)"]
     tasten, unbekannt, befehle, klassen = kuerzel_befund()
     zeilen = []
     for k, t in tasten.items():
@@ -2125,6 +2125,8 @@ def hypr_zeile_neu(zeile, lua, ziel_da=None, start_systemd=True):
     kommentar = "-- " if lua else "# "
     s = zeile.strip()
     einzug = zeile[:len(zeile) - len(zeile.lstrip())]
+    if RE_REGELKOPF_ALT.match(zeile):
+        return hypr_befehle_neu(zeile)[0], None           # F1.8b: Kopf einer eigenen Regel von 1.0
     if s.startswith(("#", "--")):
         return zeile, None
     if not lua and re.match(r'^\s*source\s*=\s*\S*hypr/alpe\.conf\s*$', zeile):
@@ -2149,9 +2151,52 @@ def hypr_zeile_neu(zeile, lua, ziel_da=None, start_systemd=True):
     neu = re.sub(r'(?<![\w.\-])hypr/dms/([\w.\-/]*)',
                  lambda m: "hypr/alpe/" + m.group(1) if da(m.group(1)) else m.group(0), neu)
     neu = re.sub(r'(?<![\w.\-])hypr/dms(?=["\'\s]|$)', lambda m: "hypr/alpe" if da("") else m.group(0), neu)
+    neu, hinweise = hypr_befehle_neu(neu)                 # F1.8b: Tabelle 7.4
     if fehlt:
-        return neu, "Verweis auf hypr/dms/ bleibt (%s fehlt in hypr/alpe/): %s" % (", ".join(fehlt), s)
-    return neu, None
+        hinweise.insert(0, "Verweis auf hypr/dms/ bleibt (%s fehlt in hypr/alpe/): %s" % (", ".join(fehlt), s))
+    return neu, "; ".join(hinweise) or None
+
+
+# --- F1.8b: Befehle, IPC-Ziele, Layer, Umgebung, eigene Regeln (Plan 7.4 Schritt 6, Tabelle; Nr. 44, 68, 75) -----------
+RE_REGELKOPF_ALT = re.compile(r'^\s*--\s*DMS-RULE:')
+REGEL_NAMEN = (("dms-floating-windows", "alpe-floating-windows"), ("dms-window-opaque", "alpe-window-opaque"))
+EBENEN_ENV = (("ALPE_DANKBAR_LAYER", "ALPE_BAR_LAYER"), ("ALPE_DANKISLAND_LAYER", "ALPE_ISLAND_LAYER"))
+ENVD = os.path.join(KONF, "environment.d")
+
+
+def hypr_befehle_neu(zeile):
+    """Eine Zeile der Hyprland-Konfiguration nach der Tabelle 7.4 (F1.8b): Befehle und IPC-Ziele über befehl_neu (gemeinsam
+    mit F1.6), Layer-Namensräume in layerrule/layer_rule (dms:… → alpe:…, dms:dankisland → alpe:island, dms-colorpicker →
+    alpe:eyedropper, dms-screenshot → alpe:screenshot), ALPE_DANKBAR_LAYER/ALPE_DANKISLAND_LAYER, eigene Regeln (Kopf
+    «-- DMS-RULE:» → «-- ALPE-RULE:», dms_rule_N → alpe_rule_N, dms-floating-windows, dms-window-opaque; Nr. 68). Andere
+    Kommentare bleiben. Gibt (neu, hinweise) zurück."""
+    neu = zeile
+    if RE_REGELKOPF_ALT.match(neu):
+        neu = neu.replace("DMS-RULE:", "ALPE-RULE:", 1)
+    elif neu.strip().startswith(("#", "--")):
+        return zeile, []
+    neu = re.sub(r'(?<![\w\-])dms_rule_(\d+)', r'alpe_rule_\1', neu)
+    for alt, ersatz in REGEL_NAMEN:
+        neu = re.sub(r'(?<![\w\-])%s(?![\w\-])' % re.escape(alt), ersatz, neu)
+    if re.search(r'layer_?rule', neu):
+        neu = neu.replace("dms:dankisland", "alpe:island")
+        neu = re.sub(r'(?<![\w\-])dms-colorpicker(?![\w\-])', "alpe:eyedropper", neu)
+        neu = re.sub(r'(?<![\w\-])dms-screenshot(?![\w\-])', "alpe:screenshot", neu)
+        neu = re.sub(r'(?<![\w\-])dms:', "alpe:", neu)
+    for alt, ersatz in EBENEN_ENV:
+        neu = neu.replace(alt, ersatz)
+    if neu.lstrip().startswith("--"):
+        return neu, []                                    # der umgeschriebene Regelkopf geht nicht durch befehl_neu
+    return befehl_neu(neu)
+
+
+def regeln_zurueck(zeile):
+    """Rückweg der eigenen Regeln im aktuellen Stand (7.7): ALPE-RULE → DMS-RULE samt IDs."""
+    neu = re.sub(r'^(\s*--\s*)ALPE-RULE:', r'\1DMS-RULE:', zeile)
+    neu = re.sub(r'(?<![\w\-])alpe_rule_(\d+)', r'dms_rule_\1', neu)
+    for alt, ersatz in REGEL_NAMEN:
+        neu = re.sub(r'(?<![\w\-])%s(?![\w\-])' % re.escape(ersatz), alt, neu)
+    return neu
 
 
 def _hypr_zeilen(daten):
@@ -2169,14 +2214,16 @@ def _hypr_daten_hinweise(q, plan):
         daten = handle.read()
     zeilen = _hypr_zeilen(daten) if _hypr_text(q) else None
     if zeilen is None:
-        return daten, []
-    da, aus, hinweise = _hypr_ziel_da(plan), [], []
+        return daten, [], []
+    da, aus, hinweise, geaendert = _hypr_ziel_da(plan), [], [], []
     for z in zeilen:
         neu, h = hypr_zeile_neu(z, q.endswith(".lua"), da, plan.get("start_systemd", True))
         aus.append(neu)
         if h:
             hinweise.append(h)
-    return "\n".join(aus).encode("utf-8"), hinweise
+        if neu != z and [z, neu] not in geaendert:
+            geaendert.append([z, neu])
+    return "\n".join(aus).encode("utf-8"), hinweise, geaendert
 
 
 def _hypr_daten(q, plan):
@@ -2301,8 +2348,10 @@ def hypr_befund():
         if os.path.islink(q):
             e.update(art="verweis", verweis=os.readlink(q))
         else:
-            daten, h = _hypr_daten_hinweise(q, vorplan)
+            daten, h, geaendert = _hypr_daten_hinweise(q, vorplan)
             e.update(art="datei", sha256=hashlib.sha256(daten).hexdigest())
+            if geaendert:
+                e["zeilen"] = geaendert                   # F1.8b: im Probelauf genannt (B2 zu F1.8a, (a))
             for x in h:                                   # M4: alle Hinweise aus den Kopien, ohne Doppelte
                 if "~/%s: %s" % (rel(q), x) not in hinweise:
                     hinweise.append("~/%s: %s" % (rel(q), x))
@@ -2359,6 +2408,27 @@ def hypr_befund():
         hinweise += ["~/%s: %s" % (rel(p), h) for h in eigene]
         if ersetzungen:
             umschreiben.append({"datei": rel(p), "ersetzungen": ersetzungen, "hinweise": eigene, "status": "geplant"})
+    # F1.8b: ~/.config/environment.d/*.conf – nur die Namen der Ebenen-Variablen (Tabelle 7.4)
+    for name in sorted(os.listdir(ENVD)) if os.path.isdir(ENVD) else []:
+        p = os.path.join(ENVD, name)
+        if not name.endswith(".conf") or ist_geschuetzt(p) or not os.path.isfile(p):
+            continue
+        with open(p, "rb") as handle:
+            zeilen = _hypr_zeilen(handle.read())
+        if zeilen is None:
+            continue
+        ersetzungen = []
+        for z in zeilen:
+            neu = z
+            for alt, ersatz in EBENEN_ENV:
+                neu = neu.replace(alt, ersatz)
+            if neu != z and not z.lstrip().startswith("#") and [z, neu] not in ersetzungen:
+                ersetzungen.append([z, neu])
+        if ersetzungen and os.path.islink(p):
+            hinweise.append("~/%s ist ein Verweis (auf %s) – nicht umgeschrieben; von Hand: %s"
+                            % (rel(p), os.readlink(p), "; ".join("«%s» → «%s»" % (a, n) for a, n in ersetzungen)))
+        elif ersetzungen:
+            umschreiben.append({"datei": rel(p), "ersetzungen": ersetzungen, "hinweise": [], "status": "geplant"})
     alpe_conf = os.path.isfile(HYPR_ALPE_CONF) and not os.path.islink(HYPR_ALPE_CONF)
     if alpe_conf and alpe_conf_bleibt:
         hinweise.append("~/%s bleibt: eine Datei, die nicht umgeschrieben wird (Verweis oder kein UTF-8), bindet sie "
@@ -2386,6 +2456,8 @@ def hyprland_probe(ctx):
                        "ersetzen": "~/%s → ~/%s (die Datei von 1.1 geht als *.vor-umzug daneben)",
                        "bleibt": "~/%s: ~/%s bleibt (erzeugt bzw. %s)"}[e["fall"]]
                       % ((e["quelle"], e["ziel"]) + ((e.get("grund", "von 1.1"),) if e["fall"] == "bleibt" else ())))
+        if e["fall"] in ("neu", "ersetzen"):
+            zeilen += ["    in ~/%s: «%s» → «%s»" % (e["ziel"], a.strip(), n.strip()) for a, n in e.get("zeilen", [])]
     for u in bf["umschreiben"]:
         for alt, neu in u["ersetzungen"]:
             zeilen.append("~/%s: «%s» → «%s» (Sicherung *.vor-alpe-1.1)" % (u["datei"], alt.strip(), neu.strip()))
@@ -2409,7 +2481,7 @@ def hyprland_aus(ctx):
             return {"system": _system(ctx)}
         bf = hypr_befund()
         # nie durch einen Ordner-Verweis schreiben (Nr. 153 (5); N6): hypr/, hypr/alpe/ und jeder Zielordner darunter
-        verweise = sorted({v for v in [verweis_auf_weg(HYPR), verweis_auf_weg(HYPR_NEU)]
+        verweise = sorted({v for v in [verweis_auf_weg(HYPR), verweis_auf_weg(HYPR_NEU), verweis_auf_weg(ENVD)]
                            + [verweis_auf_weg(os.path.join(HOME, o)) for o in bf["ordner_ziele"]] if v})
         if verweise:
             raise SchrittWartet("wartet – " + "\n    ".join(verweis_meldung(v) for v in verweise), "Verweis")
@@ -2488,6 +2560,34 @@ def _hypr_gleich(pfad, e):
     return os.path.isfile(pfad) and not os.path.islink(pfad) and _sha256(pfad) == e["sha256"]
 
 
+def _regeln_zurueck(ctx, e):
+    """7.7 (F1.8b): eigene Fensterregeln, die nach dem Umzug in hypr/alpe/windowrules.lua geändert oder angelegt wurden,
+    kommen im aktuellen Stand zurück nach hypr/dms/windowrules.lua (ALPE-RULE → DMS-RULE samt IDs), nicht aus der
+    Sicherung – so behält 1.0 sie. Die Datei von 1.0 geht vorher als *.vor-alpe-1.1 daneben, wenn es sie nicht gibt
+    (im Protokoll, bevor sie entsteht). Die geänderte Kopie bleibt und wird genannt."""
+    z, q = os.path.join(HOME, e["ziel"]), os.path.join(HOME, e["quelle"])
+    if not os.path.isfile(q) or os.path.islink(q) or ist_geschuetzt(q):
+        print("    ~/%s fehlt oder ist ein Verweis – Regeln von ~/%s nicht zurückgeschrieben" % (e["quelle"], e["ziel"]))
+        return
+    with open(z, "rb") as handle:
+        zeilen = _hypr_zeilen(handle.read())
+    if zeilen is None:
+        return
+    ziel_daten = "\n".join(regeln_zurueck(x) for x in zeilen).encode("utf-8")
+    with open(q, "rb") as handle:
+        jetzt = handle.read()
+    if jetzt == ziel_daten:
+        return
+    if "regeln_sicherung" not in e:
+        e["regeln_sicherung"] = None if os.path.lexists(q + ".vor-alpe-1.1") else rel(q + ".vor-alpe-1.1")
+        schreibe_protokoll(ctx["ordner"], ctx["protokoll"])
+    if e["regeln_sicherung"]:
+        sicherung_reste_entfernen(q + ".vor-alpe-1.1")
+        sicherung_anlegen(q, q + ".vor-alpe-1.1")
+    _ersetze_bytes(q, jetzt, ziel_daten)
+    print("    ~/%s: Regeln im aktuellen Stand zurück für 1.0 (aus ~/%s)" % (e["quelle"], e["ziel"]))
+
+
 def hyprland_zurueck(ctx):
     """Rückweg im aktuellen Stand: umgeschriebene Zeilen zurück (nur, solange sie genau so stehen), Kopien weg (nur
     unveränderte), ersetzte Dateien aus ihrer *.vor-umzug zurück (nur, solange die Fassung des Umzugs gilt; die
@@ -2519,6 +2619,9 @@ def hyprland_zurueck(ctx):
             _eigene_reste(z)
             if e["fall"] == "ersetzen":
                 sicherung_reste_entfernen(z + ".vor-umzug")
+        if (os.path.basename(z) == "windowrules.lua" and e["fall"] in ("neu", "ersetzen") and e["art"] == "datei"
+                and os.path.isfile(z) and not os.path.islink(z) and not _hypr_gleich(z, e)):
+            _regeln_zurueck(ctx, e)
         if e["fall"] == "neu" and os.path.lexists(z):
             if _hypr_gleich(z, e):
                 os.remove(z)

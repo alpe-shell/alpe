@@ -524,13 +524,17 @@ try:
         if hp.get("system") == "hyprland":
             for u in hp.get("umschreiben", []):
                 if u.get("status") in ("fertig", "geplant"):
-                    erlaubt |= alle_geaendert(u["datei"])
+                    erlaubt |= alle_geaendert(u["datei"]) | {"geändert (Änderungszeit): " + os.path.dirname(u["datei"])}
                     if u.get("sicherung"):
                         erlaubt.add("neu: " + u["sicherung"])
             for e in hp.get("kopien", []):
                 if e["fall"] == "ersetzen":
                     erlaubt |= alle_geaendert(e["ziel"]) | {"neu: " + e["ziel"] + ".vor-umzug"}
                 erlaubt.add("geändert (Änderungszeit): " + os.path.dirname(e["ziel"]))
+                if "regeln_sicherung" in e:               # F1.8b, 7.7: Regeln im aktuellen Stand zurück nach hypr/dms/
+                    erlaubt |= alle_geaendert(e["quelle"]) | {"geändert (Änderungszeit): " + os.path.dirname(e["quelle"])}
+                    if e["regeln_sicherung"]:
+                        erlaubt.add("neu: " + e["regeln_sicherung"])
             for o in hp.get("ordner_neu", []):
                 erlaubt.add("geändert (Änderungszeit): " + os.path.dirname(o))
             if hp.get("alpe_conf_status") == "entfernt":
@@ -696,6 +700,12 @@ try:
         ab = lauf(heim, "Hyprland", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
         if ab.returncode == 0:
             break
+        try:
+            nach_4 = protokoll(heim)["schritte"].get("dateien", {}).get("status") == "fertig"
+        except (OSError, ValueError, KeyError):
+            nach_4 = False                        # noch kein Protokoll (Abbruch ganz am Anfang)
+        if nach_4:
+            break                                 # die Schleife gilt den Schritten 1–4; die späteren prüfen eigene Schleifen
         stellen += 1
         atomar = atomar_belegt(heim, ab)
         archiv = os.path.join(heim, U, "sicherung.tar.gz")
@@ -2678,6 +2688,11 @@ try:
             return {}
 
     BL_ALT = ".config/hypr/dms/binds.lua"
+
+    def bl_neu(heim):
+        """binds.lua von 1.0 nach der Tabelle 7.4 (F1.8b): so steht sie als Kopie in hypr/alpe/."""
+        return lies(heim, BL_ALT).replace("dms ipc call dankdash wallpaper", "alpe-dienst ipc call dash toggle wallpaper") \
+            .replace("dms ipc", "alpe-dienst ipc")
     SPERRZEILE = 'hl.bind("SUPER + L", hl.dsp.exec_cmd("dms ipc call lock lock"))'
     # die Zeilen-Ebene: Verweise, Umlenkung, Start von 1.0; Kommentare bleiben
     tz = werkzeug_code(baum("kde")[0], "for z, l in %r:\n    print(json.dumps(u.hypr_zeile_neu(z, l), ensure_ascii=False))\n" % [
@@ -2740,7 +2755,7 @@ try:
           "F1.8a: Probelauf nennt Kopien, umgeschriebene Verweise, die Umlenkung und die älteste hyprland.lua; ändert "
           "nichts (auch keine Zeiten)", pr.stdout[-1500:])
     check(r.returncode == 0 and juengstes(heim)["schritte"].get("hyprland", {}).get("status") == "fertig"
-          and lies(heim, ".config/hypr/alpe/binds.lua") == lies(heim, BL_ALT)
+          and lies(heim, ".config/hypr/alpe/binds.lua") == bl_neu(heim)
           and lies(heim, ".config/hypr/alpe/profiles/buero.lua") == "-- Profil (Testbaum)\nrequire(\"alpe.outputs\")\n"
           and not os.path.lexists(os.path.join(heim, ".config/hypr/alpe/binds-user.lua.vor-umzug"))
           and 'require("alpe.binds")' in lies(heim, ".config/hypr/hyprland.lua") and "dms." not in lies(heim, ".config/hypr/hyprland.lua")
@@ -2775,16 +2790,17 @@ try:
     heim, sich = hypr_baum()
     baeume.datei(heim, ".config/hypr/alpe/colors.lua", "-- Farben von 1.1\n")                     # erzeugt: 1.1 gewinnt
     baeume.datei(heim, ".config/hypr/alpe/binds-user.lua", "-- eigene von 1.1\n")                 # von Hand: 1.0 gewinnt
-    baeume.datei(heim, ".config/hypr/alpe/windowrules.lua", lies(heim, ".config/hypr/dms/windowrules.lua"))   # gleich
+    baeume.datei(heim, ".config/hypr/alpe/extra.conf", lies(heim, ".config/hypr/dms/extra.conf"))   # gleich
     baeume.datei(heim, ".config/hypr/alpe/layout.lua.vor-umzug", "-- Sicherung (Testbaum)\n")    # fremde Sicherung
     st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich + [".config/hypr/alpe/layout.lua.vor-umzug"])
     r = lauf(heim, "Hyprland")
     hp = hypr_plan(heim)
     faelle = {e["ziel"].rsplit("/", 1)[1]: e["fall"] for e in hp.get("kopien", []) if "/alpe/" in e["ziel"] and "/profiles/" not in e["ziel"]}
     check(r.returncode == 0 and faelle.get("colors.lua") == "bleibt" and faelle.get("binds-user.lua") == "ersetzen"
-          and faelle.get("windowrules.lua") == "gleich" and faelle.get("layout.lua") == "neu"
+          and faelle.get("extra.conf") == "gleich" and faelle.get("layout.lua") == "neu"
           and lies(heim, ".config/hypr/alpe/colors.lua") == "-- Farben von 1.1\n"
-          and lies(heim, ".config/hypr/alpe/binds-user.lua") == lies(heim, ".config/hypr/dms/binds-user.lua")
+          and lies(heim, ".config/hypr/alpe/binds-user.lua")
+          == lies(heim, ".config/hypr/dms/binds-user.lua").replace("dms screenshot", "alpe-dienst screenshot")   # F1.8b
           and lies(heim, ".config/hypr/alpe/binds-user.lua.vor-umzug") == "-- eigene von 1.1\n"
           and baeume.unterschiede(st_sich, baeume.stand(heim, sich + [".config/hypr/alpe/layout.lua.vor-umzug"])) == []
           and umzug_unterschiede(st0, baeume.stand(heim), heim) == [],
@@ -2822,7 +2838,7 @@ try:
             reste = [x for o in (".config/hypr", ".config/hypr/alpe") if os.path.isdir(os.path.join(heim, o))
                      for x in os.listdir(os.path.join(heim, o)) if x.endswith(".neu")]
             check(ab.returncode == 99 and fort.returncode == 0 and sich_ab == []
-                  and lies(heim, ".config/hypr/alpe/binds.lua") == lies(heim, BL_ALT) and not reste
+                  and lies(heim, ".config/hypr/alpe/binds.lua") == bl_neu(heim) and not reste
                   and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
                   "F1.8a: Abbruch an Stelle %d, dann fortgesetzt – fertig, keine Temp-Reste, Sicherungen unverändert" % n,
                   ab.stdout[-300:] + fort.stdout[-300:] + str(sich_ab) + str(reste))
@@ -3018,6 +3034,100 @@ try:
           and lies(heim, ".config/hypr/alpe/extra.conf") == "# alpe-umzug 1.1: exec-once = dms run\n",
           "F1.8a, M4: Hinweise aus den Kopien im Probelauf und in der Ausgabe, ohne Doppelte", r.stdout[-800:])
     shutil.rmtree(heim, ignore_errors=True)
+
+    # ==== F1.8b: Befehle, IPC-Ziele, Layer, Umgebung, eigene Regeln (Plan 7.4 Schritt 6, Tabelle; Nr. 44, 68, 75) ========
+    tb8 = werkzeug_code(baum("kde")[0], "for z in %r:\n    print(json.dumps(u.hypr_befehle_neu(z), ensure_ascii=False))\n" % [
+        'hl.bind("SUPER + L", hl.dsp.exec_cmd("dms ipc call lock lock"))', "bind = SUPER, W, exec, dms ipc call dankdash wallpaper",
+        "on-timeout = dms ipc call lock lock", 'hl.layer_rule({ match = { namespace = "^dms:.*" }, no_anim = true })',
+        "layerrule = noanim, dms:dankisland", "layerrule = noanim, dms-screenshot", "layer_rule = blur, dms-colorpicker",
+        "env = ALPE_DANKBAR_LAYER,overlay", 'hl.env("ALPE_DANKISLAND_LAYER", "top")', "-- DMS-RULE: id=dms_rule_3, name=Rechner",
+        "-- DMS-RULE: id=dms-window-opaque, name=Deckend", '-- ein Kommentar mit "dms ipc call lock lock"',
+        "bind = SUPER, D, exec, xdg-open dms://settings", "exec = dms kill", "windowrule = float, class:dms-screenshot-tool"])
+    erg8 = [json.loads(z) for z in tb8.stdout.splitlines()] if tb8.returncode == 0 else []
+    check([e[0] for e in erg8] == [
+        'hl.bind("SUPER + L", hl.dsp.exec_cmd("alpe-dienst ipc call lock lock"))',
+        "bind = SUPER, W, exec, alpe-dienst ipc call dash toggle wallpaper", "on-timeout = alpe-dienst ipc call lock lock",
+        'hl.layer_rule({ match = { namespace = "^alpe:.*" }, no_anim = true })', "layerrule = noanim, alpe:island",
+        "layerrule = noanim, alpe:screenshot", "layer_rule = blur, alpe:eyedropper", "env = ALPE_BAR_LAYER,overlay",
+        'hl.env("ALPE_ISLAND_LAYER", "top")', "-- ALPE-RULE: id=alpe_rule_3, name=Rechner",
+        "-- ALPE-RULE: id=alpe-window-opaque, name=Deckend", '-- ein Kommentar mit "dms ipc call lock lock"',
+        "bind = SUPER, D, exec, xdg-open dms://settings", "exec = dms kill", "windowrule = float, class:dms-screenshot-tool"]
+          and erg8[12][1] and erg8[13][1],
+          "F1.8b: Tabelle 7.4 – ipc und Unterbefehle, dankdash, Layer nur in layerrule/layer_rule, Ebenen-Variablen, "
+          "Regelköpfe und IDs (Nr. 68); Kommentare, dms:// und «dms kill» bleiben (mit Hinweis), Fremdes bleibt",
+          tb8.stdout + tb8.stderr)
+
+    def hypr_baum_b():
+        heim, sich = hypr_baum()
+        baeume.datei(heim, ".config/hypr/hyprland.lua", lies(heim, ".config/hypr/hyprland.lua")
+                     + 'hl.layer_rule({ match = { namespace = "^dms:.*" }, no_anim = true })\n')
+        return heim, sich
+
+    heim, sich = hypr_baum_b()
+    st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+    idle_vorher, env_vorher = lies(heim, ".config/hypr/hypridle.conf"), lies(heim, ".config/environment.d/alpe-ebenen.conf")
+    regeln_alt = lies(heim, ".config/hypr/dms/windowrules.lua")
+    pr = lauf(heim, "Hyprland", "--check")
+    gleich_probe = baeume.unterschiede(st0, baeume.stand(heim)) == []
+    r = lauf(heim, "Hyprland")
+    wr = lies(heim, ".config/hypr/alpe/windowrules.lua")
+    check(pr.returncode == 0 and gleich_probe
+          and 'in ~/.config/hypr/alpe/binds.lua: «hl.bind("SUPER + L", hl.dsp.exec_cmd("dms ipc call lock lock"))» → '
+              '«hl.bind("SUPER + L", hl.dsp.exec_cmd("alpe-dienst ipc call lock lock"))»' in pr.stdout
+          and "~/.config/environment.d/alpe-ebenen.conf: «ALPE_DANKBAR_LAYER=top» → «ALPE_BAR_LAYER=top»" in pr.stdout,
+          "F1.8b: Probelauf nennt die umgeschriebenen Befehle in den Kopien und in den Dateien; ändert nichts", pr.stdout[-2000:])
+    check(r.returncode == 0 and lies(heim, ".config/hypr/alpe/binds.lua") == bl_neu(heim)
+          and lies(heim, ".config/hypr/alpe/binds-user.lua") == 'hl.bind("SUPER + P", hl.dsp.exec_cmd("alpe-dienst screenshot full"))\n'
+          and lies(heim, ".config/hypr/hypridle.conf") == idle_vorher.replace("dms ipc", "alpe-dienst ipc")
+          and lies(heim, ".config/hypr/hypridle.conf.vor-alpe-1.1") == idle_vorher
+          and lies(heim, ".config/environment.d/alpe-ebenen.conf") == "ALPE_BAR_LAYER=top\n"
+          and lies(heim, ".config/environment.d/alpe-ebenen.conf.vor-alpe-1.1") == env_vorher
+          and '"^alpe:.*"' in lies(heim, ".config/hypr/hyprland.lua")
+          and "-- ALPE-RULE: id=alpe_rule_1, name=Rechner" in wr and "id=alpe-floating-windows" in wr and "DMS-RULE" not in wr
+          and lies(heim, ".config/hypr/dms/windowrules.lua") == regeln_alt
+          and lies(heim, BL_ALT).splitlines()[0] == SPERRZEILE
+          and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == []
+          and umzug_unterschiede(st0, baeume.stand(heim), heim) == [],
+          "F1.8b: Befehle und IPC-Ziele in den Kopien (B2 zu F1.8a, (a)) und in hypridle.conf (mit *.vor-alpe-1.1), "
+          "Layer, environment.d, eigene Regeln ALPE-RULE; hypr/dms/ unverändert (Sperrzeile alt); Sicherungen gleich",
+          r.stdout[-1500:] + str(umzug_unterschiede(st0, baeume.stand(heim), heim)))
+    zr = lauf(heim, "Hyprland", "--zurueck")
+    check(zr.returncode == 0 and nach_rueckweg(st0, heim) == [] and lies(heim, ".config/hypr/hypridle.conf") == idle_vorher
+          and lies(heim, ".config/environment.d/alpe-ebenen.conf") == env_vorher
+          and lies(heim, BL_ALT).splitlines()[0] == SPERRZEILE and not os.path.lexists(os.path.join(heim, ".config/hypr/alpe"))
+          and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+          "F1.8b: Rückweg – Befehle in hypridle.conf und environment.d zurück, Kopien weg; die Zeile mit dem Sperrbefehl in "
+          "binds.lua (hypr/dms/) genau die alte, die umgeschriebene Kopie weg; Sicherungen unverändert (Auftrag 1.4)",
+          zr.stdout[-1200:] + str(nach_rueckweg(st0, heim)))
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # 7.7: eine nach dem Umzug angelegte Regel kommt im aktuellen Stand als DMS-RULE nach hypr/dms/ zurück; mit Abbrüchen
+    stellen8b = 0
+    for n in range(0, 300):
+        heim, sich = hypr_baum_b()
+        st_sich = baeume.stand(heim, sich)
+        regeln_alt = lies(heim, ".config/hypr/dms/windowrules.lua")
+        lauf(heim, "Hyprland")
+        wr = lies(heim, ".config/hypr/alpe/windowrules.lua") + \
+            '\n-- ALPE-RULE: id=alpe_rule_2, name=Neu\nhl.window_rule({ match = { class = "neu" }, float = true })\n'
+        baeume.datei(heim, ".config/hypr/alpe/windowrules.lua", wr)
+        ab = lauf(heim, "Hyprland", "--zurueck", extra={"ALPE_UMZUG_ABBRUCH": str(n)} if n else None)
+        if n and ab.returncode == 0:
+            break
+        zr = lauf(heim, "Hyprland", "--zurueck") if n else ab
+        dms_wr = lies(heim, ".config/hypr/dms/windowrules.lua")
+        check(zr.returncode == 0 and "-- DMS-RULE: id=dms_rule_2, name=Neu" in dms_wr and "-- DMS-RULE: id=dms_rule_1, name=Rechner"
+              in dms_wr and "ALPE-RULE" not in dms_wr and "id=dms-floating-windows" in dms_wr
+              and lies(heim, ".config/hypr/dms/windowrules.lua.vor-alpe-1.1") == regeln_alt
+              and lies(heim, ".config/hypr/alpe/windowrules.lua") == wr
+              and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+              "F1.8b, 7.7: Regeln im aktuellen Stand zurück nach hypr/dms/ (ALPE-RULE → DMS-RULE samt IDs, die Datei von 1.0 "
+              "als *.vor-alpe-1.1), die geänderte Kopie bleibt%s" % (" – Abbruch an Stelle %d im Rückweg, fortgesetzt" % n if n else ""),
+              (ab.stdout[-300:] if n else "") + zr.stdout[-600:])
+        if n:
+            stellen8b += 1
+        shutil.rmtree(heim, ignore_errors=True)
+    check(stellen8b >= 10, "F1.8b: Abbruchstellen im Rückweg mit Regeln erzwungen: %d" % stellen8b)
 
     # ==== F1.7: Dienste (Plan 7.2 Schritt 7; Nr. 152 (3), (6), (7), 153 (2); Auftrag 1.2) ================================
     SD = ".config/systemd/user"
