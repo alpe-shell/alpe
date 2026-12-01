@@ -2432,7 +2432,10 @@ try:
           "F1.6 (KDE): Rückweg – Befehle zurück auf 1.0, die gemerkten Tasten der 9 Aktionen zurück in kglobalshortcutsrc; "
           "Baum wie vorher (bis auf Inode und Zeit der zurückgeschriebenen Datei und die bleibende *.vor-alpe-1.1)",
           zr.stdout + str(aufrufe) + str(nach_rueckweg(st0, heim)))
-    check("Die Shell von 1.1 hatte" not in zr.stdout, "F1.6b: ohne Vermerk der Shell nennt der Rückweg keine Tasten von 1.1")
+    check("Die Shell von 1.1 hatte" not in zr.stdout
+          and "Die Shell von 1.1 hat womöglich schon Tasten auf ihre Aktionen gesetzt (kein Vermerk im Protokoll)" in zr.stdout,
+          "F1.6b, L2: ohne Vermerk der Shell (Fehler, Abbruch, noch nicht gestartet) nennt der Rückweg, dass sie womöglich "
+          "Tasten gesetzt hat", zr.stdout[-600:])
     # F1.6b (B3, bis zum Entscheid (a)): hat die Shell Tasten gesetzt, nennt der Rückweg sie und den Ausweg
     heim, sich = baum("kde")
     lauf(heim, "KDE")
@@ -2445,9 +2448,15 @@ try:
     zr = lauf(heim, "KDE", "--zurueck")
     check(zr.returncode == 0 and "Die Shell von 1.1 hatte diese Tasten gesetzt" in zr.stdout
           and "alpe-dash (Meta+D und Meta+Shift+D)" in zr.stdout and "alpe-notepad" not in zr.stdout
-          and "Frage B3 zu F1.6b offen" in zr.stdout,
-          "F1.6b: Rückweg nennt die von der Shell gesetzten Tasten von 1.1 und den Ausweg (B3 geparkt, bis dahin (a))",
-          zr.stdout[-800:])
+          and "einen Konflikt, dort die Tasten dieser Aktionen von Alpe 1.1 leeren" in zr.stdout
+          and "Frage B3" not in zr.stdout and "womöglich schon" not in zr.stdout,
+          "F1.6b: Rückweg nennt die von der Shell gesetzten Tasten von 1.1 und den Ausweg, ohne Plan-Jargon (B3 geparkt, "
+          "bis dahin (a); L5)", zr.stdout[-800:])
+    # L2 nach einem Rückweg im Schritt «Kürzel» vor dem Entladen der Brücke: kein Hinweis (die Shell setzte nichts)
+    heim, sich = baum("kde")
+    zr = lauf(heim, "KDE", "--zurueck")
+    check("Die Shell von 1.1" not in zr.stdout, "F1.6b, L2: ohne Umzug kein Hinweis auf Tasten der Shell", zr.stdout[-400:])
+    shutil.rmtree(heim, ignore_errors=True)
     shutil.rmtree(heim, ignore_errors=True)
 
     # Abmelden scheitert (läuft KWin nicht?) → Schritt angehalten, fortsetzbar; Hyprland: nichts unter KDE-Namen

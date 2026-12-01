@@ -710,8 +710,11 @@ def qt_key(text):
             break
     if rest in QT_KEYS:
         return mods | QT_KEYS[rest]
-    if len(rest) == 1 and rest.isprintable() and len(rest.upper()) == 1:     # U+00DF wird gross zu zwei Zeichen: unbekannt
-        return mods | ord(rest.upper())
+    if len(rest) == 1 and rest.isprintable():
+        # wie QChar::toUpper (einfache Grossschreibung): bleibt ein Zeichen, das grosse; sonst das Zeichen selbst
+        # (U+00DF wird in Python zu zwei Zeichen, in Qt bleibt es; Prüfer zu F1.6b-n1, L7)
+        gross = rest.upper()
+        return mods | ord(gross if len(gross) == 1 else rest)
     return None
 
 
@@ -830,8 +833,9 @@ def kuerzel_uebernehmen():
         if aktionen is None or any(t.get("ziel") not in aktionen for t in tasten.values()):
             return {"ok": False, "skip": "Aktionen von Alpe noch nicht angemeldet – beim nächsten Start"}
         abgemeldet, gesetzt, genannt, fehler = [], {}, [], []
-        # die Kennungen von 1.0 stehen im Protokoll: nur die gemerkten abmelden, nie andere; als abgemeldet gilt nur, was
-        # kglobalaccel bestätigt (sonst hielte die alte Aktion ihre Taste weiter)
+        # die Kennungen von 1.0 stehen im Protokoll: nur die gemerkten abmelden, nie andere; als abgemeldet gilt nur, wenn
+        # der Aufruf gelingt (sonst hielte die alte Aktion ihre Taste weiter). Die Antwort «b» wird nicht ausgewertet:
+        # «false» heisst, kglobalaccel kennt die Aktion nicht – dann hält sie auch keine Taste (L4)
         for alt in sorted(tasten):
             if alt in aktionen:
                 if busctl("call", "org.kde.kglobalaccel", "/kglobalaccel", "org.kde.KGlobalAccel", "unregister", "ss", "kwin", alt):
@@ -851,6 +855,20 @@ def kuerzel_uebernehmen():
                 elif code not in [c for c, _t in codes]:
                     codes.append((code, text))
             wunsch[ziel] = (liste, codes)
+        # L1: wünschen sich mehrere Ziele dieselbe Taste (in 1.0 hatten zwei Aktionen dieselbe), behält sie das erste in
+        # sortierter Reihenfolge; die anderen werden genannt – vor dem Fixpunkt, damit er nie mit einer doppelten rechnet
+        erster = {}
+        for ziel in sorted(wunsch):
+            liste, codes = wunsch[ziel]
+            behalten = []
+            for code, text in codes:
+                if code in erster:
+                    genannt.append("%s: Taste «%s» war in 1.0 auch bei %s – bleibt dort, hier nicht gesetzt"
+                                   % (ziel, text, erster[code]))
+                else:
+                    erster[code] = ziel
+                    behalten.append((code, text))
+            wunsch[ziel] = (liste, behalten)
         halter = {}
         for _liste, codes in wunsch.values():
             for code, _text in codes:

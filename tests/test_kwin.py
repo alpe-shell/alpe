@@ -384,8 +384,18 @@ def halter_jetzt():
     return json.load(open(zustand))["halter"]
 
 
+# L3 (Punkt 2.2): der Fallenordner vorne im PATH, auch hier – ein Aufruf eines echten Programms (busctl, systemctl, …)
+# statt der Attrappe endet mit 97 und wird festgehalten
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import umzug_baeume
+fallen = os.path.join(tmp, "fallen")
+fallen_protokoll = os.path.join(tmp, "fallen.log")
+umzug_baeume.fallen_anlegen(fallen, fallen_protokoll)
+
+
 def uebernehmen(cgroup=cg_alpe, extra=None):
     e = dict(env, XDG_CONFIG_HOME=cfg2, ALPE_BUSCTL=bc2, ALPE_CGROUP=cgroup, **(extra or {}))
+    e["PATH"] = fallen + os.pathsep + env.get("PATH", "")
     open(log, "w").close()
     out = subprocess.run([sys.executable, "-I", SCRIPT, "kuerzel-uebernehmen"], env=e, capture_output=True, text=True)
     try:
@@ -535,6 +545,35 @@ for n in range(1, 60):
           % (n, r.get("wo")) + str(r2))
 # 1× nach dem Abmelden, 4× nach dem Setzen (dash, launcher, notepad, settings), vor dem Vermerk, vor dem Umbenennen
 check(stellen == 7, "F1.6b: Abbruchstellen erzwungen: %d (erwartet 7)" % stellen)
+# L1 (Fall des Prüfers): zwei Aktionen von 1.0 hatten dieselbe Taste Meta+K – alpe-clipboard (in sortierter Reihenfolge
+# zuerst) behält sie; alpe-dash geht leer aus und behält seine Vorgabe Meta+Q, die alpe-settings will → nicht doppelt
+K, Q = META | ord("K"), META | ord("Q")
+protokoll_neu(tasten={"dms-clipboard": ["Meta+K"], "dms-dash": ["Meta+K"], "dms-settings": ["Meta+Q"]})
+kglobalaccel(aktionen=ZIELE, halter={str(Q): [["kwin", "alpe-dash"]]})
+r, calls, rc = uebernehmen()
+check(r.get("ok") and r.get("gesetzt") == {"alpe-clipboard": ["Meta+K"]} and nie_doppelt()
+      and halter_jetzt().get(str(Q)) == [["kwin", "alpe-dash"]]
+      and "alpe-dash: Taste «Meta+K» war in 1.0 auch bei alpe-clipboard – bleibt dort, hier nicht gesetzt" in r.get("genannt", [])
+      and "alpe-settings: Taste «Meta+Q» hält schon kwin/alpe-dash – nicht gesetzt" in r.get("genannt", []),
+      "F1.6b, L1: dieselbe Taste bei zwei Aktionen von 1.0 – das erste Ziel behält sie, das andere behält seine Vorgabe, "
+      "die darum nicht ein drittes Ziel bekommt (nie doppelt) " + str(r) + str(halter_jetzt()))
+# L6: Abbruch mitten im Tausch, dann Fortsetzen – danach nie doppelt
+tausch_stellen = 0
+for n in range(1, 20):
+    protokoll_neu(tasten={"dms-launcher": ["Meta+D"], "dms-dash": ["Meta+Space"]})
+    kglobalaccel(aktionen=ZIELE, halter={str(META | 0x20): [["kwin", "alpe-launcher"]],
+                                         str(META | ord("D")): [["kwin", "alpe-dash"]]})
+    r, calls, rc = uebernehmen(extra={"ALPE_KWIN_ABBRUCH": str(n), "ALPE_UMZUG_NUR_TEMP": "1"})
+    if rc == 0:
+        break
+    tausch_stellen += 1
+    r2, calls, rc2 = uebernehmen()
+    h = halter_jetzt()
+    check(rc == 99 and r2.get("ok") and nie_doppelt() and h.get(str(META | ord("D"))) == [["kwin", "alpe-launcher"]]
+          and h.get(str(META | 0x20)) == [["kwin", "alpe-dash"]] and vermerk() is not None,
+          "F1.6b, L6: Abbruch an Stelle %d (%s) im Tausch, dann nächster Start: getauscht, nie doppelt" % (n, r.get("wo"))
+          + str(r2) + str(h))
+check(tausch_stellen == 4, "F1.6b, L6: Abbruchstellen im Tausch erzwungen: %d (erwartet 4)" % tausch_stellen)
 protokoll_neu()
 kglobalaccel()
 r, calls, rc = uebernehmen(extra={"ALPE_KWIN_ABBRUCH": "1"})
@@ -544,7 +583,7 @@ spec = importlib.util.spec_from_file_location("alpe_kwin", SCRIPT)
 modul = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(modul)
 proben = {"Meta++": META | 0x2b, "Print": 0x01000009, "Ctrl+Alt+F12": 0x0C000000 | 0x0100003B, "Meta+ä": META | 0xC4,
-          "Meta+Shift+Return": META | SHIFT | 0x01000004, "Meta+Foo": None, "Meta+": None, "Meta+" + chr(0xDF): None}   # Sz-Ligatur: gross zwei Zeichen
+          "Meta+Shift+Return": META | SHIFT | 0x01000004, "Meta+Foo": None, "Meta+": None, "Meta+" + chr(0xDF): META | 0xDF}   # Sz-Ligatur: bleibt wie in Qt (L7)
 def qt_key(k):
     try:
         return getattr(modul, "qt_key", lambda _k: "fehlt")(k)
@@ -553,7 +592,9 @@ def qt_key(k):
 
 
 check({k: qt_key(k) for k in proben} == proben,
-      "F1.6b: Tastennamen von KDE → Qt-Tastencodes (Meta++, Print, F12, Umlaut, Return); unbekannte → None")
+      "F1.6b: Tastennamen von KDE → Qt-Tastencodes (Meta++, Print, F12, Umlaut, Return, Sz-Ligatur); unbekannte → None")
+check(not os.path.exists(fallen_protokoll), "F1.6b, L3: kuerzel-uebernehmen rief kein echtes Programm auf (Fallen vorne im "
+      "PATH) " + (open(fallen_protokoll).read() if os.path.exists(fallen_protokoll) else ""))
 # alpe-namen-ausnahme: umzug-ende
 
 print("\nalle Prüfungen bestanden" if failures == 0 else f"\n{failures} FEHLER")

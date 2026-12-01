@@ -2077,15 +2077,20 @@ def kuerzel_zurueck(ctx):
         # (ohne die abgemeldeten dms-*) – darum jetzt neu starten (gefolgert, für die echten Tests in der KDE-VM)
         print("    Tasten der Aktionen von 1.0 zurück in kglobalshortcutsrc – jetzt den Rechner neu starten (ein laufendes "
               "kglobalaccel kann die Einträge sonst wieder überschreiben)")
-    # F1.6b: hat die Shell von 1.1 die gemerkten Tasten auf ihre alpe-*-Aktionen gesetzt, stehen sie weiter in
-    # kglobalaccel; es zählt auch inaktive Einträge und gäbe diese Tasten den Aktionen von 1.0 womöglich nicht (gefolgert).
-    # Bis zum Entscheid (Frage B3 zu F1.6b) nennt der Rückweg sie nur.
+    # F1.6b: hat die Shell von 1.1 die gemerkten Tasten auf ihre alpe-*-Aktionen gesetzt, bleiben sie in
+    # kglobalshortcutsrc eingetragen. Ein nicht vorhandener Eintrag greift keine Taste (kglobalacceld, !_isPresent); zu
+    # erwarten sind eher ein Konflikt in den Systemeinstellungen und doppelte Belegungen, sobald 1.1 wieder läuft
+    # (gefolgert). Bis zum Entscheid (Frage B3 zu F1.6b) nennt der Rückweg sie nur – auch ohne Vermerk der Shell (L2:
+    # nach einem Fehler oder Abbruch können schon Tasten gesetzt sein).
     shell = ctx["protokoll"]["schritte"].get("kuerzel", {}).get("shell") or {}
     belegt = ["%s (%s)" % (z, " und ".join(t)) for z, t in sorted((shell.get("gesetzt") or {}).items()) if t]
     if belegt:
-        print("    Die Shell von 1.1 hatte diese Tasten gesetzt; sie bleiben bei Alpe 1.1 eingetragen und können die gleichen "
-              "Tasten von 1.0 blockieren: %s – falls ein Kürzel von 1.0 fehlt: Systemeinstellungen → Kurzbefehle → KWin, "
-              "die Tasten der genannten Aktionen von Alpe 1.1 leeren (Frage B3 zu F1.6b offen)" % ", ".join(belegt))
+        print("    Die Shell von 1.1 hatte diese Tasten gesetzt; sie bleiben bei den Aktionen von Alpe 1.1 eingetragen: %s – "
+              "zeigen die Systemeinstellungen bei den Kurzbefehlen einen Konflikt, dort die Tasten dieser Aktionen von "
+              "Alpe 1.1 leeren" % ", ".join(belegt))
+    elif not shell and plan.get("tasten") and plan.get("bruecke", "geplant") != "geplant":
+        print("    Die Shell von 1.1 hat womöglich schon Tasten auf ihre Aktionen gesetzt (kein Vermerk im Protokoll) – zeigen "
+              "die Systemeinstellungen bei den Kurzbefehlen einen Konflikt, dort die Tasten der Aktionen von Alpe 1.1 leeren")
 
 
 # --- Schritt «Dienste» (F1.7; Plan 7.2 Schritt 7; 0.8 Nr. 120, 151 (1), 152 (3), (6), (7), 153 (2)) -------------------
