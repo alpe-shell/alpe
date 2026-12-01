@@ -694,18 +694,13 @@ try:
     # Abbruch an jeder Stelle des Hinwegs (erster Umzug, mit und ohne umzug-1.1/): der nächste Aufruf setzt fort, ohne
     # Temp-Reste, Sicherungen unverändert; vor dem Umbenennen liegt die neue Fassung nur als Temp-Datei vor
     stellen = 0
-    for n in range(1, 150):
+    # P4 zu F1.8b: über alle Schritte am Hyprland-Baum (auch «Hyprland» und «Dienste»), mit Vergleich der Sicherungen
+    for n in range(1, 800):
         heim, sich = baum("hyprland", mit_umzug_ordner=(n % 2 == 0))
         st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
         ab = lauf(heim, "Hyprland", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
         if ab.returncode == 0:
             break
-        try:
-            nach_4 = protokoll(heim)["schritte"].get("dateien", {}).get("status") == "fertig"
-        except (OSError, ValueError, KeyError):
-            nach_4 = False                        # noch kein Protokoll (Abbruch ganz am Anfang)
-        if nach_4:
-            break                                 # die Schleife gilt den Schritten 1–4; die späteren prüfen eigene Schleifen
         stellen += 1
         atomar = atomar_belegt(heim, ab)
         archiv = os.path.join(heim, U, "sicherung.tar.gz")
@@ -723,7 +718,7 @@ try:
               ab.stdout + fort.stdout + str(reste) + str(umzug_unterschiede(st0, baeume.stand(heim), heim)))
     else:
         check(False, "Hinweg: die Abbruchschleife endete ohne einen Lauf ohne Abbruch (Bereich zu klein)")
-    check(stellen >= 4, "Abbruchstellen im Hinweg (Schritte 1–4) erzwungen: %d" % stellen)
+    check(stellen >= 100, "Abbruchstellen im Hinweg (alle Schritte, Hyprland-Baum) erzwungen: %d" % stellen)
 
     # Testhaken nur im Testbetrieb: ohne ALPE_UMZUG_NUR_TEMP wirken ALPE_UMZUG_ABBRUCH und ALPE_UMZUG_FREI nicht
     heim, sich = baum("kde")
@@ -3128,6 +3123,86 @@ try:
             stellen8b += 1
         shutil.rmtree(heim, ignore_errors=True)
     check(stellen8b >= 10, "F1.8b: Abbruchstellen im Rückweg mit Regeln erzwungen: %d" % stellen8b)
+
+    # P1, P5 (Auflagen zu F1.8b): Ereignis dms:geometry; Pfad zu dms in einer Lua-Verkettung bleibt
+    tp = werkzeug_code(baum("kde")[0], "print(json.dumps([u.hypr_befehle_neu(%r), u.hypr_befehle_neu(%r), "
+                       "u.hypr_zeile_neu(%r, True, None, False), u.hypr_zeile_neu(%r, True, None, True)], ensure_ascii=False))\n" % (
+                           'hl.bind("SUPER + SHIFT + left", hl.dsp.event("dms:geometry"))',
+                           'hl.bind("SUPER + L", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bin/dms ipc call lock lock"))',
+                           '\thl.exec_cmd(os.getenv("HOME") .. "/.local/bin/dms run")',
+                           '\thl.exec_cmd(os.getenv("HOME") .. "/.local/bin/dms run")'))
+    tpe = json.loads(tp.stdout) if tp.returncode == 0 else []
+    check(len(tpe) == 4 and tpe[0][0] == 'hl.bind("SUPER + SHIFT + left", hl.dsp.event("alpe:geometry"))'
+          and tpe[1][0] == 'hl.bind("SUPER + L", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bin/dms ipc call lock lock"))'
+          and "Lua-Verkettung" in tpe[1][1][0]
+          and tpe[2][0] == '\thl.exec_cmd(os.getenv("HOME") .. "/.local/bin/dms run")' and "Lua-Verkettung" in tpe[2][1]
+          and tpe[3][0] == '\t-- alpe-umzug 1.1: hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/dms run")',
+          "F1.8b, P1/P5: hl.dsp.event(\"dms:geometry\") → alpe:geometry; ein Pfad zu dms in einer Lua-Verkettung bleibt (auch "
+          "als Startzeile ohne systemd), wird genannt; mit systemd-Start auskommentiert", tp.stdout + tp.stderr)
+
+    # P2: environment.d wird nach dem Hinweg ein Verweis – der Rückweg hält an, bevor er etwas ändert
+    heim, sich = hypr_baum_b()
+    lauf(heim, "Hyprland")
+    envd = os.path.join(heim, ".config/environment.d")
+    os.rename(envd, os.path.join(heim, "dotfiles-envd"))
+    os.symlink(os.path.join(heim, "dotfiles-envd"), envd)
+    vorher = baeume.stand(heim)
+    zr = lauf(heim, "Hyprland", "--zurueck")
+    check(zr.returncode == 4 and "Rückweg angehalten, nichts geschrieben" in zr.stdout and "environment.d" in zr.stdout
+          and baeume.unterschiede(vorher, baeume.stand(heim)) == []
+          and lies(heim, "dotfiles-envd/alpe-ebenen.conf") == "ALPE_BAR_LAYER=top\n",
+          "F1.8b, P2: ein Ordner-Verweis auf einem Weg des Rückwegs (environment.d) – der Rückweg hält an, ändert nichts",
+          zr.stdout[-800:] + str(baeume.unterschiede(vorher, baeume.stand(heim))))
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # P3: environment.d ist ein Verweis – gewartet wird nur, wenn dort etwas umzuschreiben ist; der Probelauf nennt es
+    for umzuschreiben in (False, True):
+        heim, sich = hypr_baum_b()
+        envd = os.path.join(heim, ".config/environment.d")
+        if not umzuschreiben:
+            baeume.datei(heim, ".config/environment.d/alpe-ebenen.conf", "FOO=1\n")
+        os.rename(envd, os.path.join(heim, "dotfiles-envd"))
+        os.symlink(os.path.join(heim, "dotfiles-envd"), envd)
+        pr = lauf(heim, "Hyprland", "--check")
+        r = lauf(heim, "Hyprland")
+        try:
+            hs = juengstes(heim)["schritte"].get("hyprland", {}).get("status")
+        except (OSError, ValueError):
+            hs = None
+        if umzuschreiben:
+            ok = "wartet – " in pr.stdout and "environment.d" in pr.stdout and hs != "fertig" and "wartet" in r.stdout \
+                and lies(heim, "dotfiles-envd/alpe-ebenen.conf") == "ALPE_DANKBAR_LAYER=top\n"
+        else:
+            ok = r.returncode == 0 and hs == "fertig" and "environment.d" not in pr.stdout.split("Hyprland", 1)[-1].split("Dienste")[0]
+        check(ok, "F1.8b, P3: environment.d als Verweis %s – %s" % (
+            ("mit Umzuschreibendem", "der Schritt wartet, der Probelauf nennt es") if umzuschreiben
+            else ("ohne Umzuschreibendes", "der Schritt läuft durch")), pr.stdout[-800:] + r.stdout[-600:])
+        shutil.rmtree(heim, ignore_errors=True)
+
+    # P6: der Hinweis «startet über alpe start» nur unter Hyprland und auch, wenn die Startzeile nur in einer Kopie steht
+    heim, sich = baum("hyprland")
+    baeume.datei(heim, ".config/hypr/dms/extra.conf", "exec-once = dms run\n")
+    sd = os.path.join(heim, ".config/systemd/user")
+    for o in os.listdir(sd):
+        if o.endswith(".wants") and os.path.lexists(os.path.join(sd, o, "dms.service")):
+            os.remove(os.path.join(sd, o, "dms.service"))
+    r = lauf(heim, "Hyprland")
+    check(r.returncode == 0 and lies(heim, ".config/hypr/alpe/extra.conf") == "exec-once = alpe start\n"
+          and "die Shell startet über «alpe start» in der Hyprland-Konfiguration" in r.stdout
+          and "alpe systemd enable" not in r.stdout,
+          "F1.8b, P6: Startzeile nur in einer Kopie (hypr/alpe/extra.conf) – kein zweiter Startweg empfohlen", r.stdout[-800:])
+    shutil.rmtree(heim, ignore_errors=True)
+    heim, sich = baum("kde")
+    baeume.datei(heim, ".config/hypr/hyprland.conf", "exec-once = dms run\n")
+    sd = os.path.join(heim, ".config/systemd/user")
+    for o in os.listdir(sd):
+        if o.endswith(".wants") and os.path.lexists(os.path.join(sd, o, "dms.service")):
+            os.remove(os.path.join(sd, o, "dms.service"))
+    r = lauf(heim, "KDE")
+    check(r.returncode == 0 and "startet über «alpe start»" not in r.stdout and "alpe kde ein" in r.stdout,
+          "F1.8b, P6: unter KDE gilt der Hinweis zum Einschalten (alpe kde ein), auch mit einer Hyprland-Datei im HOME",
+          r.stdout[-800:])
+    shutil.rmtree(heim, ignore_errors=True)
 
     # ==== F1.7: Dienste (Plan 7.2 Schritt 7; Nr. 152 (3), (6), (7), 153 (2); Auftrag 1.2) ================================
     SD = ".config/systemd/user"

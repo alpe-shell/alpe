@@ -240,6 +240,15 @@ def rueckweg_verweise(protokoll):
     if sp.get("kopie") == "ohne_marke":
         wege.add(SHELLS)
     wege |= {os.path.dirname(os.path.join(HOME, s["ziel"])) for s in sp.get("standbilder", [])}
+    hp = protokoll.get("schritte", {}).get("hyprland", {}).get("plan") or {}         # F1.8 (P2)
+    if hp.get("system") == "hyprland":
+        wege |= {os.path.dirname(os.path.join(HOME, u["datei"])) for u in hp.get("umschreiben", [])}
+        wege |= {os.path.dirname(os.path.join(HOME, e["ziel"])) for e in hp.get("kopien", [])}
+        wege |= {os.path.join(HOME, o) for o in hp.get("ordner_neu", [])}
+        wege |= {os.path.dirname(os.path.join(HOME, e["quelle"])) for e in hp.get("kopien", [])
+                 if os.path.basename(e["ziel"]) == "windowrules.lua"}             # Rückweg der Regeln nach hypr/dms/
+        if hp.get("alpe_conf"):
+            wege.add(os.path.dirname(HYPR_ALPE_CONF))
     return sorted({v for v in (verweis_auf_weg(w) for w in wege) if v})
 
 
@@ -2136,6 +2145,9 @@ def hypr_zeile_neu(zeile, lua, ziel_da=None, start_systemd=True):
         if start_systemd:
             return (einzug + kommentar + HYPR_MARKE + zeile[len(einzug):],
                     "Start der Shell von 1.0 auskommentiert (alpe.service startet sie über systemd; sonst zwei Shells)")
+        if RE_LUA_PFAD.search(zeile):                     # P5: Pfad in einer Lua-Verkettung – nicht zerschneiden
+            return zeile, ("Startzeile mit Pfad zu «dms» in einer Lua-Verkettung – bleibt, von Hand auf «alpe start» "
+                           "umstellen (1.0 startete ohne systemd)")
         return (re.sub(DMS_BEFEHL + r'\s+run\b', "alpe start", zeile),
                 "Start der Shell von 1.0 → «alpe start» (1.0 startete ohne systemd)")
     fehlt = []
@@ -2159,6 +2171,7 @@ def hypr_zeile_neu(zeile, lua, ziel_da=None, start_systemd=True):
 
 # --- F1.8b: Befehle, IPC-Ziele, Layer, Umgebung, eigene Regeln (Plan 7.4 Schritt 6, Tabelle; Nr. 44, 68, 75) -----------
 RE_REGELKOPF_ALT = re.compile(r'^\s*--\s*DMS-RULE:')
+RE_LUA_PFAD = re.compile(r'\.\.\s*["\'](?:[\w.\-~$]*/)+dms(?=[\s"\'])')
 REGEL_NAMEN = (("dms-floating-windows", "alpe-floating-windows"), ("dms-window-opaque", "alpe-window-opaque"))
 EBENEN_ENV = (("ALPE_DANKBAR_LAYER", "ALPE_BAR_LAYER"), ("ALPE_DANKISLAND_LAYER", "ALPE_ISLAND_LAYER"))
 ENVD = os.path.join(KONF, "environment.d")
@@ -2185,8 +2198,14 @@ def hypr_befehle_neu(zeile):
         neu = re.sub(r'(?<![\w\-])dms:', "alpe:", neu)
     for alt, ersatz in EBENEN_ENV:
         neu = neu.replace(alt, ersatz)
+    if re.search(r'\bevent\b', neu):                      # P1: Ereignis der Shell (D7.7e), etwa hl.dsp.event("dms:geometry")
+        neu = re.sub(r'(?<![\w\-])dms:geometry\b', "alpe:geometry", neu)
     if neu.lstrip().startswith("--"):
         return neu, []                                    # der umgeschriebene Regelkopf geht nicht durch befehl_neu
+    if RE_LUA_PFAD.search(neu):
+        # P5: ein Pfad zu «dms» in einer Lua-Verkettung (os.getenv("HOME") .. "/.local/bin/dms …") – befehl_neu schnitte
+        # den Pfad ab und ergäbe einen kaputten Befehl; die Zeile bleibt und wird genannt (wie dms://, Nr. 14)
+        return neu, ["Pfad zu «dms» in einer Lua-Verkettung – Befehl bleibt, von Hand anpassen: %s" % neu.strip()]
     return befehl_neu(neu)
 
 
@@ -2253,8 +2272,12 @@ def hypr_start_ueber_zeile():
     Dann rät «Dienste» nicht zusätzlich zum Einschalten von alpe.service (sonst zwei Shells; M1)."""
     if not os.path.isdir(HYPR):
         return False
-    for name in os.listdir(HYPR):
-        p = os.path.join(HYPR, name)
+    dateien = [os.path.join(HYPR, n) for n in os.listdir(HYPR)]
+    for basis in (HYPR_NEU, HYPR_ALT):        # P6: auch die Kopien unter hypr/alpe/ und (vor dem Schritt) ihre Quellen
+        if os.path.isdir(basis) and not os.path.islink(basis):
+            for ort, _ordner, namen in os.walk(basis):
+                dateien += [os.path.join(ort, n) for n in namen]
+    for p in dateien:
         if not _hypr_text(p) or not os.path.isfile(p) or ist_geschuetzt(p):
             continue
         for z in _lies(p).split("\n"):
@@ -2446,11 +2469,21 @@ def hypr_befund():
             "start_systemd": start_systemd, "alpe_ordner": alpe_ordner}
 
 
+def _hypr_envd_weg(bf):
+    """P3: ~/.config/environment.d zählt als Weg nur, wenn dort etwas umzuschreiben ist (Nr. 153 (5): gewartet wird nur,
+    wenn der Schritt durch den Verweis schreiben müsste)."""
+    if any(u["datei"].startswith(rel(ENVD) + "/") for u in bf["umschreiben"]):
+        return [verweis_auf_weg(ENVD)]
+    return []
+
+
 def hyprland_probe(ctx):
     if _system(ctx) != "hyprland":
         return ["kein Hyprland – nichts zu tun"]
     bf = hypr_befund()
     zeilen = []
+    for v in sorted({v for v in [verweis_auf_weg(HYPR), verweis_auf_weg(HYPR_NEU)] + _hypr_envd_weg(bf) if v}):
+        zeilen.append("wartet – " + verweis_meldung(v))                  # P3: das Warten schon im Probelauf nennen
     for e in bf["kopien"]:
         zeilen.append({"neu": "~/%s → ~/%s", "gleich": "~/%s = ~/%s (schon gleich)",
                        "ersetzen": "~/%s → ~/%s (die Datei von 1.1 geht als *.vor-umzug daneben)",
@@ -2481,7 +2514,7 @@ def hyprland_aus(ctx):
             return {"system": _system(ctx)}
         bf = hypr_befund()
         # nie durch einen Ordner-Verweis schreiben (Nr. 153 (5); N6): hypr/, hypr/alpe/ und jeder Zielordner darunter
-        verweise = sorted({v for v in [verweis_auf_weg(HYPR), verweis_auf_weg(HYPR_NEU), verweis_auf_weg(ENVD)]
+        verweise = sorted({v for v in [verweis_auf_weg(HYPR), verweis_auf_weg(HYPR_NEU)] + _hypr_envd_weg(bf)
                            + [verweis_auf_weg(os.path.join(HOME, o)) for o in bf["ordner_ziele"]] if v})
         if verweise:
             raise SchrittWartet("wartet – " + "\n    ".join(verweis_meldung(v) for v in verweise), "Verweis")
@@ -2658,7 +2691,7 @@ HINWEIS_OHNE_VERWEIS = ("Keine Unit von 1.0 war eingeschaltet – alpe.service s
                         "unter Hyprland «alpe systemd enable»")
 
 
-def hinweis_dienste(wants):
+def hinweis_dienste(wants, system=None):
     """Was der Schritt am Ende meldet: mit Verweisen von 1.0 «wirksam ab dem Neustart»; ohne sie, ob alpe.service schon
     eingeschaltet ist (ein Verweis <ziel>.wants/alpe.service) – sonst, wie man es einschaltet (D2 zu F1.7)."""
     if wants:
@@ -2670,7 +2703,7 @@ def hinweis_dienste(wants):
         an = []
     if an:
         return "Keine Unit von 1.0 war eingeschaltet; alpe.service ist schon eingeschaltet (%s)" % ", ".join(an)
-    if hypr_start_ueber_zeile():
+    if system == "hyprland" and hypr_start_ueber_zeile():          # P6: nur unter Hyprland
         # M1 zu F1.8a: der Schritt «Hyprland» macht die Startzeile von 1.0 zu «alpe start» – kein zweiter Startweg
         return ("Keine Unit von 1.0 war eingeschaltet; die Shell startet über «alpe start» in der Hyprland-Konfiguration "
                 "(aus der Startzeile von 1.0) – alpe.service nicht zusätzlich einschalten (sonst zwei Shells)")
@@ -2793,7 +2826,7 @@ def dienste_probe(ctx):
     if v and (wants or dropins):
         zeilen.append("hält an (Status «wartet»): " + verweis_meldung(v))
     zeilen.append("ohne --jetzt kein «systemctl start», «stop» oder «daemon-reload»; gemeldet wird: "
-                  + hinweis_dienste(wants))
+                  + hinweis_dienste(wants, _system(ctx)))
     return zeilen
 
 
@@ -2886,7 +2919,7 @@ def dienste_aus(ctx):
         os.rmdir(dropin_ordner)
         ordner_sync(os.path.dirname(dropin_ordner))
         abbruchstelle("nach dem Entfernen von dms.service.d")
-    print("    " + hinweis_dienste(plan["wants"]))
+    print("    " + hinweis_dienste(plan["wants"], _system(ctx)))
     return {"wants": [w["ziel"] for w in plan["wants"]], "dropins": len(plan["dropins"]), "kde_conf": plan["kde_conf"]}
 
 
