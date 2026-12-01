@@ -460,6 +460,9 @@ try:
             if e.get("status") == "fertig":
                 neu.add(e["ziel"])
                 ordner.add(os.path.dirname(e["ziel"]))
+                for o in e.get("ordner_neu", []):         # F1.9b: etwa fcitx5/themes/alpe/
+                    neu.add(o)
+                    ordner.add(os.path.dirname(o))
         for l in ep.get("links", []):
             if l.get("status") == "fertig":
                 geaendert_ok.add(l["datei"])
@@ -569,6 +572,7 @@ try:
                 erlaubt.add("neu: " + dd["sicherung"])
         for e in ep.get("neue", []):
             erlaubt.add("geändert (Änderungszeit): " + os.path.dirname(e["ziel"]))
+            erlaubt |= {"geändert (Änderungszeit): " + os.path.dirname(o) for o in e.get("ordner_neu", [])}
         for l in ep.get("links", []):
             erlaubt |= {"geändert (%s): %s" % (a, l["datei"]) for a in ("Änderungszeit, Inode", "Inode, Änderungszeit",
                                                                          "Inode", "Änderungszeit")}
@@ -3586,6 +3590,107 @@ try:
           "F1.8b, Qc: auch mit schon eingeschaltetem alpe.service nennt «Dienste» eine stehengebliebene Startzeile von 1.0 "
           "(hier in einer Datei, die ein Verweis ist)", r.stdout[-1000:])
     shutil.rmtree(heim, ignore_errors=True)
+
+    # ==== F1.9b: Einbindungen mit Namen, matugen-Vorlagen, Autostart (Plan 7.6; Nr. 47, 48, 59) ======================
+    tb9 = werkzeug_code(baum("kde")[0], "aus = []\nfor e in u.EINBINDUNGEN:\n    for z in %r:\n"
+                        "        n = u.einbindung_zeile_neu(z, e[2], e[3], (e[5] if len(e) > 5 else {}).get('kommentare', False))\n"
+                        "        if n != z: aus.append([e[0], z, n])\nprint(json.dumps(aus, ensure_ascii=False))\n" % [
+                            "ColorScheme=DankMatugenDark", "color_scheme_path=/home/x/.local/share/color-schemes/DankMatugen.colors",
+                            '{"theme": {"light": "Dynamic Base16 DankShell", "dark": "DankShell Dunkel"}}',
+                            "(load-theme 'dank-emacs t)", "Theme=dms", "DarkTheme=dms", "akzent = {{dank16.color4}}",
+                            "# {{ dank16term.color1 }}", "After=dms.service graphical-session.target",
+                            "Description=startet nach dms.service", "; (load-theme 'dank-emacs t)"])
+    erg9 = json.loads(tb9.stdout.strip().splitlines()[-1]) if tb9.returncode == 0 and tb9.stdout.strip() else []
+    erwartet9 = {("KDE-Farbschema", "ColorScheme=AlpeMatugenDark"),
+                 ("qt5ct", "color_scheme_path=/home/x/.local/share/color-schemes/AlpeMatugen.colors"),
+                 ("Zed", '{"theme": {"light": "Dynamic Base16 Alpe", "dark": "Alpe Dunkel"}}'),
+                 ("Emacs", "(load-theme 'alpe-emacs t)"), ("fcitx5", "Theme=alpe"), ("fcitx5", "DarkTheme=alpe"),
+                 ("matugen", "akzent = {{palette16.color4}}"), ("matugen", "# {{ palette16term.color1 }}"),
+                 ("Autostart", "After=alpe.service graphical-session.target")}
+    check({(p, n) for p, z, n in erg9} >= erwartet9 and not [x for x in erg9 if "Description=" in x[1] or x[1].startswith(";")]
+          and not [x for x in erg9 if x[0] == "matugen" and "palette16term.color1" in x[2] and "dank16" in x[2]],
+          "F1.9b: Zeilen – KDE-Farbschema, qt5ct/qt6ct, Zed, Emacs, fcitx5, matugen-Vorlagen (auch Kommentarzeilen; "
+          "dank16term vor dank16), Autostart-Abhängigkeiten; Description und Kommentare (ausser matugen) bleiben",
+          tb9.stdout + tb9.stderr)
+
+    def baum_9b():
+        heim, sich = baum("kde")
+        baeume.datei(heim, ".local/share/color-schemes/DankMatugen.colors",
+                     "[General]\nColorScheme=DankMatugen\nName=Dank Shell (matugen)\n")
+        baeume.datei(heim, ".config/qt5ct/qt5ct.conf",
+                     "[Appearance]\ncolor_scheme_path=%s/.local/share/color-schemes/DankMatugen.colors\n" % heim)
+        baeume.datei(heim, ".config/fcitx5/conf/classicui.conf", "Theme=dms\nDarkTheme=dms\n")
+        baeume.datei(heim, ".local/share/fcitx5/themes/dms/panel.svg", "<svg/>\n")
+        return heim, sich
+
+    heim, sich = baum_9b()
+    st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+    vorher9 = {p: lies(heim, p) for p in (".config/kdeglobals", ".config/qt5ct/qt5ct.conf", ".config/zed/settings.json",
+                                           ".config/emacs/init.el", ".config/fcitx5/conf/classicui.conf",
+                                           ".config/matugen/templates/eigene.conf",
+                                           ".config/systemd/user/app-beispielnotiz@autostart.service.d/alpe-autostart.conf")}
+    pr = lauf(heim, "KDE", "--check")
+    gleich_probe = baeume.unterschiede(st0, baeume.stand(heim)) == []
+    r = lauf(heim, "KDE")
+    st1 = baeume.stand(heim)
+    check(pr.returncode == 0 and gleich_probe and "KDE-Farbschema, ~/.config/kdeglobals: «ColorScheme=DankMatugen» → "
+          "«ColorScheme=AlpeMatugen»" in pr.stdout and "matugen, ~/.config/matugen/templates/eigene.conf" in pr.stdout,
+          "F1.9b: Probelauf nennt die Einbindungen mit Namen und die matugen-Vorlage; ändert nichts", pr.stdout[-2500:])
+    check(r.returncode == 0 and "ColorScheme=AlpeMatugen\n" in lies(heim, ".config/kdeglobals")
+          and lies(heim, ".local/share/color-schemes/AlpeMatugen.colors") == "[General]\nColorScheme=AlpeMatugen\nName=Alpe (matugen)\n"
+          and "AlpeMatugen.colors" in lies(heim, ".config/qt5ct/qt5ct.conf")
+          and "Dynamic Base16 Alpe" in lies(heim, ".config/zed/settings.json")
+          and lies(heim, ".config/zed/themes/alpe-zed-theme.json") == '{"name": "Dynamic Base16 Alpe"}\n'
+          and lies(heim, ".config/emacs/init.el") == "(load-theme 'alpe-emacs t)\n"
+          and lies(heim, ".config/emacs/themes/alpe-emacs-theme.el") == "(deftheme alpe-emacs)\n"
+          and lies(heim, ".config/fcitx5/conf/classicui.conf") == "Theme=alpe\nDarkTheme=alpe\n"
+          and lies(heim, ".local/share/fcitx5/themes/alpe/theme.conf") == "[Metadata]\nName=Alpe\n"
+          and lies(heim, ".local/share/fcitx5/themes/alpe/panel.svg") == "<svg/>\n"
+          and lies(heim, ".config/matugen/templates/eigene.conf") == "akzent = {{palette16.color4}}\n"
+          and lies(heim, ".config/matugen/templates/eigene.conf.vor-alpe-1.1") == "akzent = {{dank16.color4}}\n"
+          and lies(heim, ".config/systemd/user/app-beispielnotiz@autostart.service.d/alpe-autostart.conf") == "[Unit]\nAfter=alpe.service\n"
+          and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [] and umzug_unterschiede(st0, st1, heim) == [],
+          "F1.9b: KDE-Farbschema, qt5ct, Zed, Emacs, fcitx5 auf alpe* – die Kopien mit dem Namen im Inhalt wie altnamen.go "
+          "(fcitx5 samt neuem Ordner), matugen-Vorlage dank16 → palette16, Autostart After=alpe.service; Sicherungen gleich",
+          r.stdout[-1500:] + str(umzug_unterschiede(st0, st1, heim)))
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(zr.returncode == 0 and all(lies(heim, p) == i for p, i in vorher9.items())
+          and not os.path.lexists(os.path.join(heim, ".local/share/fcitx5/themes/alpe"))
+          and not os.path.lexists(os.path.join(heim, ".local/share/color-schemes/AlpeMatugen.colors"))
+          and nach_rueckweg(st0, heim) == [] and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+          "F1.9b: Rückweg – Einbindungen, Vorlage und Autostart wie vorher, Kopien und der neue fcitx5-Ordner weg",
+          zr.stdout[-1200:] + str(nach_rueckweg(st0, heim)))
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # Abbruch an jeder Stelle (Baum mit allen Einbindungen), dann fortgesetzt bzw. zurückgenommen
+    stellen9b = 0
+    for n in range(1, 900):
+        heim, sich = baum_9b()
+        st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+        ab = lauf(heim, "KDE", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode == 0:
+            break
+        try:
+            status = juengstes(heim)["schritte"].get("einbindungen", {}).get("status")
+        except (OSError, ValueError):
+            status = None
+        if not ein_plan(heim) or status == "fertig":
+            shutil.rmtree(heim, ignore_errors=True)
+            continue
+        stellen9b += 1
+        if n % 2:
+            fort = lauf(heim, "KDE")
+            ok = fort.returncode == 0 and lies(heim, ".local/share/fcitx5/themes/alpe/theme.conf") == "[Metadata]\nName=Alpe\n" \
+                and "Theme=alpe" in lies(heim, ".config/fcitx5/conf/classicui.conf")
+        else:
+            fort = lauf(heim, "KDE", "--zurueck")
+            ok = fort.returncode == 0 and nach_rueckweg(st0, heim) == [] \
+                and not os.path.lexists(os.path.join(heim, ".local/share/fcitx5/themes/alpe"))
+        check(ab.returncode == 99 and ok and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+              "F1.9b: Abbruch an Stelle %d, dann %s – Sicherungen unverändert" % (n, "fortgesetzt" if n % 2 else "Rückweg"),
+              ab.stdout[-300:] + fort.stdout[-400:])
+        shutil.rmtree(heim, ignore_errors=True)
+    check(stellen9b >= 30, "F1.9b: Abbruchstellen im Schritt «Einbindungen» (alle Einbindungen) erzwungen: %d" % stellen9b)
 
     # ==== F1.7: Dienste (Plan 7.2 Schritt 7; Nr. 152 (3), (6), (7), 153 (2); Auftrag 1.2) ================================
     SD = ".config/systemd/user"

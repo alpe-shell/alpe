@@ -2738,20 +2738,70 @@ EINBINDUNGEN = (
     ("Vencord", (".config/Vencord/settings/settings.json",), None, (("dank-discord.css", "alpe-discord.css"),),
      ((".config/Vencord/themes/dank-discord.css", ".config/Vencord/themes/alpe-discord.css"),)),
     ("Standardprogramme", (".config/mimeapps.list",), None, (("dms-open.desktop", "alpe-open.desktop"),), ()),
+    # --- F1.9b: Einbindungen mit Namen; die neuen Ausgabedateien tragen den Namen im Inhalt und werden beim Kopieren
+    # umgeschrieben wie in core/internal/matugen/altnamen.go (Paare alt → neu, dort als (neu, alt) notiert)
+    ("KDE-Farbschema", (".config/kdeglobals",), r'^\s*ColorScheme\s*=', None, None),
+    ("qt5ct", (".config/qt5ct/qt5ct.conf",), r'^\s*color_scheme_path\s*=', None, None),
+    ("qt6ct", (".config/qt6ct/qt6ct.conf",), r'^\s*color_scheme_path\s*=', None, None),
+    ("Zed", (".config/zed/settings.json",), r'"(?:theme|light|dark)"',
+     (("Dynamic Base16 DankShell", "Dynamic Base16 Alpe"), ("DankShell", "Alpe")),
+     ((".config/zed/themes/dank-zed-theme.json", ".config/zed/themes/alpe-zed-theme.json",
+       (("Dynamic Base16 DankShell", "Dynamic Base16 Alpe"), ('"name": "DankShell ', '"name": "Alpe '))),)),
+    ("Emacs", (".config/emacs/init.el", ".config/emacs/early-init.el", ".emacs.d/init.el", ".emacs.d/early-init.el",
+               ".emacs"), r'load-theme|custom-enabled-themes', (("dank-emacs", "alpe-emacs"),),
+     ((".config/emacs/themes/dank-emacs-theme.el", ".config/emacs/themes/alpe-emacs-theme.el",
+       (("dank-emacs", "alpe-emacs"),)),
+      (".emacs.d/themes/dank-emacs-theme.el", ".emacs.d/themes/alpe-emacs-theme.el", (("dank-emacs", "alpe-emacs"),)))),
+    ("fcitx5", (".config/fcitx5/conf/classicui.conf",), r'^\s*(?:Dark)?Theme\s*=', (("dms", "alpe"),),
+     ((".local/share/fcitx5/themes/dms/theme.conf", ".local/share/fcitx5/themes/alpe/theme.conf",
+       (("Name=DMS", "Name=Alpe"),)),
+      (".local/share/fcitx5/themes/dms/panel.svg", ".local/share/fcitx5/themes/alpe/panel.svg"),
+      (".local/share/fcitx5/themes/dms/highlight.svg", ".local/share/fcitx5/themes/alpe/highlight.svg"))),
+    # Nr. 47: eigene matugen-Vorlagen – config.toml und die dort genannten Vorlagen (Kommentarzeilen auch, sie sind Ausgabe)
+    ("matugen", (".config/matugen/config.toml",), None,
+     ((re.compile(r'(\{\{\s*)dank16term\.'), r'\1palette16term.'), (re.compile(r'(\{\{\s*)dank16\.'), r'\1palette16.')),
+     (), {"kommentare": True, "vorlagen": True}),
+    # Autostart: Abhängigkeiten anderer Units auf die Shell von 1.0 (nicht deren eigene Unit und Drop-ins, F1.7)
+    ("Autostart", (".config/systemd/user/*.service.d/*.conf", ".config/systemd/user/*.service"),
+     r'^\s*(?:After|Before|Wants|Requires|Requisite|BindsTo|PartOf|Upholds)\s*=', (("dms.service", "alpe.service"),), (),
+     {"ohne": r'/(?:dms|alpe)\.service(?:\.d/|$)'}),
 )
+# KDE-Farbschema und qt5ct/qt6ct: dieselben Paare und Ausgabedateien (altnamen.go, color-schemes)
+_FS_PAARE = (("DankMatugenLight", "AlpeMatugenLight"), ("DankMatugenDark", "AlpeMatugenDark"), ("DankMatugen", "AlpeMatugen"))
+_FS_INHALT = (("Name=Dank Shell (matugen)", "Name=Alpe (matugen)"), ("DankMatugen", "AlpeMatugen"))
+_FS_AUSGABEN = tuple((".local/share/color-schemes/%s.colors" % a, ".local/share/color-schemes/%s.colors" % n, _FS_INHALT)
+                     for a, n in (("DankMatugen", "AlpeMatugen"), ("DankMatugenLight", "AlpeMatugenLight"),
+                                  ("DankMatugenDark", "AlpeMatugenDark")))
+EINBINDUNGEN = tuple((e[0], e[1], e[2], _FS_PAARE if e[3] is None else e[3], _FS_AUSGABEN if e[4] is None else e[4])
+                     + tuple(e[5:]) for e in EINBINDUNGEN)
 
 
 def _token(alt):
     return re.compile(r'(?<![\w.\-])%s(?![\w\-])' % re.escape(alt))
 
 
-def einbindung_zeile_neu(zeile, filt, paare):
-    """Eine Zeile mit der alten Einbindung → neue (nur Zeilen, die zum Filter passen; Kommentare bleiben)."""
-    if zeile.lstrip().startswith(("#", ";", "--", "//")) or (filt and not re.search(filt, zeile)):
+def einbindung_zeile_neu(zeile, filt, paare, kommentare=False):
+    """Eine Zeile mit der alten Einbindung → neue (nur Zeilen, die zum Filter passen; Kommentare bleiben, ausser
+    KOMMENTARE – in matugen-Vorlagen sind auch Kommentarzeilen Ausgabe). Ein Paar ist (Name, Name) – ganzer Name – oder
+    (Muster, Ersatz)."""
+    if (not kommentare and zeile.lstrip().startswith(("#", ";", "--", "//"))) or (filt and not re.search(filt, zeile)):
         return zeile
     for alt, neu in paare:
-        zeile = _token(alt).sub(neu, zeile)
+        zeile = alt.sub(neu, zeile) if isinstance(alt, re.Pattern) else _token(alt).sub(neu, zeile)
     return zeile
+
+
+def _matugen_vorlagen(konfig):
+    """Nr. 47: die in ~/.config/matugen/config.toml genannten Vorlagen (input_path, ~ und relativ aufgelöst)."""
+    aus = []
+    for m in re.finditer(r'^\s*input_path\s*=\s*["\']([^"\']+)["\']', _lies(konfig), re.M):
+        p = HOME + m.group(1)[1:] if m.group(1).startswith("~/") else m.group(1)
+        if not os.path.isabs(p):
+            p = os.path.join(os.path.dirname(konfig), p)
+        p = os.path.normpath(p)
+        if (p == HOME or p.startswith(HOME + os.sep)) and p not in aus:
+            aus.append(p)
+    return aus
 
 
 def _alpe_open_da():
@@ -2766,10 +2816,16 @@ def einbindungen_befund():
     Hinweise."""
     dateien, neue, links, hinweise = [], [], [], []
     geplant_neu = set()
-    for programm, muster, filt, paare, ausgaben in EINBINDUNGEN:
+    for eintrag in EINBINDUNGEN:
+        programm, muster, filt, paare, ausgaben = eintrag[:5]
+        opts = eintrag[5] if len(eintrag) > 5 else {}
         pfade = sorted({p for m in muster for p in glob.glob(os.path.join(glob.escape(HOME), m))})
+        if opts.get("vorlagen"):                          # F1.9b, Nr. 47: die in config.toml genannten Vorlagen
+            pfade += [v for k in list(pfade) for v in _matugen_vorlagen(k) if v not in pfade]
         for p in pfade:
             if ist_geschuetzt(p) or not (os.path.isfile(p) or os.path.islink(p)):
+                continue
+            if opts.get("ohne") and re.search(opts["ohne"], p):
                 continue
             if os.path.islink(p) and programm.startswith("GTK") and os.path.basename(os.readlink(p)) == paare[0][0]:
                 # gtk.css als Verweis auf die Farbdatei (Plan 7.6): die neue Datei liegt neben dem wirklichen Ziel des
@@ -2794,7 +2850,7 @@ def einbindungen_befund():
                 continue
             ersetzungen = []
             for z in zeilen:
-                n = einbindung_zeile_neu(z, filt, paare)
+                n = einbindung_zeile_neu(z, filt, paare, opts.get("kommentare", False))
                 if n != z and [z, n] not in ersetzungen:
                     ersetzungen.append([z, n])
             if not ersetzungen:
@@ -2812,18 +2868,43 @@ def einbindungen_befund():
     return {"dateien": dateien, "neue": neue, "links": links, "hinweise": hinweise}
 
 
+def _einbindung_inhalt(daten, inhalt):
+    """F1.9b: der Name im Inhalt der Kopie, wie altnamen.go ihn umschreibt (Paare alt → neu, der Reihe nach)."""
+    for a, n in inhalt or ():
+        daten = daten.replace(a.encode("utf-8"), n.encode("utf-8"))
+    return daten
+
+
 def _einbindung_neue(ausgaben, neue, geplant_neu, hinweise):
-    for alt, neu in ausgaben:
+    fehlend, da = [], set()
+    for ausgabe in ausgaben:
+        alt, neu = ausgabe[:2]
+        inhalt = ausgabe[2] if len(ausgabe) > 2 else ()
         a, n = os.path.join(HOME, alt), os.path.join(HOME, neu)
         if neu in geplant_neu or os.path.lexists(n):
+            da.add(os.path.basename(neu))
             continue
-        geplant_neu.add(neu)
         if os.path.isfile(a):
+            geplant_neu.add(neu)
+            da.add(os.path.basename(neu))
             with open(a, "rb") as handle:
-                daten = handle.read()
-            neue.append({"quelle": alt, "ziel": neu, "sha256": hashlib.sha256(daten).hexdigest(), "status": "geplant"})
+                daten = _einbindung_inhalt(handle.read(), inhalt)
+            e = {"quelle": alt, "ziel": neu, "sha256": hashlib.sha256(daten).hexdigest(), "status": "geplant"}
+            if inhalt:
+                e["inhalt"] = [list(x) for x in inhalt]
+            o, ordner_neu = os.path.dirname(n), []                 # F1.9b: etwa fcitx5/themes/alpe/
+            while not os.path.isdir(o) and (o + os.sep).startswith(HOME + os.sep):
+                ordner_neu.insert(0, rel(o))
+                o = os.path.dirname(o)
+            if ordner_neu:
+                e["ordner_neu"] = ordner_neu
+            neue.append(e)
         else:
+            fehlend.append((neu, alt))
+    for neu, alt in fehlend:
+        if os.path.basename(neu) not in da:               # zwei mögliche Orte (Emacs): nur nennen, wenn keiner trägt
             hinweise.append("~/%s fehlt, ~/%s auch – Alpe 1.1 schreibt sie beim nächsten Farbwechsel" % (neu, alt))
+            da.add(os.path.basename(neu))
 
 
 def _einbindungen_wege(bf):
@@ -2880,7 +2961,9 @@ def einbindungen_aus(ctx):
                   % (e["quelle"], e["ziel"]))
             continue
         with open(q, "rb") as handle:
-            daten = handle.read()
+            daten = _einbindung_inhalt(handle.read(), e.get("inhalt"))     # F1.9b: Name im Inhalt wie altnamen.go
+        for o in e.get("ordner_neu", []):
+            _ordner_anlegen(os.path.join(HOME, o), [])        # im Protokoll (ordner_neu)
         if not _hypr_neu_anlegen(q, z, daten) and not _einbindung_gleich(z, e):
             raise SchrittFehler("%s entstand zwischen Planen und Kopieren – nicht überschrieben" % zeige(z))
         st = os.stat(z)
@@ -2998,6 +3081,11 @@ def einbindungen_zurueck(ctx):
                 abbruchstelle("nach dem Entfernen von %s" % e["ziel"])
             else:
                 print("    ~/%s inzwischen von Alpe 1.1 geschrieben – bleibt" % e["ziel"])
+        for o in reversed(e.get("ordner_neu", [])):          # F1.9b: vom Umzug angelegte, leer gewordene Ordner
+            try:
+                os.rmdir(os.path.join(HOME, o))
+            except OSError:
+                pass
 
 
 # --- Schritt «Dienste» (F1.7; Plan 7.2 Schritt 7; 0.8 Nr. 120, 151 (1), 152 (3), (6), (7), 153 (2)) -------------------
