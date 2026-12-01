@@ -3343,13 +3343,15 @@ try:
     shutil.rmtree(heim, ignore_errors=True)
 
     # Punkt 2.2: Abbruch an jeder Stelle des Schritts, dann fortgesetzt bzw. zurückgenommen; Sicherungen jedes Mal gleich
-    stellen9, stellen9r = 0, 0
+    stellen9, stellen9r, n_theme = 0, 0, None
     for n in range(1, 800):
         heim, sich = baum("kde")
         st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
         ab = lauf(heim, "KDE", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
         if ab.returncode == 0:
             break
+        if "vor dem Anlegen von alpe-theme.conf" in ab.stdout:
+            n_theme = n                                   # für Qa (unten)
         try:
             status = juengstes(heim)["schritte"].get("einbindungen", {}).get("status")
         except (OSError, ValueError):
@@ -3470,7 +3472,7 @@ try:
         if o.endswith(".wants") and os.path.lexists(os.path.join(sd, o, "dms.service")):
             os.remove(os.path.join(sd, o, "dms.service"))
     r = lauf(heim, "Hyprland")
-    check(r.returncode == 0 and "die Startzeile von 1.0 mit Pfad steht noch" in r.stdout
+    check(r.returncode == 0 and "die Startzeile von 1.0 steht noch" in r.stdout
           and "die Shell startet über «alpe start»" not in r.stdout,
           "F1.8b, Pa: eine stehengebliebene Startzeile mit Pfad wird in «Dienste» genannt, nicht als Start von Alpe gezählt",
           r.stdout[-1000:])
@@ -3484,6 +3486,105 @@ try:
     pr = lauf(heim, "Hyprland", "--check")
     check(pr.returncode == 0 and "wartet – " in pr.stdout and "profiles" in pr.stdout,
           "F1.8b, Pb: der Probelauf nennt das Warten an einem Zielordner in hypr/alpe/ wie der Lauf", pr.stdout[-800:])
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # Qa: Abbruch vor dem Anlegen der Kopie, dann schreibt 1.1 die neue Datei selbst – das Fortsetzen übernimmt sie
+    heim, sich = baum("kde")
+    ab = lauf(heim, "KDE", extra={"ALPE_UMZUG_ABBRUCH": str(n_theme)}) if n_theme else None
+    if ab is not None:
+        baeume.datei(heim, ".config/kitty/alpe-theme.conf", "foreground #abcdef\n")
+    fort = lauf(heim, "KDE") if ab is not None else None
+    zr = lauf(heim, "KDE", "--zurueck") if ab is not None else None
+    check(ab is not None and ab.returncode == 99 and fort.returncode == 0
+          and "alpe-theme.conf inzwischen von Alpe 1.1 geschrieben – übernommen" in fort.stdout
+          and zr.returncode == 0 and lies(heim, ".config/kitty/alpe-theme.conf") == "foreground #abcdef\n"
+          and [e["status"] for e in ein_plan(heim).get("neue", []) if e["ziel"] == ".config/kitty/alpe-theme.conf"] == ["vorhanden"],
+          "F1.9a, Qa: nach einem Abbruch vor dem Anlegen schreibt 1.1 die neue Datei – das Fortsetzen übernimmt sie (kein "
+          "Abbruch mit «entstand zwischen Planen und Kopieren»), der Rückweg lässt sie liegen (Stelle %s)" % n_theme,
+          (ab.stdout[-300:] + fort.stdout[-500:] + zr.stdout[-300:]) if ab is not None else "keine Stelle gefunden")
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # Qb: die Abbruchstelle «vor dem Ersetzen des Verweises» im Rückweg (alter Name als Verweis auf die Kopie)
+    qb = None
+    for n in range(1, 300):
+        heim, sich = baum("kde")
+        alt_inhalt = lies(heim, ".config/kitty/dank-theme.conf")
+        lauf(heim, "KDE")
+        alt = os.path.join(heim, ".config/kitty/dank-theme.conf")
+        os.remove(alt)
+        os.symlink("alpe-theme.conf", alt)
+        ab = lauf(heim, "KDE", "--zurueck", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode == 0:
+            shutil.rmtree(heim, ignore_errors=True)
+            break
+        if "vor dem Ersetzen des Verweises .config/kitty/dank-theme.conf" not in ab.stdout:
+            shutil.rmtree(heim, ignore_errors=True)
+            continue
+        fort = lauf(heim, "KDE", "--zurueck")
+        qb = (n, ab.returncode == 99 and fort.returncode == 0 and not os.path.islink(alt)
+              and lies(heim, ".config/kitty/dank-theme.conf") == alt_inhalt
+              and not os.path.lexists(os.path.join(heim, ".config/kitty/alpe-theme.conf"))
+              and not [x for x in os.listdir(os.path.join(heim, ".config/kitty")) if x.endswith(".neu")])
+        shutil.rmtree(heim, ignore_errors=True)
+        break
+    check(qb is not None and qb[1], "F1.9a, Qb: Abbruch «vor dem Ersetzen des Verweises» im Rückweg (Stelle %s), dann "
+          "fortgesetzt – der alte Name eine eigene Datei mit dem Inhalt, die Kopie weg, keine Temp-Reste" % (qb and qb[0]))
+
+    # Qb: Rückweg im Fall Befund 4 (Kopie in einem anderen Ordner); Meldung «Verweis inzwischen anders»
+    heim, sich = baum("kde")
+    g4 = os.path.join(heim, ".config/gtk-4.0")
+    baeume.datei(heim, ".config/gtk-themen/dank-colors.css", "@define-color accent_color #123456;\n")
+    os.remove(os.path.join(g4, "gtk.css"))
+    os.symlink("../gtk-themen/dank-colors.css", os.path.join(g4, "gtk.css"))
+    st0 = baeume.stand(heim)
+    lauf(heim, "KDE")
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(zr.returncode == 0 and os.readlink(os.path.join(g4, "gtk.css")) == "../gtk-themen/dank-colors.css"
+          and not os.path.lexists(os.path.join(heim, ".config/gtk-themen/alpe-colors.css")) and nach_rueckweg(st0, heim) == [],
+          "F1.9a, Qb: Rückweg im Fall Befund 4 – Verweis zurück, die Kopie im anderen Ordner weg", zr.stdout[-600:]
+          + str(nach_rueckweg(st0, heim)))
+    shutil.rmtree(heim, ignore_errors=True)
+    heim, sich = baum("kde")
+    g4 = os.path.join(heim, ".config/gtk-4.0")
+    baeume.datei(heim, ".config/gtk-4.0/dank-colors.css", "@define-color accent_color #3a7bd5;\n")
+    os.remove(os.path.join(g4, "gtk.css"))
+    os.symlink("dank-colors.css", os.path.join(g4, "gtk.css"))
+    lauf(heim, "KDE")
+    pfad = os.path.join(heim, ".config/alpe/umzug-1.1/protokoll.json")
+    p = json.load(open(pfad, encoding="utf-8"))
+    # wie nach einem Abbruch vor dem Umstellen: der Verweis noch geplant, der Schritt nicht fertig – dazwischen ändert der
+    # Nutzer den Verweis
+    p["status"] = "begonnen"
+    p["schritte"]["einbindungen"]["status"] = "begonnen"
+    for l in p["schritte"]["einbindungen"]["plan"]["links"]:
+        l["status"] = "geplant"
+    with open(pfad, "w", encoding="utf-8") as handle:
+        json.dump(p, handle, ensure_ascii=False, indent=2)
+    os.remove(os.path.join(g4, "gtk.css"))
+    os.symlink("mein-thema.css", os.path.join(g4, "gtk.css"))
+    r = lauf(heim, "KDE")
+    check(r.returncode == 0 and "gtk.css: Verweis inzwischen anders – nicht umgestellt" in r.stdout
+          and os.readlink(os.path.join(g4, "gtk.css")) == "mein-thema.css",
+          "F1.9a, Qb: ein inzwischen anders gesetzter Verweis gtk.css wird nicht umgestellt und genannt", r.stdout[-800:])
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # Qc: alpe.service schon eingeschaltet, hyprland.lua ein Verweis mit der Startzeile von 1.0 – «Dienste» nennt sie
+    heim, sich = baum("hyprland")
+    hl = os.path.join(heim, ".config/hypr/hyprland.lua")
+    baeume.datei(heim, "dotfiles-hyprland.lua", lies(heim, ".config/hypr/hyprland.lua")
+                 + 'hl.on("hyprland.start", function()\n\thl.exec_cmd("dms run")\nend)\n')
+    os.remove(hl)
+    os.symlink(os.path.join(heim, "dotfiles-hyprland.lua"), hl)
+    sd = os.path.join(heim, ".config/systemd/user")
+    for o in os.listdir(sd):
+        if o.endswith(".wants") and os.path.lexists(os.path.join(sd, o, "dms.service")):
+            os.remove(os.path.join(sd, o, "dms.service"))
+            os.symlink("/usr/lib/systemd/user/alpe.service", os.path.join(sd, o, "alpe.service"))
+    r = lauf(heim, "Hyprland")
+    check(r.returncode == 0 and "alpe.service ist schon eingeschaltet" in r.stdout
+          and "die Startzeile von 1.0 steht noch" in r.stdout and "dotfiles" not in r.stdout.split("steht noch", 1)[-1][:0],
+          "F1.8b, Qc: auch mit schon eingeschaltetem alpe.service nennt «Dienste» eine stehengebliebene Startzeile von 1.0 "
+          "(hier in einer Datei, die ein Verweis ist)", r.stdout[-1000:])
     shutil.rmtree(heim, ignore_errors=True)
 
     # ==== F1.7: Dienste (Plan 7.2 Schritt 7; Nr. 152 (3), (6), (7), 153 (2); Auftrag 1.2) ================================

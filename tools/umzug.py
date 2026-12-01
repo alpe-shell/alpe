@@ -2279,7 +2279,8 @@ def hypr_start_ueber_zeile():
 
 
 def hypr_startzeilen_dms_pfad():
-    """Pa: Startzeilen mit «dms run» und Pfad in einer Lua-Verkettung, die stehen bleiben – «Dienste» nennt sie."""
+    """Pa, Qc: Startzeilen mit «dms run», die stehen bleiben (Pfad in einer Lua-Verkettung ohne systemd-Start, oder in einer
+    Datei, die ein Verweis ist) – «Dienste» nennt sie."""
     return _hypr_startzeilen()[1]
 
 
@@ -2301,10 +2302,15 @@ def _hypr_startzeilen():
             start = re.search(r'\bexec\w*\s*\(', z) if p.endswith(".lua") else re.match(r'^\s*exec(?:-once)?\s*=', z)
             if not start:
                 continue
-            if re.search(DMS_BEFEHL + r'\s+run\b', z) and RE_LUA_PFAD.search(z):
+            # stehen bleibt eine Startzeile von 1.0 in einer Datei, die ein Verweis ist (B3 zu F1.8a), oder mit Pfad in einer
+            # Lua-Verkettung, wenn sie nicht auskommentiert wird (P5, ohne systemd-Start)
+            bleibt = os.path.islink(p) or (RE_LUA_PFAD.search(z) and not _hypr_start_systemd())
+            if re.search(DMS_BEFEHL + r'\s+run\b', z) and bleibt:
                 if p.startswith(HYPR_ALT + os.sep):
                     continue                              # die Quelle in hypr/dms/ – genannt wird die Kopie bzw. die Datei
                 dms_pfad.append("~/%s: %s" % (rel(p), z.strip()))
+            elif re.search(DMS_BEFEHL + r'\s+run\b', z) and RE_LUA_PFAD.search(z):
+                continue                                  # wird auskommentiert (Start über systemd)
             elif re.search(DMS_BEFEHL + r'\s+run\b|(?<![\w.\-/])alpe\s+start\b', z):
                 alpe.append(rel(p))
     return alpe, dms_pfad
@@ -2860,6 +2866,19 @@ def einbindungen_aus(ctx):
         q, z = os.path.join(HOME, e["quelle"]), os.path.join(HOME, e["ziel"])
         if ist_geschuetzt(z):
             raise SchrittFehler("Schutzliste: %s wird nicht geschrieben" % zeige(z))
+        if os.path.lexists(z) and not _einbindung_gleich(z, e):
+            # Qa: inzwischen von Alpe 1.1 geschrieben (etwa nach einem Abbruch und Neustart – «Dienste» ist da schon fertig)
+            # – übernommen, nie überschrieben; der Rückweg lässt sie liegen
+            e["status"] = "vorhanden"
+            schreibe_protokoll(ordner, protokoll)
+            print("    ~/%s inzwischen von Alpe 1.1 geschrieben – übernommen, keine Kopie" % e["ziel"])
+            continue
+        if not os.path.isfile(q):
+            e["status"] = "fehlt"                         # Qa: die alte Datei ist inzwischen weg
+            schreibe_protokoll(ordner, protokoll)
+            print("    ~/%s fehlt inzwischen – keine Kopie; Alpe 1.1 schreibt ~/%s beim nächsten Farbwechsel"
+                  % (e["quelle"], e["ziel"]))
+            continue
         with open(q, "rb") as handle:
             daten = handle.read()
         if not _hypr_neu_anlegen(q, z, daten) and not _einbindung_gleich(z, e):
@@ -2948,6 +2967,8 @@ def einbindungen_zurueck(ctx):
         z, q = os.path.join(HOME, e["ziel"]), os.path.join(HOME, e["quelle"])
         _eigene_reste(z)
         _eigene_reste(q)
+        if e.get("status") in ("vorhanden", "fehlt"):
+            continue                                      # Qa: nicht vom Umzug angelegt
         unveraendert = False
         if os.path.lexists(z):
             st = os.lstat(z)
@@ -3005,12 +3026,13 @@ def hinweis_dienste(wants, system=None):
                     if n.endswith(".wants") and os.path.lexists(os.path.join(SYSTEMD, n, "alpe.service")))
     except FileNotFoundError:
         an = []
-    if an:
-        return "Keine Unit von 1.0 war eingeschaltet; alpe.service ist schon eingeschaltet (%s)" % ", ".join(an)
     stehen = hypr_startzeilen_dms_pfad() if system == "hyprland" else []
+    zusatz = (" – die Startzeile von 1.0 steht noch (von Hand auf «alpe start» umstellen oder entfernen, sonst startet "
+              "weiter 1.0): " + "; ".join(stehen)) if stehen else ""
+    if an:                                                           # Qc: auch hier die stehengebliebene Startzeile
+        return "Keine Unit von 1.0 war eingeschaltet; alpe.service ist schon eingeschaltet (%s)" % ", ".join(an) + zusatz
     if stehen:                                                       # Pa: eine stehengebliebene Startzeile von 1.0
-        return (HINWEIS_OHNE_VERWEIS + " – die Startzeile von 1.0 mit Pfad steht noch (von Hand auf «alpe start» "
-                "umstellen oder entfernen, sonst startet weiter 1.0): " + "; ".join(stehen))
+        return HINWEIS_OHNE_VERWEIS + zusatz
     if system == "hyprland" and hypr_start_ueber_zeile():          # P6: nur unter Hyprland
         # M1 zu F1.8a: der Schritt «Hyprland» macht die Startzeile von 1.0 zu «alpe start» – kein zweiter Startweg
         return ("Keine Unit von 1.0 war eingeschaltet; die Shell startet über «alpe start» in der Hyprland-Konfiguration "
