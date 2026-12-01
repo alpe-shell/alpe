@@ -2272,10 +2272,21 @@ def _hypr_start_systemd():
 
 
 def hypr_start_ueber_zeile():
-    """Startet die Shell über eine Zeile in hypr/*.lua|*.conf – «dms run» (vor dem Schritt) oder «alpe start» (danach)?
-    Dann rät «Dienste» nicht zusätzlich zum Einschalten von alpe.service (sonst zwei Shells; M1)."""
+    """Startet die Shell über eine Zeile in hypr/*.lua|*.conf – «alpe start», oder «dms run», das der Schritt «Hyprland»
+    zu «alpe start» macht (nicht eine Zeile mit Pfad in einer Lua-Verkettung, die nach P5 stehen bleibt; Pa)? Dann rät
+    «Dienste» nicht zusätzlich zum Einschalten von alpe.service (sonst zwei Shells; M1)."""
+    return bool(_hypr_startzeilen()[0])
+
+
+def hypr_startzeilen_dms_pfad():
+    """Pa: Startzeilen mit «dms run» und Pfad in einer Lua-Verkettung, die stehen bleiben – «Dienste» nennt sie."""
+    return _hypr_startzeilen()[1]
+
+
+def _hypr_startzeilen():
+    alpe, dms_pfad = [], []
     if not os.path.isdir(HYPR):
-        return False
+        return alpe, dms_pfad
     dateien = [os.path.join(HYPR, n) for n in os.listdir(HYPR)]
     for basis in (HYPR_NEU, HYPR_ALT):        # P6: auch die Kopien unter hypr/alpe/ und (vor dem Schritt) ihre Quellen
         if os.path.isdir(basis) and not os.path.islink(basis):
@@ -2288,9 +2299,15 @@ def hypr_start_ueber_zeile():
             if z.strip().startswith(("#", "--")):
                 continue
             start = re.search(r'\bexec\w*\s*\(', z) if p.endswith(".lua") else re.match(r'^\s*exec(?:-once)?\s*=', z)
-            if start and re.search(DMS_BEFEHL + r'\s+run\b|(?<![\w.\-/])alpe\s+start\b', z):
-                return True
-    return False
+            if not start:
+                continue
+            if re.search(DMS_BEFEHL + r'\s+run\b', z) and RE_LUA_PFAD.search(z):
+                if p.startswith(HYPR_ALT + os.sep):
+                    continue                              # die Quelle in hypr/dms/ – genannt wird die Kopie bzw. die Datei
+                dms_pfad.append("~/%s: %s" % (rel(p), z.strip()))
+            elif re.search(DMS_BEFEHL + r'\s+run\b|(?<![\w.\-/])alpe\s+start\b', z):
+                alpe.append(rel(p))
+    return alpe, dms_pfad
 
 
 def _ersetze_bytes(pfad, alt, neu):
@@ -2481,13 +2498,19 @@ def _hypr_envd_weg(bf):
     return []
 
 
+def _hypr_wartet(bf):
+    """Ordner-Verweise, an denen der Schritt «Hyprland» wartet – eine Liste für Probelauf und Lauf (Pb)."""
+    return sorted({v for v in [verweis_auf_weg(HYPR), verweis_auf_weg(HYPR_NEU)] + _hypr_envd_weg(bf)
+                   + [verweis_auf_weg(os.path.join(HOME, o)) for o in bf["ordner_ziele"]] if v})
+
+
 def hyprland_probe(ctx):
     if _system(ctx) != "hyprland":
         return ["kein Hyprland – nichts zu tun"]
     bf = hypr_befund()
     zeilen = []
-    for v in sorted({v for v in [verweis_auf_weg(HYPR), verweis_auf_weg(HYPR_NEU)] + _hypr_envd_weg(bf) if v}):
-        zeilen.append("wartet – " + verweis_meldung(v))                  # P3: das Warten schon im Probelauf nennen
+    for v in _hypr_wartet(bf):
+        zeilen.append("wartet – " + verweis_meldung(v))                  # P3, Pb: dieselbe Liste wie im Lauf
     for e in bf["kopien"]:
         zeilen.append({"neu": "~/%s → ~/%s", "gleich": "~/%s = ~/%s (schon gleich)",
                        "ersetzen": "~/%s → ~/%s (die Datei von 1.1 geht als *.vor-umzug daneben)",
@@ -2518,8 +2541,7 @@ def hyprland_aus(ctx):
             return {"system": _system(ctx)}
         bf = hypr_befund()
         # nie durch einen Ordner-Verweis schreiben (Nr. 153 (5); N6): hypr/, hypr/alpe/ und jeder Zielordner darunter
-        verweise = sorted({v for v in [verweis_auf_weg(HYPR), verweis_auf_weg(HYPR_NEU)] + _hypr_envd_weg(bf)
-                           + [verweis_auf_weg(os.path.join(HOME, o)) for o in bf["ordner_ziele"]] if v})
+        verweise = _hypr_wartet(bf)
         if verweise:
             raise SchrittWartet("wartet – " + "\n    ".join(verweis_meldung(v) for v in verweise), "Verweis")
         plan = dict(bf, system="hyprland", alpe_conf_status="geplant")
@@ -2744,16 +2766,25 @@ def einbindungen_befund():
             if ist_geschuetzt(p) or not (os.path.isfile(p) or os.path.islink(p)):
                 continue
             if os.path.islink(p) and programm.startswith("GTK") and os.path.basename(os.readlink(p)) == paare[0][0]:
-                # gtk.css als Verweis auf die Farbdatei (Plan 7.6)
+                # gtk.css als Verweis auf die Farbdatei (Plan 7.6): die neue Datei liegt neben dem wirklichen Ziel des
+                # Verweises; umgestellt wird nur, wenn sie danach da ist (Prüfer zu F1.9a, Befund 4)
                 ziel = os.path.join(os.path.dirname(os.readlink(p)), paare[0][1])
+                alt_abs = os.path.normpath(os.path.join(os.path.dirname(p), os.readlink(p)))
+                neu_abs = os.path.normpath(os.path.join(os.path.dirname(p), ziel))
+                if not os.path.lexists(neu_abs) and rel(neu_abs) not in geplant_neu:
+                    if os.path.isfile(alt_abs) and not ist_geschuetzt(neu_abs) and not os.path.isabs(rel(neu_abs)):
+                        _einbindung_neue(((rel(alt_abs), rel(neu_abs)),), neue, geplant_neu, hinweise)
+                    else:
+                        hinweise.append("~/%s: Verweis auf %s bleibt (%s fehlt, nicht anlegbar)" % (rel(p), os.readlink(p), ziel))
+                        continue
                 links.append({"datei": rel(p), "vorher": os.readlink(p), "nachher": ziel, "status": "geplant"})
-                _einbindung_neue(ausgaben, neue, geplant_neu, hinweise)
                 continue
             if not os.path.exists(p):
                 continue
             with open(p, "rb") as handle:
                 zeilen = _hypr_zeilen(handle.read())
             if zeilen is None:
+                hinweise.append("~/%s ist kein UTF-8 – nicht umgeschrieben (%s)" % (rel(p), programm))     # Befund 5
                 continue
             ersetzungen = []
             for z in zeilen:
@@ -2833,6 +2864,8 @@ def einbindungen_aus(ctx):
             daten = handle.read()
         if not _hypr_neu_anlegen(q, z, daten) and not _einbindung_gleich(z, e):
             raise SchrittFehler("%s entstand zwischen Planen und Kopieren – nicht überschrieben" % zeige(z))
+        st = os.stat(z)
+        e["ino"], e["mtime_ns"] = st.st_ino, st.st_mtime_ns     # «unverändert» misst der Rückweg daran (Befund 1)
         e["status"] = "fertig"
         schreibe_protokoll(ordner, protokoll)
         print("    ~/%s als Kopie von ~/%s angelegt" % (e["ziel"], e["quelle"]))
@@ -2861,9 +2894,11 @@ def einbindungen_aus(ctx):
         p = os.path.join(HOME, l["datei"])
         if os.path.islink(p) and os.readlink(p) == l["vorher"]:
             _verweis_ersetzen(p, l["nachher"])
+            print("    ~/%s: Verweis → %s" % (l["datei"], l["nachher"]))
+        elif not (os.path.islink(p) and os.readlink(p) == l["nachher"]):
+            print("    ~/%s: Verweis inzwischen anders – nicht umgestellt" % l["datei"])         # Befund 5
         l["status"] = "fertig"
         schreibe_protokoll(ordner, protokoll)
-        print("    ~/%s: Verweis → %s" % (l["datei"], l["nachher"]))
     return {"dateien": len(plan["dateien"]), "neue": len(plan["neue"]), "links": len(plan["links"])}
 
 
@@ -2910,10 +2945,33 @@ def einbindungen_zurueck(ctx):
         if os.path.islink(p) and os.readlink(p) == l["nachher"]:
             _verweis_ersetzen(p, l["vorher"])
     for e in reversed(plan.get("neue", [])):
-        z = os.path.join(HOME, e["ziel"])
+        z, q = os.path.join(HOME, e["ziel"]), os.path.join(HOME, e["quelle"])
         _eigene_reste(z)
+        _eigene_reste(q)
+        unveraendert = False
         if os.path.lexists(z):
-            if _einbindung_gleich(z, e):
+            st = os.lstat(z)
+            unveraendert = (_einbindung_gleich(z, e) and st.st_ino == e.get("ino", st.st_ino)
+                            and st.st_mtime_ns == e.get("mtime_ns", st.st_mtime_ns))
+        # Befund 1 zu F1.9a: Alpe 1.1 macht den alten Namen nach jedem Farbwechsel zum Verweis auf den neuen
+        # (altnamen.go). Zeigt er auf die Kopie, die gleich entfernt wird, bekommt er vorher ihren Inhalt – sonst zeigte
+        # er für 1.0 ins Leere. Bleibt die neue Datei (von 1.1 geschrieben), trägt der Verweis weiter.
+        if (unveraendert and os.path.islink(q) and os.path.isfile(z)
+                and os.path.realpath(q) == os.path.realpath(z) and not ist_geschuetzt(q)):
+            with open(z, "rb") as handle:
+                daten = handle.read()
+            temp = "%s.%d.neu" % (q, os.getpid())
+            with open(temp, "wb") as handle:
+                handle.write(daten)
+                handle.flush()
+                os.fsync(handle.fileno())
+            shutil.copystat(z, temp)
+            abbruchstelle("vor dem Ersetzen des Verweises %s" % e["quelle"])
+            os.replace(temp, q)
+            ordner_sync(os.path.dirname(q))
+            print("    ~/%s war ein Verweis auf ~/%s – wieder eine eigene Datei mit dem Inhalt" % (e["quelle"], e["ziel"]))
+        if os.path.lexists(z):
+            if unveraendert:
                 os.remove(z)
                 ordner_sync(os.path.dirname(z))
                 abbruchstelle("nach dem Entfernen von %s" % e["ziel"])
@@ -2949,6 +3007,10 @@ def hinweis_dienste(wants, system=None):
         an = []
     if an:
         return "Keine Unit von 1.0 war eingeschaltet; alpe.service ist schon eingeschaltet (%s)" % ", ".join(an)
+    stehen = hypr_startzeilen_dms_pfad() if system == "hyprland" else []
+    if stehen:                                                       # Pa: eine stehengebliebene Startzeile von 1.0
+        return (HINWEIS_OHNE_VERWEIS + " – die Startzeile von 1.0 mit Pfad steht noch (von Hand auf «alpe start» "
+                "umstellen oder entfernen, sonst startet weiter 1.0): " + "; ".join(stehen))
     if system == "hyprland" and hypr_start_ueber_zeile():          # P6: nur unter Hyprland
         # M1 zu F1.8a: der Schritt «Hyprland» macht die Startzeile von 1.0 zu «alpe start» – kein zweiter Startweg
         return ("Keine Unit von 1.0 war eingeschaltet; die Shell startet über «alpe start» in der Hyprland-Konfiguration "
@@ -3448,8 +3510,10 @@ SCHRITTE = (
     ("sperre", "Sperrbildschirm und Standbild", sperre_probe, sperre_aus, sperre_zurueck),
     ("kuerzel", "Kürzel", kuerzel_probe, kuerzel_aus, kuerzel_zurueck),     # Plan 7.2 Schritt 6 (F1.6)
     ("hyprland", "Hyprland", hyprland_probe, hyprland_aus, hyprland_zurueck),  # Plan 7.4 Schritte 1–4, 6 (F1.8)
-    ("einbindungen", "Einbindungen", einbindungen_probe, einbindungen_aus, einbindungen_zurueck),  # Plan 7.6 (F1.9a)
     ("dienste", "Dienste", dienste_probe, dienste_aus, dienste_zurueck),     # Plan 7.2 Schritt 7 (F1.7)
+    # Plan 7.2 Schritt 9 (F1.9a): nach «Dienste» – ein Ordner-Verweis bei einem Programm (Dotfiles) hält dann nur noch die
+    # kosmetische Umstellung auf, nicht den Wechsel zu 1.1 (altnamen.go hält die alten Namen bis dahin aktuell)
+    ("einbindungen", "Einbindungen", einbindungen_probe, einbindungen_aus, einbindungen_zurueck),  # Plan 7.6 (F1.9a)
 )
 
 # --- Abläufe --------------------------------------------------------------------------------------------------------

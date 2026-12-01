@@ -3335,8 +3335,10 @@ try:
           and not [d for d in bf.get("dateien", []) if d["datei"] == ".config/mimeapps.list"],
           "F1.9a: gtk.css als Verweis wird auf alpe-colors.css umgestellt; eine Konfiguration als Verweis wird genannt; ohne "
           "alpe-open.desktop bleibt mimeapps.list (genannt)", r.stdout[-1500:] + tm.stdout[-500:] + tm.stderr[-500:])
+    link_vorher = os.readlink(os.path.join(g4, "gtk.css"))
     zr = lauf(heim, "KDE", "--zurueck")
-    check(zr.returncode == 0 and os.readlink(os.path.join(g4, "gtk.css")) == "dank-colors.css" and nach_rueckweg(st0, heim) == [],
+    check(link_vorher == "alpe-colors.css" and zr.returncode == 0 and os.readlink(os.path.join(g4, "gtk.css")) == "dank-colors.css"
+          and nach_rueckweg(st0, heim) == [],
           "F1.9a: Rückweg stellt den Verweis gtk.css zurück; Baum wie vorher", zr.stdout[-600:] + str(nach_rueckweg(st0, heim)))
     shutil.rmtree(heim, ignore_errors=True)
 
@@ -3379,17 +3381,110 @@ try:
         heim, sich = baum("kde")
         st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
         lauf(heim, "KDE")
+        # Befund 3: nur ein Lauf mit umgestellten Einbindungen zählt (auf dem alten Stand gäbe es keine)
+        ein_fertig = [d for d in ein_plan(heim).get("dateien", []) if d.get("status") == "fertig"]
         ab = lauf(heim, "KDE", "--zurueck", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
         if ab.returncode == 0:
             break
         stellen9z += 1
         fort = lauf(heim, "KDE", "--zurueck")
-        check(ab.returncode == 99 and fort.returncode == 0 and nach_rueckweg(st0, heim) == []
+        check(len(ein_fertig) >= 5 and ab.returncode == 99 and fort.returncode == 0 and nach_rueckweg(st0, heim) == []
               and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
               "F1.9a/KDE, Rückweg mit Abbruch an Stelle %d: fortgesetzt, Baum wie vorher" % n,
               ab.stdout[-300:] + fort.stdout[-300:] + str(nach_rueckweg(st0, heim)))
         shutil.rmtree(heim, ignore_errors=True)
     check(stellen9z >= 20, "F1.9a: Abbruchstellen im Rückweg (KDE, mit Einbindungen) erzwungen: %d" % stellen9z)
+
+    # Befund 1 (Nachbesserung 1): Alpe 1.1 macht den alten Namen zum Verweis auf den neuen (altnamen.go) – der Rückweg
+    # lässt ihn nie ins Leere zeigen
+    for fall in ("kopie", "von 1.1"):
+        heim, sich = baum("kde")
+        alt_inhalt = lies(heim, ".config/kitty/dank-theme.conf")
+        lauf(heim, "KDE")
+        alt, neu = os.path.join(heim, ".config/kitty/dank-theme.conf"), os.path.join(heim, ".config/kitty/alpe-theme.conf")
+        if fall == "von 1.1":                                   # 1.1 schreibt dieselben Bytes neu (neuer Inode)
+            baeume.datei(heim, ".config/kitty/alpe-theme.conf.tmp", alt_inhalt)
+            os.replace(neu + ".tmp", neu)
+        os.remove(alt)
+        os.symlink("alpe-theme.conf", alt)                      # wie syncLegacyOutputs
+        zr = lauf(heim, "KDE", "--zurueck")
+        if fall == "kopie":
+            ok = (zr.returncode == 0 and not os.path.islink(alt) and lies(heim, ".config/kitty/dank-theme.conf") == alt_inhalt
+                  and not os.path.lexists(neu) and "war ein Verweis auf" in zr.stdout)
+        else:
+            ok = (zr.returncode == 0 and os.path.islink(alt) and os.path.isfile(neu)
+                  and lies(heim, ".config/kitty/dank-theme.conf") == alt_inhalt and "inzwischen von Alpe 1.1 geschrieben" in zr.stdout)
+        check(ok, "F1.9a, Befund 1 (%s): der alte Name als Verweis auf den neuen – %s" % (fall, (
+            "vor dem Entfernen der Kopie wieder eine eigene Datei mit dem Inhalt" if fall == "kopie"
+            else "die neue Datei bleibt (anderer Inode), der Verweis trägt")), zr.stdout[-800:])
+        shutil.rmtree(heim, ignore_errors=True)
+
+    # Befund 2: der Schritt steht nach «Dienste» – ein Ordner-Verweis bei kitty hält den Wechsel nicht auf
+    heim, sich = baum("kde")
+    kd = os.path.join(heim, ".config/kitty")
+    os.rename(kd, os.path.join(heim, "dotfiles-kitty"))
+    os.symlink(os.path.join(heim, "dotfiles-kitty"), kd)
+    r = lauf(heim, "KDE")
+    try:
+        sch = juengstes(heim)["schritte"]
+    except (OSError, ValueError):
+        sch = {}
+    check(sch.get("dienste", {}).get("status") == "fertig" and sch.get("einbindungen", {}).get("status") != "fertig"
+          and "wartet" in r.stdout and lies(heim, "dotfiles-kitty/kitty.conf") == "include dank-theme.conf\ninclude dank-tabs.conf\n",
+          "F1.9a, Befund 2: «Einbindungen» nach «Dienste» – ein Ordner-Verweis bei kitty lässt «Dienste» fertig werden, nur die "
+          "Einbindungen warten", r.stdout[-800:])
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # Befund 4: gtk.css als Verweis in einen anderen Ordner – die Kopie entsteht neben dem wirklichen Ziel; fehlt das Ziel,
+    # bleibt der Verweis (genannt). Befund 5: eine Konfiguration, die kein UTF-8 ist, wird genannt
+    heim, sich = baum("kde")
+    g4 = os.path.join(heim, ".config/gtk-4.0")
+    baeume.datei(heim, ".config/gtk-themen/dank-colors.css", "@define-color accent_color #123456;\n")
+    os.remove(os.path.join(g4, "gtk.css"))
+    os.symlink("../gtk-themen/dank-colors.css", os.path.join(g4, "gtk.css"))
+    baeume.datei(heim, ".config/foot/foot.ini", b"# \xe4\ninclude=~/.config/foot/dank-colors.ini\n")
+    r = lauf(heim, "KDE")
+    check(r.returncode == 0 and os.readlink(os.path.join(g4, "gtk.css")) == "../gtk-themen/alpe-colors.css"
+          and lies(heim, ".config/gtk-themen/alpe-colors.css") == "@define-color accent_color #123456;\n"
+          and "foot.ini ist kein UTF-8 – nicht umgeschrieben" in r.stdout,
+          "F1.9a, Befunde 4 und 5: GTK-Verweis in einen anderen Ordner – Kopie neben dem wirklichen Ziel; Nicht-UTF-8 genannt",
+          r.stdout[-1000:])
+    shutil.rmtree(heim, ignore_errors=True)
+    heim, sich = baum("kde")
+    g4 = os.path.join(heim, ".config/gtk-4.0")
+    os.makedirs(os.path.join(heim, ".config/gtk-leer"))
+    os.remove(os.path.join(g4, "gtk.css"))
+    os.symlink("../gtk-leer/dank-colors.css", os.path.join(g4, "gtk.css"))
+    r = lauf(heim, "KDE")
+    check(r.returncode == 0 and os.readlink(os.path.join(g4, "gtk.css")) == "../gtk-leer/dank-colors.css"
+          and "Verweis auf ../gtk-leer/dank-colors.css bleibt" in r.stdout,
+          "F1.9a, Befund 4: fehlt das Ziel des GTK-Verweises, bleibt er (genannt) – nie ein Verweis ins Leere", r.stdout[-800:])
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # Pa: eine nach P5 stehengebliebene Startzeile mit Pfad – «Dienste» nennt sie, statt «startet über alpe start»
+    heim, sich = baum("hyprland")
+    baeume.datei(heim, ".config/hypr/hyprland.lua", lies(heim, ".config/hypr/hyprland.lua")
+                 + 'hl.on("hyprland.start", function()\n\thl.exec_cmd(os.getenv("HOME") .. "/.local/bin/dms run")\nend)\n')
+    sd = os.path.join(heim, ".config/systemd/user")
+    for o in os.listdir(sd):
+        if o.endswith(".wants") and os.path.lexists(os.path.join(sd, o, "dms.service")):
+            os.remove(os.path.join(sd, o, "dms.service"))
+    r = lauf(heim, "Hyprland")
+    check(r.returncode == 0 and "die Startzeile von 1.0 mit Pfad steht noch" in r.stdout
+          and "die Shell startet über «alpe start»" not in r.stdout,
+          "F1.8b, Pa: eine stehengebliebene Startzeile mit Pfad wird in «Dienste» genannt, nicht als Start von Alpe gezählt",
+          r.stdout[-1000:])
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # Pb: der Probelauf nennt dasselbe Warten wie der Lauf (Zielordner in hypr/alpe/ als Verweis)
+    heim, sich = hypr_baum()
+    os.makedirs(os.path.join(heim, "anderswo"))
+    os.makedirs(os.path.join(heim, ".config/hypr/alpe"))
+    os.symlink(os.path.join(heim, "anderswo"), os.path.join(heim, ".config/hypr/alpe/profiles"))
+    pr = lauf(heim, "Hyprland", "--check")
+    check(pr.returncode == 0 and "wartet – " in pr.stdout and "profiles" in pr.stdout,
+          "F1.8b, Pb: der Probelauf nennt das Warten an einem Zielordner in hypr/alpe/ wie der Lauf", pr.stdout[-800:])
+    shutil.rmtree(heim, ignore_errors=True)
 
     # ==== F1.7: Dienste (Plan 7.2 Schritt 7; Nr. 152 (3), (6), (7), 153 (2); Auftrag 1.2) ================================
     SD = ".config/systemd/user"
