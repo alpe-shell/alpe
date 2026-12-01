@@ -303,5 +303,156 @@ check("'enable', '--now', 'alpe-sync.service'" in open(log).read(), "Autostart a
 bad = subprocess.run([sys.executable, "-I", SCRIPT, "service", "start", "x; rm -rf ~"], env=env, capture_output=True, text=True)
 check(bad.returncode != 0, "ungültiger Unit-Name abgewiesen")
 
+# ---- kuerzel-uebernehmen (Plan 7.2 Schritt 6 d, Stück F1.6b): gemerkte Tasten des Umzugs auf die alpe-*-Aktionen
+# alpe-namen-ausnahme: umzug-ende – Testdaten: Kennungen von 1.0 im Protokoll des Umzugs (bis zum Ende dieses Abschnitts)
+cfg2 = os.path.join(tmp, "config2")
+umzug = os.path.join(cfg2, "alpe", "umzug-1.1")
+zustand = os.path.join(tmp, "kglobalaccel.json")
+bc2 = os.path.join(tmp, "busctl2")
+with open(bc2, "w") as f:
+    f.write(textwrap.dedent(f'''\
+        #!/usr/bin/env python3
+        import sys, json
+        a = sys.argv[1:]
+        open({log!r}, "a").write("busctl " + repr(a) + "\\n")
+        z = json.load(open({zustand!r}))
+        i = a.index("call")
+        m = a[i + 4]
+        if m == "allShortcutInfos" and a[i + 2] == "/component/kwin":
+            rows = [[n, "Name " + n, "kwin", "KWin", "default", "", [], []] for n in z["aktionen"]]
+            print(json.dumps({{"type": "a(ssssssa(ai)a(ai))", "data": [rows]}}))
+        elif m == "globalShortcutsByKey":
+            if z.get("bykey_stumm"):
+                sys.exit(1)
+            rows = [[h[1], h[1], h[0], h[0], "default", "", [], []] for h in z["halter"].get(a[i + 7], [])]
+            print(json.dumps({{"type": "a(ssssssa(ai)a(ai))", "data": [rows]}}))
+        '''))
+os.chmod(bc2, 0o755)
+cg_alpe = os.path.join(tmp, "cgroup-alpe")
+cg_fremd = os.path.join(tmp, "cgroup-fremd")
+with open(cg_alpe, "w") as f:
+    f.write("0::/user.slice/user-1000.slice/user@1000.service/app.slice/alpe.service\n")
+with open(cg_fremd, "w") as f:
+    f.write("0::/user.slice/user-1000.slice/user@1000.service/app.slice/alpe-ladepruefung-1.scope\n")
+ZIELE = ["alpe-launcher", "alpe-clipboard", "alpe-processlist", "alpe-settings", "alpe-notifications",
+         "alpe-control-center", "alpe-dash", "alpe-powermenu", "alpe-notepad"]
+META, SHIFT = 0x10000000, 0x02000000
+
+
+def protokoll_neu(status="fertig", tasten=None):
+    os.makedirs(umzug, exist_ok=True)
+    tasten = tasten or {
+        "dms-dash": ["Meta+D", "Meta+Shift+D"], "dms-settings": ["Meta+,"], "dms-notepad": ["Meta+\\"],
+        "dms-launcher": ["Meta+Space"], "dms-powermenu": ["Meta+X"], "dms-clipboard": ["Hyper+Q"]}
+    p = {"version": 1, "schritte": {"kuerzel": {"status": status, "plan": {"system": "kde", "tasten": {
+        k: {"tasten": v, "vorgabe": [], "name": "Alpe: " + k, "ziel": "alpe-" + k[4:]} for k, v in tasten.items()}}},
+        "dienste": {"status": "fertig"}}}
+    with open(os.path.join(umzug, "protokoll.json"), "w") as f:
+        json.dump(p, f, indent=2)
+    os.chmod(os.path.join(umzug, "protokoll.json"), 0o600)
+    if not os.path.exists(os.path.join(umzug, "sperre")):
+        open(os.path.join(umzug, "sperre"), "w").close()
+
+
+def kglobalaccel(aktionen=None, halter=None, stumm=False):
+    with open(zustand, "w") as f:
+        json.dump({"aktionen": aktionen if aktionen is not None else ZIELE + ["dms-dash", "Foo"],
+                   "halter": halter if halter is not None else {
+                       str(META | ord("X")): [["kwin", "Foo"]], str(META | ord("D")): [["kwin", "dms-dash"]],
+                       str(META | 0x20): [["kwin", "alpe-launcher"]]}, "bykey_stumm": stumm}, f)
+
+
+def uebernehmen(cgroup=cg_alpe):
+    e = dict(env, XDG_CONFIG_HOME=cfg2, ALPE_BUSCTL=bc2, ALPE_CGROUP=cgroup)
+    open(log, "w").close()
+    out = subprocess.run([sys.executable, "-I", SCRIPT, "kuerzel-uebernehmen"], env=e, capture_output=True, text=True)
+    try:
+        r = json.loads(out.stdout)
+    except ValueError:
+        r = {"stdout": out.stdout, "stderr": out.stderr}
+    return r, open(log).read(), out.returncode
+
+
+def vermerk():
+    return json.load(open(os.path.join(umzug, "protokoll.json")))["schritte"]["kuerzel"].get("shell")
+
+
+kglobalaccel()
+r, calls, rc = uebernehmen()
+check(rc == 0 and r.get("skip") == "kein Protokoll des Umzugs" and calls == "", "F1.6b: ohne Protokoll nichts getan " + str(r))
+protokoll_neu()
+vorher = open(os.path.join(umzug, "protokoll.json")).read()
+r, calls, rc = uebernehmen(cg_fremd)
+check(rc == 0 and r.get("skip") == "nicht als alpe.service gestartet" and calls == ""
+      and open(os.path.join(umzug, "protokoll.json")).read() == vorher,
+      "F1.6b: nicht als alpe.service gestartet (etwa Ladeprüfung, Shell von Hand) – nichts getan, Protokoll unverändert")
+protokoll_neu(status="zurueckgenommen")
+r, calls, rc = uebernehmen()
+check(r.get("skip") == "Schritt «Kürzel» nicht fertig" and calls == "" and vermerk() is None,
+      "F1.6b: Schritt «Kürzel» nicht fertig (etwa nach dem Rückweg) – nichts getan")
+protokoll_neu()
+kglobalaccel(aktionen=[z for z in ZIELE if z != "alpe-dash"] + ["dms-dash"])
+r, calls, rc = uebernehmen()
+check(r.get("ok") is False and "setForeignShortcutKeys" not in calls and "unregister" not in calls and vermerk() is None,
+      "F1.6b: eine alpe-*-Aktion noch nicht angemeldet – nichts gesetzt, kein Vermerk (beim nächsten Start) " + str(r))
+kglobalaccel()
+sperre = os.open(os.path.join(umzug, "sperre"), os.O_RDWR)
+import fcntl
+fcntl.flock(sperre, fcntl.LOCK_EX)
+r, calls, rc = uebernehmen()
+os.close(sperre)
+check(r.get("skip", "").startswith("der Umzug läuft gerade") and calls == "" and vermerk() is None,
+      "F1.6b: hält der Umzug die Sperre, wird nichts gesetzt und nichts vermerkt")
+kglobalaccel(stumm=True)
+r, calls, rc = uebernehmen()
+check(r.get("ok") and not r.get("gesetzt", {}).get("alpe-dash")
+      and "alpe-dash: Taste «Meta+D» nicht prüfbar" in " ".join(r.get("genannt", [])),
+      "F1.6b: antwortet kglobalaccel nicht auf globalShortcutsByKey, wird keine Taste gesetzt (nie doppelt) " + str(r))
+protokoll_neu()
+kglobalaccel()
+r, calls, rc = uebernehmen()
+zeilen = calls.splitlines()
+setzen = [z for z in zeilen if "setForeignShortcutKeys" in z]
+unreg = [n for n, z in enumerate(zeilen) if "'unregister'" in z]
+erst_setzen = min([n for n, z in enumerate(zeilen) if "setForeignShortcutKeys" in z] or [0])
+
+
+def gesetzt_mit(ziel, *codes):
+    # Aufruf wie set_keys: as (kwin, Aktion, Komponente, Name) + a(ai) mit je vier Zahlen; die Zeile endet damit
+    ende = ", ".join(repr(x) for x in ["kwin", ziel, "KWin", "Name " + ziel, str(len(codes))]
+                     + sum([["4", str(c), "0", "0", "0"] for c in codes], [])) + "]"
+    return any(z.endswith(ende) for z in setzen)
+
+
+v = vermerk() or {}
+check(rc == 0 and r.get("ok") and unreg and len(unreg) == 1 and "'kwin', 'dms-dash'" in zeilen[unreg[0]] and unreg[0] < erst_setzen,
+      "F1.6b: erst die noch angemeldete Aktion von 1.0 abgemeldet (nur dms-dash, nur die gemerkten), dann gesetzt " + str(zeilen[:4]))
+check(gesetzt_mit("alpe-dash", META | ord("D"), META | SHIFT | ord("D")) and gesetzt_mit("alpe-settings", META | ord(","))
+      and gesetzt_mit("alpe-notepad", META | ord("\\")) and gesetzt_mit("alpe-launcher", META | 0x20),
+      "F1.6b: eigene Tasten gesetzt (zwei Tasten, «Meta+,», «Meta+\\», die eigene Vorgabe Meta+Space) " + str(setzen))
+check(not [z for z in setzen if "'alpe-powermenu'" in z or "'alpe-clipboard'" in z]
+      and "alpe-powermenu: Taste «Meta+X» hält schon kwin/Foo – nicht gesetzt" in r.get("genannt", [])
+      and "alpe-clipboard: Taste «Hyper+Q» nicht erkannt – nicht gesetzt" in r.get("genannt", []),
+      "F1.6b: eine Taste, die schon eine andere Aktion hält, wird nicht gesetzt, sondern genannt; unbekannte ebenso "
+      + str(r.get("genannt")))
+check(v.get("gesetzt", {}).get("alpe-dash") == ["Meta+D", "Meta+Shift+D"] and v.get("abgemeldet") == ["dms-dash"]
+      and len(v.get("genannt", [])) == 2 and oct(os.stat(os.path.join(umzug, "protokoll.json")).st_mode & 0o777) == "0o600"
+      and not [n for n in os.listdir(umzug) if n.endswith(".neu")]
+      and json.load(open(os.path.join(umzug, "protokoll.json")))["schritte"]["dienste"] == {"status": "fertig"},
+      "F1.6b: Vermerk der Shell im Protokoll (0600, atomar, Rest des Protokolls unverändert) " + str(v))
+r, calls, rc = uebernehmen()
+check(r.get("skip") == "schon übernommen" and "setForeignShortcutKeys" not in calls and "unregister" not in calls,
+      "F1.6b: nur einmal – mit Vermerk tut ein weiterer Start nichts")
+import importlib.util
+spec = importlib.util.spec_from_file_location("alpe_kwin", SCRIPT)
+modul = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(modul)
+proben = {"Meta++": META | 0x2b, "Print": 0x01000009, "Ctrl+Alt+F12": 0x0C000000 | 0x0100003B, "Meta+ä": META | 0xC4,
+          "Meta+Shift+Return": META | SHIFT | 0x01000004, "Meta+Foo": None, "Meta+": None}
+qt_key = getattr(modul, "qt_key", lambda k: "fehlt")
+check({k: qt_key(k) for k in proben} == proben,
+      "F1.6b: Tastennamen von KDE → Qt-Tastencodes (Meta++, Print, F12, Umlaut, Return); unbekannte → None")
+# alpe-namen-ausnahme: umzug-ende
+
 print("\nalle Prüfungen bestanden" if failures == 0 else f"\n{failures} FEHLER")
 sys.exit(1 if failures else 0)
