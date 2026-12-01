@@ -2243,14 +2243,24 @@ Umzug:
    wird, geht als `*.vor-umzug` daneben, gibt es die schon, bleibt die Datei von 1.1 (nie überschreiben). Beim Kopieren
    werden auch in den Kopien die Verweise umgeschrieben (es sind eigene neue Dateien, ohne `*.vor-alpe-1.1`). Verweise in
    den `*.lua`/`*.conf` direkt unter `hypr/` (`require("dms.…")` → `require("alpe.…")`, `hypr/dms/` → `hypr/alpe/` in
-   `source`/`dofile`) mit `*.vor-alpe-1.1`, wenn es sie nicht gibt. Die `source`-Zeile der Umlenkung und eine
-   `exec-once`-Zeile mit `dms run` werden **auskommentiert** (Marke `alpe-umzug 1.1:`, Rückweg genau; eigene Wahl: auch die
-   `source`-Zeile auskommentiert statt entfernt) – vor dem Umschreiben der Befehle (F1.8b), sonst würde `dms run` zu
-   `alpe start`. `hypr/alpe.conf` wird entfernt, nur wenn sie unverändert im Archiv liegt; der Rückweg spielt sie zurück.
+   `source`/`dofile`) mit `*.vor-alpe-1.1`, wenn es sie nicht gibt – **nur, wenn das Ziel in `hypr/alpe/` danach da ist**
+   (sonst bleibt die Zeile und wird genannt, etwa wenn `hypr/dms` ein Verweis ist oder fehlt; Nachbesserung 1, N2). Die
+   `source`-Zeile der Umlenkung wird **auskommentiert** (Marke `alpe-umzug 1.1:`, Rückweg genau; eigene Wahl statt
+   «entfernen», Frage B1 zu F1.8a geparkt). Eine Startzeile mit `dms run` – `exec-once = …` in `.conf`, oder der Aufruf
+   `hl.exec_cmd("dms run")` im Block `hl.on("hyprland.start", …)`, den 1.0 ohne systemd in `hyprland.lua` schreibt
+   (`hyprland_lua.go`; N1) – wird auskommentiert, wenn 1.0 über systemd startete (ein `*.wants/dms.service`; Schritt
+   «Dienste» übernimmt den Start), sonst zu `alpe start` (sonst startete nach dem Umzug keine Shell; N4); beides vor dem
+   Umschreiben der Befehle (F1.8b). Gearbeitet wird Byte für Byte (CRLF bleibt, Nicht-UTF-8 wird unverändert kopiert,
+   nicht umgeschrieben; N5). Eine Konfigurationsdatei unter `hypr/`, die ein Verweis ist, wird nicht umgeschrieben,
+   sondern samt den nötigen Änderungen genannt; bindet sie die Umlenkung ein, bleibt `alpe.conf` (Frage B3 zu F1.8a, (b)).
+   Ein Unterordner in `hypr/dms/` als Verweis wird genannt, nicht kopiert; ein Zielordner in `hypr/alpe/` als Verweis lässt
+   den Schritt «wartet» anhalten (Nr. 153 (5); N6). Was genannt wird, steht im Probelauf und in der Ausgabe (N4).
+   `hypr/alpe.conf` wird entfernt, nur wenn sie unverändert im Archiv liegt; der Rückweg spielt sie zurück.
    Der Pfad der ältesten `hyprland.lua` unter `.dms-backups/` steht im Protokoll (Nr. 152 (10)). Rückweg im aktuellen Stand:
    Zeilen zurück, solange sie genau so stehen; Kopien weg, solange unverändert; ersetzte Dateien aus ihrer `*.vor-umzug`
    (bleibt, 7.7); leere neue Ordner weg. Nie unter `.dms-backups`/`.alpe-backups`, nie in eine `*.vor-alpe` (Auftrag 1.4,
-   getestet nach Hinweg, nach jedem Abbruch und nach dem Rückweg).
+   getestet nach Hinweg, nach jedem Abbruch und nach dem Rückweg). Die Prüfung der Sperrzeile in `binds.lua` ist in F1.8a
+   nur trivial erfüllt (`hypr/dms/binds.lua` wird nicht berührt); aussagekräftig wird sie mit F1.8b.
 6. **Alte IPC-Ziele und Befehle umschreiben (0.8 Nr. 44), für jeden Nutzer:** in
    `hyprland.conf`/`hyprland.lua`, allen von dort eingebundenen Dateien, `hypr/alpe/*.lua`
    (auch `binds-user.lua`), `hypridle.conf` und `hyprlock.conf` (Sicherung `*.vor-alpe-1.1`,
@@ -2372,6 +2382,10 @@ Nicht zurückgesetzt (bleibt auf dem Stand des Umzugs bzw. geht 1.0 verloren):
 - Schritt «Kürzel» (F1.6): zurückgeschriebene Befehlskürzel haben einen neuen Inode und eine neue Zeit, ihre
   `*.vor-alpe-1.1` bleiben; die gemerkten Tasten kommen über `kglobalshortcutsrc` zurück, erst ab dem nächsten Start von
   kglobalaccel; nach dem Umzug in 1.1 vergebene Tasten der `alpe-*`-Aktionen bleiben;
+- Schritt «Hyprland» (F1.8a): zurückgeschriebene `hyprland.lua`/`hyprland.conf` haben einen neuen Inode und eine neue
+  Zeit, ihre `*.vor-alpe-1.1` bleiben; `hypr/alpe.conf` kommt aus dem Archiv mit neuem Inode; die Zeiten von
+  `~/.config/hypr` und `hypr/alpe` bleiben verändert; `*.vor-umzug` in `hypr/alpe/` bleiben liegen; nach dem Umzug
+  geänderte Kopien in `hypr/alpe/` bleiben und werden genannt;
 - Schritt «Dienste» (F1.7): Der Rückweg schaltet keine Unit um (wirksam ab dem nächsten Neustart); zurückgespielte
   Verweise und Drop-ins haben neue Inodes; die Zeiten von `~/.config/systemd/user` und der `.wants`-Ordner bleiben
   verändert (ausserhalb von `…/alpe`); eine nach dem Umzug geänderte `kde.conf` und ein schon vor dem Umzug vorhandener
