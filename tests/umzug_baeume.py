@@ -385,11 +385,13 @@ def baue_kde(heim, mit_umzug_ordner=True):
           "dms-dash=Meta+D\\tMeta+Shift+D,Meta+Shift+D,Alpe: Dashboard\n"
           "dms-clipboard=Meta+V,Meta+Shift+V,Alpe: Zwischenablage\n"
           "dms-processlist=Meta+M,Meta+M,Alpe: Systemmonitor\n"
-          "dms-settings=Meta+\\,,Meta+\\,,Alpe: Einstellungen\n"
+          # Dateiformat von KConfig (kconfigini.cpp/kconfiggroup.cpp, nicht von einem echten System): Liste mit «\,» für
+          # ein Komma, danach jeder Backslash verdoppelt und TAB als «\t» – «Meta+,» steht als «Meta+\\,»
+          "dms-settings=Meta+\\\\,,Meta+\\\\,,Alpe: Einstellungen\n"
           "dms-notifications=Meta+N,Meta+N,Alpe: Benachrichtigungen\n"
           "dms-control-center=Meta+Shift+C,Meta+Shift+C,Alpe: Kontrollzentrum\n"
           "dms-powermenu=Meta+Shift+X,Meta+Shift+X,Alpe: Energiemenü\n"
-          "dms-notepad=none,none,Alpe: Notizblock\n"
+          "dms-notepad=Meta+\\\\\\\\,none,Alpe: Notizblock\n"            # eigene Taste «Meta+\» (Backslash)
           "alpe-grip-begin=none,none,Alpe: Fenster greifen (intern)\n"
           "alpe-grip-end=none,none,Alpe: Fenster loslassen (intern)\n"
           "dms-unbekannt=Meta+Shift+U,none,Unbekannte Aktion (Testfall: meldet 1.0 nicht an)\n"

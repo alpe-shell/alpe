@@ -2047,8 +2047,8 @@ try:
           and plan.get("probe") == "bestanden" and "zuerst Probe des Sperrpakets aus dem Paket" in pr.stdout
           and plan.get("lockscreen", {}).get("rc") == 0 and "ist bereits eingeschaltet" in r.stdout
           and any(a.startswith("kscreenlocker_greet --testing --shell org.alpe.desktop") for a in aufrufe)
-          and not any(a.startswith(("kwriteconfig6 --file plasmashellrc", "kwriteconfig6 --file kscreenlockerrc"))
-                      for a in aufrufe)
+          and [a for a in aufrufe if a.startswith("kwriteconfig6")]
+          == ["kwriteconfig6 --file kwinrc --group Effect-better-blur-dx --key WindowClasses io.github.alpe_shell.Alpe"]
           and not os.path.exists(os.path.join(heim, ".cache/alpe/lock-probe.log"))
           and plan.get("shellpackage_vorher") == "org.alpe.desktop" and plan.get("stil_vorher") == "alpe"
           and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [] and r2.returncode == 0
@@ -2348,16 +2348,35 @@ try:
     tb = werkzeug_code(baum("kde")[0], "for z in %r:\n    print(json.dumps(u.befehl_neu(z), ensure_ascii=False))\n" % [
         "Exec=dms screenshot full", 'bind = SUPER, L, exec, dms ipc call lock lock', "exec-once = dms run",
         "dms restart", "dms dank16 --json", "dms ipc call dankdash wallpaper", "dms ipc call settings dankbar_widgets",
-        "source = /usr/share/dms/x.conf", "dms kill", "xdg-open dms://x", "Exec=kitty -e dms-tool"])
+        "source = /usr/share/dms/x.conf", "dms kill", "xdg-open dms://x", "Exec=kitty -e dms-tool",
+        "Exec=/usr/bin/dms ipc call lock lock", "bind = SUPER, P, exec, ~/.local/bin/dms screenshot",
+        "Exec=dms open dms://settings"])
     erg = [json.loads(z) for z in tb.stdout.splitlines()] if tb.returncode == 0 else []
     check([e[0] for e in erg] == [
         "Exec=alpe-dienst screenshot full", "bind = SUPER, L, exec, alpe-dienst ipc call lock lock", "exec-once = alpe start",
         "alpe restart", "alpe-dienst palette16 --json", "alpe-dienst ipc call dash toggle wallpaper",
         "alpe-dienst ipc call settings bar_widgets", "source = /usr/share/dms/x.conf", "dms kill",
-        "xdg-open dms://x", "Exec=kitty -e dms-tool"]
-          and erg[8][1] and erg[9][1] and not erg[0][1],
-          "F1.6: Befehle nach Tabelle 7.4 umgeschrieben (ipc, Unterbefehle, run/restart, dank16, dankdash, Seiten-IDs); "
-          "Pfade und Namen mit «dms» bleiben; «dms kill» und «dms://» bleiben mit Hinweis", tb.stdout + tb.stderr)
+        "xdg-open dms://x", "Exec=kitty -e dms-tool", "Exec=alpe-dienst ipc call lock lock",
+        "bind = SUPER, P, exec, alpe-dienst screenshot", "Exec=dms open dms://settings"]
+          and erg[8][1] and erg[9][1] and erg[13][1] and not erg[0][1],
+          "F1.6: Befehle nach Tabelle 7.4 umgeschrieben (ipc, Unterbefehle, run/restart, dank16, dankdash, Seiten-IDs, auch "
+          "mit Pfad /usr/bin/dms, ~/.local/bin/dms); Pfade und Namen mit «dms» bleiben; «dms kill» bleibt mit Hinweis, eine "
+          "Zeile mit «dms://» bleibt ganz (auch «dms open» darin)", tb.stdout + tb.stderr)
+    # Nachbesserung 1: KConfig-Maskierung – lesen (Datei → Zeichenkette → Liste) und schreiben (Liste → kwriteconfig6 →
+    # Datei) ergeben wieder genau die Zeile der Datei, auch mit TAB, «\,» und Backslash
+    def printable(s):                                      # stringToPrintable, wie kwriteconfig6 es anwendet
+        return s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n")
+    roh = [z.split("=", 1)[1] for z in lies(baum("kde")[0], ".config/kglobalshortcutsrc").splitlines()
+           if z.startswith("dms-") and "=" in z]
+    rt = werkzeug_code(baum("kde")[0], "for v in %r:\n    t = u.kconfig_liste_lesen(u.kconfig_entmaskieren(v))\n"
+                                       "    print(json.dumps([t, u.kconfig_liste_schreiben(t)], ensure_ascii=False))\n" % roh)
+    paare = [json.loads(z) for z in rt.stdout.splitlines()] if rt.returncode == 0 else []
+    check(len(paare) == len(roh) >= 10 and all(printable(p[1]) == r for p, r in zip(paare, roh))
+          and ["Meta+,", "Meta+,", "Alpe: Einstellungen"] in [p[0] for p in paare]
+          and ["Meta+\\", "none", "Alpe: Notizblock"] in [p[0] for p in paare]
+          and ["Meta+D\tMeta+Shift+D", "Meta+Shift+D", "Alpe: Dashboard"] in [p[0] for p in paare],
+          "F1.6, Nachbesserung 1: KConfig-Werte richtig gelesen (Meta+, / Meta+\\ / zwei Tasten mit TAB) und so geschrieben, "
+          "dass kwriteconfig6 genau die Zeile der Datei ergibt", rt.stdout + rt.stderr)
 
     heim, sich = baum("kde")
     st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
@@ -2380,7 +2399,9 @@ try:
           "F1.6 (KDE): Probelauf nennt gemerkte Tasten (auch eigene), die unbekannte Aktion, das umgeschriebene "
           "Befehlskürzel und WindowClasses; ändert nichts", pr.stdout)
     check(r.returncode == 0 and bus == erwartet_bus and kp.get("unbekannt") == ["dms-unbekannt"]
-          and kp["tasten"]["dms-dash"]["tasten"] == "Meta+D\\tMeta+Shift+D" and kp["tasten"]["dms-dash"]["ziel"] == "alpe-dash"
+          and kp["tasten"]["dms-dash"]["tasten"] == ["Meta+D", "Meta+Shift+D"] and kp["tasten"]["dms-dash"]["ziel"] == "alpe-dash"
+          and kp["tasten"]["dms-settings"]["tasten"] == ["Meta+,"] and kp["tasten"]["dms-notepad"]["tasten"] == ["Meta+\\"]
+          and kp["tasten"]["dms-notepad"]["vorgabe"] == []
           and sorted(kp["abgemeldet"]) == sorted(kp["tasten"]) and len(kp["tasten"]) == 9
           and "Exec=alpe-dienst screenshot full" in lies(heim, NL) and lies(heim, NL + ".vor-alpe-1.1") == nl_vorher
           and "kwriteconfig6 --file kwinrc --group Effect-better-blur-dx --key WindowClasses io.github.alpe_shell.Alpe"
@@ -2393,8 +2414,13 @@ try:
     zr = lauf(heim, "KDE", "--zurueck")
     aufrufe = attrappen_seit(vorher_a)
     check(zr.returncode == 0 and lies(heim, NL) == nl_vorher
-          and "kwriteconfig6 --file kglobalshortcutsrc --group kwin --key dms-dash Meta+D\\tMeta+Shift+D,Meta+Shift+D,"
+          and "kwriteconfig6 --file kglobalshortcutsrc --group kwin --key dms-dash Meta+D\tMeta+Shift+D,Meta+Shift+D,"
               "Alpe: Dashboard" in aufrufe
+          and "kwriteconfig6 --file kglobalshortcutsrc --group kwin --key dms-settings Meta+\\,,Meta+\\,,Alpe: "
+              "Einstellungen" in aufrufe
+          and "kwriteconfig6 --file kglobalshortcutsrc --group kwin --key dms-notepad Meta+\\\\,none,Alpe: Notizblock"
+              in aufrufe
+          and "jetzt den Rechner neu starten" in zr.stdout
           and len([a for a in aufrufe if a.startswith("kwriteconfig6 --file kglobalshortcutsrc")]) == 9
           and nach_rueckweg(st0, heim) == [],
           "F1.6 (KDE): Rückweg – Befehle zurück auf 1.0, die gemerkten Tasten der 9 Aktionen zurück in kglobalshortcutsrc; "
@@ -2423,6 +2449,63 @@ try:
           and (kuerzel_plan(heim).get("befehle") or [{"sicherung": "?"}])[0].get("sicherung") is None
           and "alpe-dienst" in (lies(heim, NL) or ""),
           "F1.6: eine schon vorhandene *.vor-alpe-1.1 bleibt bytegleich, umgeschrieben wird trotzdem", r.stdout)
+    # Nachbesserung 1, Befund 8: eine Fensterregel in kwinrulesrc mit der App-ID von 1.0 → neue App-ID; Rückweg zurück
+    heim, sich = baum("kde")
+    regel = lies(heim, ".config/kwinrulesrc") + "\n[a1b2c3d4-0000-4000-8000-00000000beef]\nDescription=Alpe-Fenster\n" \
+        "wmclass=dev.duxlabs.shell\nwmclassmatch=1\n"
+    baeume.datei(heim, ".config/kwinrulesrc", regel)
+    vorher_a = open(attrappen_protokoll, encoding="utf-8").read()
+    r = lauf(heim, "KDE")
+    hin = [a for a in attrappen_seit(vorher_a) if "kwinrulesrc" in a]
+    baeume.datei(heim, ".config/kwinrulesrc", regel.replace("wmclass=dev.duxlabs.shell", "wmclass=io.github.alpe_shell.Alpe"))
+    vorher_a = open(attrappen_protokoll, encoding="utf-8").read()
+    zr = lauf(heim, "KDE", "--zurueck")
+    rueck = [a for a in attrappen_seit(vorher_a) if "kwinrulesrc" in a]
+    check(r.returncode == 0 and hin == ["kwriteconfig6 --file kwinrulesrc --group a1b2c3d4-0000-4000-8000-00000000beef "
+                                        "--key wmclass io.github.alpe_shell.Alpe"]
+          and rueck == ["kwriteconfig6 --file kwinrulesrc --group a1b2c3d4-0000-4000-8000-00000000beef --key wmclass "
+                        "dev.duxlabs.shell"],
+          "F1.6, Nachbesserung 1: Fensterregel mit wmclass dev.duxlabs.shell → io.github.alpe_shell.Alpe; Rückweg zurück, "
+          "nur solange der Wert des Umzugs gilt", r.stdout + str(hin) + str(rueck))
+
+    # Nachbesserung 1, Befund 4: Rückweg nach einem Abbruch im Schritt «Kürzel» und Abbruch im Rückweg selbst (KDE)
+    stellen6r = 0
+    for n in range(1, 400):
+        heim, sich = baum("kde")
+        st0 = baeume.stand(heim)
+        ab = lauf(heim, "KDE", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode == 0:
+            break
+        if not kuerzel_plan(heim) or juengstes(heim)["schritte"].get("kuerzel", {}).get("status") == "fertig":
+            shutil.rmtree(heim, ignore_errors=True)
+            continue
+        stellen6r += 1
+        zr = lauf(heim, "KDE", "--zurueck")
+        rest = nach_rueckweg(st0, heim)
+        apps = os.path.join(heim, ".local/share/applications")
+        check(ab.returncode == 99 and zr.returncode == 0 and rest == [] and lies(heim, NL) == nl_vorher
+              and not [x for x in os.listdir(apps) if x.endswith(".neu")],
+              "F1.6, Abbruch an Stelle %d im Schritt «Kürzel», dann Rückweg: Befehle wie vorher, keine Temp-Reste, Baum wie "
+              "vorher (eine neue *.vor-alpe-1.1 steht im Protokoll)" % n, ab.stdout[-300:] + zr.stdout[-300:] + str(rest))
+        shutil.rmtree(heim, ignore_errors=True)
+    check(stellen6r >= 10, "F1.6: Rückweg nach Abbrüchen im Schritt «Kürzel» erzwungen: %d" % stellen6r)
+    stellen6z = 0
+    for n in range(1, 400):
+        heim, sich = baum("kde")
+        st0 = baeume.stand(heim)
+        lauf(heim, "KDE")
+        ab = lauf(heim, "KDE", "--zurueck", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode == 0:
+            break
+        stellen6z += 1
+        fort = lauf(heim, "KDE", "--zurueck")
+        rest = nach_rueckweg(st0, heim)
+        check(ab.returncode == 99 and fort.returncode == 0 and rest == [] and lies(heim, NL) == nl_vorher,
+              "F1.6/KDE, Rückweg mit Abbruch an Stelle %d: fortgesetzt, Baum wie vorher" % n,
+              ab.stdout[-300:] + fort.stdout[-300:] + str(rest))
+        shutil.rmtree(heim, ignore_errors=True)
+    check(stellen6z >= 10, "F1.6: Abbruchstellen im Rückweg unter KDE erzwungen: %d" % stellen6z)
+
     # Abbruch an jeder Stelle des Schritts «Kürzel»: fortgesetzt, jede Aktion genau einmal abgemeldet, keine Temp-Reste
     stellen6 = 0
     for n in range(1, 400):
@@ -2588,7 +2671,7 @@ try:
     aufrufe = [a for a in attrappen_seit(vorher_a) if a.startswith("systemctl")]
     check(rc == 1 and aufrufe == ["systemctl --user daemon-reload", "systemctl --user start alpe.service"]
           and "womöglich schon angehalten" in aus and "systemctl --user status alpe.service" in aus
-          and "systemctl --user start dms.service" in aus and "alpe umzug --zurueck" in aus,
+          and "zurück zu Alpe 1.0: alpe umzug --zurueck" in aus and "ohne die Drop-ins von 1.0" in aus,
           "D1 zu F1.7: scheitert «start alpe.service», nennt --jetzt den möglichen Stand (dms.service womöglich angehalten, "
           "Start läuft womöglich weiter) und den Ausweg; Rückgabewert 1", aus[-700:] + str(aufrufe))
     # D2 zu F1.7: ohne Verweis von 1.0, aber mit schon eingeschaltetem alpe.service (KDE) – kein «selbst einschalten»
@@ -2718,7 +2801,7 @@ try:
         (a.startswith("kreadconfig6 --file ") and a.split()[2] in ("plasmashellrc", "kscreenlockerrc"))
         or a.startswith("kscreenlocker_greet --testing --shell org.alpe.desktop")
         or (a.startswith("kwriteconfig6 --file ") and a.split()[2] in ("plasmashellrc", "kscreenlockerrc", "kwinrc",
-                                                                         "kglobalshortcutsrc"))
+                                                                         "kglobalshortcutsrc", "kwinrulesrc"))
         # F1.6: die Brücke von 1.0 entladen und genau ihre Aktionen abmelden
         or a == "busctl --user call org.kde.KWin /Scripting org.kde.kwin.Scripting unloadScript s dms-bridge"
         or re.fullmatch(r"busctl --user call org\.kde\.kglobalaccel /kglobalaccel org\.kde\.KGlobalAccel unregister ss "
@@ -2727,8 +2810,9 @@ try:
     check(not os.path.exists(fallen_protokoll) and open(attrappen_protokoll, encoding="utf-8").read().startswith(attrappen_vorher)
           and not fremd and systemctl_ok,
           "F1.1–F1.7: kein fremdes Programm aufgerufen (keine Falle – auch kein sudo, pacman, paru, dnf –), Attrappen nur "
-          "kreadconfig6, kwriteconfig6 (plasmashellrc, kscreenlockerrc), der Greeter und systemctl nur in den drei Läufen "
-          "mit --jetzt und «j» (%d übrige Aufrufe)" % len(neue_aufrufe),
+          "kreadconfig6 (plasmashellrc, kscreenlockerrc), kwriteconfig6 (plasmashellrc, kscreenlockerrc, kwinrc, "
+          "kglobalshortcutsrc, kwinrulesrc), der Greeter, busctl (Brücke von 1.0 entladen, ihre neun Aktionen abmelden) und "
+          "systemctl nur in den drei Läufen mit --jetzt und «j» (%d übrige Aufrufe)" % len(neue_aufrufe),
           (open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "") + str(fremd))
 finally:
     shutil.rmtree(tmp, ignore_errors=True)

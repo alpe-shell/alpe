@@ -23,7 +23,8 @@ sperre_nehmen, Generationen im Aufbau-Ordner .generation-*.neu über umziehen, R
 reste_entfernen, generation_sicherstellen); in fremden Sicherungen nur neue Unterordner unter plugins.beiseite/
 (neuer_ordner_beiseite; für Schritt 4 über den Aufbau-Ordner plugins.beiseite/.<Zeit>.<pid>.neu/ in plugins_beiseite, der
 danach in <Zeit> umbenannt wird – nach einem Abbruch bewegt plugins_zurueck ihn zurück und entfernt ihn, er war noch keine
-Sicherung) und neue *.vor-alpe-1.1 bzw. *.vor-umzug, nur wenn es sie noch nicht gibt (sicherung_anlegen) – das sind die
+Sicherung) und neue *.vor-alpe-1.1 bzw. *.vor-umzug, nur wenn es sie noch nicht gibt (sicherung_anlegen; ihre eigenen
+Temp-Reste nach einem Abbruch entfernt sicherung_reste_entfernen, auch im Rückweg) – das sind die
 einzigen Wege in eine fremde Sicherung (den Aufbau-Ordner legt die benannte Funktion beiseite_aufbau an, exklusiv). Dazu
 legt Schritt 4 einmal die Sicherung des Sperr-Layouts ~/.local/state/alpe/layout.vorher.json als Kopie des alten Orts an,
 nur wenn es sie nicht gibt (Nr. 149 (4), 151 (7)); sie bleibt auch nach dem Rückweg. Schritt 2 legt das Archiv
@@ -294,20 +295,32 @@ def neuer_ordner_beiseite(zeitpunkt):
     return pfad
 
 
-def sicherung_anlegen(quelle, ziel):
-    """Legt die Sicherung ZIEL (*.vor-alpe-1.1 oder *.vor-umzug) als Kopie von QUELLE an – nur, wenn es sie noch nicht
-    gibt: über eine Temp-Datei und os.link (exklusiv, nie überschreibend). True = angelegt, False = gab es schon (bleibt
-    unverändert, der Aufrufer vermerkt es im Protokoll). Nie in einem geschützten Ordner (etwa unter .dms-backups/).
-    Die eigene Temp-Datei <ziel>.<pid>.neu trägt einen Namen der Schutzliste (*.vor-alpe-*); ihr Löschen hier ist die
-    einzige Löschung des Umzugs ausserhalb von umzug-1.1/, die einen solchen Namen trifft."""
+def sicherung_reste_entfernen(ziel):
+    """Die eigenen Temp-Dateien <ZIEL>.<pid>.neu einer Sicherung, die der Umzug anlegt (*.vor-alpe-1.1, *.vor-umzug), nach
+    einem Abbruch entfernen – sie tragen einen Namen der Schutzliste (*.vor-alpe-*); dies und sicherung_anlegen sind die
+    einzigen Löschungen des Umzugs ausserhalb von umzug-1.1/, die einen solchen Namen treffen (benannte Ausnahme, 7.10).
+    Auch der Rückweg ruft sie auf (Nachbesserung 1 zu F1.6a)."""
     if not ziel.endswith(NEUE_SICHERUNGEN):
         raise RuntimeError("Schutzliste: %s ist keine Sicherung, die der Umzug anlegt" % zeige(ziel))
     ordner, name = os.path.split(ziel)
     if ist_geschuetzt(ordner):
         raise RuntimeError("Schutzliste: %s liegt in einer Sicherung" % zeige(ziel))
+    if not os.path.isdir(ordner):
+        return
     for alt in os.listdir(ordner):
         if _eigene_temp(alt, (name,)) and os.path.isfile(os.path.join(ordner, alt)):
             os.remove(os.path.join(ordner, alt))
+
+
+def sicherung_anlegen(quelle, ziel):
+    """Legt die Sicherung ZIEL (*.vor-alpe-1.1 oder *.vor-umzug) als Kopie von QUELLE an – nur, wenn es sie noch nicht
+    gibt: über eine Temp-Datei und os.link (exklusiv, nie überschreibend). True = angelegt, False = gab es schon (bleibt
+    unverändert, der Aufrufer vermerkt es im Protokoll). Nie in einem geschützten Ordner (etwa unter .dms-backups/).
+    Die eigene Temp-Datei <ziel>.<pid>.neu trägt einen Namen der Schutzliste (*.vor-alpe-*); gelöscht wird sie nur über
+    sicherung_reste_entfernen (benannte Ausnahme)."""
+    sicherung_reste_entfernen(ziel)
+    ordner = os.path.dirname(ziel)
+    name = os.path.basename(ziel)
     if os.path.lexists(ziel):
         return False
     temp = "%s.%d.neu" % (ziel, os.getpid())
@@ -1742,13 +1755,15 @@ def befehl_neu(zeile):
     hinweise = []
     neu = zeile
     if "dms://" in neu:
-        hinweise.append("«dms://…» entfällt (0.8 Nr. 14) – Zeile bleibt: %s" % zeile.strip())
-    neu = re.sub(r'(?<![\w/.\-])dms\s+(run|restart)\b', lambda m: "alpe " + ("start" if m.group(1) == "run" else "restart"),
-                 neu)
-    if re.search(r'(?<![\w/.\-])dms\s+kill\b', neu):
+        # Tabelle 7.4: entfällt (0.8 Nr. 14) – die ganze Zeile bleibt, auch ein «dms open» darin (Prüfer zu F1.6a, Befund 3)
+        return zeile, ["«dms://…» entfällt (0.8 Nr. 14) – Zeile bleibt: %s" % zeile.strip()]
+    # der Befehl «dms», auch mit Pfad (/usr/bin/dms, ~/.local/bin/dms, $HOME/…/dms; Befund 5), nie als Teil eines Namens
+    b = r'(?<![\w.\-/~$])(?:(?:~|\$HOME)?/(?:[\w.\-]+/)*)?dms'
+    neu = re.sub(b + r'\s+(run|restart)\b', lambda m: "alpe " + ("start" if m.group(1) == "run" else "restart"), neu)
+    if re.search(b + r'\s+kill\b', neu):
         hinweise.append("«dms kill» hat keine Entsprechung – Zeile bleibt: %s" % zeile.strip())
-    neu = re.sub(r'(?<![\w/.\-])dms\s+dank16\b', "alpe-dienst palette16", neu)
-    neu = re.sub(r'(?<![\w/.\-])dms(?=\s+(?!kill\b)[\w-])', "alpe-dienst", neu)
+    neu = re.sub(b + r'\s+dank16\b', "alpe-dienst palette16", neu)
+    neu = re.sub(b + r'(?=\s+(?!kill\b)[\w-])', "alpe-dienst", neu)
     neu = re.sub(r'\bipc call dankdash wallpaper\b', "ipc call dash toggle wallpaper", neu)
     for alt, ersatz in SEITEN_IDS.items():
         neu = re.sub(r'(\bipc call settings \w+ )%s\b' % alt, r'\g<1>' + ersatz, neu)
@@ -1790,6 +1805,48 @@ APP_ID_ALT, APP_ID_NEU = "dev.duxlabs.shell", "io.github.alpe_shell.Alpe"
 BLUR_GRUPPE = "[Effect-better-blur-dx]"
 
 
+def kconfig_entmaskieren(roh):
+    """Wert aus einer KConfig-Datei → Zeichenkette (printableToString in kconfigini.cpp: «\\\\» → «\\», «\\t» → TAB,
+    «\\n», «\\r», «\\s» am Anfang). Nachbesserung 1 zu F1.6."""
+    aus, i = [], 0
+    while i < len(roh):
+        c = roh[i]
+        if c == "\\" and i + 1 < len(roh):
+            n = roh[i + 1]
+            aus.append({"\\": "\\", "t": "\t", "n": "\n", "r": "\r", "s": " ", ";": ";", ",": ","}.get(n, "\\" + n))
+            i += 2
+            continue
+        aus.append(c)
+        i += 1
+    return "".join(aus)
+
+
+def kconfig_liste_lesen(text):
+    """Eine Liste von KConfig (deserializeList in kconfiggroup.cpp): Trennzeichen «,», «\\,» ist ein Komma, «\\\\» ein
+    Backslash – auf die Zeichenkette nach kconfig_entmaskieren angewandt."""
+    teile, aktuell, i = [], [], 0
+    while i < len(text):
+        c = text[i]
+        if c == "\\" and i + 1 < len(text):
+            aktuell.append(text[i + 1])
+            i += 2
+            continue
+        if c == ",":
+            teile.append("".join(aktuell))
+            aktuell = []
+        else:
+            aktuell.append(c)
+        i += 1
+    teile.append("".join(aktuell))
+    return teile
+
+
+def kconfig_liste_schreiben(teile):
+    """Gegenstück (serializeList): «\\» → «\\\\», «,» → «\\,», mit «,» verbunden. Das Maskieren für die Datei
+    (stringToPrintable) übernimmt kwriteconfig6 selbst."""
+    return ",".join(t.replace("\\", "\\\\").replace(",", "\\,") for t in teile)
+
+
 def _kde_gruppe(datei, gruppe):
     """Nur lesend: {Schlüssel: roher Wert} einer Gruppe einer KDE-Konfiguration unter ~/.config."""
     aus, aktuell = {}, None
@@ -1812,8 +1869,12 @@ def kuerzel_befund():
         if not k.startswith("dms-"):
             continue
         if k in KENNUNGEN_10:
-            teile = re.split(r'(?<!\\),', v, 2) + ["", ""]
-            tasten[k] = {"tasten": teile[0], "vorgabe": teile[1], "name": teile[2], "ziel": "alpe-" + k[4:]}
+            # Nachbesserung 1: erst die Maskierung der Datei auflösen, dann die Liste zerlegen; mehrere Tasten trennt TAB.
+            # Im Protokoll stehen echte Tastenfolgen («Meta+,»), «none» heisst keine Taste.
+            teile = kconfig_liste_lesen(kconfig_entmaskieren(v)) + ["", "", ""]
+            tasten[k] = {"tasten": [t for t in teile[0].split("\t") if t and t != "none"],
+                         "vorgabe": [t for t in teile[1].split("\t") if t and t != "none"], "name": teile[2],
+                         "ziel": "alpe-" + k[4:]}
         else:
             unbekannt.append(k)
     befehle = []
@@ -1835,6 +1896,23 @@ def kuerzel_befund():
     return tasten, unbekannt, befehle, klassen
 
 
+def kwinregeln_befund():
+    """Nur lesend (Plan 7.2 Schritt 6, letzter Absatz; Prüfer zu F1.6a, Befund 8): Fensterregeln in kwinrulesrc, deren
+    Fensterklasse (wmclass) die App-ID von 1.0 nennt → [{"gruppe", "vorher", "nachher"}] (rohe Werte der Datei)."""
+    aus, aktuell = [], None
+    for zeile in _lies(os.path.join(KONF, "kwinrulesrc")).splitlines():
+        z = zeile.strip()
+        if z.startswith("["):
+            aktuell = z
+        elif aktuell and aktuell != "[General]" and z.startswith("wmclass="):
+            v = z.split("=", 1)[1]
+            if re.search(r'(?<![\w.])%s(?![\w.])' % re.escape(APP_ID_ALT), v):
+                aus.append({"gruppe": aktuell, "vorher": v,
+                            "nachher": re.sub(r'(?<![\w.])%s(?![\w.])' % re.escape(APP_ID_ALT), APP_ID_NEU, v),
+                            "status": "geplant"})
+    return aus
+
+
 def _busctl(*argumente):
     befehl = [os.environ.get("ALPE_BUSCTL", "busctl"), "--user"] + list(argumente)
     try:
@@ -1850,7 +1928,7 @@ def kuerzel_probe(ctx):
     zeilen = []
     for k, t in tasten.items():
         zeilen.append("%s: Tasten «%s» gemerkt, Aktion sofort abgemeldet; die Shell setzt sie auf %s"
-                      % (k, t["tasten"].replace("\\t", " und "), t["ziel"]))
+                      % (k, " und ".join(t["tasten"]) or "keine", t["ziel"]))
     if tasten:
         zeilen.insert(0, "KWin-Skript dms-bridge wird entladen (busctl), danach die Aktionen von 1.0 abgemeldet")
     zeilen += ["unbekannte Aktion %s (meldet 1.0 nicht an): bleibt, nur genannt" % k for k in unbekannt]
@@ -1860,6 +1938,8 @@ def kuerzel_probe(ctx):
         zeilen += ["Befehlskürzel ~/%s: %s" % (b["datei"], h) for h in b["hinweise"]]
     if klassen and APP_ID_ALT in klassen.split("\\n"):
         zeilen.append("kwinrc %s WindowClasses: %s → %s" % (BLUR_GRUPPE, APP_ID_ALT, APP_ID_NEU))
+    for r in kwinregeln_befund():
+        zeilen.append("kwinrulesrc %s wmclass: %s → %s" % (r["gruppe"], r["vorher"], r["nachher"]))
     return zeilen
 
 
@@ -1881,7 +1961,7 @@ def kuerzel_aus(ctx):
         if verweise:
             raise SchrittWartet("wartet – " + "\n    ".join(verweis_meldung(v) for v in verweise), "Verweis")
         plan = {"system": "kde", "tasten": tasten, "unbekannt": unbekannt, "befehle": befehle,
-                "bruecke": "geplant", "abgemeldet": [],
+                "bruecke": "geplant", "abgemeldet": [], "regeln": kwinregeln_befund(),
                 "klassen": {"vorher": klassen, "status": "geplant"} if klassen and APP_ID_ALT in klassen.split("\\n")
                 else None}
         eintrag["plan"] = plan
@@ -1914,8 +1994,12 @@ def kuerzel_aus(ctx):
             neu = "\n".join(_ersetze_zeile(z, b["ersetzungen"]) for z in alt.split("\n"))
             if neu != alt:
                 if "sicherung" not in b:
-                    b["sicherung"] = rel(p + ".vor-alpe-1.1") if sicherung_anlegen(p, p + ".vor-alpe-1.1") else None
+                    # vorher vermerken, ob sie neu entsteht (Prüfer zu F1.6a, Befund 4: ein Abbruch zwischen Anlegen und
+                    # Vermerk liesse sonst eine eigene Sicherung ohne Eintrag im Protokoll)
+                    b["sicherung"] = None if os.path.lexists(p + ".vor-alpe-1.1") else rel(p + ".vor-alpe-1.1")
                     schreibe_protokoll(ordner, protokoll)
+                if b["sicherung"]:
+                    sicherung_anlegen(p, p + ".vor-alpe-1.1")
                 _ersetze_atomar(p, alt, neu)
         b["status"] = "fertig"
         schreibe_protokoll(ordner, protokoll)
@@ -1930,6 +2014,14 @@ def kuerzel_aus(ctx):
         plan["klassen"]["nachher"] = neu.replace("\n", "\\n")
         plan["klassen"]["status"] = "fertig"
         schreibe_protokoll(ordner, protokoll)
+    for r in plan.get("regeln", []):
+        if r["status"] != "geplant":
+            continue
+        if not _kde_setzen("kwinrulesrc", [r["gruppe"][1:-1]], "wmclass", kconfig_entmaskieren(r["nachher"])):
+            raise SchrittFehler("kwinrulesrc %s nicht umgestellt (kwriteconfig6 scheiterte)" % r["gruppe"])
+        r["status"] = "fertig"
+        schreibe_protokoll(ordner, protokoll)
+        print("    kwinrulesrc %s: Fensterklasse → %s" % (r["gruppe"], APP_ID_NEU))
     return {"gemerkt": sorted(plan["tasten"]), "unbekannt": plan["unbekannt"], "befehle": len(plan["befehle"])}
 
 
@@ -1950,6 +2042,9 @@ def kuerzel_zurueck(ctx):
         return
     for b in reversed(plan.get("befehle", [])):
         p = os.path.join(HOME, b["datei"])
+        _eigene_reste(p)                                   # Temp-Reste eines Abbruchs (Nachbesserung 1 zu F1.6a)
+        if b.get("sicherung"):
+            sicherung_reste_entfernen(p + ".vor-alpe-1.1")
         if not b["ersetzungen"] or not os.path.isfile(p):
             continue
         rueck = [[neu, alt] for alt, neu in b["ersetzungen"]]
@@ -1961,13 +2056,20 @@ def kuerzel_zurueck(ctx):
     k = plan.get("klassen")
     if k and k.get("status") == "fertig" and _kde_gruppe("kwinrc", BLUR_GRUPPE).get("WindowClasses") == k.get("nachher"):
         _kde_setzen("kwinrc", ["Effect-better-blur-dx"], "WindowClasses", k["vorher"].replace("\\n", "\n"))
+    for r in plan.get("regeln", []):
+        if r.get("status") == "fertig" and _kde_gruppe("kwinrulesrc", r["gruppe"]).get("wmclass") == r["nachher"]:
+            _kde_setzen("kwinrulesrc", [r["gruppe"][1:-1]], "wmclass", kconfig_entmaskieren(r["vorher"]))
     for name in plan.get("abgemeldet", []):
         t = plan["tasten"][name]
-        wert = "%s,%s,%s" % (t["tasten"], t["vorgabe"], t["name"])
+        # wie KGlobalAccel sie speichert: Liste (Tasten, Vorgabe, Name), mehrere Tasten mit TAB, keine als «none»
+        wert = kconfig_liste_schreiben(["\t".join(t["tasten"]) or "none", "\t".join(t["vorgabe"]) or "none", t["name"]])
         if not _kde_setzen("kglobalshortcutsrc", ["kwin"], name, wert):
             print("    %s: Tasten nicht zurückgeschrieben (kwriteconfig6 scheiterte) – von Hand: %s" % (name, wert))
     if plan.get("abgemeldet"):
-        print("    Tasten der Aktionen von 1.0 zurück in kglobalshortcutsrc (wirksam ab dem nächsten Neustart)")
+        # Prüfer zu F1.6a, Befund 2: ein laufendes kglobalaccel schreibt die Gruppe «kwin» womöglich aus dem Speicher neu
+        # (ohne die abgemeldeten dms-*) – darum jetzt neu starten (gefolgert, für die echten Tests in der KDE-VM)
+        print("    Tasten der Aktionen von 1.0 zurück in kglobalshortcutsrc – jetzt den Rechner neu starten (ein laufendes "
+              "kglobalaccel kann die Einträge sonst wieder überschreiben)")
 
 
 # --- Schritt «Dienste» (F1.7; Plan 7.2 Schritt 7; 0.8 Nr. 120, 151 (1), 152 (3), (6), (7), 153 (2)) -------------------
@@ -2284,8 +2386,8 @@ def umschalten_jetzt():
             # Zeitüberschreitung läuft der Start im Dienst-Manager weiter – den möglichen Stand und den Ausweg nennen
             print("systemctl --user start alpe.service scheiterte oder brauchte zu lange (Rückgabewert %d). dms.service ist "
                   "womöglich schon angehalten; bei einer Zeitüberschreitung läuft der Start im Dienst-Manager weiter. "
-                  "Nachsehen: systemctl --user status alpe.service – zurück zur Shell von 1.0: systemctl --user start "
-                  "dms.service, oder ganz zurück: alpe umzug --zurueck" % rc)
+                  "Nachsehen: systemctl --user status alpe.service – zurück zu Alpe 1.0: alpe umzug --zurueck (ein "
+                  "blosses «start dms.service» liefe ohne die Drop-ins von 1.0)" % rc)
             return 1
     print("Umgeschaltet: alpe.service läuft, dms.service ist angehalten.")
     return 0
