@@ -2432,6 +2432,23 @@ try:
           "F1.6 (KDE): Rückweg – Befehle zurück auf 1.0, die gemerkten Tasten der 9 Aktionen zurück in kglobalshortcutsrc; "
           "Baum wie vorher (bis auf Inode und Zeit der zurückgeschriebenen Datei und die bleibende *.vor-alpe-1.1)",
           zr.stdout + str(aufrufe) + str(nach_rueckweg(st0, heim)))
+    check("Die Shell von 1.1 hatte" not in zr.stdout, "F1.6b: ohne Vermerk der Shell nennt der Rückweg keine Tasten von 1.1")
+    # F1.6b (B3, bis zum Entscheid (a)): hat die Shell Tasten gesetzt, nennt der Rückweg sie und den Ausweg
+    heim, sich = baum("kde")
+    lauf(heim, "KDE")
+    pfad = os.path.join(heim, ".config/alpe/umzug-1.1/protokoll.json")
+    p = json.load(open(pfad, encoding="utf-8"))
+    p["schritte"]["kuerzel"]["shell"] = {"zeit": "2026-12-01T03:00:00", "abgemeldet": [], "genannt": [],
+                                        "gesetzt": {"alpe-dash": ["Meta+D", "Meta+Shift+D"], "alpe-notepad": []}}
+    with open(pfad, "w", encoding="utf-8") as handle:                 # wie der Vermerk der Shell (alpe-kwin.py)
+        json.dump(p, handle, ensure_ascii=False, indent=2)
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(zr.returncode == 0 and "Die Shell von 1.1 hatte diese Tasten gesetzt" in zr.stdout
+          and "alpe-dash (Meta+D und Meta+Shift+D)" in zr.stdout and "alpe-notepad" not in zr.stdout
+          and "Frage B3 zu F1.6b offen" in zr.stdout,
+          "F1.6b: Rückweg nennt die von der Shell gesetzten Tasten von 1.1 und den Ausweg (B3 geparkt, bis dahin (a))",
+          zr.stdout[-800:])
+    shutil.rmtree(heim, ignore_errors=True)
 
     # Abmelden scheitert (läuft KWin nicht?) → Schritt angehalten, fortsetzbar; Hyprland: nichts unter KDE-Namen
     heim, sich = baum("kde")

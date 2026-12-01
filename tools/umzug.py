@@ -2077,6 +2077,15 @@ def kuerzel_zurueck(ctx):
         # (ohne die abgemeldeten dms-*) – darum jetzt neu starten (gefolgert, für die echten Tests in der KDE-VM)
         print("    Tasten der Aktionen von 1.0 zurück in kglobalshortcutsrc – jetzt den Rechner neu starten (ein laufendes "
               "kglobalaccel kann die Einträge sonst wieder überschreiben)")
+    # F1.6b: hat die Shell von 1.1 die gemerkten Tasten auf ihre alpe-*-Aktionen gesetzt, stehen sie weiter in
+    # kglobalaccel; es zählt auch inaktive Einträge und gäbe diese Tasten den Aktionen von 1.0 womöglich nicht (gefolgert).
+    # Bis zum Entscheid (Frage B3 zu F1.6b) nennt der Rückweg sie nur.
+    shell = ctx["protokoll"]["schritte"].get("kuerzel", {}).get("shell") or {}
+    belegt = ["%s (%s)" % (z, " und ".join(t)) for z, t in sorted((shell.get("gesetzt") or {}).items()) if t]
+    if belegt:
+        print("    Die Shell von 1.1 hatte diese Tasten gesetzt; sie bleiben bei Alpe 1.1 eingetragen und können die gleichen "
+              "Tasten von 1.0 blockieren: %s – falls ein Kürzel von 1.0 fehlt: Systemeinstellungen → Kurzbefehle → KWin, "
+              "die Tasten der genannten Aktionen von Alpe 1.1 leeren (Frage B3 zu F1.6b offen)" % ", ".join(belegt))
 
 
 # --- Schritt «Dienste» (F1.7; Plan 7.2 Schritt 7; 0.8 Nr. 120, 151 (1), 152 (3), (6), (7), 153 (2)) -------------------

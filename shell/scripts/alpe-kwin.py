@@ -710,9 +710,26 @@ def qt_key(text):
             break
     if rest in QT_KEYS:
         return mods | QT_KEYS[rest]
-    if len(rest) == 1 and rest.isprintable():
+    if len(rest) == 1 and rest.isprintable() and len(rest.upper()) == 1:     # U+00DF wird gross zu zwei Zeichen: unbekannt
         return mods | ord(rest.upper())
     return None
+
+
+_abbruch_zaehler = 0
+
+
+def _abbruch(wo):
+    """Testhaken wie abbruchstelle in tools/umzug.py: mit ALPE_KWIN_ABBRUCH=N endet der Prozess an der N-ten Stelle hart –
+    nur mit ALPE_UMZUG_NUR_TEMP und einer Konfiguration unter dem Temp-Ordner."""
+    global _abbruch_zaehler
+    _abbruch_zaehler += 1
+    ziel = os.environ.get("ALPE_KWIN_ABBRUCH", "")
+    temp = os.path.realpath(os.environ.get("TMPDIR") or "/tmp")
+    if (ziel.isdigit() and int(ziel) == _abbruch_zaehler and os.environ.get("ALPE_UMZUG_NUR_TEMP")
+            and os.path.realpath(CONFIG).startswith(temp + os.sep)):
+        print(json.dumps({"ok": False, "abbruch": _abbruch_zaehler, "wo": wo}, ensure_ascii=False))
+        sys.stdout.flush()
+        os._exit(99)
 
 
 def _cgroup():
@@ -738,9 +755,13 @@ def _juengstes_protokoll():
 
 
 def _schreibe_protokoll(ordner, protokoll):
-    """Wie schreibe_protokoll in tools/umzug.py: Temp-Datei im selben Ordner (0600), fsync, Umbenennen."""
+    """Wie schreibe_protokoll in tools/umzug.py: Temp-Datei im selben Ordner (0600), fsync, Umbenennen. Unter der Sperre
+    sind Temp-Dateien des Protokolls (protokoll.json.<pid>.neu) Reste eines Abbruchs: vorher entfernt."""
     protokoll["geaendert"] = time.strftime("%Y-%m-%dT%H:%M:%S")
     ziel = os.path.join(ordner, "protokoll.json")
+    for name in os.listdir(ordner):
+        if re.fullmatch(r"protokoll\.json\.\d+\.neu", name) and os.path.isfile(os.path.join(ordner, name)):
+            os.remove(os.path.join(ordner, name))
     temp = "%s.%d.neu" % (ziel, os.getpid())
     fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
@@ -748,6 +769,7 @@ def _schreibe_protokoll(ordner, protokoll):
         os.fsync(fd)
     finally:
         os.close(fd)
+    _abbruch("vor dem Umbenennen des Protokolls")
     os.replace(temp, ziel)
     dfd = os.open(ordner, os.O_RDONLY)
     try:
@@ -767,8 +789,11 @@ def _kwin_aktionen():
 
 
 def _halter(code):
-    """(Komponente, Aktion) aller Aktionen, die die Taste CODE halten (globalShortcutsByKey, Equal); None ohne Antwort."""
-    out = busctl("call", "org.kde.kglobalaccel", "/kglobalaccel", "org.kde.KGlobalAccel", "globalShortcutsByKey", "(ai)i",
+    """(Komponente, Aktion) aller Aktionen, die die Taste CODE halten; None ohne Antwort. globalShortcutsByKey(QKeySequence
+    key, KGlobalAccel::MatchType type): Signatur «(ai)(i)» – MatchType wird als Struktur übertragen (org.kde.KGlobalAccel.xml,
+    kglobalaccel.cpp) –, Typ 0 = Equal; Rückgabe a(ssssssaiai), Feld 0 Aktion, Feld 2 Komponente. Zählt auch inaktive
+    Einträge (isShortcutKeyAvailable/getShortcutsByKey in kglobalacceld)."""
+    out = busctl("call", "org.kde.kglobalaccel", "/kglobalaccel", "org.kde.KGlobalAccel", "globalShortcutsByKey", "(ai)(i)",
                  "4", str(code), "0", "0", "0", "0", json_out=True)
     try:
         rows = out["data"][0]
@@ -804,38 +829,80 @@ def kuerzel_uebernehmen():
         aktionen = _kwin_aktionen()
         if aktionen is None or any(t.get("ziel") not in aktionen for t in tasten.values()):
             return {"ok": False, "skip": "Aktionen von Alpe noch nicht angemeldet – beim nächsten Start"}
-        abgemeldet, gesetzt, genannt = [], {}, []
-        # die Kennungen von 1.0 stehen im Protokoll: nur die gemerkten abmelden, nie andere
+        abgemeldet, gesetzt, genannt, fehler = [], {}, [], []
+        # die Kennungen von 1.0 stehen im Protokoll: nur die gemerkten abmelden, nie andere; als abgemeldet gilt nur, was
+        # kglobalaccel bestätigt (sonst hielte die alte Aktion ihre Taste weiter)
         for alt in sorted(tasten):
             if alt in aktionen:
-                busctl("call", "org.kde.kglobalaccel", "/kglobalaccel", "org.kde.KGlobalAccel", "unregister", "ss", "kwin", alt)
-                abgemeldet.append(alt)
+                if busctl("call", "org.kde.kglobalaccel", "/kglobalaccel", "org.kde.KGlobalAccel", "unregister", "ss", "kwin", alt):
+                    abgemeldet.append(alt)
+                else:
+                    fehler.append("%s liess sich nicht abmelden" % alt)
+                _abbruch("nach dem Abmelden von %s" % alt)
+        weg = {("kwin", alt) for alt in abgemeldet}
+        # gewünschte Tasten je Ziel als Qt-Codes; unbekannte werden genannt
+        wunsch = {}
         for alt in sorted(tasten):
-            ziel, liste = tasten[alt]["ziel"], tasten[alt].get("tasten") or []
-            codes = []
+            ziel, liste, codes = tasten[alt]["ziel"], tasten[alt].get("tasten") or [], []
             for text in liste:
                 code = qt_key(text)
-                halter = None if code is None else _halter(code)
-                fremd = [h for h in (halter or []) if h != ("kwin", ziel) and h[1] not in abgemeldet]
                 if code is None:
                     genannt.append("%s: Taste «%s» nicht erkannt – nicht gesetzt" % (ziel, text))
-                elif halter is None:
-                    genannt.append("%s: Taste «%s» nicht prüfbar (kglobalaccel) – nicht gesetzt" % (ziel, text))
-                elif fremd:
-                    genannt.append("%s: Taste «%s» hält schon %s – nicht gesetzt" % (ziel, text, "/".join(fremd[0])))
+                elif code not in [c for c, _t in codes]:
+                    codes.append((code, text))
+            wunsch[ziel] = (liste, codes)
+        halter = {}
+        for _liste, codes in wunsch.values():
+            for code, _text in codes:
+                if code not in halter:
+                    halter[code] = _halter(code)
+        # Frei ist eine Taste, die niemand hält ausser dem Ziel selbst, einer eben abgemeldeten Aktion von 1.0 oder einem
+        # anderen Ziel, das eine neue Liste ohne diese Taste bekommt (Tausch zweier Tasten; Prüfer zu F1.6b, Befund 3).
+        # Welche Ziele eine neue Liste bekommen, hängt davon ab, welche Tasten frei sind: von «alle» aus verkleinert, bis
+        # es sich nicht mehr ändert – unabhängig von der Reihenfolge.
+        neu = set(wunsch)
+        while True:
+            frei = {}
+            for ziel, (_liste, codes) in wunsch.items():
+                frei[ziel] = [(c, t) for c, t in codes if halter[c] is not None and not [
+                    h for h in halter[c] if h != ("kwin", ziel) and h not in weg
+                    and not (h[0] == "kwin" and h[1] in neu and c not in [x for x, _y in wunsch[h[1]][1]])]]
+            neu2 = {z for z, (liste, _codes) in wunsch.items() if not liste or frei[z]}
+            if neu2 == neu:
+                break
+            neu = neu2
+        vergeben = set()
+        for ziel in sorted(wunsch):
+            liste, codes = wunsch[ziel]
+            setzen = []
+            for code, text in codes:
+                if halter[code] is None:
+                    fehler.append("%s: Taste «%s» nicht prüfbar (kglobalaccel)" % (ziel, text))
+                elif (code, text) not in frei[ziel] or code in vergeben:
+                    andere = [h for h in halter[code] if h != ("kwin", ziel)] or [("?", "?")]
+                    genannt.append("%s: Taste «%s» hält schon %s – nicht gesetzt" % (ziel, text, "/".join(andere[0])))
                 else:
-                    codes.append(code)
-            if liste and not codes:
-                continue                                  # keine der gemerkten Tasten frei: die Vorgabe bleibt
+                    setzen.append((code, text))
+            if liste and not setzen:
+                continue                                  # keine der gemerkten Tasten frei: die Vorgabe von 1.1 bleibt
+            if not liste:
+                genannt.append("%s: in 1.0 ohne Taste – auch hier keine (Vorgabe von 1.1 entfernt)" % ziel)
             name, komponente = aktionen[ziel]
-            if set_keys("kwin", ziel, komponente, name, codes):
-                gesetzt[ziel] = [t for t in liste if qt_key(t) in codes]
+            if set_keys("kwin", ziel, komponente, name, [c for c, _t in setzen]):
+                gesetzt[ziel] = [t for _c, t in setzen]
+                vergeben.update(c for c, _t in setzen)
             else:
-                genannt.append("%s: setForeignShortcutKeys scheiterte" % ziel)
-        eintrag["shell"] = {"zeit": time.strftime("%Y-%m-%dT%H:%M:%S"), "abgemeldet": abgemeldet,
-                            "gesetzt": gesetzt, "genannt": genannt}
+                fehler.append("%s: setForeignShortcutKeys scheiterte" % ziel)
+            _abbruch("nach dem Setzen von %s" % ziel)
+        ergebnis = {"abgemeldet": abgemeldet, "gesetzt": gesetzt, "genannt": genannt}
+        if fehler:
+            # Prüfer zu F1.6b, Befund 2: kein Vermerk, solange etwas an kglobalaccel scheiterte – beim nächsten Start
+            # wird wiederholt (Abmelden und Setzen sind wiederholbar)
+            return dict(ergebnis, ok=False, fehler=fehler)
+        eintrag["shell"] = dict(ergebnis, zeit=time.strftime("%Y-%m-%dT%H:%M:%S"))
+        _abbruch("vor dem Vermerk")
         _schreibe_protokoll(ordner, protokoll)
-        return {"ok": True, "abgemeldet": abgemeldet, "gesetzt": gesetzt, "genannt": genannt}
+        return dict(ergebnis, ok=True)
     finally:
         os.close(fd)
 

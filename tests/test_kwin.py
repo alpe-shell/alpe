@@ -318,14 +318,32 @@ with open(bc2, "w") as f:
         z = json.load(open({zustand!r}))
         i = a.index("call")
         m = a[i + 4]
+        def sichern():
+            json.dump(z, open({zustand!r}, "w"))
+        # wie kglobalaccel: Signaturen nach org.kde.KGlobalAccel.xml; eine andere Signatur scheitert (UnknownMethod)
         if m == "allShortcutInfos" and a[i + 2] == "/component/kwin":
             rows = [[n, "Name " + n, "kwin", "KWin", "default", "", [], []] for n in z["aktionen"]]
-            print(json.dumps({{"type": "a(ssssssa(ai)a(ai))", "data": [rows]}}))
+            print(json.dumps({{"type": "a(ssssssaiai)", "data": [rows]}}))
         elif m == "globalShortcutsByKey":
-            if z.get("bykey_stumm"):
+            if z.get("bykey_stumm") or a[i + 5] != "(ai)(i)" or a[i + 6:] != ["4", a[i + 7], "0", "0", "0", "0"]:
                 sys.exit(1)
             rows = [[h[1], h[1], h[0], h[0], "default", "", [], []] for h in z["halter"].get(a[i + 7], [])]
-            print(json.dumps({{"type": "a(ssssssa(ai)a(ai))", "data": [rows]}}))
+            print(json.dumps({{"type": "a(ssssssaiai)", "data": [rows]}}))
+        elif m == "unregister":
+            if a[i + 7] in z.get("unregister_scheitert", []):
+                sys.exit(1)
+            z["aktionen"] = [n for n in z["aktionen"] if n != a[i + 7]]
+            z["halter"] = {{k: [h for h in v if h != [a[i + 6], a[i + 7]]] for k, v in z["halter"].items()}}
+            sichern()
+        elif m == "setForeignShortcutKeys":
+            if a[i + 8] in z.get("setzen_scheitert", []):
+                sys.exit(1)
+            ziel = [a[i + 7], a[i + 8]]
+            codes = [a[i + 12 + 5 * n + 1] for n in range(int(a[i + 11]))]
+            z["halter"] = {{k: [h for h in v if h != ziel] for k, v in z["halter"].items()}}
+            for c in codes:
+                z["halter"].setdefault(c, []).append(ziel)
+            sichern()
         '''))
 os.chmod(bc2, 0o755)
 cg_alpe = os.path.join(tmp, "cgroup-alpe")
@@ -354,16 +372,20 @@ def protokoll_neu(status="fertig", tasten=None):
         open(os.path.join(umzug, "sperre"), "w").close()
 
 
-def kglobalaccel(aktionen=None, halter=None, stumm=False):
+def kglobalaccel(aktionen=None, halter=None, stumm=False, **weiter):
     with open(zustand, "w") as f:
-        json.dump({"aktionen": aktionen if aktionen is not None else ZIELE + ["dms-dash", "Foo"],
-                   "halter": halter if halter is not None else {
-                       str(META | ord("X")): [["kwin", "Foo"]], str(META | ord("D")): [["kwin", "dms-dash"]],
-                       str(META | 0x20): [["kwin", "alpe-launcher"]]}, "bykey_stumm": stumm}, f)
+        json.dump(dict({"aktionen": aktionen if aktionen is not None else ZIELE + ["dms-dash", "Foo"],
+                        "halter": halter if halter is not None else {
+                            str(META | ord("X")): [["kwin", "Foo"]], str(META | ord("D")): [["kwin", "dms-dash"]],
+                            str(META | 0x20): [["kwin", "alpe-launcher"]]}, "bykey_stumm": stumm}, **weiter), f)
 
 
-def uebernehmen(cgroup=cg_alpe):
-    e = dict(env, XDG_CONFIG_HOME=cfg2, ALPE_BUSCTL=bc2, ALPE_CGROUP=cgroup)
+def halter_jetzt():
+    return json.load(open(zustand))["halter"]
+
+
+def uebernehmen(cgroup=cg_alpe, extra=None):
+    e = dict(env, XDG_CONFIG_HOME=cfg2, ALPE_BUSCTL=bc2, ALPE_CGROUP=cgroup, **(extra or {}))
     open(log, "w").close()
     out = subprocess.run([sys.executable, "-I", SCRIPT, "kuerzel-uebernehmen"], env=e, capture_output=True, text=True)
     try:
@@ -405,9 +427,16 @@ check(r.get("skip", "").startswith("der Umzug läuft gerade") and calls == "" an
       "F1.6b: hält der Umzug die Sperre, wird nichts gesetzt und nichts vermerkt")
 kglobalaccel(stumm=True)
 r, calls, rc = uebernehmen()
-check(r.get("ok") and not r.get("gesetzt", {}).get("alpe-dash")
-      and "alpe-dash: Taste «Meta+D» nicht prüfbar" in " ".join(r.get("genannt", [])),
-      "F1.6b: antwortet kglobalaccel nicht auf globalShortcutsByKey, wird keine Taste gesetzt (nie doppelt) " + str(r))
+check(r.get("ok") is False and not r.get("gesetzt", {}).get("alpe-dash") and vermerk() is None
+      and "alpe-dash: Taste «Meta+D» nicht prüfbar (kglobalaccel)" in r.get("fehler", []),
+      "F1.6b: antwortet kglobalaccel nicht auf globalShortcutsByKey, wird keine Taste gesetzt (nie doppelt) und nichts "
+      "vermerkt – beim nächsten Start wiederholt (Befund 2) " + str(r))
+kglobalaccel()
+r, calls, rc = uebernehmen()
+check(r.get("ok") is True and (vermerk() or {}).get("gesetzt", {}).get("alpe-dash") == ["Meta+D", "Meta+Shift+D"]
+      and " '(ai)(i)', '4', '%d', '0', '0', '0', '0']" % (META | ord("D")) in calls,
+      "F1.6b: globalShortcutsByKey mit der Signatur «(ai)(i)» (MatchType als Struktur); der nächste Start holt nach "
+      + str(r))
 protokoll_neu()
 kglobalaccel()
 r, calls, rc = uebernehmen()
@@ -443,13 +472,86 @@ check(v.get("gesetzt", {}).get("alpe-dash") == ["Meta+D", "Meta+Shift+D"] and v.
 r, calls, rc = uebernehmen()
 check(r.get("skip") == "schon übernommen" and "setForeignShortcutKeys" not in calls and "unregister" not in calls,
       "F1.6b: nur einmal – mit Vermerk tut ein weiterer Start nichts")
+
+
+def nie_doppelt():
+    return all(len(v) <= 1 for v in halter_jetzt().values())
+
+
+# Befund 3: Tausch zweier Tasten in 1.0 – unabhängig von der Reihenfolge übernommen
+for tausch in ({"dms-launcher": ["Meta+D"], "dms-dash": ["Meta+Space"]}, {"dms-dash": ["Meta+Space"], "dms-launcher": ["Meta+D"]}):
+    protokoll_neu(tasten=tausch)
+    kglobalaccel(halter={str(META | 0x20): [["kwin", "alpe-launcher"]], str(META | ord("D")): [["kwin", "alpe-dash"]]})
+    r, calls, rc = uebernehmen()
+    h = halter_jetzt()
+    check(r.get("ok") and r.get("gesetzt") == {"alpe-launcher": ["Meta+D"], "alpe-dash": ["Meta+Space"]} and not r.get("genannt")
+          and h.get(str(META | ord("D"))) == [["kwin", "alpe-launcher"]] and h.get(str(META | 0x20)) == [["kwin", "alpe-dash"]],
+          "F1.6b, Befund 3: Tausch zweier Tasten übernommen, keine doppelt (Reihenfolge im Protokoll: %s) " % list(tausch) + str(r))
+# Befund 4: scheitert unregister, hält die alte Aktion ihre Taste – sie wird nicht zusätzlich vergeben, kein Vermerk
+protokoll_neu()
+kglobalaccel(unregister_scheitert=["dms-dash"])
+r, calls, rc = uebernehmen()
+check(r.get("ok") is False and "dms-dash liess sich nicht abmelden" in r.get("fehler", []) and vermerk() is None
+      and r.get("gesetzt", {}).get("alpe-dash") == ["Meta+Shift+D"] and nie_doppelt()
+      and "alpe-dash: Taste «Meta+D» hält schon kwin/dms-dash – nicht gesetzt" in r.get("genannt", []),
+      "F1.6b, Befund 4: unregister scheitert → Meta+D bleibt bei der alten Aktion, nicht doppelt, kein Vermerk " + str(r))
+# setForeignShortcutKeys scheitert → kein Vermerk; der nächste Start holt es nach
+protokoll_neu()
+kglobalaccel(setzen_scheitert=["alpe-settings"])
+r, calls, rc = uebernehmen()
+r2 = None
+if r.get("ok") is False and vermerk() is None:
+    z = json.load(open(zustand))
+    z["setzen_scheitert"] = []
+    json.dump(z, open(zustand, "w"))
+    r2, calls, rc = uebernehmen()
+check(r.get("ok") is False and "alpe-settings: setForeignShortcutKeys scheiterte" in r.get("fehler", [])
+      and r2 is not None and r2.get("ok") and (vermerk() or {}).get("gesetzt", {}).get("alpe-settings") == ["Meta+,"]
+      and nie_doppelt(),
+      "F1.6b, Befund 2: setForeignShortcutKeys scheitert → kein Vermerk, der nächste Start setzt und vermerkt " + str(r) + str(r2))
+# B1 (a): in 1.0 ohne Taste → auch die neue Aktion ohne Taste, genannt
+protokoll_neu(tasten={"dms-notepad": []})
+kglobalaccel()
+r, calls, rc = uebernehmen()
+check(r.get("ok") and r.get("gesetzt") == {"alpe-notepad": []}
+      and "alpe-notepad: in 1.0 ohne Taste – auch hier keine (Vorgabe von 1.1 entfernt)" in r.get("genannt", [])
+      and "'alpe-notepad', 'KWin', 'Name alpe-notepad', '0']" in calls,
+      "F1.6b, B1 (a): leere gemerkte Liste wird gesetzt und genannt " + str(r))
+# Punkt 2.2: Abbruch an jeder Stelle, dann Fortsetzen beim nächsten Start
+stellen = 0
+for n in range(1, 60):
+    protokoll_neu()
+    kglobalaccel()
+    r, calls, rc = uebernehmen(extra={"ALPE_KWIN_ABBRUCH": str(n), "ALPE_UMZUG_NUR_TEMP": "1"})
+    if rc == 0:
+        break
+    stellen += 1
+    r2, calls, rc2 = uebernehmen()
+    v = vermerk() or {}
+    check(rc == 99 and rc2 == 0 and r2.get("ok") and v.get("gesetzt", {}).get("alpe-dash") == ["Meta+D", "Meta+Shift+D"]
+          and nie_doppelt() and not [x for x in os.listdir(umzug) if x.endswith(".neu")]
+          and oct(os.stat(os.path.join(umzug, "protokoll.json")).st_mode & 0o777) == "0o600",
+          "F1.6b: Abbruch an Stelle %d (%s), dann nächster Start: fortgesetzt, Vermerk, nie doppelt, keine Temp-Reste"
+          % (n, r.get("wo")) + str(r2))
+# 1× nach dem Abmelden, 4× nach dem Setzen (dash, launcher, notepad, settings), vor dem Vermerk, vor dem Umbenennen
+check(stellen == 7, "F1.6b: Abbruchstellen erzwungen: %d (erwartet 7)" % stellen)
+protokoll_neu()
+kglobalaccel()
+r, calls, rc = uebernehmen(extra={"ALPE_KWIN_ABBRUCH": "1"})
+check(rc == 0, "F1.6b: der Abbruchhaken wirkt nur mit ALPE_UMZUG_NUR_TEMP")
 import importlib.util
 spec = importlib.util.spec_from_file_location("alpe_kwin", SCRIPT)
 modul = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(modul)
 proben = {"Meta++": META | 0x2b, "Print": 0x01000009, "Ctrl+Alt+F12": 0x0C000000 | 0x0100003B, "Meta+ä": META | 0xC4,
-          "Meta+Shift+Return": META | SHIFT | 0x01000004, "Meta+Foo": None, "Meta+": None}
-qt_key = getattr(modul, "qt_key", lambda k: "fehlt")
+          "Meta+Shift+Return": META | SHIFT | 0x01000004, "Meta+Foo": None, "Meta+": None, "Meta+" + chr(0xDF): None}   # Sz-Ligatur: gross zwei Zeichen
+def qt_key(k):
+    try:
+        return getattr(modul, "qt_key", lambda _k: "fehlt")(k)
+    except Exception as fehler:                       # ein Absturz zählt als Fehler (Befund 6: Sz-Ligatur)
+        return "Absturz: %r" % fehler
+
+
 check({k: qt_key(k) for k in proben} == proben,
       "F1.6b: Tastennamen von KDE → Qt-Tastencodes (Meta++, Print, F12, Umlaut, Return); unbekannte → None")
 # alpe-namen-ausnahme: umzug-ende
