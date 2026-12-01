@@ -52,6 +52,7 @@ Ordner-Verweises; dann nochmals «alpe umzug»), 99 erzwungener Abbruch (nur Tes
 import argparse
 import fcntl
 import fnmatch
+import glob
 import hashlib
 import json
 import os
@@ -249,6 +250,9 @@ def rueckweg_verweise(protokoll):
                  if os.path.basename(e["ziel"]) == "windowrules.lua"}             # Rückweg der Regeln nach hypr/dms/
         if hp.get("alpe_conf"):
             wege.add(os.path.dirname(HYPR_ALPE_CONF))
+    ep = protokoll.get("schritte", {}).get("einbindungen", {}).get("plan") or {}   # F1.9a
+    if ep:
+        wege |= set(_einbindungen_wege(ep))
     return sorted({v for v in (verweis_auf_weg(w) for w in wege) if v})
 
 
@@ -2675,6 +2679,248 @@ def hyprland_zurueck(ctx):
         print("    ~/%s aus dem Archiv zurück" % rel(HYPR_ALPE_CONF))
 
 
+# --- Schritt «Einbindungen» (F1.9a: Verweise auf Ausgabedateien; Plan 7.6; 0.8 Nr. 48, 50, 59) ------------------------
+# Je Programm wird die Einbindung auf den neuen Namen umgestellt – nur, wo die alte steht (Muster je Zeile), je Datei mit
+# *.vor-alpe-1.1 (wenn es sie nicht gibt). Die Dateien unter den alten Namen bleiben (Nr. 59). Fehlt die neue
+# Ausgabedatei noch (Alpe 1.1 hat noch keine Farben geschrieben), legt der Umzug sie vorher als Kopie der alten an, damit
+# die Einbindung sofort trägt (eigene Wahl; 1.1 überschreibt sie beim nächsten Farbwechsel). Rückweg im aktuellen Stand.
+
+# (Programm, Dateien relativ zu HOME (Muster), Zeilenfilter oder None, Paare alt → neu, Ausgabedateien (alt, neu))
+EINBINDUNGEN = (
+    ("GTK 3", (".config/gtk-3.0/gtk.css",), r'@import', (("dank-colors.css", "alpe-colors.css"),),
+     ((".config/gtk-3.0/dank-colors.css", ".config/gtk-3.0/alpe-colors.css"),)),
+    ("GTK 4", (".config/gtk-4.0/gtk.css",), r'@import', (("dank-colors.css", "alpe-colors.css"),),
+     ((".config/gtk-4.0/dank-colors.css", ".config/gtk-4.0/alpe-colors.css"),)),
+    ("kitty", (".config/kitty/*.conf",), r'^\s*(?:glob)?include\s',
+     (("dank-theme.conf", "alpe-theme.conf"), ("dank-tabs.conf", "alpe-tabs.conf")),
+     ((".config/kitty/dank-theme.conf", ".config/kitty/alpe-theme.conf"),
+      (".config/kitty/dank-tabs.conf", ".config/kitty/alpe-tabs.conf"))),
+    ("Alacritty", (".config/alacritty/alacritty.toml",), None, (("dank-theme.toml", "alpe-theme.toml"),),
+     ((".config/alacritty/dank-theme.toml", ".config/alacritty/alpe-theme.toml"),)),
+    ("foot", (".config/foot/foot.ini",), r'^\s*include\s*=', (("dank-colors.ini", "alpe-colors.ini"),),
+     ((".config/foot/dank-colors.ini", ".config/foot/alpe-colors.ini"),)),
+    ("Ghostty", (".config/ghostty/config",), r'^\s*theme\s*=', (("dankcolors", "alpecolors"),),
+     ((".config/ghostty/themes/dankcolors", ".config/ghostty/themes/alpecolors"),)),
+    ("WezTerm", (".config/wezterm/wezterm.lua", ".wezterm.lua"), r'color_scheme', (("dank-theme", "alpe-theme"),),
+     ((".config/wezterm/colors/dank-theme.toml", ".config/wezterm/colors/alpe-theme.toml"),)),
+    ("Equibop", (".config/equibop/settings/settings.json",), None, (("dank-discord.css", "alpe-discord.css"),),
+     ((".config/equibop/themes/dank-discord.css", ".config/equibop/themes/alpe-discord.css"),)),
+    ("Vesktop", (".config/vesktop/settings/settings.json",), None, (("dank-discord.css", "alpe-discord.css"),),
+     ((".config/vesktop/themes/dank-discord.css", ".config/vesktop/themes/alpe-discord.css"),)),
+    ("Vencord", (".config/Vencord/settings/settings.json",), None, (("dank-discord.css", "alpe-discord.css"),),
+     ((".config/Vencord/themes/dank-discord.css", ".config/Vencord/themes/alpe-discord.css"),)),
+    ("Standardprogramme", (".config/mimeapps.list",), None, (("dms-open.desktop", "alpe-open.desktop"),), ()),
+)
+
+
+def _token(alt):
+    return re.compile(r'(?<![\w.\-])%s(?![\w\-])' % re.escape(alt))
+
+
+def einbindung_zeile_neu(zeile, filt, paare):
+    """Eine Zeile mit der alten Einbindung → neue (nur Zeilen, die zum Filter passen; Kommentare bleiben)."""
+    if zeile.lstrip().startswith(("#", ";", "--", "//")) or (filt and not re.search(filt, zeile)):
+        return zeile
+    for alt, neu in paare:
+        zeile = _token(alt).sub(neu, zeile)
+    return zeile
+
+
+def _alpe_open_da():
+    """Liefert das Paket alpe-open.desktop (Plan 6.1)? Gesucht wie von xdg: ~/.local/share/applications, XDG_DATA_DIRS."""
+    orte = [os.path.join(DATEN, "applications")] + [os.path.join(d, "applications") for d in
+                                                     (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":") if d]
+    return any(os.path.isfile(os.path.join(o, "alpe-open.desktop")) for o in orte)
+
+
+def einbindungen_befund():
+    """Nur lesend: je Datei die Ersetzungen, die nötigen neuen Ausgabedateien (als Kopie der alten), GTK-Verweise und
+    Hinweise."""
+    dateien, neue, links, hinweise = [], [], [], []
+    geplant_neu = set()
+    for programm, muster, filt, paare, ausgaben in EINBINDUNGEN:
+        pfade = sorted({p for m in muster for p in glob.glob(os.path.join(glob.escape(HOME), m))})
+        for p in pfade:
+            if ist_geschuetzt(p) or not (os.path.isfile(p) or os.path.islink(p)):
+                continue
+            if os.path.islink(p) and programm.startswith("GTK") and os.path.basename(os.readlink(p)) == paare[0][0]:
+                # gtk.css als Verweis auf die Farbdatei (Plan 7.6)
+                ziel = os.path.join(os.path.dirname(os.readlink(p)), paare[0][1])
+                links.append({"datei": rel(p), "vorher": os.readlink(p), "nachher": ziel, "status": "geplant"})
+                _einbindung_neue(ausgaben, neue, geplant_neu, hinweise)
+                continue
+            if not os.path.exists(p):
+                continue
+            with open(p, "rb") as handle:
+                zeilen = _hypr_zeilen(handle.read())
+            if zeilen is None:
+                continue
+            ersetzungen = []
+            for z in zeilen:
+                n = einbindung_zeile_neu(z, filt, paare)
+                if n != z and [z, n] not in ersetzungen:
+                    ersetzungen.append([z, n])
+            if not ersetzungen:
+                continue
+            if programm == "Standardprogramme" and not _alpe_open_da():
+                hinweise.append("~/%s: alpe-open.desktop nicht gefunden – bleibt (Paket alpe-shell, Plan 6.1)" % rel(p))
+                continue
+            if os.path.islink(p):
+                hinweise.append("~/%s ist ein Verweis (auf %s) – nicht umgeschrieben; von Hand: %s"
+                                % (rel(p), os.readlink(p), "; ".join("«%s» → «%s»" % (a.strip(), n.strip())
+                                                                     for a, n in ersetzungen)))
+                continue
+            _einbindung_neue(ausgaben, neue, geplant_neu, hinweise)
+            dateien.append({"programm": programm, "datei": rel(p), "ersetzungen": ersetzungen, "status": "geplant"})
+    return {"dateien": dateien, "neue": neue, "links": links, "hinweise": hinweise}
+
+
+def _einbindung_neue(ausgaben, neue, geplant_neu, hinweise):
+    for alt, neu in ausgaben:
+        a, n = os.path.join(HOME, alt), os.path.join(HOME, neu)
+        if neu in geplant_neu or os.path.lexists(n):
+            continue
+        geplant_neu.add(neu)
+        if os.path.isfile(a):
+            with open(a, "rb") as handle:
+                daten = handle.read()
+            neue.append({"quelle": alt, "ziel": neu, "sha256": hashlib.sha256(daten).hexdigest(), "status": "geplant"})
+        else:
+            hinweise.append("~/%s fehlt, ~/%s auch – Alpe 1.1 schreibt sie beim nächsten Farbwechsel" % (neu, alt))
+
+
+def _einbindungen_wege(bf):
+    return sorted({os.path.dirname(os.path.join(HOME, d["datei"])) for d in bf["dateien"] + bf["links"]}
+                  | {os.path.dirname(os.path.join(HOME, e["ziel"])) for e in bf["neue"]})
+
+
+def einbindungen_probe(ctx):
+    bf = einbindungen_befund()
+    zeilen = ["wartet – " + verweis_meldung(v) for v in sorted({v for v in map(verweis_auf_weg, _einbindungen_wege(bf)) if v})]
+    for e in bf["neue"]:
+        zeilen.append("~/%s fehlt – als Kopie von ~/%s angelegt (Alpe 1.1 überschreibt sie)" % (e["ziel"], e["quelle"]))
+    for d in bf["dateien"]:
+        for a, n in d["ersetzungen"]:
+            zeilen.append("%s, ~/%s: «%s» → «%s» (Sicherung *.vor-alpe-1.1)" % (d["programm"], d["datei"], a.strip(), n.strip()))
+    for l in bf["links"]:
+        zeilen.append("~/%s: Verweis %s → %s" % (l["datei"], l["vorher"], l["nachher"]))
+    zeilen += ["Hinweis: %s" % h for h in bf["hinweise"]]
+    return zeilen or ["keine alten Einbindungen gefunden"]
+
+
+def einbindungen_aus(ctx):
+    """F1.9a: erst geplant ins Protokoll, dann ausgeführt (fortsetzbar): zuerst die neuen Ausgabedateien, dann die
+    Einbindungen – eine Einbindung zeigt nie auf eine fehlende Datei."""
+    protokoll, ordner = ctx["protokoll"], ctx["ordner"]
+    eintrag = protokoll["schritte"].setdefault("einbindungen", {})
+    plan = eintrag.get("plan")
+    if plan is None:
+        bf = einbindungen_befund()
+        verweise = sorted({v for v in map(verweis_auf_weg, _einbindungen_wege(bf)) if v})
+        if verweise:
+            raise SchrittWartet("wartet – " + "\n    ".join(verweis_meldung(v) for v in verweise), "Verweis")
+        plan = eintrag["plan"] = bf
+        schreibe_protokoll(ordner, protokoll)
+    for h in plan["hinweise"]:
+        print("    Hinweis: %s" % h)
+    for e in plan["neue"]:
+        if e["status"] != "geplant":
+            continue
+        q, z = os.path.join(HOME, e["quelle"]), os.path.join(HOME, e["ziel"])
+        if ist_geschuetzt(z):
+            raise SchrittFehler("Schutzliste: %s wird nicht geschrieben" % zeige(z))
+        with open(q, "rb") as handle:
+            daten = handle.read()
+        if not _hypr_neu_anlegen(q, z, daten) and not _einbindung_gleich(z, e):
+            raise SchrittFehler("%s entstand zwischen Planen und Kopieren – nicht überschrieben" % zeige(z))
+        e["status"] = "fertig"
+        schreibe_protokoll(ordner, protokoll)
+        print("    ~/%s als Kopie von ~/%s angelegt" % (e["ziel"], e["quelle"]))
+    for d in plan["dateien"]:
+        if d["status"] != "geplant":
+            continue
+        p = os.path.join(HOME, d["datei"])
+        with open(p, "rb") as handle:
+            alt = handle.read()
+        zeilen = _hypr_zeilen(alt) or []
+        neu = "\n".join(_ersetze_zeile(z, d["ersetzungen"]) for z in zeilen).encode("utf-8")
+        if zeilen and neu != alt:
+            if "sicherung" not in d:
+                d["sicherung"] = None if os.path.lexists(p + ".vor-alpe-1.1") else rel(p + ".vor-alpe-1.1")
+                schreibe_protokoll(ordner, protokoll)
+            if d["sicherung"]:
+                sicherung_anlegen(p, p + ".vor-alpe-1.1")
+            _ersetze_bytes(p, alt, neu)
+        d["status"] = "fertig"
+        schreibe_protokoll(ordner, protokoll)
+        for a, n in d["ersetzungen"]:
+            print("    %s, ~/%s: «%s» → «%s»" % (d["programm"], d["datei"], a.strip(), n.strip()))
+    for l in plan["links"]:
+        if l["status"] != "geplant":
+            continue
+        p = os.path.join(HOME, l["datei"])
+        if os.path.islink(p) and os.readlink(p) == l["vorher"]:
+            _verweis_ersetzen(p, l["nachher"])
+        l["status"] = "fertig"
+        schreibe_protokoll(ordner, protokoll)
+        print("    ~/%s: Verweis → %s" % (l["datei"], l["nachher"]))
+    return {"dateien": len(plan["dateien"]), "neue": len(plan["neue"]), "links": len(plan["links"])}
+
+
+def _einbindung_gleich(pfad, e):
+    return os.path.isfile(pfad) and not os.path.islink(pfad) and _sha256(pfad) == e["sha256"]
+
+
+def _verweis_ersetzen(pfad, ziel):
+    """Einen Verweis PFAD auf ZIEL umstellen: Temp-Verweis im selben Ordner, dann Umbenennen (atomar)."""
+    if ist_geschuetzt(pfad) or ist_geschuetzt(os.path.realpath(os.path.dirname(pfad))):
+        raise RuntimeError("Schutzliste: %s wird nicht geschrieben" % zeige(pfad))
+    _eigene_reste(pfad)
+    temp = "%s.%d.neu" % (pfad, os.getpid())
+    os.symlink(ziel, temp)
+    abbruchstelle("vor dem Umstellen des Verweises %s" % os.path.basename(pfad))
+    os.replace(temp, pfad)
+    ordner_sync(os.path.dirname(pfad))
+
+
+def einbindungen_zurueck(ctx):
+    """Rückweg im aktuellen Stand: Zeilen zurück (nur, solange sie genau so stehen), GTK-Verweise zurück (nur, solange sie
+    auf die neue Datei zeigen), dann die angelegten Kopien weg (nur unveränderte; eine von Alpe 1.1 inzwischen geschriebene
+    bleibt und wird genannt). Die *.vor-alpe-1.1 bleiben (7.7)."""
+    plan = ctx["protokoll"]["schritte"].get("einbindungen", {}).get("plan") or {}
+    for d in reversed(plan.get("dateien", [])):
+        p = os.path.join(HOME, d["datei"])
+        _eigene_reste(p)
+        if d.get("sicherung"):
+            sicherung_reste_entfernen(p + ".vor-alpe-1.1")
+        if not os.path.isfile(p) or os.path.islink(p):
+            continue
+        with open(p, "rb") as handle:
+            alt = handle.read()
+        zeilen = _hypr_zeilen(alt)
+        if zeilen is None:
+            continue
+        neu = "\n".join(_ersetze_zeile(z, [[n, a] for a, n in d["ersetzungen"]]) for z in zeilen).encode("utf-8")
+        if neu != alt:
+            _ersetze_bytes(p, alt, neu)
+            print("    %s, ~/%s: Einbindung wie vor dem Umzug" % (d["programm"], d["datei"]))
+    for l in reversed(plan.get("links", [])):
+        p = os.path.join(HOME, l["datei"])
+        _eigene_reste(p)
+        if os.path.islink(p) and os.readlink(p) == l["nachher"]:
+            _verweis_ersetzen(p, l["vorher"])
+    for e in reversed(plan.get("neue", [])):
+        z = os.path.join(HOME, e["ziel"])
+        _eigene_reste(z)
+        if os.path.lexists(z):
+            if _einbindung_gleich(z, e):
+                os.remove(z)
+                ordner_sync(os.path.dirname(z))
+                abbruchstelle("nach dem Entfernen von %s" % e["ziel"])
+            else:
+                print("    ~/%s inzwischen von Alpe 1.1 geschrieben – bleibt" % e["ziel"])
+
+
 # --- Schritt «Dienste» (F1.7; Plan 7.2 Schritt 7; 0.8 Nr. 120, 151 (1), 152 (3), (6), (7), 153 (2)) -------------------
 # Der Umzug ändert nur wants-Verweise und Drop-ins. Units startet oder stoppt er nur mit --jetzt, an einem Terminal und
 # nach Rückfrage (Auftrag vom 05.12.2026, 1.2); ohne --jetzt ruft er weder start noch stop noch daemon-reload auf.
@@ -3201,7 +3447,8 @@ SCHRITTE = (
     ("dateien", "Dateien", dateien_probe, dateien_aus, dateien_zurueck),
     ("sperre", "Sperrbildschirm und Standbild", sperre_probe, sperre_aus, sperre_zurueck),
     ("kuerzel", "Kürzel", kuerzel_probe, kuerzel_aus, kuerzel_zurueck),     # Plan 7.2 Schritt 6 (F1.6)
-    ("hyprland", "Hyprland", hyprland_probe, hyprland_aus, hyprland_zurueck),  # Plan 7.4 Schritte 1–4 (F1.8a)
+    ("hyprland", "Hyprland", hyprland_probe, hyprland_aus, hyprland_zurueck),  # Plan 7.4 Schritte 1–4, 6 (F1.8)
+    ("einbindungen", "Einbindungen", einbindungen_probe, einbindungen_aus, einbindungen_zurueck),  # Plan 7.6 (F1.9a)
     ("dienste", "Dienste", dienste_probe, dienste_aus, dienste_zurueck),     # Plan 7.2 Schritt 7 (F1.7)
 )
 

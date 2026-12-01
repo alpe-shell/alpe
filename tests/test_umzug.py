@@ -313,8 +313,8 @@ try:
     spec.loader.exec_module(werkzeug)
     attrappen_vorher = open(attrappen_protokoll, encoding="utf-8").read()
     wurzel = os.path.join(tmp, "wurzel")                       # Dateien des Pakets alpe-shell (Plan 7.2 Schritt 3)
-    for p in ("usr/bin/alpe", "usr/lib/systemd/user/alpe.service"):
-        baeume.datei(wurzel, p, "Attrappe des Pakets\n")
+    for p in ("usr/bin/alpe", "usr/lib/systemd/user/alpe.service", "usr/share/applications/alpe-open.desktop"):
+        baeume.datei(wurzel, p, "Attrappe des Pakets\n")                # alpe-open.desktop: Plan 6.1, F1.9a
     # F1.5: das Sperrpaket des Pakets (mit Marke, wie «make sperrpaket» es baut)
     baeume.datei(wurzel, "usr/share/plasma/shells/org.alpe.desktop/metadata.json", '{"KPlugin": {"Id": "org.alpe.desktop"}}\n')
     baeume.datei(wurzel, "usr/share/plasma/shells/org.alpe.desktop/alpe-sperrpaket", "")
@@ -447,6 +447,23 @@ try:
         if hp.get("alpe_conf_status") == "entfernt":
             weg_erlaubt += (".config/hypr/alpe.conf",)
             ordner.add(".config/hypr")
+        # F1.9a: Schritt «Einbindungen» laut Protokoll – umgeschriebene Dateien mit *.vor-alpe-1.1, neue Ausgabedateien als
+        # Kopie, umgestellte GTK-Verweise, die Zeiten ihrer Ordner
+        ep = juengstes(heim).get("schritte", {}).get("einbindungen", {}).get("plan") or {}
+        for dd in ep.get("dateien", []):
+            if dd.get("status") == "fertig":
+                geaendert_ok.add(dd["datei"])
+                ordner.add(os.path.dirname(dd["datei"]))
+                if dd.get("sicherung"):
+                    neu.add(dd["sicherung"])
+        for e in ep.get("neue", []):
+            if e.get("status") == "fertig":
+                neu.add(e["ziel"])
+                ordner.add(os.path.dirname(e["ziel"]))
+        for l in ep.get("links", []):
+            if l.get("status") == "fertig":
+                geaendert_ok.add(l["datei"])
+                ordner.add(os.path.dirname(l["datei"]))
         # F1.4: WirePlumber laut Protokoll – die alte Datei weg (umbenannt bzw. entfernt), die neue da, Zeit des Ordners
         wp = d.get("wireplumber") or {}
         if wp.get("fall") in ("nur_alt", "beide") and wp.get("status") == "fertig":
@@ -541,6 +558,21 @@ try:
                 erlaubt.add("geändert (Inode): .config/hypr/alpe.conf")
             if hp.get("kopien") or hp.get("umschreiben") or hp.get("alpe_conf"):
                 erlaubt.add("geändert (Änderungszeit): .config/hypr")
+        # F1.9a, gebunden an das Protokoll: zurückgeschriebene Dateien (neuer Inode, neue Zeit), ihre *.vor-alpe-1.1 bleiben,
+        # entfernte Kopien und zurückgestellte Verweise ändern die Zeiten ihrer Ordner
+        ep = juengstes(heim).get("schritte", {}).get("einbindungen", {}).get("plan") or {}
+        for dd in ep.get("dateien", []):
+            erlaubt |= {"geändert (%s): %s" % (a, dd["datei"]) for a in ("Änderungszeit, Inode", "Inode, Änderungszeit",
+                                                                          "Inode", "Änderungszeit")}
+            erlaubt.add("geändert (Änderungszeit): " + os.path.dirname(dd["datei"]))
+            if dd.get("sicherung"):
+                erlaubt.add("neu: " + dd["sicherung"])
+        for e in ep.get("neue", []):
+            erlaubt.add("geändert (Änderungszeit): " + os.path.dirname(e["ziel"]))
+        for l in ep.get("links", []):
+            erlaubt |= {"geändert (%s): %s" % (a, l["datei"]) for a in ("Änderungszeit, Inode", "Inode, Änderungszeit",
+                                                                         "Inode", "Änderungszeit")}
+            erlaubt.add("geändert (Änderungszeit): " + os.path.dirname(l["datei"]))
         sp = juengstes(heim).get("schritte", {}).get("sperre", {}).get("plan") or {}
         kopie_zurueck = ()
         if sp.get("kopie") == "ohne_marke" and sp.get("kopie_status") == "zurueckgenommen":
@@ -1003,10 +1035,10 @@ try:
 
     # aus_archiv: spielt Einträge zurück (Datei, Verweis) mit Rechten und mtime, nie über eine Sicherung
     heim, sich = baum("kde")
+    zurueck_namen = [".config/dms/settings.json", ".config/kitty/kitty.conf", ".local/bin/alpe"]
+    vorher_z = baeume.stand(heim, zurueck_namen)          # vor dem Umzug: seit F1.9a schreibt er kitty.conf um
     lauf(heim, "KDE")
     archiv = os.path.join(heim, U, "sicherung.tar.gz")
-    zurueck_namen = [".config/dms/settings.json", ".config/kitty/kitty.conf", ".local/bin/alpe"]
-    vorher_z = baeume.stand(heim, zurueck_namen)
     for n in zurueck_namen:
         os.remove(os.path.join(heim, n))
     code = ("import importlib.util, json, sys\n"
@@ -3203,6 +3235,161 @@ try:
           "F1.8b, P6: unter KDE gilt der Hinweis zum Einschalten (alpe kde ein), auch mit einer Hyprland-Datei im HOME",
           r.stdout[-800:])
     shutil.rmtree(heim, ignore_errors=True)
+
+    # ==== F1.9a: Einbindungen der Ausgabedateien (Plan 7.6; Nr. 48, 50, 59) ===========================================
+    te = werkzeug_code(baum("kde")[0], "for z, f, p in %r:\n    print(json.dumps(u.einbindung_zeile_neu(z, f, p)))\n" % [
+        ('@import url("dank-colors.css");', r'@import', [["dank-colors.css", "alpe-colors.css"]]),
+        ("/* dank-colors.css */", r'@import', [["dank-colors.css", "alpe-colors.css"]]),
+        ("include dank-theme.conf", r'^\s*(?:glob)?include\s', [["dank-theme.conf", "alpe-theme.conf"]]),
+        ("# include dank-theme.conf", r'^\s*(?:glob)?include\s', [["dank-theme.conf", "alpe-theme.conf"]]),
+        ("include my-dank-theme.conf", r'^\s*(?:glob)?include\s', [["dank-theme.conf", "alpe-theme.conf"]]),
+        ("theme = light:dankcolors,dark:dankcolors", r'^\s*theme\s*=', [["dankcolors", "alpecolors"]]),
+        ("application/zip=dms-open.desktop;org.kde.ark.desktop;", None, [["dms-open.desktop", "alpe-open.desktop"]])])
+    tee = [json.loads(z) for z in te.stdout.splitlines()] if te.returncode == 0 else []
+    check(tee == ['@import url("alpe-colors.css");', "/* dank-colors.css */", "include alpe-theme.conf",
+                  "# include dank-theme.conf", "include my-dank-theme.conf", "theme = light:alpecolors,dark:alpecolors",
+                  "application/zip=alpe-open.desktop;org.kde.ark.desktop;"],
+          "F1.9a: Zeilen – nur die alte Einbindung (ganzer Name, passende Zeile), Kommentare und fremde Namen bleiben",
+          te.stdout + te.stderr)
+
+    EIN = {".config/gtk-3.0/gtk.css": '@import url("alpe-colors.css");\n', ".config/gtk-4.0/gtk.css": '@import url("alpe-colors.css");\n',
+           ".config/kitty/kitty.conf": "include alpe-theme.conf\ninclude alpe-tabs.conf\n",
+           ".config/ghostty/config": "theme = alpecolors\n",
+           ".config/alacritty/alacritty.toml": "[general]\nimport = [\"~/.config/alacritty/alpe-theme.toml\"]\n",
+           ".config/mimeapps.list": "[Default Applications]\napplication/zip=alpe-open.desktop\n"}
+    KOPIEN = {".config/gtk-3.0/alpe-colors.css": ".config/gtk-3.0/dank-colors.css",
+              ".config/kitty/alpe-theme.conf": ".config/kitty/dank-theme.conf", ".config/kitty/alpe-tabs.conf": ".config/kitty/dank-tabs.conf",
+              ".config/ghostty/themes/alpecolors": ".config/ghostty/themes/dankcolors",
+              ".config/alacritty/alpe-theme.toml": ".config/alacritty/dank-theme.toml"}
+
+    def ein_plan(heim):
+        try:
+            return juengstes(heim).get("schritte", {}).get("einbindungen", {}).get("plan") or {}
+        except (OSError, ValueError):
+            return {}
+
+    for art, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
+        heim, sich = baum(art)
+        st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+        vorher = {p: lies(heim, p) for p in EIN}
+        pr = lauf(heim, desktop, "--check")
+        gleich_probe = baeume.unterschiede(st0, baeume.stand(heim)) == []
+        r = lauf(heim, desktop)
+        st1 = baeume.stand(heim)
+        check(pr.returncode == 0 and gleich_probe
+              and "kitty, ~/.config/kitty/kitty.conf: «include dank-theme.conf» → «include alpe-theme.conf»" in pr.stdout
+              and "~/.config/kitty/alpe-theme.conf fehlt – als Kopie von ~/.config/kitty/dank-theme.conf angelegt" in pr.stdout
+              and "~/.config/gtk-4.0/alpe-colors.css fehlt, ~/.config/gtk-4.0/dank-colors.css auch" in pr.stdout,
+              "F1.9a (%s): Probelauf nennt Einbindungen, die Kopien und fehlende Ausgabedateien; ändert nichts" % art,
+              pr.stdout[-2500:])
+        check(r.returncode == 0 and all(lies(heim, p) == inhalt for p, inhalt in EIN.items())
+              and all(lies(heim, p + ".vor-alpe-1.1") == vorher[p] for p in EIN)
+              and all(lies(heim, n) == lies(heim, a) for n, a in KOPIEN.items())
+              and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == []
+              and umzug_unterschiede(st0, st1, heim) == [],
+              "F1.9a (%s): Einbindungen auf alpe* (GTK, kitty, Ghostty, Alacritty, mimeapps.list) mit *.vor-alpe-1.1, fehlende "
+              "Ausgabedateien als Kopie der alten; die alten bleiben; Sicherungen unverändert" % art,
+              r.stdout[-1500:] + str(umzug_unterschiede(st0, st1, heim)))
+        zr = lauf(heim, desktop, "--zurueck")
+        check(zr.returncode == 0 and all(lies(heim, p) == vorher[p] for p in EIN)
+              and not any(os.path.lexists(os.path.join(heim, n)) for n in KOPIEN) and nach_rueckweg(st0, heim) == []
+              and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+              "F1.9a (%s): Rückweg – Einbindungen wie vorher, Kopien weg, Sicherungen unverändert" % art,
+              zr.stdout[-1200:] + str(nach_rueckweg(st0, heim)))
+        shutil.rmtree(heim, ignore_errors=True)
+
+    # Alpe 1.1 hat schon geschrieben bzw. schreibt die Kopie nach dem Umzug neu – sie bleibt im Rückweg
+    heim, sich = baum("kde")
+    baeume.datei(heim, ".config/kitty/alpe-theme.conf", "foreground #ffffff\n")
+    r = lauf(heim, "KDE")
+    ok_hin = r.returncode == 0 and lies(heim, ".config/kitty/alpe-theme.conf") == "foreground #ffffff\n" and \
+        not [e for e in ein_plan(heim).get("neue", []) if e["ziel"] == ".config/kitty/alpe-theme.conf"]
+    baeume.datei(heim, ".config/kitty/alpe-tabs.conf", "tab_bar_style fade\n")          # nach dem Umzug von 1.1 geschrieben
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(ok_hin and zr.returncode == 0 and lies(heim, ".config/kitty/alpe-theme.conf") == "foreground #ffffff\n"
+          and lies(heim, ".config/kitty/alpe-tabs.conf") == "tab_bar_style fade\n"
+          and "~/.config/kitty/alpe-tabs.conf inzwischen von Alpe 1.1 geschrieben – bleibt" in zr.stdout,
+          "F1.9a: eine vorhandene neue Ausgabedatei wird nicht kopiert; eine nach dem Umzug neu geschriebene Kopie bleibt im "
+          "Rückweg (genannt)", r.stdout[-600:] + zr.stdout[-600:])
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # gtk.css als Verweis auf die Farbdatei; kitty.conf als Verweis (nicht umgeschrieben, genannt); ohne alpe-open.desktop
+    heim, sich = baum("kde")
+    g4 = os.path.join(heim, ".config/gtk-4.0")
+    baeume.datei(heim, ".config/gtk-4.0/dank-colors.css", "@define-color accent_color #3a7bd5;\n")
+    os.remove(os.path.join(g4, "gtk.css"))
+    os.symlink("dank-colors.css", os.path.join(g4, "gtk.css"))
+    kc = os.path.join(heim, ".config/kitty/kitty.conf")
+    os.rename(kc, os.path.join(heim, "dotfiles-kitty.conf"))
+    os.symlink(os.path.join(heim, "dotfiles-kitty.conf"), kc)
+    st0 = baeume.stand(heim)
+    # ohne alpe-open.desktop (anderes XDG_DATA_DIRS nur hier, sonst fände Schritt 5 das Sperrpaket nicht): genannt, bleibt
+    tm = werkzeug_code(heim, "os.environ['XDG_DATA_DIRS'] = %r\nprint(json.dumps(u.einbindungen_befund(), ensure_ascii=False))\n"
+                       % os.path.join(heim, "leer-share"))
+    bf = json.loads(tm.stdout.strip().splitlines()[-1]) if tm.returncode == 0 and tm.stdout.strip() else {}
+    r = lauf(heim, "KDE")
+    check(r.returncode == 0 and os.readlink(os.path.join(g4, "gtk.css")) == "alpe-colors.css"
+          and lies(heim, ".config/gtk-4.0/alpe-colors.css") == "@define-color accent_color #3a7bd5;\n"
+          and "kitty.conf ist ein Verweis (auf" in r.stdout and lies(heim, "dotfiles-kitty.conf") == "include dank-theme.conf\ninclude dank-tabs.conf\n"
+          and any("alpe-open.desktop nicht gefunden – bleibt" in h for h in bf.get("hinweise", []))
+          and not [d for d in bf.get("dateien", []) if d["datei"] == ".config/mimeapps.list"],
+          "F1.9a: gtk.css als Verweis wird auf alpe-colors.css umgestellt; eine Konfiguration als Verweis wird genannt; ohne "
+          "alpe-open.desktop bleibt mimeapps.list (genannt)", r.stdout[-1500:] + tm.stdout[-500:] + tm.stderr[-500:])
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(zr.returncode == 0 and os.readlink(os.path.join(g4, "gtk.css")) == "dank-colors.css" and nach_rueckweg(st0, heim) == [],
+          "F1.9a: Rückweg stellt den Verweis gtk.css zurück; Baum wie vorher", zr.stdout[-600:] + str(nach_rueckweg(st0, heim)))
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # Punkt 2.2: Abbruch an jeder Stelle des Schritts, dann fortgesetzt bzw. zurückgenommen; Sicherungen jedes Mal gleich
+    stellen9, stellen9r = 0, 0
+    for n in range(1, 800):
+        heim, sich = baum("kde")
+        st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+        ab = lauf(heim, "KDE", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode == 0:
+            break
+        try:
+            status = juengstes(heim)["schritte"].get("einbindungen", {}).get("status")
+        except (OSError, ValueError):
+            status = None
+        if not ein_plan(heim) or status == "fertig":
+            shutil.rmtree(heim, ignore_errors=True)
+            continue
+        stellen9 += 1
+        if n % 2:
+            fort = lauf(heim, "KDE")
+            reste = [x for o in (".config/kitty", ".config/gtk-3.0", ".config") for x in os.listdir(os.path.join(heim, o))
+                     if x.endswith(".neu")]
+            check(ab.returncode == 99 and fort.returncode == 0 and all(lies(heim, p) == i for p, i in EIN.items()) and not reste
+                  and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+                  "F1.9a: Abbruch an Stelle %d, dann fortgesetzt – fertig, keine Temp-Reste, Sicherungen unverändert" % n,
+                  ab.stdout[-300:] + fort.stdout[-300:] + str(reste))
+        else:
+            stellen9r += 1
+            zr = lauf(heim, "KDE", "--zurueck")
+            check(ab.returncode == 99 and zr.returncode == 0 and nach_rueckweg(st0, heim) == []
+                  and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+                  "F1.9a: Abbruch an Stelle %d, dann Rückweg – Baum wie vorher, Sicherungen unverändert" % n,
+                  ab.stdout[-300:] + zr.stdout[-300:] + str(nach_rueckweg(st0, heim)))
+        shutil.rmtree(heim, ignore_errors=True)
+    check(stellen9 >= 20 and stellen9r >= 10, "F1.9a: Abbruchstellen im Schritt «Einbindungen» erzwungen: %d (davon %d mit "
+          "Rückweg)" % (stellen9, stellen9r))
+    stellen9z = 0
+    for n in range(1, 800):
+        heim, sich = baum("kde")
+        st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+        lauf(heim, "KDE")
+        ab = lauf(heim, "KDE", "--zurueck", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode == 0:
+            break
+        stellen9z += 1
+        fort = lauf(heim, "KDE", "--zurueck")
+        check(ab.returncode == 99 and fort.returncode == 0 and nach_rueckweg(st0, heim) == []
+              and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+              "F1.9a/KDE, Rückweg mit Abbruch an Stelle %d: fortgesetzt, Baum wie vorher" % n,
+              ab.stdout[-300:] + fort.stdout[-300:] + str(nach_rueckweg(st0, heim)))
+        shutil.rmtree(heim, ignore_errors=True)
+    check(stellen9z >= 20, "F1.9a: Abbruchstellen im Rückweg (KDE, mit Einbindungen) erzwungen: %d" % stellen9z)
 
     # ==== F1.7: Dienste (Plan 7.2 Schritt 7; Nr. 152 (3), (6), (7), 153 (2); Auftrag 1.2) ================================
     SD = ".config/systemd/user"
