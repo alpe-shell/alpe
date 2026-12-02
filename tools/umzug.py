@@ -202,21 +202,84 @@ def eigener_ordner(pfad):
     os.chmod(pfad, EIGENE_ORDNER_RECHTE)
 
 
+def basisordner():
+    """Nr. 154 (1): die Basisordner ~/.config, ~/.local, ~/.local/share, ~/.local/state und ~/.cache – bzw. was
+    XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_STATE_HOME und XDG_CACHE_HOME stattdessen nennen. Als Verweis zählen sie nicht
+    (Schritt 1 nennt sie nur)."""
+    return [os.path.normpath(p) for p in (KONF, os.path.join(HOME, ".local"), DATEN, STATE, CACHE)]
+
+
+def basis_verweise():
+    """Nur lesend (Nr. 154 (1)): Basisordner unter HOME, die Verweise sind – Schritt 1 nennt sie, nichts hält an."""
+    return [b for b in dict.fromkeys(basisordner()) if not os.path.isabs(rel(b)) and os.path.islink(b)]
+
+
 def verweis_auf_weg(pfad):
     """Nur lesend: der erste Ordner zwischen HOME (ausschliesslich) und PFAD (einschliesslich), der ein Verweis ist –
-    durch ihn schriebe der Umzug in einen fremden Ort (Nr. 153 (5)). None, wenn es keinen gibt oder PFAD ausserhalb von
-    HOME liegt."""
+    durch ihn schriebe der Umzug in einen fremden Ort (Nr. 153 (5)). Die Basisordner zählen nicht (Nr. 154 (1)). None,
+    wenn es keinen gibt oder PFAD ausserhalb von HOME liegt."""
     r = rel(pfad)
     if os.path.isabs(r):
         return None
+    basis = set(basisordner())
     p = HOME
     for teil in [t for t in r.split("/") if t not in ("", ".")]:
         p = os.path.join(p, teil)
-        if os.path.islink(p):                     # auch ein Verweis ohne Ziel (K1 zu 0.2): nie hindurch schreiben
+        if os.path.islink(p) and p not in basis:  # auch ein Verweis ohne Ziel (K1 zu 0.2): nie hindurch schreiben
             return p
         if not os.path.lexists(p):
             return None
     return None
+
+
+def _git_wurzel(pfad):
+    """Der Ordner mit «.git» über PFAD (Verweise aufgelöst) – nie HOME selbst oder ein Ordner darüber (ein Dotfiles-
+    Repository in HOME ist kein Baum von 1.0); None, wenn es keinen gibt."""
+    heim = os.path.realpath(HOME)
+    p = os.path.realpath(pfad)
+    while p != os.path.dirname(p):
+        if p == heim or heim.startswith(p + os.sep):
+            return None
+        if os.path.lexists(os.path.join(p, ".git")):
+            return p
+        p = os.path.dirname(p)
+    return None
+
+
+def git_baeume_10():
+    """Nur lesend (Nr. 154 (10), B4 (b)): Git-Arbeitsbäume, aus denen 1.0 lief – ~/dux-shell und ~/alpe (beide, wenn es
+    sie gibt, auch ohne «.git»), dazu der Baum hinter dem Verweis ~/.local/bin/alpe und hinter den Pfaden in den
+    Drop-ins von dms.service und in hypr/alpe.conf. Verweise aufgelöst, sortiert."""
+    baeume = {os.path.realpath(os.path.join(HOME, n)) for n in ("dux-shell", "alpe") if os.path.isdir(os.path.join(HOME, n))}
+    pfade = []
+    lokal = os.path.join(HOME, ".local", "bin", "alpe")
+    if os.path.islink(lokal):
+        pfade.append(os.path.join(os.path.dirname(lokal), os.readlink(lokal)))
+    texte = [_lies(os.path.join(KONF, "hypr", "alpe.conf"))]
+    d = os.path.join(KONF, "systemd", "user", "dms.service.d")
+    if os.path.isdir(d):
+        texte += [_lies(os.path.join(d, n)) for n in sorted(os.listdir(d)) if n.endswith(".conf")]
+    for t in texte:
+        for m in re.finditer(r'(?:^|(?<=[\s=,"\']))(~/|\$HOME/|/)[^\s"\',;]*', t, re.M):
+            p = m.group(0)
+            pfade.append(os.path.join(HOME, p.split("/", 1)[1]) if p.startswith(("~/", "$HOME/")) else p)
+    for p in pfade:
+        w = _git_wurzel(p)
+        if w:
+            baeume.add(w)
+    return sorted(baeume)
+
+
+def in_git_baum_10(pfad):
+    """Liegt PFAD (der Eintrag selbst, sein Ordner mit aufgelösten Verweisen) in einem Git-Arbeitsbaum von 1.0?"""
+    p = os.path.join(os.path.realpath(os.path.dirname(pfad)), os.path.basename(pfad))
+    return any(p == b or p.startswith(b + os.sep) for b in git_baeume_10())
+
+
+def nie_in_git_baum(pfad):
+    """Nr. 154 (10): der Umzug schreibt nie in einen Git-Arbeitsbaum von 1.0 – sonst hält der Schritt an."""
+    if in_git_baum_10(pfad):
+        raise RuntimeError("Git-Arbeitsbaum von 1.0: %s wird nicht geschrieben (Nr. 154 (10))" % zeige(pfad))
 
 
 def rueckweg_verweise(protokoll):
@@ -331,6 +394,7 @@ def sicherung_anlegen(quelle, ziel):
     unverändert, der Aufrufer vermerkt es im Protokoll). Nie in einem geschützten Ordner (etwa unter .dms-backups/).
     Die eigene Temp-Datei <ziel>.<pid>.neu trägt einen Namen der Schutzliste (*.vor-alpe-*); gelöscht wird sie nur über
     sicherung_reste_entfernen (benannte Ausnahme)."""
+    nie_in_git_baum(ziel)
     sicherung_reste_entfernen(ziel)
     ordner = os.path.dirname(ziel)
     name = os.path.basename(ziel)
@@ -784,6 +848,7 @@ def paket_zurueck(ctx):
 def _exklusiv(quelle, ziel, wo):
     """ZIEL als Kopie von QUELLE anlegen, nur wenn es ZIEL noch nicht gibt: Temp-Datei im Zielordner (mit fsync),
     dann os.link (nie überschreibend), Temp-Datei weg, Ordner fsync. Verweise bleiben Verweise. True = angelegt."""
+    nie_in_git_baum(ziel)
     ordner, name = os.path.split(ziel)
     for alt in os.listdir(ordner):
         if _eigene_temp(alt, (name,)) and not os.path.isdir(os.path.join(ordner, alt)):
@@ -882,16 +947,21 @@ def ordner_verweise():
 LAYOUT_ALT = ("alpe", "layout.vorher.json")
 
 
-def schreib_verweise(paare, wireplumber=False):
+WP_VOLL = ("nur_alt", "beide")      # WirePlumber: Fälle, in denen der volle Schritt 4 im Ordner schreibt (F1.4)
+WP_NUR = ("nur_alt",)               # … und «--nur-dateien» (Nr. 154 (2))
+
+
+def schreib_verweise(paare, wireplumber=()):
     """Nur lesend: Ordner-Verweise auf den Wegen, auf denen Schritt 4 schreiben würde – die Zielordner der Dateien, der
     Ort der Layout-Sicherung und, wenn Plugins beiseite müssen, ~/.config/alpe/plugins und plugins.beiseite (Nr. 153
-    (5)). Durch sie schreibt der Umzug nicht; der Schritt hält mit «wartet» an."""
+    (5)); WIREPLUMBER: die Fälle, in denen der Schritt dazu im Ordner von WirePlumber schreibt (WP_VOLL, WP_NUR). Durch
+    sie schreibt der Umzug nicht; der Schritt hält mit «wartet» an."""
     wege = {os.path.dirname(z) for _q, z in paare}
     if os.path.isfile(os.path.join(CACHE, *LAYOUT_ALT)):
         wege.add(os.path.join(STATE, LAYOUT_ALT[0]))
     if plugin_befund()[0]:
         wege |= {os.path.join(KONF, "alpe", "plugins"), os.path.join(KONF, "alpe", "plugins.beiseite")}
-    if wireplumber and wireplumber_befund() in ("nur_alt", "beide"):     # F1.4, nur im vollen Schritt 4
+    if wireplumber and wireplumber_befund() in wireplumber:
         wege.add(wp_pfade()[0])
     return sorted({v for v in (verweis_auf_weg(w) for w in wege) if v})
 
@@ -1167,15 +1237,27 @@ def wireplumber_probe():
                       "und wird entfernt" % (WP_ALT, WP_NEU, WP_NEU)]}[fall]
 
 
-def wireplumber_aus(ctx, eintrag):
+def wireplumber_aus(ctx, eintrag, nur=False):
     """F1.4: 51-dms-audio-aliases.conf → 51-alpe-audio-aliases.conf umbenennen (os.rename im selben Ordner – atomar, nie
     beide). Liegen beide da, bleibt die neue; die alte wird erst entfernt, wenn sie mit gleichem Inhalt im Archiv liegt
-    (sonst vorher als *.vor-umzug daneben gesichert). Erst geplant ins Protokoll, dann ausgeführt (fortsetzbar)."""
+    (sonst vorher als *.vor-umzug daneben gesichert). Erst geplant ins Protokoll, dann ausgeführt (fortsetzbar).
+    NUR («--nur-dateien», Nr. 154 (2)): nur im Fall «nur alt», vermerkt mit «nur_dateien» im Plan; einen Plan des vollen
+    Schritts lässt es stehen. Der volle Schritt sieht nach einem solchen Plan nach, ob 1.0 den alten Namen inzwischen neu
+    geschrieben hat (1.0 lief nach einem Neustart wieder) – dann gilt der Fall «beide», damit nie beide liegen."""
     protokoll, ordner = ctx["protokoll"], ctx["ordner"]
     o, alt, neu = wp_pfade()
     plan = eintrag.get("wireplumber")
+    if nur:
+        if (plan is None and wireplumber_befund() != "nur_alt") or (plan is not None and not plan.get("nur_dateien")):
+            return
+    elif plan is not None and plan.get("nur_dateien") and plan["status"] == "fertig" and wireplumber_befund() == "beide":
+        plan.update({"fall": "beide", "status": "geplant", "nach_nur_dateien": True})
+        schreibe_protokoll(ordner, protokoll)
+        print("    WirePlumber: %s liegt nach «--nur-dateien» wieder da (von 1.0 neu geschrieben) – Fall «beide»" % WP_ALT)
     if plan is None:
         plan = {"fall": wireplumber_befund(), "status": "geplant"}
+        if nur:
+            plan["nur_dateien"] = True                # Nr. 154 (2): vermerkt; der Rückweg benennt zurück
         eintrag["wireplumber"] = plan
         schreibe_protokoll(ordner, protokoll)
     if plan["status"] != "geplant":
@@ -1263,7 +1345,7 @@ def dateien_probe(ctx):
         zeilen.append("Sicherung des Sperr-Layouts einmal nach %s kopiert (Nr. 149 (4))" % zeige(os.path.join(STATE, *LAYOUT_ALT)))
     for v in ordner_verweise():
         zeilen.append("Verweis auf einen Ordner, wird nicht kopiert (nur genannt): ~/%s" % v)
-    for v in schreib_verweise(paare, wireplumber=True):
+    for v in schreib_verweise(paare, WP_VOLL):
         zeilen.append("hält an (Status «wartet»): " + verweis_meldung(v))
     namen, ids, meldungen, liegen = plugin_befund()
     if namen:
@@ -1280,8 +1362,10 @@ def dateien_probe(ctx):
             vorschau = lies_protokoll(ctx["ordner_vorschau"]).get("schritte", {}).get("dateien", {}).get("wireplumber") or {}
         except (OSError, ValueError):
             pass
-    if vorschau.get("status") != "fertig":
+    if vorschau.get("status") != "fertig" or (vorschau.get("nur_dateien") and wireplumber_befund() == "beide"):
         zeilen += wireplumber_probe()
+    elif vorschau.get("nur_dateien"):
+        zeilen.append("WirePlumber: schon mit «--nur-dateien» umbenannt (Nr. 154 (2))")
     return zeilen
 
 
@@ -1303,7 +1387,7 @@ def _dateien(ctx, nur):
         la, ln = os.path.join(CACHE, *LAYOUT_ALT), os.path.join(STATE, *LAYOUT_ALT)
         if os.path.isfile(la) and not os.path.islink(la):
             paare.append((la, ln))
-    verweise = schreib_verweise(paare, wireplumber=not nur)
+    verweise = schreib_verweise(paare, WP_NUR if nur else WP_VOLL)
     if verweise:                                  # nie durch einen Ordner-Verweis schreiben (Nr. 153 (5))
         raise SchrittWartet("wartet – " + "\n    ".join(verweis_meldung(v) for v in verweise), "Verweis")
     geplant = []
@@ -1353,8 +1437,8 @@ def _dateien(ctx, nur):
     meldungen = plugins_beiseite(ctx, eintrag)
     for m in meldungen:
         print("    Plugin %s" % m)
-    if not nur:                                    # F1.4: nur der volle Schritt 4, nicht «--nur-dateien» (Nr. 152 (8))
-        wireplumber_aus(ctx, eintrag)
+    # F1.4; seit Nr. 154 (2) auch «--nur-dateien», dort nur im Fall «nur alt» (erweitert Nr. 152 (8))
+    wireplumber_aus(ctx, eintrag, nur)
     # Nr. 153 (9): Änderungszeiten der vermerkten Ordner innerhalb der Bäume …/alpe am Ende von Schritt 4 – der Rückweg
     # setzt einen Ordner nur zurück, wenn seine Zeit seither unverändert ist
     nachher = eintrag.setdefault("ordnerzeiten_nachher", {})
@@ -1792,7 +1876,8 @@ def befehl_neu(zeile):
 def _ersetze_atomar(pfad, alt_text, neu_text):
     """Eine bestehende Datei über eine Temp-Datei im selben Ordner und Umbenennen ersetzen – nur, wenn sie noch ALT_TEXT
     enthält (sonst False, nichts geändert). Die Rechte bleiben die der Datei vorher; nie in eine Sicherung, nie durch
-    einen Verweis."""
+    einen Verweis, nie in einen Git-Arbeitsbaum von 1.0 (Nr. 154 (10))."""
+    nie_in_git_baum(pfad)
     if ist_geschuetzt(pfad) or ist_geschuetzt(os.path.realpath(os.path.dirname(pfad))) or os.path.islink(pfad):
         raise RuntimeError("Schutzliste/Verweis: %s wird nicht geschrieben" % zeige(pfad))
     if _lies(pfad) != alt_text:
@@ -2323,6 +2408,7 @@ def _hypr_startzeilen():
 
 def _ersetze_bytes(pfad, alt, neu):
     """Wie _ersetze_atomar, aber Byte für Byte (Zeilenenden und Kodierung bleiben; N5)."""
+    nie_in_git_baum(pfad)
     if ist_geschuetzt(pfad) or ist_geschuetzt(os.path.realpath(os.path.dirname(pfad))) or os.path.islink(pfad):
         raise RuntimeError("Schutzliste/Verweis: %s wird nicht geschrieben" % zeige(pfad))
     with open(pfad, "rb") as handle:
@@ -2341,6 +2427,24 @@ def _ersetze_bytes(pfad, alt, neu):
     ordner_sync(os.path.dirname(pfad))
     abbruchstelle("nach dem Umbenennen von %s" % os.path.basename(pfad))
     return True
+
+
+def _zurueck_ersetzen(pfad, berechne, wann="des Rückwegs"):
+    """PFAD neu lesen und mit BERECHNE(alt) ersetzen (Byte für Byte über _ersetze_bytes). Ändert ein anderes Programm
+    die Datei zwischen Lesen und Ersetzen, liefert _ersetze_bytes False – dann neu lesen, bis zu dreimal; danach hält der
+    Schritt an (SchrittFehler, fortsetzbar). True nur, wenn wirklich ersetzt wurde; False, wenn nichts zu tun war
+    (BERECHNE liefert None oder dieselben Bytes) – «wie vor dem Umzug» meldet der Aufrufer nur bei True (Offen notiert
+    vom 05.12.2026, Auflage 3 der Prüfung zu R)."""
+    for _versuch in range(3):
+        with open(pfad, "rb") as handle:
+            alt = handle.read()
+        neu = berechne(alt)
+        if neu is None or neu == alt:
+            return False
+        if _ersetze_bytes(pfad, alt, neu):
+            return True
+    raise SchrittFehler("%s wurde während %s mehrfach geändert – nichts ersetzt; danach nochmals «alpe umzug%s»"
+                        % (zeige(pfad), wann, " --zurueck" if wann == "des Rückwegs" else ""))
 
 
 def _hypr_neu_anlegen(q, z, daten):
@@ -2585,8 +2689,8 @@ def hyprland_aus(ctx):
                     raise SchrittFehler("%s wurde zwischen Planen und Kopieren geändert – nicht ersetzt" % zeige(z))
                 sicherung_anlegen(z, z + ".vor-umzug")
             if not _hypr_gleich(z, e):
-                with open(z, "rb") as handle:
-                    _ersetze_bytes(z, handle.read(), _hypr_daten(q, plan))
+                daten_10 = _hypr_daten(q, plan)
+                _zurueck_ersetzen(z, lambda _alt, d=daten_10: d, "des Umzugs")
             print("    ~/%s: die Fassung von 1.0 gewinnt, die von 1.1 liegt unter %s.vor-umzug"
                   % (e["ziel"], os.path.basename(z)))
         e["status"] = "fertig"
@@ -2596,17 +2700,25 @@ def hyprland_aus(ctx):
         if u["status"] != "geplant":
             continue
         p = os.path.join(HOME, u["datei"])
-        with open(p, "rb") as handle:
-            alt = handle.read()
-        zeilen = _hypr_zeilen(alt) or []
-        neu = "\n".join(_ersetze_zeile(z, u["ersetzungen"]) for z in zeilen).encode("utf-8")
-        if zeilen and neu != alt:
+        for _versuch in range(3):
+            # wie R3 in «Einbindungen»: ändert ein anderes Programm die Datei zwischen Lesen und Ersetzen, liefert
+            # _ersetze_bytes False – neu lesen; nach drei Versuchen anhalten (fortsetzbar), nie «fertig» melden
+            with open(p, "rb") as handle:
+                alt = handle.read()
+            zeilen = _hypr_zeilen(alt) or []
+            neu = "\n".join(_ersetze_zeile(z, u["ersetzungen"]) for z in zeilen).encode("utf-8")
+            if not zeilen or neu == alt:
+                break
             if "sicherung" not in u:
                 u["sicherung"] = None if os.path.lexists(p + ".vor-alpe-1.1") else rel(p + ".vor-alpe-1.1")
                 schreibe_protokoll(ordner, protokoll)
             if u["sicherung"]:
                 sicherung_anlegen(p, p + ".vor-alpe-1.1")
-            _ersetze_bytes(p, alt, neu)
+            if _ersetze_bytes(p, alt, neu):
+                break
+        else:
+            raise SchrittFehler("~/%s wurde während des Umschreibens mehrfach geändert – nichts ersetzt; danach nochmals "
+                                "«alpe umzug»" % u["datei"])
         u["status"] = "fertig"
         schreibe_protokoll(ordner, protokoll)
         for z_alt, z_neu in u["ersetzungen"]:
@@ -2654,8 +2766,8 @@ def _regeln_zurueck(ctx, e):
     if e["regeln_sicherung"]:
         sicherung_reste_entfernen(q + ".vor-alpe-1.1")
         sicherung_anlegen(q, q + ".vor-alpe-1.1")
-    _ersetze_bytes(q, jetzt, ziel_daten)
-    print("    ~/%s: Regeln im aktuellen Stand zurück für 1.0 (aus ~/%s)" % (e["quelle"], e["ziel"]))
+    if _zurueck_ersetzen(q, lambda _alt: ziel_daten):
+        print("    ~/%s: Regeln im aktuellen Stand zurück für 1.0 (aus ~/%s)" % (e["quelle"], e["ziel"]))
 
 
 def hyprland_zurueck(ctx):
@@ -2674,14 +2786,14 @@ def hyprland_zurueck(ctx):
             continue
         rueck = [[neu, alt] for alt, neu in u["ersetzungen"]]
         with open(p, "rb") as handle:
-            alt_daten = handle.read()
-        zeilen = _hypr_zeilen(alt_daten)
-        if zeilen is None:
-            print("    ~/%s ist nicht mehr UTF-8 – bleibt" % u["datei"])
-            continue
-        neu_daten = "\n".join(_ersetze_zeile(z, rueck) for z in zeilen).encode("utf-8")
-        if neu_daten != alt_daten:
-            _ersetze_bytes(p, alt_daten, neu_daten)
+            if _hypr_zeilen(handle.read()) is None:
+                print("    ~/%s ist nicht mehr UTF-8 – bleibt" % u["datei"])
+                continue
+
+        def zurueck_daten(alt, rueck=rueck):
+            zeilen = _hypr_zeilen(alt)
+            return None if zeilen is None else "\n".join(_ersetze_zeile(z, rueck) for z in zeilen).encode("utf-8")
+        if _zurueck_ersetzen(p, zurueck_daten):
             print("    ~/%s: Zeilen wie vor dem Umzug" % u["datei"])
     for e in reversed(plan.get("kopien", [])):
         z = os.path.join(HOME, e["ziel"])
@@ -2699,9 +2811,16 @@ def hyprland_zurueck(ctx):
             else:
                 print("    nach dem Umzug geändert, bleibt: %s" % zeige(z))
         elif e["fall"] == "ersetzen" and os.path.isfile(z + ".vor-umzug") and _hypr_gleich(z, e):
-            with open(z, "rb") as a, open(z + ".vor-umzug", "rb") as b:
-                _ersetze_bytes(z, a.read(), b.read())
-            print("    ~/%s: die Fassung von 1.1 zurück (aus %s.vor-umzug, die bleibt)" % (e["ziel"], os.path.basename(z)))
+            with open(z + ".vor-umzug", "rb") as b:
+                fassung_11 = b.read()
+            # nur, solange die Fassung des Umzugs gilt (bei einem fremden Schreiben zwischen Lesen und Ersetzen neu prüfen)
+            if _zurueck_ersetzen(z, lambda alt, e=e, f=fassung_11: f if hashlib.sha256(alt).hexdigest() == e["sha256"]
+                                 else None):
+                print("    ~/%s: die Fassung von 1.1 zurück (aus %s.vor-umzug, die bleibt)"
+                      % (e["ziel"], os.path.basename(z)))
+            else:
+                print("    ~/%s: nach dem Umzug geändert – bleibt, die Fassung von 1.1 liegt unter %s.vor-umzug"
+                      % (e["ziel"], os.path.basename(z)))
     for o in sorted(plan.get("ordner_neu", []), key=len, reverse=True):
         try:
             os.rmdir(os.path.join(HOME, o))
@@ -2836,6 +2955,13 @@ def einbindung_pfade(eintrag):
             and not (opts.get("ohne") and re.search(opts["ohne"], p))]
 
 
+def _einbindung_noetig(p, filt, paare, opts):
+    """Nur lesend: hätte die Datei P eine alte Einbindung (UTF-8 vorausgesetzt)?"""
+    with open(p, "rb") as handle:
+        zeilen = _hypr_zeilen(handle.read()) or []
+    return any(einbindung_zeile_neu(z, filt, paare, opts.get("kommentare", False)) != z for z in zeilen)
+
+
 def einbindungen_befund():
     """Nur lesend: je Datei die Ersetzungen, die nötigen neuen Ausgabedateien (als Kopie der alten), GTK-Verweise und
     Hinweise."""
@@ -2851,6 +2977,18 @@ def einbindungen_befund():
                 ziel = os.path.join(os.path.dirname(os.readlink(p)), paare[0][1])
                 alt_abs = os.path.normpath(os.path.join(os.path.dirname(p), os.readlink(p)))
                 neu_abs = os.path.normpath(os.path.join(os.path.dirname(p), ziel))
+                if os.path.dirname(alt_abs) not in (os.path.join(KONF, "gtk-3.0"), os.path.join(KONF, "gtk-4.0")):
+                    # Nr. 154 (9), B2 (b): zeigt gtk.css in einen fremden Ordner (keiner, in den 1.0 schreibt), bleibt
+                    # der Verweis, wie er ist – nur genannt; der Umzug legt dort keine Kopie an
+                    hinweise.append("~/%s: Verweis auf %s in einem fremden Ordner – nicht umgestellt; von Hand auf %s "
+                                    "umstellen, wenn Alpe 1.1 die Farben liefern soll (%s)"
+                                    % (rel(p), os.readlink(p), paare[0][1],
+                                       zeige(os.path.join(KONF, os.path.basename(os.path.dirname(p)), paare[0][1]))))
+                    continue
+                if in_git_baum_10(neu_abs):
+                    hinweise.append("~/%s: Verweis auf %s in einem Git-Arbeitsbaum von 1.0 – nicht umgestellt (Nr. 154 "
+                                    "(10))" % (rel(p), os.readlink(p)))
+                    continue
                 if not os.path.lexists(neu_abs) and rel(neu_abs) not in geplant_neu:
                     if os.path.isfile(alt_abs) and not ist_geschuetzt(neu_abs) and not os.path.isabs(rel(neu_abs)):
                         _einbindung_neue(((rel(alt_abs), rel(neu_abs)),), neue, geplant_neu, hinweise)
@@ -2860,6 +2998,13 @@ def einbindungen_befund():
                 links.append({"datei": rel(p), "vorher": os.readlink(p), "nachher": ziel, "status": "geplant"})
                 continue
             if not os.path.exists(p):
+                continue
+            if in_git_baum_10(p):
+                # Nr. 154 (10), B4 (b): nie in ~/dux-shell, ~/alpe oder einen anderen Git-Arbeitsbaum, aus dem 1.0 lief
+                # (etwa eine matugen-Vorlage, auf die die eigene config.toml zeigt) – nur genannt
+                if _einbindung_noetig(p, filt, paare, opts):
+                    hinweise.append("%s liegt in einem Git-Arbeitsbaum von 1.0 – nicht umgeschrieben (%s)"
+                                    % (zeige(p), programm))
                 continue
             with open(p, "rb") as handle:
                 zeilen = _hypr_zeilen(handle.read())
@@ -3058,20 +3203,19 @@ def einbindungen_zurueck(ctx):
             sicherung_reste_entfernen(p + ".vor-alpe-1.1")
         if not os.path.isfile(p) or os.path.islink(p):
             continue
-        with open(p, "rb") as handle:
-            alt = handle.read()
-        zeilen = _hypr_zeilen(alt)
-        if zeilen is None:
-            continue
-        zurueck = [_ersetze_zeile(z, [[n, a] for a, n in d["ersetzungen"]]) for z in zeilen]
-        if d["programm"] in EINBINDUNGEN_RUECK:
-            # R1 (7.7, «auch wenn nach dem Umzug geändert»): 1.1 setzt etwa ColorScheme=AlpeMatugenLight nach einem Wechsel
-            # hell/dunkel – die Namen von Alpe gehen auf den gefilterten Zeilen zurück auf die von 1.0
-            filt, paare = EINBINDUNGEN_RUECK[d["programm"]]
-            zurueck = [einbindung_zeile_neu(z, filt, paare) for z in zurueck]
-        neu = "\n".join(zurueck).encode("utf-8")
-        if neu != alt:
-            _ersetze_bytes(p, alt, neu)
+
+        def zurueck_daten(alt, d=d):
+            zeilen = _hypr_zeilen(alt)
+            if zeilen is None:
+                return None
+            zurueck = [_ersetze_zeile(z, [[n, a] for a, n in d["ersetzungen"]]) for z in zeilen]
+            if d["programm"] in EINBINDUNGEN_RUECK:
+                # R1 (7.7, «auch wenn nach dem Umzug geändert»): 1.1 setzt etwa ColorScheme=AlpeMatugenLight nach einem
+                # Wechsel hell/dunkel – die Namen von Alpe gehen auf den gefilterten Zeilen zurück auf die von 1.0
+                filt, paare = EINBINDUNGEN_RUECK[d["programm"]]
+                zurueck = [einbindung_zeile_neu(z, filt, paare) for z in zurueck]
+            return "\n".join(zurueck).encode("utf-8")
+        if _zurueck_ersetzen(p, zurueck_daten):
             print("    %s, ~/%s: Einbindung wie vor dem Umzug" % (d["programm"], d["datei"]))
     for l in reversed(plan.get("links", [])):
         p = os.path.join(HOME, l["datei"])
@@ -3204,7 +3348,9 @@ def dienste_befund():
 
 
 def _eigene_reste(pfad):
-    """Eigene Temp-Reste <pfad>.<pid>.neu eines abgebrochenen Laufs (jeder PID) neben PFAD entfernen – nur die eigenen."""
+    """Eigene Temp-Reste <pfad>.<pid>.neu eines abgebrochenen Laufs (jeder PID) neben PFAD entfernen – nur die eigenen.
+    Jeder Schreibweg, der hier beginnt, hält vor einem Git-Arbeitsbaum von 1.0 an (Nr. 154 (10))."""
+    nie_in_git_baum(pfad)
     ordner, name = os.path.split(pfad)
     if not os.path.isdir(ordner):
         return
@@ -3579,9 +3725,16 @@ def befund():
     for v in ordner_verweise():
         funde.append("Ordner als Verweis: ~/%s → %s (Quelle; wird nicht kopiert, nur genannt)"
                      % (v, os.readlink(os.path.join(HOME, v))))
-    for v in sorted(set(filter(None, [verweis_auf_weg(UMZUG)])) | set(schreib_verweise(dateien_paare(False), wireplumber=True))):
+    for v in sorted(set(filter(None, [verweis_auf_weg(UMZUG)])) | set(schreib_verweise(dateien_paare(False), WP_VOLL))):
         funde.append("Ordner als Verweis: %s → %s (der Umzug schreibt nicht hindurch und hält dort an)"
                      % (zeige(v), os.readlink(v)))
+    for b in basis_verweise():                    # Nr. 154 (1): nur genannt, hält nichts an
+        funde.append("Basisordner als Verweis: %s → %s (zählt nicht als Ordner-Verweis, hält nichts an)"
+                     % (zeige(b), os.readlink(b)))
+    for g in git_baeume_10():                     # Nr. 154 (10): dorthin schreibt der Umzug nie
+        if g == os.path.realpath(os.path.join(HOME, "dux-shell")):
+            continue                              # oben schon genannt
+        funde.append("Git-Arbeitsbaum von 1.0: %s (der Umzug schreibt dort nie)" % zeige(g))
     desktop = os.environ.get("XDG_CURRENT_DESKTOP", "")
     if "KDE" in desktop.upper() or "KWIN" in desktop.upper():
         system = "kde"
@@ -3839,7 +3992,14 @@ def zuruecknehmen(nur_zeigen):
                  if protokoll["schritte"].get(s[0], {}).get("status") in ZURUECKZUNEHMEN]
         ctx = {"ordner": ordner, "protokoll": protokoll}
         for nr, (name, titel, _probe, _aus, zurueck) in reversed(offen):
-            zurueck(ctx)
+            try:
+                zurueck(ctx)
+            except SchrittFehler as fehler:
+                # etwa eine Datei, die ein anderes Programm während des Rückwegs mehrfach änderte: der Schritt bleibt,
+                # wie er ist (nicht «zurückgenommen»); ein weiteres «--zurueck» setzt fort
+                schreibe_protokoll(ordner, protokoll)
+                print("Schritt %d – %s: Rückweg angehalten – %s" % (nr, titel, fehler))
+                return 1
             protokoll["schritte"][name]["status"] = "zurueckgenommen"
             schreibe_protokoll(ordner, protokoll)
             print("Schritt %d – %s: zurückgenommen" % (nr, titel))

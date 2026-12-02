@@ -1691,6 +1691,20 @@ try:
         return subprocess.run([sys.executable, "-I", "-c", voll], capture_output=True, text=True, timeout=60, env=env,
                               stdin=subprocess.DEVNULL)
 
+    def werkzeug_umzug(heim, desktop, code):
+        """Wie werkzeug_code, aber mit der Umgebung eines Laufs (lauf(): Attrappen, Paketwurzel, Desktop) – für Abläufe
+        wie u.umziehen() oder u.zuruecknehmen() mit einer gezielt gestörten Funktion."""
+        baeume.heim_pruefen(heim)
+        voll = ("import importlib.util, json, os\ns = importlib.util.spec_from_file_location('u', %r); "
+                "u = importlib.util.module_from_spec(s); s.loader.exec_module(u)\n" % UMZUG) + code
+        zusatz = dict(attrappen)
+        zusatz.update({"ALPE_UMZUG_NUR_TEMP": "1", "ALPE_UMZUG_WURZEL": wurzel,
+                       "XDG_DATA_DIRS": os.path.join(wurzel, "usr", "share"),
+                       "ATTRAPPE_KREADCONFIG6_AUSGABE": "org.alpe.desktop"})
+        env = baeume.umgebung(heim, desktop, pfad_vorne=[fallen], extra=zusatz)
+        return subprocess.run([sys.executable, "-I", "-c", voll], capture_output=True, text=True, timeout=120, env=env,
+                              stdin=subprocess.DEVNULL, cwd=heim)
+
     # C-c: der Aufbau-Ordner unter plugins.beiseite/ nur über beiseite_aufbau, exklusiv
     heim, sich = baum("kde")
     st_b = baeume.stand(heim, [PB + "/20261021-091500"])
@@ -1811,6 +1825,24 @@ try:
           "Nr. 153 (5): liegt umzug-1.1 hinter einem Ordner-Verweis, zeigt der Probelauf den Halt, und weder der Umzug "
           "(rc 4) noch --nur-dateien (rc 1, Ordner und Ausweg in der Meldung) schreiben etwas – der ganze Baum bleibt "
           "gleich (sha256, Inode, mtime, auch im Ziel des Verweises)", pr.stdout + r.stdout + nd.stdout)
+    # Nr. 154 (1): Basisordner (~/.config, ~/.local/state …) als Verweis zählen nicht – Schritt 1 nennt sie, nichts hält
+    # an; Hin- und Rückweg laufen durch (bis zum Entscheid hielt ~/.config als Verweis den ganzen Umzug an)
+    for basis, art in ((".config", "kde"), (".local/state", "hyprland")):
+        heim, sich = baum(art)
+        ziel = "dotfiles-" + basis.replace("/", "-").lstrip(".")
+        os.rename(os.path.join(heim, basis), os.path.join(heim, ziel))
+        baeume.verweis(heim, basis, os.path.join("../" * basis.count("/"), ziel))
+        desktop = "KDE" if art == "kde" else "Hyprland"
+        pr = lauf(heim, desktop, "--check")
+        r = lauf(heim, desktop)
+        zr = lauf(heim, desktop, "--zurueck")
+        check(pr.returncode == 0 and "Basisordner als Verweis: ~/%s" % basis in pr.stdout and "hält an" not in pr.stdout
+              and "hielte sofort an" not in pr.stdout and r.returncode == 0 and zr.returncode == 0
+              and all(s.get("status") == "zurueckgenommen" for s in juengstes(heim)["schritte"].values())
+              and os.path.islink(os.path.join(heim, basis)),
+              "Nr. 154 (1): ~/%s als Verweis ist ein Basisordner – Schritt 1 nennt ihn, nichts hält an, Hin- und Rückweg "
+              "laufen durch (rc 0), der Verweis bleibt" % basis, pr.stdout[-1500:] + r.stdout[-800:] + zr.stdout[-800:])
+
     # Prüfer zu 0.1, Frage 2: Halt nur, wenn wirklich geschrieben werden müsste – nach einem Umzug ist ~/.config/alpe
     # ein Verweis geworden: mit settings.json startet Alpe; ohne (Fall Nr. 153 (8)) ebenfalls; der Rückweg hält an
     heim, sich = baum("hyprland")
@@ -2083,11 +2115,73 @@ try:
         check(False, "F1.4: Abbruchschleife im Rückweg endete nicht")
     check(stellen_zr >= 3, "F1.4: Abbruchstellen im Rückweg (Fall «beide») erzwungen: %d" % stellen_zr)
 
-    # --nur-dateien rührt WirePlumber nicht an (Nr. 152 (8)); ein Ordner-Verweis auf wireplumber.conf.d hält Schritt 4 an
+    # Nr. 154 (2), erweitert Nr. 152 (8): --nur-dateien benennt im Fall «nur alt» ebenfalls um und vermerkt es; der
+    # Rückweg nach --nur-dateien benennt zurück; Sicherungen bytegleich
     heim, sich = wp_baum("nur_alt")
+    st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+    alt_inhalt = lies(heim, WA)
     nd = lauf(heim, "KDE", "--nur-dateien")
-    check(nd.returncode == 0 and wp_da(heim) == [WA] and "wireplumber" not in juengstes(heim)["schritte"]["dateien"],
-          "F1.4: --nur-dateien benennt die WirePlumber-Datei nicht um", nd.stdout)
+    d4 = juengstes(heim)["schritte"].get("dateien", {})
+    wp = d4.get("wireplumber") or {}
+    nach_nd = wp_da(heim)
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(nd.returncode == 0 and nach_nd == [WN] and d4.get("status") == "nur_dateien" and wp.get("nur_dateien") is True
+          and wp.get("fall") == "nur_alt" and wp.get("status") == "fertig" and zr.returncode == 0
+          and wp_da(heim) == [WA] and lies(heim, WA) == alt_inhalt and nach_rueckweg(st0, heim) == []
+          and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+          "Nr. 154 (2): --nur-dateien benennt im Fall «nur alt» um und vermerkt es («nur_dateien» im Plan); der Rückweg "
+          "nach --nur-dateien benennt zurück, Baum wie vorher, Sicherungen bytegleich",
+          nd.stdout + zr.stdout + str(wp) + str(nach_nd) + str(nach_rueckweg(st0, heim)))
+    # … in den Fällen «beide» und «nur neu» lässt --nur-dateien WirePlumber, wie es ist (kein Plan)
+    for fall in ("beide", "nur_neu"):
+        heim, sich = wp_baum(fall)
+        vorher = {n: lies(heim, n) for n in (WA, WN)}
+        nd = lauf(heim, "KDE", "--nur-dateien")
+        check(nd.returncode == 0 and {n: lies(heim, n) for n in (WA, WN)} == vorher
+              and "wireplumber" not in juengstes(heim)["schritte"]["dateien"],
+              "Nr. 154 (2): --nur-dateien im Fall «%s» lässt WirePlumber unverändert (kein Plan)" % fall, nd.stdout)
+    # … schreibt 1.0 (nach einem Neustart wieder aktiv) den alten Namen danach neu, macht der volle Umzug daraus den Fall
+    # «beide»: danach liegt nur die neue; der Rückweg holt die alte (Stand von 1.0) und sichert die neue als *.vor-umzug
+    heim, sich = wp_baum("nur_alt")
+    st_sich = baeume.stand(heim, sich)
+    lauf(heim, "KDE", "--nur-dateien")
+    baeume.datei(heim, WA, "-- von 1.0 nach --nur-dateien neu geschrieben (Testbaum)\n")
+    pr = lauf(heim, "KDE", "--check")
+    r = lauf(heim, "KDE")
+    wp = juengstes(heim)["schritte"]["dateien"].get("wireplumber") or {}
+    nach_r = wp_da(heim)
+    zr = lauf(heim, "KDE", "--zurueck")
+    check("liegen beide da" in pr.stdout and r.returncode == 0 and nach_r == [WN] and wp.get("fall") == "beide"
+          and wp.get("nach_nur_dateien") is True and wp.get("status") == "fertig" and zr.returncode == 0
+          and wp_da(heim) == [WA] and lies(heim, WA) == "-- von 1.0 nach --nur-dateien neu geschrieben (Testbaum)\n"
+          and os.path.isfile(os.path.join(heim, WN + ".vor-umzug"))
+          and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+          "Nr. 154 (2): alte Datei nach --nur-dateien von 1.0 neu geschrieben – der volle Umzug führt den Fall «beide» "
+          "(nie beide im Ordner), der Rückweg holt die alte und sichert die neue als *.vor-umzug",
+          pr.stdout[-600:] + r.stdout[-600:] + zr.stdout[-600:] + str(wp))
+    # … Abbruch an jeder Stelle von --nur-dateien im Fall «nur alt»: der nächste Aufruf (oder der volle Umzug) setzt fort,
+    # nie beide Dateien
+    stellen_nd = 0
+    for n in range(1, 200):
+        heim, sich = wp_baum("nur_alt")
+        st_sich = baeume.stand(heim, sich)
+        ab = lauf(heim, "KDE", "--nur-dateien", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode != 99:
+            break
+        if (juengstes(heim)["schritte"].get("dateien", {}).get("wireplumber") or {}).get("status") != "geplant":
+            shutil.rmtree(heim, ignore_errors=True)
+            continue
+        stellen_nd += 1
+        zwischen = wp_da(heim)
+        fort = lauf(heim, "KDE")
+        check(zwischen in ([WA], [WA, WN], [WN]) and fort.returncode == 0 and wp_da(heim) == [WN]
+              and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+              "Nr. 154 (2): --nur-dateien mit Abbruch an Stelle %d (Zwischenstand %s): der volle Umzug setzt fort, danach "
+              "nur die neue; Sicherungen bytegleich" % (n, zwischen), ab.stdout[-300:] + fort.stdout[-300:])
+        shutil.rmtree(heim, ignore_errors=True)
+    else:
+        check(False, "Nr. 154 (2): Abbruchschleife von --nur-dateien endete nicht")
+    check(stellen_nd >= 2, "Nr. 154 (2): Abbruchstellen im WirePlumber-Teil von --nur-dateien erzwungen: %d" % stellen_nd)
     heim, sich = wp_baum("nur_alt", "hyprland")
     os.rename(os.path.join(heim, WP), os.path.join(heim, "dotfiles-wp"))
     baeume.verweis(heim, WP, os.path.join(heim, "dotfiles-wp"))
@@ -3442,8 +3536,9 @@ try:
           "Einbindungen warten", r.stdout[-800:])
     shutil.rmtree(heim, ignore_errors=True)
 
-    # Befund 4: gtk.css als Verweis in einen anderen Ordner – die Kopie entsteht neben dem wirklichen Ziel; fehlt das Ziel,
-    # bleibt der Verweis (genannt). Befund 5: eine Konfiguration, die kein UTF-8 ist, wird genannt
+    # Befund 4, seit Nr. 154 (9) B2 (b): gtk.css als Verweis in einen fremden Ordner bleibt (genannt, keine Kopie dort);
+    # ein Verweis in den anderen GTK-Ordner von 1.0 (gtk-3.0) wird weiter umgestellt, die Kopie entsteht neben dem
+    # wirklichen Ziel. Befund 5: eine Konfiguration, die kein UTF-8 ist, wird genannt
     heim, sich = baum("kde")
     g4 = os.path.join(heim, ".config/gtk-4.0")
     baeume.datei(heim, ".config/gtk-themen/dank-colors.css", "@define-color accent_color #123456;\n")
@@ -3451,21 +3546,32 @@ try:
     os.symlink("../gtk-themen/dank-colors.css", os.path.join(g4, "gtk.css"))
     baeume.datei(heim, ".config/foot/foot.ini", b"# \xe4\ninclude=~/.config/foot/dank-colors.ini\n")
     r = lauf(heim, "KDE")
-    check(r.returncode == 0 and os.readlink(os.path.join(g4, "gtk.css")) == "../gtk-themen/alpe-colors.css"
-          and lies(heim, ".config/gtk-themen/alpe-colors.css") == "@define-color accent_color #123456;\n"
+    check(r.returncode == 0 and os.readlink(os.path.join(g4, "gtk.css")) == "../gtk-themen/dank-colors.css"
+          and not os.path.lexists(os.path.join(heim, ".config/gtk-themen/alpe-colors.css"))
+          and "Verweis auf ../gtk-themen/dank-colors.css in einem fremden Ordner – nicht umgestellt" in r.stdout
           and "foot.ini ist kein UTF-8 – nicht umgeschrieben" in r.stdout,
-          "F1.9a, Befunde 4 und 5: GTK-Verweis in einen anderen Ordner – Kopie neben dem wirklichen Ziel; Nicht-UTF-8 genannt",
-          r.stdout[-1000:])
+          "F1.9a, Befunde 4 und 5 (seit Nr. 154 (9)): GTK-Verweis in einen fremden Ordner bleibt und wird genannt, dort "
+          "keine Kopie; Nicht-UTF-8 genannt", r.stdout[-1000:])
     shutil.rmtree(heim, ignore_errors=True)
     heim, sich = baum("kde")
     g4 = os.path.join(heim, ".config/gtk-4.0")
-    os.makedirs(os.path.join(heim, ".config/gtk-leer"))
     os.remove(os.path.join(g4, "gtk.css"))
-    os.symlink("../gtk-leer/dank-colors.css", os.path.join(g4, "gtk.css"))
+    os.symlink("../gtk-3.0/dank-colors.css", os.path.join(g4, "gtk.css"))
     r = lauf(heim, "KDE")
-    check(r.returncode == 0 and os.readlink(os.path.join(g4, "gtk.css")) == "../gtk-leer/dank-colors.css"
-          and "Verweis auf ../gtk-leer/dank-colors.css bleibt" in r.stdout,
-          "F1.9a, Befund 4: fehlt das Ziel des GTK-Verweises, bleibt er (genannt) – nie ein Verweis ins Leere", r.stdout[-800:])
+    check(r.returncode == 0 and os.readlink(os.path.join(g4, "gtk.css")) == "../gtk-3.0/alpe-colors.css"
+          and lies(heim, ".config/gtk-3.0/alpe-colors.css") == lies(heim, ".config/gtk-3.0/dank-colors.css"),
+          "F1.9a, Befund 4: GTK-Verweis in den anderen GTK-Ordner von 1.0 – umgestellt, die Kopie liegt neben dem "
+          "wirklichen Ziel", r.stdout[-1000:])
+    shutil.rmtree(heim, ignore_errors=True)
+    heim, sich = baum("kde")
+    os.remove(os.path.join(heim, ".config/gtk-3.0/gtk.css"))
+    os.symlink("dank-colors.css", os.path.join(heim, ".config/gtk-3.0/gtk.css"))
+    os.remove(os.path.join(heim, ".config/gtk-3.0/dank-colors.css"))
+    r = lauf(heim, "KDE")
+    check(r.returncode == 0 and os.readlink(os.path.join(heim, ".config/gtk-3.0/gtk.css")) == "dank-colors.css"
+          and "Verweis auf dank-colors.css bleibt" in r.stdout,
+          "F1.9a, Befund 4: fehlt das Ziel des GTK-Verweises (im eigenen GTK-Ordner), bleibt er (genannt) – nie ein Verweis "
+          "ins Leere", r.stdout[-800:])
     shutil.rmtree(heim, ignore_errors=True)
 
     # Pa: eine nach P5 stehengebliebene Startzeile mit Pfad – «Dienste» nennt sie, statt «startet über alpe start»
@@ -3690,6 +3796,140 @@ try:
     check(len(r3) == 2 and r3[0] == 2 and "ColorScheme=AlpeMatugen\n" in r3[1] and "# fremd\n" in r3[1],
           "F1.9b, R3: wird kdeglobals zwischen Lesen und Ersetzen geändert, liest der Schritt neu und ersetzt dann (die "
           "fremde Änderung bleibt)", tr3.stdout[-600:] + tr3.stderr[-600:])
+
+    # Offen notiert vom 05.12. (Auflage 3 der Prüfung zu R): wird kdeglobals bei jedem Versuch geändert, hält der Schritt
+    # nach drei Versuchen an (SchrittFehler, die Datei bleibt «geplant», nichts ersetzt); ungestört setzt er danach fort
+    stoeren = ("import os\nalt = u._ersetze_bytes\nzaehler = [0]\n"
+               "def immer(p, a, n):\n    if p.endswith(ZIEL):\n        zaehler[0] += 1\n"
+               "        open(p, 'ab').write(b'# fremd %d\\n' % zaehler[0])\n    return alt(p, a, n)\n")
+    tr3b = werkzeug_code(baum("kde")[0], "ZIEL = '/kdeglobals'\n" + stoeren +
+                         "u._ersetze_bytes = immer\n"
+                         "ctx = {'protokoll': {'schritte': {}}, 'ordner': os.path.join(u.HOME, '.config/alpe/umzug-1.1')}\n"
+                         "try:\n    u.einbindungen_aus(ctx)\n    print('KEIN HALT')\nexcept u.SchrittFehler as f:\n"
+                         "    print('HALT', f)\n"
+                         "st = [d['status'] for d in ctx['protokoll']['schritte']['einbindungen']['plan']['dateien'] "
+                         "if d['datei'] == '.config/kdeglobals']\n"
+                         "vorher = open(os.path.join(u.HOME, '.config/kdeglobals')).read()\n"
+                         "u._ersetze_bytes = alt\nu.einbindungen_aus(ctx)\n"
+                         "st2 = [d['status'] for d in ctx['protokoll']['schritte']['einbindungen']['plan']['dateien'] "
+                         "if d['datei'] == '.config/kdeglobals']\n"
+                         "print(json.dumps([zaehler[0], st, 'ColorScheme=DankMatugen' in vorher, st2, "
+                         "open(os.path.join(u.HOME, '.config/kdeglobals')).read()]))\n")
+    r3b = json.loads(tr3b.stdout.strip().splitlines()[-1]) if tr3b.returncode == 0 and tr3b.stdout.strip() else []
+    check(len(r3b) == 5 and "HALT ~/.config/kdeglobals wurde während des Umschreibens mehrfach geändert" in tr3b.stdout
+          and r3b[0] == 3 and r3b[1] == ["geplant"] and r3b[2] and r3b[3] == ["fertig"]
+          and "ColorScheme=AlpeMatugen\n" in r3b[4] and "# fremd 3\n" in r3b[4],
+          "Offen notiert vom 05.12.: Einbindungen – nach drei gestörten Versuchen hält der Schritt an (SchrittFehler, Datei "
+          "bleibt «geplant», nichts ersetzt); ungestört setzt er danach fort", tr3b.stdout[-800:] + tr3b.stderr[-800:])
+
+    # … der Rückweg wertet den Rückgabewert von _ersetze_bytes aus: «wie vor dem Umzug» nur, wenn ersetzt; einmal gestört
+    # → neu gelesen und ersetzt; immer gestört → angehalten (rc 1, Schritt nicht «zurückgenommen»), ein weiteres
+    # «--zurueck» setzt fort
+    heim, sich = baum_9b()
+    lauf(heim, "KDE")
+    tz = werkzeug_umzug(heim, "KDE", "ZIEL = '/kdeglobals'\n" + stoeren +
+                        "u._ersetze_bytes = immer\nrc = u.zuruecknehmen(False)\n"
+                        "_o, p = u.aktuelle_generation()\n"
+                        "print(json.dumps([rc, zaehler[0], p['schritte']['einbindungen']['status'], p.get('status'), "
+                        "open(os.path.join(u.HOME, '.config/kdeglobals')).read()]))\n")
+    rz = json.loads(tz.stdout.strip().splitlines()[-1]) if tz.returncode == 0 and tz.stdout.strip() else []
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(len(rz) == 5 and rz[0] == 1 and rz[1] == 3 and rz[2] != "zurueckgenommen" and rz[3] != "zurueckgenommen"
+          and "ColorScheme=AlpeMatugen\n" in rz[4] and "Rückweg angehalten" in tz.stdout
+          and "KDE-Farbschema, ~/.config/kdeglobals: Einbindung wie vor dem Umzug" not in tz.stdout
+          and zr.returncode == 0 and "KDE-Farbschema, ~/.config/kdeglobals: Einbindung wie vor dem Umzug" in zr.stdout
+          and "ColorScheme=DankMatugen\n" in lies(heim, ".config/kdeglobals"),
+          "Offen notiert vom 05.12.: Rückweg der Einbindungen – immer gestört: angehalten (rc 1), keine Meldung «wie vor "
+          "dem Umzug», Schritt nicht zurückgenommen; ein weiteres --zurueck setzt fort",
+          tz.stdout[-1000:] + tz.stderr[-800:] + zr.stdout[-600:])
+    heim, sich = baum_9b()
+    lauf(heim, "KDE")
+    tz = werkzeug_umzug(heim, "KDE", "ZIEL = '/kdeglobals'\nimport os\nalt = u._ersetze_bytes\nzaehler = [0]\n"
+                        "def einmal(p, a, n):\n    if p.endswith(ZIEL):\n        zaehler[0] += 1\n"
+                        "        if zaehler[0] == 1:\n            open(p, 'ab').write(b'# fremd\\n')\n    return alt(p, a, n)\n"
+                        "u._ersetze_bytes = einmal\nrc = u.zuruecknehmen(False)\n"
+                        "print(json.dumps([rc, zaehler[0], open(os.path.join(u.HOME, '.config/kdeglobals')).read()]))\n")
+    rz = json.loads(tz.stdout.strip().splitlines()[-1]) if tz.returncode == 0 and tz.stdout.strip() else []
+    check(len(rz) == 3 and rz[0] == 0 and rz[1] == 2 and "ColorScheme=DankMatugen\n" in rz[2] and "# fremd\n" in rz[2]
+          and "KDE-Farbschema, ~/.config/kdeglobals: Einbindung wie vor dem Umzug" in tz.stdout,
+          "Offen notiert vom 05.12.: Rückweg der Einbindungen – einmal gestört: neu gelesen, dann ersetzt und erst dann "
+          "«wie vor dem Umzug» (die fremde Zeile bleibt)", tz.stdout[-1000:] + tz.stderr[-800:])
+
+    # … dasselbe im Schritt Hyprland (Hin- und Rückweg): hyprland.lua bei jedem Versuch geändert → der Hinweg hält an
+    # (rc 1, Status «fehler», nichts ersetzt) und setzt ungestört fort; der Rückweg hält an und setzt danach fort
+    heim, sich = baum("hyprland")
+    th = werkzeug_umzug(heim, "Hyprland", "ZIEL = '/.config/hypr/hyprland.lua'\n" + stoeren +
+                        "u._ersetze_bytes = immer\nrc = u.umziehen()\n_o, p = u.aktuelle_generation()\n"
+                        "print(json.dumps([rc, zaehler[0], p['schritte']['hyprland']['status'], "
+                        "p['schritte']['hyprland'].get('meldung', '')]))\n")
+    rh = json.loads(th.stdout.strip().splitlines()[-1]) if th.returncode == 0 and th.stdout.strip() else []
+    r = lauf(heim, "Hyprland")
+    check(len(rh) == 4 and rh[0] == 1 and rh[1] == 3 and rh[2] == "fehler" and "mehrfach geändert" in rh[3]
+          and r.returncode == 0 and juengstes(heim)["schritte"]["hyprland"]["status"] == "fertig"
+          and "# fremd 3\n" in lies(heim, ".config/hypr/hyprland.lua"),
+          "Offen notiert vom 05.12.: Hyprland, Hinweg – nach drei gestörten Versuchen angehalten (Status «fehler»), "
+          "ungestört fortgesetzt", th.stdout[-1000:] + th.stderr[-800:] + r.stdout[-400:])
+    vorher_h = lies(heim, ".config/hypr/hyprland.lua")
+    th = werkzeug_umzug(heim, "Hyprland", "ZIEL = '/.config/hypr/hyprland.lua'\n" + stoeren +
+                        "u._ersetze_bytes = immer\nrc = u.zuruecknehmen(False)\n_o, p = u.aktuelle_generation()\n"
+                        "print(json.dumps([rc, p['schritte']['hyprland']['status']]))\n")
+    rh = json.loads(th.stdout.strip().splitlines()[-1]) if th.returncode == 0 and th.stdout.strip() else []
+    zr = lauf(heim, "Hyprland", "--zurueck")
+    check(len(rh) == 2 and rh[0] == 1 and rh[1] != "zurueckgenommen" and "Rückweg angehalten" in th.stdout
+          and "~/.config/hypr/hyprland.lua: Zeilen wie vor dem Umzug" not in th.stdout
+          and zr.returncode == 0 and "~/.config/hypr/hyprland.lua: Zeilen wie vor dem Umzug" in zr.stdout
+          and lies(heim, ".config/hypr/hyprland.lua") != vorher_h,
+          "Offen notiert vom 05.12.: Hyprland, Rückweg – immer gestört: angehalten (rc 1), keine Meldung «wie vor dem "
+          "Umzug»; ein weiteres --zurueck setzt fort", th.stdout[-1000:] + th.stderr[-800:] + zr.stdout[-600:])
+
+    # Nr. 154 (9), B2 (b): gtk.css als Verweis in einen fremden Ordner – nicht umgestellt, nur genannt, keine Kopie dort
+    heim, sich = baum("kde")
+    baeume.datei(heim, "dotfiles-gtk/dank-colors.css", "@define-color accent_color #112233;\n")
+    os.remove(os.path.join(heim, ".config/gtk-4.0/gtk.css"))
+    baeume.verweis(heim, ".config/gtk-4.0/gtk.css", "../../dotfiles-gtk/dank-colors.css")
+    st_d = baeume.stand(heim, ["dotfiles-gtk"])
+    pr = lauf(heim, "KDE", "--check")
+    r = lauf(heim, "KDE")
+    check(pr.returncode == 0 and r.returncode == 0 and "in einem fremden Ordner – nicht umgestellt" in pr.stdout
+          and "in einem fremden Ordner – nicht umgestellt" in r.stdout
+          and os.readlink(os.path.join(heim, ".config/gtk-4.0/gtk.css")) == "../../dotfiles-gtk/dank-colors.css"
+          and baeume.unterschiede(st_d, baeume.stand(heim, ["dotfiles-gtk"])) == []
+          and lies(heim, ".config/gtk-3.0/gtk.css") == '@import url("alpe-colors.css");\n',
+          "Nr. 154 (9): gtk.css als Verweis in einen fremden Ordner bleibt, wie er ist (genannt im Probelauf und im Lauf), "
+          "im fremden Ordner entsteht nichts; gtk-3.0 wird weiter umgestellt", pr.stdout[-1500:] + r.stdout[-1500:])
+
+    # Nr. 154 (10), B4 (b): nie in einen Git-Arbeitsbaum von 1.0 – eine matugen-Vorlage in ~/dux-shell (die eigene
+    # config.toml zeigt dorthin) wird nur genannt, nicht umgeschrieben, keine *.vor-alpe-1.1 dort; Schritt 1 nennt die
+    # Bäume; die Schreibwege selbst halten vor einem solchen Baum an
+    heim, sich = baum("kde")
+    baeume.datei(heim, "dux-shell/quickshell/matugen/vorlage.conf", "farbe = {{dank16.color2}}\n")
+    baeume.datei(heim, ".config/matugen/config.toml", lies(heim, ".config/matugen/config.toml")
+                 + "\n[templates.aus10]\ninput_path = \"~/dux-shell/quickshell/matugen/vorlage.conf\"\n"
+                   "output_path = \"~/.cache/aus10.conf\"\n")
+    st_g = baeume.stand(heim, ["dux-shell", "alpe"])
+    pr = lauf(heim, "KDE", "--check")
+    r = lauf(heim, "KDE")
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(pr.returncode == 0 and r.returncode == 0 and zr.returncode == 0
+          and "Git-Arbeitsbaum von 1.0: ~/alpe" in pr.stdout
+          and "~/dux-shell/quickshell/matugen/vorlage.conf liegt in einem Git-Arbeitsbaum von 1.0 – nicht umgeschrieben" in pr.stdout
+          and "liegt in einem Git-Arbeitsbaum von 1.0" in r.stdout
+          and baeume.unterschiede(st_g, baeume.stand(heim, ["dux-shell", "alpe"])) == [],
+          "Nr. 154 (10): eine matugen-Vorlage in ~/dux-shell wird nur genannt (Probelauf und Lauf), ~/dux-shell und ~/alpe "
+          "bleiben nach Hin- und Rückweg gleich (sha256, Inode, Zeit); Schritt 1 nennt die Bäume",
+          pr.stdout[-2000:] + r.stdout[-1200:])
+    tg = werkzeug_code(heim, "z = os.path.join(u.HOME, 'dux-shell/quickshell/matugen/vorlage.conf')\nfor f in ("
+                             "lambda: u.sicherung_anlegen(z, z + '.vor-alpe-1.1'), lambda: u._eigene_reste(z), "
+                             "lambda: u._exklusiv(z, z + '.kopie', 'x'), lambda: u._ersetze_bytes(z, b'', b'x')):\n"
+                             "    try:\n        f()\n        print('GESCHRIEBEN')\n    except RuntimeError as e:\n"
+                             "        print('HALT', e)\nprint(json.dumps(u.git_baeume_10()))\n")
+    check(tg.returncode == 0 and tg.stdout.count("HALT Git-Arbeitsbaum von 1.0") == 4 and "GESCHRIEBEN" not in tg.stdout
+          and json.loads(tg.stdout.strip().splitlines()[-1]) == sorted([os.path.realpath(os.path.join(heim, "alpe")),
+                                                                         os.path.realpath(os.path.join(heim, "dux-shell"))])
+          and baeume.unterschiede(st_g, baeume.stand(heim, ["dux-shell", "alpe"])) == [],
+          "Nr. 154 (10): sicherung_anlegen, _eigene_reste, _exklusiv und _ersetze_bytes halten vor ~/dux-shell an "
+          "(RuntimeError, nichts geschrieben); git_baeume_10 nennt ~/alpe und ~/dux-shell, nicht HOME",
+          tg.stdout[-800:] + tg.stderr[-800:])
 
     # R4 und Nachtrag: ~/.emacs.el wird umgestellt; jede Datei, die der Schritt umschreiben kann (einbindung_pfade),
     # liegt unverändert im Archiv – auch ~/.emacs.el, eine Unit unter systemd/user und eine matugen-Vorlage ausserhalb
