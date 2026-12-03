@@ -256,12 +256,12 @@ def git_baeume_10():
     global _GIT_BAEUME
     if _GIT_BAEUME is None:
         baeume = set(_git_baeume_jetzt())
-        try:
-            for g in generationen():
+        for g in generationen():
+            try:                                  # ein unlesbares Protokoll lässt die anderen Generationen gelten
                 p = lies_protokoll(g) or {}
                 baeume |= set(((p.get("schritte") or {}).get("pruefen") or {}).get("daten", {}).get("git_baeume") or [])
-        except (OSError, ValueError, AttributeError):
-            pass
+            except (OSError, ValueError, AttributeError, TypeError):
+                continue
         _GIT_BAEUME = sorted(baeume)
     return _GIT_BAEUME
 
@@ -1394,7 +1394,8 @@ def dateien_probe(ctx):
         zeilen.append("%d gibt es dort schon – die Datei von 1.1 bleibt (Kollision im Protokoll), etwa %s"
                       % (len(da), zeige(da[0])))
     if os.path.isfile(os.path.join(CACHE, *LAYOUT_ALT)) and not os.path.lexists(os.path.join(STATE, *LAYOUT_ALT)):
-        zeilen.append("Sicherung des Sperr-Layouts einmal nach %s kopiert (Nr. 149 (4))" % zeige(os.path.join(STATE, *LAYOUT_ALT)))
+        zeilen.append("Sicherung des Sperr-Layouts einmal nach %s kopiert (der alte Ort bleibt)"
+                      % zeige(os.path.join(STATE, *LAYOUT_ALT)))
     for v in ordner_verweise():
         zeilen.append("Verweis auf einen Ordner, wird nicht kopiert (nur genannt): ~/%s" % v)
     for v in schreib_verweise(paare, WP_VOLL):
@@ -2989,12 +2990,14 @@ EINBINDUNGEN = (
       (".local/share/fcitx5/themes/dms/panel.svg", ".local/share/fcitx5/themes/alpe/panel.svg"),
       (".local/share/fcitx5/themes/dms/highlight.svg", ".local/share/fcitx5/themes/alpe/highlight.svg"))),
     # Nr. 47: eigene matugen-Vorlagen – config.toml und die dort genannten Vorlagen (Kommentarzeilen auch, sie sind Ausgabe)
-    ("matugen", (".config/matugen/config.toml",), None,
+    # C2 zu F1.9c: matugen liegt unter XDG_CONFIG_HOME (die Shell gibt dem Dienst StandardPaths.ConfigLocation) – absolute
+    # Muster unter KONF (einbindung_pfade nimmt sie, wie sie sind)
+    ("matugen", (os.path.join(glob.escape(KONF), "matugen", "config.toml"),), None,
      ((re.compile(r'(\{\{\s*)dank16term\.'), r'\1palette16term.'), (re.compile(r'(\{\{\s*)dank16\.'), r'\1palette16.')),
      (), {"kommentare": True, "vorlagen": True,
           # F1.9c (Nr. 154 (10), B3): auch die Vorlagen, die eigene Konfigurationen unter matugen/dms/configs nennen
           # (1.0 hängt sie an, 1.1 liest matugen/alpe/configs); die Konfigurationen selbst bleiben unverändert
-          "vorlagen_auch": (".config/matugen/dms/configs/*.toml",)}),
+          "vorlagen_auch": (os.path.join(glob.escape(KONF), "matugen", "dms", "configs", "*.toml"),)}),
     # Autostart: Abhängigkeiten anderer Units auf die Shell von 1.0 (nicht deren eigene Unit und Drop-ins, F1.7)
     ("Autostart", (".config/systemd/user/*.service.d/*.conf", ".config/systemd/user/*.service"),
      r'^\s*(?:After|Before|Wants|Requires|Requisite|BindsTo|PartOf|Upholds)\s*=', (("dms.service", "alpe.service"),), (),
@@ -3033,7 +3036,9 @@ def einbindung_zeile_neu(zeile, filt, paare, kommentare=False):
 
 
 def _matugen_vorlagen(konfig):
-    """Nr. 47: die in ~/.config/matugen/config.toml genannten Vorlagen (input_path, ~ und relativ aufgelöst)."""
+    """Nr. 47: die in einer matugen-Konfiguration KONFIG genannten Vorlagen (input_path, ~ und relativ zum Ordner von
+    KONFIG aufgelöst) – für config.toml und, seit F1.9c, für jede *.toml unter matugen/dms/configs (beide unter
+    XDG_CONFIG_HOME)."""
     aus = []
     for m in re.finditer(r'^\s*input_path\s*=\s*["\']([^"\']+)["\']', _lies(konfig), re.M):
         p = HOME + m.group(1)[1:] if m.group(1).startswith("~/") else m.group(1)
@@ -3045,8 +3050,15 @@ def _matugen_vorlagen(konfig):
     return aus
 
 
-MATUGEN_KONFIG_ALT = ".config/matugen/dms/configs"        # F1.9c: 1.0 hängt *.toml daraus an (matugen.go:729 von 1.0)
-MATUGEN_KONFIG_NEU = ".config/matugen/alpe/configs"       # … 1.1 liest diesen Ordner (core/internal/matugen/matugen.go)
+# F1.9c: 1.0 hängt *.toml aus <ConfigDir>/matugen/dms/configs an (matugen.go:729 von 1.0), 1.1 liest
+# <ConfigDir>/matugen/alpe/configs (core/internal/matugen/matugen.go); ConfigDir ist XDG_CONFIG_HOME (C2 zu F1.9c)
+MATUGEN_KONFIG_ALT = os.path.join(KONF, "matugen", "dms", "configs")
+MATUGEN_KONFIG_NEU = os.path.join(KONF, "matugen", "alpe", "configs")
+
+
+def _h(r):
+    """Ein Pfad aus dem Protokoll (relativ zu HOME oder, ausserhalb von HOME, absolut) für die Ausgabe."""
+    return zeige(os.path.join(HOME, r))
 
 
 def _matugen_konfig_daten(daten):
@@ -3063,21 +3075,19 @@ def _matugen_konfig_daten(daten):
 
 
 def _matugen_konfigs(neue, geplant_neu, hinweise):
-    """F1.9c (0.8 Nr. 154 (10), B3 (a)): jede eigene Konfiguration ~/.config/matugen/dms/configs/*.toml als Kopie nach
-    ~/.config/matugen/alpe/configs/ (dank16 → palette16); eine Datei, die es dort schon gibt, bleibt (Fassung von 1.1,
-    genannt). Die Vorlagen, die sie nennen, schreibt der Eintrag «matugen» um (vorlagen_auch)."""
-    alt_ordner = os.path.join(HOME, MATUGEN_KONFIG_ALT)
+    """F1.9c (0.8 Nr. 154 (10), B3 (a)): jede eigene Konfiguration <XDG_CONFIG_HOME>/matugen/dms/configs/*.toml als
+    Kopie nach <XDG_CONFIG_HOME>/matugen/alpe/configs/ (dank16 → palette16); eine Datei, die es dort schon gibt, bleibt
+    (Fassung von 1.1, genannt). Die Vorlagen, die sie nennen, schreibt der Eintrag «matugen» um (vorlagen_auch)."""
     try:
-        namen = sorted(n for n in os.listdir(alt_ordner) if n.endswith(".toml"))
+        namen = sorted(n for n in os.listdir(MATUGEN_KONFIG_ALT) if n.endswith(".toml"))
     except (FileNotFoundError, NotADirectoryError):
         return
     for n in namen:
-        q, z = os.path.join(alt_ordner, n), os.path.join(HOME, MATUGEN_KONFIG_NEU, n)
+        q, z = os.path.join(MATUGEN_KONFIG_ALT, n), os.path.join(MATUGEN_KONFIG_NEU, n)
         if not os.path.isfile(q) or ist_geschuetzt(q):
             continue
         if os.path.lexists(z):
-            hinweise.append("~/%s/%s gibt es schon – bleibt (Fassung von 1.1); ~/%s/%s nicht übernommen"
-                            % (MATUGEN_KONFIG_NEU, n, MATUGEN_KONFIG_ALT, n))
+            hinweise.append("%s gibt es schon – bleibt (Fassung von 1.1); %s nicht übernommen" % (zeige(z), zeige(q)))
             continue
         with open(q, "rb") as handle:
             daten = _matugen_konfig_daten(handle.read())
@@ -3181,7 +3191,7 @@ def einbindungen_befund():
             if not ersetzungen:
                 continue
             if programm == "Standardprogramme" and not _alpe_open_da():
-                hinweise.append("~/%s: alpe-open.desktop nicht gefunden – bleibt (Paket alpe-shell, Plan 6.1)" % rel(p))
+                hinweise.append("~/%s: alpe-open.desktop nicht gefunden – bleibt (kommt mit dem Paket alpe-shell)" % rel(p))
                 continue
             if os.path.islink(p):
                 hinweise.append("~/%s ist ein Verweis (auf %s) – nicht umgeschrieben; von Hand: %s"
@@ -3243,13 +3253,14 @@ def einbindungen_probe(ctx):
     zeilen = ["wartet – " + verweis_meldung(v) for v in sorted({v for v in map(verweis_auf_weg, _einbindungen_wege(bf)) if v})]
     for e in bf["neue"]:
         if e.get("art") == "matugen_konfig":
-            zeilen.append("matugen, ~/%s: eigene Konfiguration von 1.0 als Kopie von ~/%s angelegt (dank16 → palette16)"
-                          % (e["ziel"], e["quelle"]))
+            zeilen.append("matugen, %s: eigene Konfiguration von 1.0 als Kopie von %s angelegt (dank16 → palette16)"
+                          % (_h(e["ziel"]), _h(e["quelle"])))
         else:
             zeilen.append("~/%s fehlt – als Kopie von ~/%s angelegt (Alpe 1.1 überschreibt sie)" % (e["ziel"], e["quelle"]))
     for d in bf["dateien"]:
         for a, n in d["ersetzungen"]:
-            zeilen.append("%s, ~/%s: «%s» → «%s» (Sicherung *.vor-alpe-1.1)" % (d["programm"], d["datei"], a.strip(), n.strip()))
+            zeilen.append("%s, %s: «%s» → «%s» (Sicherung *.vor-alpe-1.1)" % (d["programm"], _h(d["datei"]), a.strip(),
+                                                                                  n.strip()))
     for l in bf["links"]:
         zeilen.append("~/%s: Verweis %s → %s" % (l["datei"], l["vorher"], l["nachher"]))
     zeilen += ["Hinweis: %s" % h for h in bf["hinweise"]]
@@ -3283,13 +3294,13 @@ def einbindungen_aus(ctx):
             # – übernommen, nie überschrieben; der Rückweg lässt sie liegen
             e["status"] = "vorhanden"
             schreibe_protokoll(ordner, protokoll)
-            print("    ~/%s gibt es inzwischen – bleibt, keine Kopie" % e["ziel"] if konfig else
+            print("    %s gibt es inzwischen – bleibt, keine Kopie" % _h(e["ziel"]) if konfig else
                   "    ~/%s inzwischen von Alpe 1.1 geschrieben – übernommen, keine Kopie" % e["ziel"])
             continue
         if not os.path.isfile(q):
             e["status"] = "fehlt"                         # Qa: die alte Datei ist inzwischen weg
             schreibe_protokoll(ordner, protokoll)
-            print("    ~/%s fehlt inzwischen – keine Kopie" % e["quelle"] if konfig else
+            print("    %s fehlt inzwischen – keine Kopie" % _h(e["quelle"]) if konfig else
                   "    ~/%s fehlt inzwischen – keine Kopie; Alpe 1.1 schreibt ~/%s beim nächsten Farbwechsel"
                   % (e["quelle"], e["ziel"]))
             continue
@@ -3306,8 +3317,8 @@ def einbindungen_aus(ctx):
         e["ino"], e["mtime_ns"] = st.st_ino, st.st_mtime_ns     # «unverändert» misst der Rückweg daran (Befund 1)
         e["status"] = "fertig"
         schreibe_protokoll(ordner, protokoll)
-        print("    %s~/%s als Kopie von ~/%s angelegt%s" % ("matugen, " if konfig else "", e["ziel"], e["quelle"],
-                                                        " (dank16 → palette16)" if konfig else ""))
+        print("    %s%s als Kopie von %s angelegt%s" % ("matugen, " if konfig else "", _h(e["ziel"]), _h(e["quelle"]),
+                                                    " (dank16 → palette16)" if konfig else ""))
     for d in plan["dateien"]:
         if d["status"] != "geplant":
             continue
@@ -3334,7 +3345,7 @@ def einbindungen_aus(ctx):
         d["status"] = "fertig"
         schreibe_protokoll(ordner, protokoll)
         for a, n in d["ersetzungen"]:
-            print("    %s, ~/%s: «%s» → «%s»" % (d["programm"], d["datei"], a.strip(), n.strip()))
+            print("    %s, %s: «%s» → «%s»" % (d["programm"], _h(d["datei"]), a.strip(), n.strip()))
     for l in plan["links"]:
         if l["status"] != "geplant":
             continue
@@ -3390,7 +3401,7 @@ def einbindungen_zurueck(ctx):
                 zurueck = [einbindung_zeile_neu(z, filt, paare) for z in zurueck]
             return "\n".join(zurueck).encode("utf-8")
         if _zurueck_ersetzen(p, zurueck_daten):
-            print("    %s, ~/%s: Einbindung wie vor dem Umzug" % (d["programm"], d["datei"]))
+            print("    %s, %s: Einbindung wie vor dem Umzug" % (d["programm"], _h(d["datei"])))
     for l in reversed(plan.get("links", [])):
         p = os.path.join(HOME, l["datei"])
         _eigene_reste(p)
@@ -3430,7 +3441,9 @@ def einbindungen_zurueck(ctx):
                 ordner_sync(os.path.dirname(z))
                 abbruchstelle("nach dem Entfernen von %s" % e["ziel"])
             else:
-                print("    ~/%s inzwischen von Alpe 1.1 geschrieben – bleibt" % e["ziel"])
+                # C4 zu F1.9c: eine Konfigurationskopie schreibt 1.1 nie – geändert hat sie der Nutzer
+                print("    %s nach dem Umzug geändert – bleibt" % _h(e["ziel"]) if e.get("art") == "matugen_konfig" else
+                      "    %s inzwischen von Alpe 1.1 geschrieben – bleibt" % _h(e["ziel"]))
         for o in reversed(e.get("ordner_neu", [])):          # F1.9b: vom Umzug angelegte, leer gewordene Ordner
             try:
                 os.rmdir(os.path.join(HOME, o))
@@ -3947,7 +3960,7 @@ def pruefen_probe(ctx):
     zeilen = ["System: %s" % {"kde": "KDE Plasma mit KWin", "hyprland": "Hyprland"}.get(b["system"], "nicht erkannt")]
     zeilen += ["gefunden: " + f for f in b["funde"]]
     zeilen.append("Paket alpe-shell: %s" % ("installiert" if b["paket"] else
-                                           "fehlt (der Umzug zeigt den Befehl und wartet, Plan 7.2 Schritt 3)"))
+                                           "fehlt (der Umzug zeigt den Befehl zum Installieren und wartet)"))
     zeilen.append("Platz: frei %s, nötig etwa %s" % (_mb(b["frei"]), _mb(b["noetig"])))
     return zeilen
 
@@ -4201,7 +4214,7 @@ def main(argv=None):
     if os.environ.get("ALPE_UMZUG_NUR_TEMP") and not heim_im_temp():
         print("alpe umzug: ABBRUCH – HOME=%s liegt nicht unter dem Temp-Ordner (ALPE_UMZUG_NUR_TEMP)" % HOME)
         return 2
-    teile = argparse.ArgumentParser(prog="alpe umzug", description="Umzug von Alpe 1.0 auf 1.1 (Plan 7)")
+    teile = argparse.ArgumentParser(prog="alpe umzug", description="Umzug von Alpe 1.0 auf 1.1")
     teile.add_argument("befehl", nargs="?", choices=["aufraeumen"], help="aufraeumen: alte Ordner von 1.0 entfernen")
     teile.add_argument("--check", action="store_true", help="Probelauf: nur zeigen, nichts ändern")
     teile.add_argument("--zurueck", action="store_true", help="Rückweg")

@@ -3992,6 +3992,45 @@ try:
               % (art, "ein Drop-in" if art == "kde" else "hypr/alpe.conf"), r.stdout[-1500:] + str(gb))
         shutil.rmtree(heim, ignore_errors=True)
 
+    # C1 zu F1.9c: der Weg über das Protokoll – «Einbindungen» wartet (Ordner-Verweis bei kitty), «Dienste» hat den Drop-in
+    # schon entfernt; ein neuer Prozess setzt fort und kennt den Baum nur noch aus Schritt 1. Danach eine zweite
+    # Generation, nachdem der zurückgespielte Drop-in entfernt ist: der Baum aus dem Protokoll von Generation 1 gilt weiter
+    heim, sich = baum("kde")
+    baeume.datei(heim, "shell-eigen/.git/HEAD", "ref: refs/heads/alpe\n")
+    baeume.datei(heim, "shell-eigen/quickshell/vorlage.conf", "farbe = {{dank16.color3}}\n")
+    baeume.datei(heim, ".config/systemd/user/dms.service.d/eigen.conf",
+                 "[Service]\nExecStart=\nExecStart=/usr/bin/qs -c %s/shell-eigen/quickshell\n" % heim)
+    baeume.datei(heim, ".config/matugen/config.toml", lies(heim, ".config/matugen/config.toml")
+                 + "\n[templates.eigen]\ninput_path = \"~/shell-eigen/quickshell/vorlage.conf\"\n"
+                   "output_path = \"~/.cache/eigen.conf\"\n")
+    os.rename(os.path.join(heim, ".config/kitty"), os.path.join(heim, "dotfiles-kitty"))
+    baeume.verweis(heim, ".config/kitty", "../dotfiles-kitty")
+    st_e = baeume.stand(heim, ["shell-eigen"])
+    r1 = lauf(heim, "KDE")
+    sch = juengstes(heim)["schritte"]
+    dropin_weg = not os.path.exists(os.path.join(heim, ".config/systemd/user/dms.service.d/eigen.conf"))
+    os.remove(os.path.join(heim, ".config/kitty"))
+    os.rename(os.path.join(heim, "dotfiles-kitty"), os.path.join(heim, ".config/kitty"))
+    r2 = lauf(heim, "KDE")
+    check(r1.returncode == 4 and sch.get("dienste", {}).get("status") == "fertig"
+          and sch.get("einbindungen", {}).get("status") == "wartet" and dropin_weg and r2.returncode == 0
+          and "shell-eigen/quickshell/vorlage.conf liegt in einem Git-Arbeitsbaum von 1.0" in r2.stdout
+          and baeume.unterschiede(st_e, baeume.stand(heim, ["shell-eigen"])) == [],
+          "C1 zu F1.9c: «Einbindungen» in einem neuen Prozess fortgesetzt, nachdem «Dienste» den Drop-in entfernt hat – "
+          "der Baum aus Schritt 1 (Protokoll) bleibt geschützt, die Vorlage wird nur genannt",
+          r1.stdout[-600:] + r2.stdout[-1200:])
+    zr = lauf(heim, "KDE", "--zurueck")
+    if os.path.exists(os.path.join(heim, ".config/systemd/user/dms.service.d/eigen.conf")):
+        os.remove(os.path.join(heim, ".config/systemd/user/dms.service.d/eigen.conf"))
+    r3 = lauf(heim, "KDE")
+    gens = sorted(n for n in os.listdir(os.path.join(heim, U)) if os.path.isfile(os.path.join(heim, U, n, "protokoll.json")))
+    check(zr.returncode == 0 and r3.returncode == 0 and len(gens) == 1
+          and "shell-eigen/quickshell/vorlage.conf liegt in einem Git-Arbeitsbaum von 1.0" in r3.stdout
+          and baeume.unterschiede(st_e, baeume.stand(heim, ["shell-eigen"])) == [],
+          "C1 zu F1.9c: zweite Generation ohne den Drop-in – der Baum aus dem Protokoll von Generation 1 gilt weiter",
+          r3.stdout[-1200:] + str(gens))
+    shutil.rmtree(heim, ignore_errors=True)
+
     # K2 zu 0.2: Befehlskürzel – ändert ein anderes Programm die .desktop-Datei bei jedem Versuch, hält der Schritt
     # «Kürzel» nach drei Versuchen an (rc 1, Status «fehler», nichts ersetzt) und setzt ungestört fort; der Rückweg hält
     # ebenso an (rc 1, keine Meldung «zurück auf 1.0») und setzt beim nächsten --zurueck fort
@@ -4194,8 +4233,33 @@ try:
     baeume.datei(heim, KN + "/eigen.toml", "# nach dem Umzug in 1.1 geändert\n")
     zr = lauf(heim, "KDE", "--zurueck")
     check(zr.returncode == 0 and lies(heim, KN + "/eigen.toml") == "# nach dem Umzug in 1.1 geändert\n"
+          and lies(heim, "vorlagen-dms/eigen2.conf") == VORLAGE2
+          and "~/%s/eigen.toml nach dem Umzug geändert – bleibt" % KN in zr.stdout and "von Alpe 1.1 geschrieben" not in zr.stdout,
+          "F1.9c: eine nach dem Umzug geänderte Kopie bleibt im Rückweg und wird so genannt (C4); die Vorlage kommt "
+          "trotzdem zurück", zr.stdout[-600:])
+    # C2 zu F1.9c: matugen liegt unter XDG_CONFIG_HOME – mit XDG_CONFIG_HOME=~/.konf kommen config.toml, die
+    # Konfigurationen unter dms/configs und ihre Vorlagen von dort; die Kopie entsteht unter ~/.konf/matugen/alpe/configs
+    heim, sich = baum("hyprland")
+    os.rename(os.path.join(heim, ".config"), os.path.join(heim, "dotfiles-konf"))
+    baeume.verweis(heim, ".konf", "dotfiles-konf")
+    baeume.datei(heim, "dotfiles-konf/matugen/dms/configs/eigen.toml", KONF_EIGEN)
+    baeume.datei(heim, "vorlagen-dms/eigen2.conf", VORLAGE2)
+    xdg = {"XDG_CONFIG_HOME": os.path.join(heim, ".konf")}
+    st0 = baeume.stand(heim)
+    pr = lauf(heim, "Hyprland", "--check", extra=xdg)
+    r = lauf(heim, "Hyprland", extra=xdg)
+    kopie = lies(heim, "dotfiles-konf/matugen/alpe/configs/eigen.toml")
+    vorlage_neu = lies(heim, "vorlagen-dms/eigen2.conf")
+    eigene_neu = lies(heim, "dotfiles-konf/matugen/templates/eigene.conf")
+    zr = lauf(heim, "Hyprland", "--zurueck", extra=xdg)
+    check(pr.returncode == 0 and "matugen, ~/.konf/matugen/alpe/configs/eigen.toml: eigene Konfiguration" in pr.stdout
+          and r.returncode == 0 and kopie == KONF_EIGEN.replace("{{dank16.", "{{palette16.")
+          and "palette16term" in (vorlage_neu or "") and eigene_neu is not None
+          and zr.returncode == 0 and not os.path.lexists(os.path.join(heim, "dotfiles-konf/matugen/alpe"))
           and lies(heim, "vorlagen-dms/eigen2.conf") == VORLAGE2,
-          "F1.9c: eine nach dem Umzug geänderte Kopie bleibt im Rückweg; die Vorlage kommt trotzdem zurück", zr.stdout[-600:])
+          "C2 zu F1.9c: XDG_CONFIG_HOME=~/.konf – config.toml, dms/configs und ihre Vorlagen von dort, die Kopie unter "
+          "~/.konf/matugen/alpe/configs; der Rückweg nimmt alles zurück", pr.stdout[-1500:] + r.stdout[-800:])
+    shutil.rmtree(heim, ignore_errors=True)
     # Nr. 154 (10): eine Konfiguration unter dms/configs, die eine Vorlage in ~/dux-shell nennt – die Kopie entsteht, die
     # Vorlage im Baum von 1.0 wird nur genannt
     heim, sich = baum_9c()
