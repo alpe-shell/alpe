@@ -2991,7 +2991,10 @@ EINBINDUNGEN = (
     # Nr. 47: eigene matugen-Vorlagen – config.toml und die dort genannten Vorlagen (Kommentarzeilen auch, sie sind Ausgabe)
     ("matugen", (".config/matugen/config.toml",), None,
      ((re.compile(r'(\{\{\s*)dank16term\.'), r'\1palette16term.'), (re.compile(r'(\{\{\s*)dank16\.'), r'\1palette16.')),
-     (), {"kommentare": True, "vorlagen": True}),
+     (), {"kommentare": True, "vorlagen": True,
+          # F1.9c (Nr. 154 (10), B3): auch die Vorlagen, die eigene Konfigurationen unter matugen/dms/configs nennen
+          # (1.0 hängt sie an, 1.1 liest matugen/alpe/configs); die Konfigurationen selbst bleiben unverändert
+          "vorlagen_auch": (".config/matugen/dms/configs/*.toml",)}),
     # Autostart: Abhängigkeiten anderer Units auf die Shell von 1.0 (nicht deren eigene Unit und Drop-ins, F1.7)
     ("Autostart", (".config/systemd/user/*.service.d/*.conf", ".config/systemd/user/*.service"),
      r'^\s*(?:After|Before|Wants|Requires|Requisite|BindsTo|PartOf|Upholds)\s*=', (("dms.service", "alpe.service"),), (),
@@ -3042,6 +3045,54 @@ def _matugen_vorlagen(konfig):
     return aus
 
 
+MATUGEN_KONFIG_ALT = ".config/matugen/dms/configs"        # F1.9c: 1.0 hängt *.toml daraus an (matugen.go:729 von 1.0)
+MATUGEN_KONFIG_NEU = ".config/matugen/alpe/configs"       # … 1.1 liest diesen Ordner (core/internal/matugen/matugen.go)
+
+
+def _matugen_konfig_daten(daten):
+    """F1.9c: Inhalt einer eigenen matugen-Konfiguration für 1.1 – dank16 → palette16 nach Nr. 47 (dieselben Muster
+    wie für config.toml, auch in Kommentarzeilen); Bytes, die kein UTF-8 sind, bleiben unverändert."""
+    paare = [e for e in EINBINDUNGEN if e[0] == "matugen"][0][3]
+    try:
+        text = daten.decode("utf-8")
+    except UnicodeDecodeError:
+        return daten
+    for alt, neu in paare:
+        text = alt.sub(neu, text)
+    return text.encode("utf-8")
+
+
+def _matugen_konfigs(neue, geplant_neu, hinweise):
+    """F1.9c (0.8 Nr. 154 (10), B3 (a)): jede eigene Konfiguration ~/.config/matugen/dms/configs/*.toml als Kopie nach
+    ~/.config/matugen/alpe/configs/ (dank16 → palette16); eine Datei, die es dort schon gibt, bleibt (Fassung von 1.1,
+    genannt). Die Vorlagen, die sie nennen, schreibt der Eintrag «matugen» um (vorlagen_auch)."""
+    alt_ordner = os.path.join(HOME, MATUGEN_KONFIG_ALT)
+    try:
+        namen = sorted(n for n in os.listdir(alt_ordner) if n.endswith(".toml"))
+    except (FileNotFoundError, NotADirectoryError):
+        return
+    for n in namen:
+        q, z = os.path.join(alt_ordner, n), os.path.join(HOME, MATUGEN_KONFIG_NEU, n)
+        if not os.path.isfile(q) or ist_geschuetzt(q):
+            continue
+        if os.path.lexists(z):
+            hinweise.append("~/%s/%s gibt es schon – bleibt (Fassung von 1.1); ~/%s/%s nicht übernommen"
+                            % (MATUGEN_KONFIG_NEU, n, MATUGEN_KONFIG_ALT, n))
+            continue
+        with open(q, "rb") as handle:
+            daten = _matugen_konfig_daten(handle.read())
+        e = {"quelle": rel(q), "ziel": rel(z), "sha256": hashlib.sha256(daten).hexdigest(), "status": "geplant",
+             "art": "matugen_konfig"}
+        o, ordner_neu = os.path.dirname(z), []
+        while not os.path.isdir(o) and (o + os.sep).startswith(HOME + os.sep):
+            ordner_neu.insert(0, rel(o))
+            o = os.path.dirname(o)
+        if ordner_neu:
+            e["ordner_neu"] = ordner_neu
+        neue.append(e)
+        geplant_neu.add(rel(z))
+
+
 def _alpe_open_da():
     """Liefert das Paket alpe-open.desktop (Plan 6.1)? Gesucht wie von xdg: ~/.local/share/applications, XDG_DATA_DIRS."""
     orte = [os.path.join(DATEN, "applications")] + [os.path.join(d, "applications") for d in
@@ -3057,7 +3108,11 @@ def einbindung_pfade(eintrag):
     opts = eintrag[5] if len(eintrag) > 5 else {}
     pfade = sorted({p for m in muster for p in glob.glob(os.path.join(glob.escape(HOME), m))})
     if opts.get("vorlagen"):                              # F1.9b, Nr. 47: die in config.toml genannten Vorlagen
-        pfade += [v for k in list(pfade) for v in _matugen_vorlagen(k) if v not in pfade]
+        konfigs = list(pfade) + sorted({p for m in opts.get("vorlagen_auch", ())       # F1.9c
+                                        for p in glob.glob(os.path.join(glob.escape(HOME), m))
+                                        if os.path.isfile(p) and not ist_geschuetzt(p)})
+        for k in konfigs:
+            pfade += [v for v in _matugen_vorlagen(k) if v not in pfade]
     return [p for p in pfade if not ist_geschuetzt(p) and (os.path.isfile(p) or os.path.islink(p))
             and not (opts.get("ohne") and re.search(opts["ohne"], p))]
 
@@ -3135,6 +3190,7 @@ def einbindungen_befund():
                 continue
             _einbindung_neue(ausgaben, neue, geplant_neu, hinweise)
             dateien.append({"programm": programm, "datei": rel(p), "ersetzungen": ersetzungen, "status": "geplant"})
+    _matugen_konfigs(neue, geplant_neu, hinweise)       # F1.9c
     return {"dateien": dateien, "neue": neue, "links": links, "hinweise": hinweise}
 
 
@@ -3186,7 +3242,11 @@ def einbindungen_probe(ctx):
     bf = einbindungen_befund()
     zeilen = ["wartet – " + verweis_meldung(v) for v in sorted({v for v in map(verweis_auf_weg, _einbindungen_wege(bf)) if v})]
     for e in bf["neue"]:
-        zeilen.append("~/%s fehlt – als Kopie von ~/%s angelegt (Alpe 1.1 überschreibt sie)" % (e["ziel"], e["quelle"]))
+        if e.get("art") == "matugen_konfig":
+            zeilen.append("matugen, ~/%s: eigene Konfiguration von 1.0 als Kopie von ~/%s angelegt (dank16 → palette16)"
+                          % (e["ziel"], e["quelle"]))
+        else:
+            zeilen.append("~/%s fehlt – als Kopie von ~/%s angelegt (Alpe 1.1 überschreibt sie)" % (e["ziel"], e["quelle"]))
     for d in bf["dateien"]:
         for a, n in d["ersetzungen"]:
             zeilen.append("%s, ~/%s: «%s» → «%s» (Sicherung *.vor-alpe-1.1)" % (d["programm"], d["datei"], a.strip(), n.strip()))
@@ -3217,21 +3277,27 @@ def einbindungen_aus(ctx):
         q, z = os.path.join(HOME, e["quelle"]), os.path.join(HOME, e["ziel"])
         if ist_geschuetzt(z):
             raise SchrittFehler("Schutzliste: %s wird nicht geschrieben" % zeige(z))
+        konfig = e.get("art") == "matugen_konfig"           # F1.9c
         if os.path.lexists(z) and not _einbindung_gleich(z, e):
             # Qa: inzwischen von Alpe 1.1 geschrieben (etwa nach einem Abbruch und Neustart – «Dienste» ist da schon fertig)
             # – übernommen, nie überschrieben; der Rückweg lässt sie liegen
             e["status"] = "vorhanden"
             schreibe_protokoll(ordner, protokoll)
-            print("    ~/%s inzwischen von Alpe 1.1 geschrieben – übernommen, keine Kopie" % e["ziel"])
+            print("    ~/%s gibt es inzwischen – bleibt, keine Kopie" % e["ziel"] if konfig else
+                  "    ~/%s inzwischen von Alpe 1.1 geschrieben – übernommen, keine Kopie" % e["ziel"])
             continue
         if not os.path.isfile(q):
             e["status"] = "fehlt"                         # Qa: die alte Datei ist inzwischen weg
             schreibe_protokoll(ordner, protokoll)
-            print("    ~/%s fehlt inzwischen – keine Kopie; Alpe 1.1 schreibt ~/%s beim nächsten Farbwechsel"
+            print("    ~/%s fehlt inzwischen – keine Kopie" % e["quelle"] if konfig else
+                  "    ~/%s fehlt inzwischen – keine Kopie; Alpe 1.1 schreibt ~/%s beim nächsten Farbwechsel"
                   % (e["quelle"], e["ziel"]))
             continue
         with open(q, "rb") as handle:
-            daten = _einbindung_inhalt(handle.read(), e.get("inhalt"))     # F1.9b: Name im Inhalt wie altnamen.go
+            if konfig:
+                daten = _matugen_konfig_daten(handle.read())
+            else:
+                daten = _einbindung_inhalt(handle.read(), e.get("inhalt"))     # F1.9b: Name im Inhalt wie altnamen.go
         for o in e.get("ordner_neu", []):
             _ordner_anlegen(os.path.join(HOME, o), [])        # im Protokoll (ordner_neu)
         if not _hypr_neu_anlegen(q, z, daten) and not _einbindung_gleich(z, e):
@@ -3240,7 +3306,8 @@ def einbindungen_aus(ctx):
         e["ino"], e["mtime_ns"] = st.st_ino, st.st_mtime_ns     # «unverändert» misst der Rückweg daran (Befund 1)
         e["status"] = "fertig"
         schreibe_protokoll(ordner, protokoll)
-        print("    ~/%s als Kopie von ~/%s angelegt" % (e["ziel"], e["quelle"]))
+        print("    %s~/%s als Kopie von ~/%s angelegt%s" % ("matugen, " if konfig else "", e["ziel"], e["quelle"],
+                                                        " (dank16 → palette16)" if konfig else ""))
     for d in plan["dateien"]:
         if d["status"] != "geplant":
             continue

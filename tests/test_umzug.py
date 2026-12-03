@@ -4126,6 +4126,121 @@ try:
         shutil.rmtree(heim, ignore_errors=True)
     check(stellen9b >= 30, "F1.9b: Abbruchstellen im Schritt «Einbindungen» (alle Einbindungen) erzwungen: %d" % stellen9b)
 
+    # ==== F1.9c: eigene matugen-Konfigurationen unter matugen/dms/configs (0.8 Nr. 154 (10), B3 (a); Plan 7.6) ==========
+    KA, KN = ".config/matugen/dms/configs", ".config/matugen/alpe/configs"
+    KONF_EIGEN = ("[templates.eigen2]\ninput_path = \"~/vorlagen-dms/eigen2.conf\"\noutput_path = \"~/.cache/eigen2.conf\"\n"
+                  "# Beispiel: {{dank16.color1}}\n")
+    VORLAGE2 = "x = {{dank16term.color2}}\ny = {{ dank16.color5 }}\n"
+
+    def baum_9c(art="kde", mit_vorhandener=False):
+        heim, sich = baum(art)
+        baeume.datei(heim, KA + "/eigen.toml", KONF_EIGEN)
+        baeume.datei(heim, KA + "/notiz.txt", "keine Konfiguration (Testbaum)\n")
+        baeume.datei(heim, "vorlagen-dms/eigen2.conf", VORLAGE2)
+        if mit_vorhandener:
+            baeume.datei(heim, KA + "/zwei.toml", "# von 1.0\n")
+            baeume.datei(heim, KN + "/zwei.toml", "# schon von 1.1 (Testbaum)\n")
+        return heim, sich
+
+    for art, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
+        heim, sich = baum_9c(art, mit_vorhandener=True)
+        st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+        st_ka = baeume.stand(heim, [KA])
+        pr = lauf(heim, desktop, "--check")
+        gleich_probe = baeume.unterschiede(st0, baeume.stand(heim)) == []
+        r = lauf(heim, desktop)
+        with tarfile.open(os.path.join(heim, U, "sicherung.tar.gz"), "r:gz") as tar:
+            im_archiv = {KA + "/eigen.toml", "vorlagen-dms/eigen2.conf"} <= set(tar.getnames())
+        nach = {p: lies(heim, p) for p in (KN + "/eigen.toml", KN + "/zwei.toml", "vorlagen-dms/eigen2.conf",
+                                           "vorlagen-dms/eigen2.conf.vor-alpe-1.1")}
+        check(pr.returncode == 0 and gleich_probe
+              and "matugen, ~/%s/eigen.toml: eigene Konfiguration von 1.0 als Kopie von ~/%s/eigen.toml angelegt" % (KN, KA)
+              in pr.stdout and "matugen, ~/vorlagen-dms/eigen2.conf: «x = {{dank16term.color2}}» → «x = "
+              "{{palette16term.color2}}»" in pr.stdout and "~/%s/zwei.toml gibt es schon – bleibt" % KN in pr.stdout
+              and "notiz.txt" not in pr.stdout,
+              "F1.9c (%s): Probelauf nennt die Kopie der eigenen Konfiguration, die umgeschriebene Vorlage und die schon "
+              "vorhandene Datei von 1.1; ändert nichts" % art, pr.stdout[-2500:])
+        check(r.returncode == 0 and im_archiv
+              and nach[KN + "/eigen.toml"] == KONF_EIGEN.replace("{{dank16.", "{{palette16.")
+              and nach[KN + "/zwei.toml"] == "# schon von 1.1 (Testbaum)\n"
+              and nach["vorlagen-dms/eigen2.conf"] == "x = {{palette16term.color2}}\ny = {{ palette16.color5 }}\n"
+              and nach["vorlagen-dms/eigen2.conf.vor-alpe-1.1"] == VORLAGE2
+              and baeume.unterschiede(st_ka, baeume.stand(heim, [KA])) == []
+              and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+              "F1.9c (%s): Kopie nach matugen/alpe/configs mit palette16 (auch im Kommentar), die vorhandene Datei von "
+              "1.1 bleibt, die genannte Vorlage umgeschrieben (*.vor-alpe-1.1), matugen/dms/configs unverändert, Quelle und "
+              "Vorlage im Archiv; Sicherungen gleich" % art, r.stdout[-1500:] + str(nach))
+        zr = lauf(heim, desktop, "--zurueck")
+        check(zr.returncode == 0 and not os.path.lexists(os.path.join(heim, KN, "eigen.toml"))
+              and lies(heim, KN + "/zwei.toml") == "# schon von 1.1 (Testbaum)\n"
+              and lies(heim, "vorlagen-dms/eigen2.conf") == VORLAGE2 and nach_rueckweg(st0, heim) == []
+              and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+              "F1.9c (%s): Rückweg – Kopie weg, die Datei von 1.1 bleibt, Vorlage wieder mit dank16; Baum wie vorher" % art,
+              zr.stdout[-800:] + str(nach_rueckweg(st0, heim)))
+        shutil.rmtree(heim, ignore_errors=True)
+    # ohne matugen/alpe/configs: der Umzug legt die Ordner an, der Rückweg entfernt sie wieder; eine nach dem Umzug
+    # geänderte Kopie bleibt (genannt nicht nötig – sie gehört 1.1)
+    heim, sich = baum_9c()
+    st0 = baeume.stand(heim)
+    lauf(heim, "KDE")
+    da = os.path.isdir(os.path.join(heim, KN))
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(da and zr.returncode == 0 and not os.path.lexists(os.path.join(heim, ".config/matugen/alpe"))
+          and nach_rueckweg(st0, heim) == [],
+          "F1.9c: matugen/alpe/configs neu angelegt und nach dem Rückweg wieder weg; Baum wie vorher",
+          zr.stdout[-600:] + str(nach_rueckweg(st0, heim)))
+    heim, sich = baum_9c()
+    lauf(heim, "KDE")
+    baeume.datei(heim, KN + "/eigen.toml", "# nach dem Umzug in 1.1 geändert\n")
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(zr.returncode == 0 and lies(heim, KN + "/eigen.toml") == "# nach dem Umzug in 1.1 geändert\n"
+          and lies(heim, "vorlagen-dms/eigen2.conf") == VORLAGE2,
+          "F1.9c: eine nach dem Umzug geänderte Kopie bleibt im Rückweg; die Vorlage kommt trotzdem zurück", zr.stdout[-600:])
+    # Nr. 154 (10): eine Konfiguration unter dms/configs, die eine Vorlage in ~/dux-shell nennt – die Kopie entsteht, die
+    # Vorlage im Baum von 1.0 wird nur genannt
+    heim, sich = baum_9c()
+    baeume.datei(heim, "dux-shell/quickshell/matugen/aus-dms.conf", "farbe = {{dank16.color6}}\n")
+    baeume.datei(heim, KA + "/aus10.toml", "[templates.aus10]\ninput_path = \"~/dux-shell/quickshell/matugen/aus-dms.conf\"\n")
+    st_g = baeume.stand(heim, ["dux-shell"])
+    r = lauf(heim, "KDE")
+    check(r.returncode == 0 and os.path.isfile(os.path.join(heim, KN, "aus10.toml"))
+          and "~/dux-shell/quickshell/matugen/aus-dms.conf liegt in einem Git-Arbeitsbaum von 1.0" in r.stdout
+          and baeume.unterschiede(st_g, baeume.stand(heim, ["dux-shell"])) == [],
+          "F1.9c, Nr. 154 (10): Vorlage einer Konfiguration aus dms/configs in ~/dux-shell – nur genannt, der Baum bleibt",
+          r.stdout[-1200:])
+
+    # Punkt 2.2: Abbruch an jeder Stelle des Schritts mit den Konfigurationen, dann fortgesetzt bzw. zurückgenommen
+    stellen9c = 0
+    for n in range(1, 900):
+        heim, sich = baum_9c()
+        st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+        ab = lauf(heim, "KDE", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode == 0:
+            break
+        try:
+            status = juengstes(heim)["schritte"].get("einbindungen", {}).get("status")
+        except (OSError, ValueError):
+            status = None
+        if not ein_plan(heim) or status == "fertig":
+            shutil.rmtree(heim, ignore_errors=True)
+            continue
+        stellen9c += 1
+        if n % 2:
+            fort = lauf(heim, "KDE")
+            ok = fort.returncode == 0 and lies(heim, KN + "/eigen.toml") == KONF_EIGEN.replace("{{dank16.", "{{palette16.") \
+                and "palette16term" in lies(heim, "vorlagen-dms/eigen2.conf")
+        else:
+            fort = lauf(heim, "KDE", "--zurueck")
+            ok = fort.returncode == 0 and nach_rueckweg(st0, heim) == [] \
+                and not os.path.lexists(os.path.join(heim, ".config/matugen/alpe"))
+        reste = [x for o in (KN, "vorlagen-dms") if os.path.isdir(os.path.join(heim, o))
+                 for x in os.listdir(os.path.join(heim, o)) if x.endswith(".neu")]
+        check(ab.returncode == 99 and ok and not reste and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+              "F1.9c: Abbruch an Stelle %d, dann %s – keine Temp-Reste, Sicherungen unverändert"
+              % (n, "fortgesetzt" if n % 2 else "Rückweg"), ab.stdout[-300:] + fort.stdout[-400:] + str(reste))
+        shutil.rmtree(heim, ignore_errors=True)
+    check(stellen9c >= 25, "F1.9c: Abbruchstellen im Schritt «Einbindungen» (mit Konfigurationen) erzwungen: %d" % stellen9c)
+
     # ==== F1.7: Dienste (Plan 7.2 Schritt 7; Nr. 152 (3), (6), (7), 153 (2); Auftrag 1.2) ================================
     SD = ".config/systemd/user"
     kde_inhalt = subprocess.run(["bash", "-c", 'eval "$(grep -A2 "^DROPIN_INHALT=" "$1")"; printf "%s\\n" "$DROPIN_INHALT"',
