@@ -53,6 +53,9 @@ import subprocess  # noqa: E402
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HIER)
+# Nr. 154 (3): die Adresse der Anleitung zeigt auf den Tag dieser Fassung (Common/Brand.qml)
+BRAND_FASSUNG = re.search(r'property string version:\s*"([^"]+)"',
+                          open(os.path.join(REPO, "shell", "Common", "Brand.qml"), encoding="utf-8").read()).group(1)
 sys.path.insert(0, HIER)
 import umzug_baeume as baeume  # noqa: E402
 
@@ -1641,12 +1644,16 @@ try:
               and any(m.startswith("listeFremd") and "alte Namen" in m for m in meld)
               and any(m.startswith("knopfFremd") and "alte Namen" in m for m in meld)
               and not any(m.startswith(("notizFremd", "alpe", "claude", "sport-kopie")) for m in meld)
-              and all("https://github.com/alpe-shell/alpe/blob/main/docs/plugins-anpassen.md" in m for m in meld)
+              and not any("plugins-anpassen.md" in m for m in meld)
+              and r.stdout.count("Anleitung zum Anpassen fremder Plugins: ") == 1
+              and "Anleitung zum Anpassen fremder Plugins: %s (im Paket) – im Netz: "
+                  "https://github.com/alpe-shell/alpe/blob/v%s/docs/plugins-anpassen.md" % (
+                      os.path.join(REPO, "docs", "plugins-anpassen.md"), BRAND_FASSUNG) in r.stdout
               and "Plugin wetterFremd" in r.stdout,
               "%s: Meldungen – fremdes Plugin ohne Fassung für 1.1 (eingeschaltet), angepasste Fassungen mit alten "
-              "Namen (qs.DCommon; «requires» mit \"dms\" in der Array-Form; D*-Typ ohne Import – C-b), je mit der "
-              "Adresse der Anleitung (sie liegt nicht im Paket – C-e); keine für sauber angepasste (auch mit DropArea) "
-              "und für mitgelieferte" % art, meld)
+              "Namen (qs.DCommon; «requires» mit \"dms\" in der Array-Form; D*-Typ ohne Import – C-b); die Anleitung "
+              "einmal je Lauf mit dem lokalen Pfad und der Adresse auf den Tag der Fassung (Nr. 154 (3)); keine "
+              "Meldung für sauber angepasste (auch mit DropArea) und für mitgelieferte" % art, r.stdout[-2000:])
         st_neu_b = baeume.stand(heim, [PB + "/" + plan.get("zeit", "?")])
         zr = lauf(heim, desktop, "--zurueck")
         zurueck = {n: baeume.stand(heim, [".config/alpe/plugins/" + n]) for n in kopien}

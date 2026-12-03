@@ -221,6 +221,13 @@ check(re.search(r"^%global lizenzdir %\{_defaultlicensedir\}/%\{name\}$", ohne_k
 check(re.search(r"^%dir %\{lizenzdir\}$", dateien, re.M) is not None,
       "%dir %{lizenzdir} (der Lizenzordner gehört dem Paket; Nachtlauf vom 28.11.2026, 1.2)")
 check(re.search(r"^%doc\s", dateien, re.M) is not None, "%doc vorhanden")
+# Plan 0.8 Nr. 154 (3): die Anleitung für fremde Plugins als Doku im Paket – make install legt sie nach
+# share/doc/alpe-shell, %doc nennt sie (sonst wäre sie im Buildroot, aber in keinem %files – rpmbuild bricht ab)
+doc_zeilen = [z.split()[1:] for z in dateien.splitlines() if z.startswith("%doc ")]
+check(any("docs/plugins-anpassen.md" in z for z in doc_zeilen)
+      and "install -Dm644 docs/plugins-anpassen.md $(DESTDIR)$(PREFIX)/share/doc/alpe-shell/plugins-anpassen.md"
+      in open(os.path.join(REPO, "Makefile"), encoding="utf-8").read(),
+      "Nr. 154 (3): docs/plugins-anpassen.md in %doc der Spec und in make install (share/doc/alpe-shell)")
 erwartet = ["%{_bindir}/alpe-dienst", "%{_bindir}/alpe", "%{_datadir}/alpe/", "%{_datadir}/plasma/shells/org.alpe.desktop/",
             "%{_userunitdir}/alpe.service", "%{_datadir}/applications/io.github.alpe_shell.Alpe.desktop",
             "%{_datadir}/applications/io.github.alpe_shell.Alpe.Notepad.desktop", "%{_datadir}/applications/alpe-open.desktop",

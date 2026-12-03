@@ -142,7 +142,9 @@ env -u DBUS_SESSION_BUS_ADDRESS -u WAYLAND_DISPLAY -u DISPLAY \
 %license %{lizenzdir}/FTL.txt
 # Lizenztexte der vendorten Go-Module, Pfad wie unter core/vendor (0.8 Nr. 131); als ganzer Ordner
 %license %{lizenzdir}/vendor/
-%doc README.md CHANGELOG.md
+# docs/plugins-anpassen.md: die Anleitung, die der Umzug für fremde Plugins nennt (Plan 0.8 Nr. 154 (3)). make install
+# legt sie unter %{_docdir}/alpe-shell ab; %doc mit relativem Pfad kopiert sie aus dem Quellbaum an denselben Ort
+%doc README.md CHANGELOG.md docs/plugins-anpassen.md
 %{_bindir}/alpe-dienst
 %{_bindir}/alpe
 %{_datadir}/alpe/

@@ -976,8 +976,37 @@ VORGABE_EIGENE_PLUGINS = ("alpeMeteoSwiss", "alpeRadar", "alpeSport", "claudeCod
 ALTE_PLUGIN_NAMEN = re.compile(r'\bDank[A-Z]\w*|\bD(?!Bus)[A-Z][a-z]\w*\s*\{|qs\.DCommon|qs\.Modules\.DDash|requires_dms'
                                r'|"requires"\s*:\s*\[[^\]]*"dms"|dankbar-widget'
                                r'|\bdms (?:ipc|run|cl|notify|screenshot)\b|\[\s*"dms"\s*,')
-# Die Anleitung liegt nicht im Paket; der Umzug nennt sie mit ihrer Adresse (C-e zu F1.3b)
-ANLEITUNG = "https://github.com/alpe-shell/alpe/blob/main/docs/plugins-anpassen.md"
+# Die Anleitung für fremde Plugins: seit Nr. 154 (3) als Doku im Paket (<PREFIX>/share/doc/alpe-shell/), dazu die
+# Adresse auf den Tag der Fassung (C-e zu F1.3b, Nr. 154 (3)); genannt einmal je Lauf, nicht je Plugin
+ANLEITUNG_NAME = "plugins-anpassen.md"
+ANLEITUNG_ADRESSE = "https://github.com/alpe-shell/alpe/blob/v%s/docs/plugins-anpassen.md"
+
+
+def alpe_fassung():
+    """Die Fassung aus Common/Brand.qml der Oberfläche neben tools/ (Repository: shell/, Paket: share/alpe/shell)."""
+    try:
+        with open(os.path.join(ALPE_DIR, "shell", "Common", "Brand.qml"), encoding="utf-8") as handle:
+            m = re.search(r'property string version:\s*"([^"]+)"', handle.read())
+        return m.group(1) if m else ""
+    except OSError:
+        return ""
+
+
+def anleitung_pfad():
+    """Der lokale Pfad der Anleitung: im Paket <PREFIX>/share/doc/alpe-shell/ (neben <PREFIX>/share/alpe), im
+    Repository docs/; sonst der Ort im Paket unter /usr."""
+    for p in (os.path.join(os.path.dirname(ALPE_DIR), "doc", "alpe-shell", ANLEITUNG_NAME),
+              os.path.join(ALPE_DIR, "docs", ANLEITUNG_NAME)):
+        if os.path.isfile(p):
+            return p
+    return os.path.join("/usr/share/doc/alpe-shell", ANLEITUNG_NAME)
+
+
+def anleitung_zeile():
+    """Nr. 154 (3): die eine Zeile mit der Anleitung – lokaler Pfad und Adresse auf den Tag der Fassung."""
+    fassung = alpe_fassung()
+    adresse = ANLEITUNG_ADRESSE % fassung if fassung else ANLEITUNG_ADRESSE.replace("v%s", "main")
+    return "Anleitung zum Anpassen fremder Plugins: %s (im Paket) – im Netz: %s" % (anleitung_pfad(), adresse)
 
 
 def eigene_plugin_ids():
@@ -1051,14 +1080,14 @@ def plugin_befund():
         if pid in eigene or not os.path.isdir(os.path.join(alt, n)):
             continue
         if pid not in ids_neu.values() and n not in ids_neu:
-            meldungen.append("%s (~/.config/dms/plugins/%s%s): lädt unter 1.1 nicht ohne Anpassung – Anleitung: %s; "
+            meldungen.append("%s (~/.config/dms/plugins/%s%s): lädt unter 1.1 nicht ohne Anpassung (Anleitung unten); "
                              "es bleibt unter ~/.config/dms/plugins"
-                             % (pid, n, ", eingeschaltet" if pid in eingeschaltet else "", ANLEITUNG))
+                             % (pid, n, ", eingeschaltet" if pid in eingeschaltet else ""))
     for n in sorted(ids_neu):
         p = os.path.join(neu, n)
         if ids_neu[n] not in eigene and os.path.isdir(p) and _plugin_alt(p):
             meldungen.append("%s (~/.config/alpe/plugins/%s): trägt noch alte Namen (Dank*, D*, qs.DCommon, requires "
-                             "dms …) – lädt unter 1.1 nicht ohne Anpassung – Anleitung: %s" % (ids_neu[n], n, ANLEITUNG))
+                             "dms …) – lädt unter 1.1 nicht ohne Anpassung (Anleitung unten)" % (ids_neu[n], n))
     return beiseite, [ids_neu[n] for n in beiseite], meldungen, liegen
 
 
@@ -1356,6 +1385,8 @@ def dateien_probe(ctx):
                       "Protokoll, für «alpe umzug aufraeumen»): %s" % ", ".join(e["id"] for e in liegen))
     zeilen.append("Plugins: fremde bleiben, wo sie sind; mitgelieferte kommen aus dem Paket")
     zeilen += ["Plugin " + m for m in meldungen]
+    if meldungen:
+        zeilen.append(anleitung_zeile())          # Nr. 154 (3): einmal je Lauf
     vorschau = {}
     if ctx.get("ordner_vorschau"):
         try:
@@ -1437,6 +1468,8 @@ def _dateien(ctx, nur):
     meldungen = plugins_beiseite(ctx, eintrag)
     for m in meldungen:
         print("    Plugin %s" % m)
+    if meldungen:
+        print("    " + anleitung_zeile())          # Nr. 154 (3): einmal je Lauf, nicht je Plugin
     # F1.4; seit Nr. 154 (2) auch «--nur-dateien», dort nur im Fall «nur alt» (erweitert Nr. 152 (8))
     wireplumber_aus(ctx, eintrag, nur)
     # Nr. 153 (9): Änderungszeiten der vermerkten Ordner innerhalb der Bäume …/alpe am Ende von Schritt 4 – der Rückweg

@@ -1378,6 +1378,8 @@ oder fälschlich Entferntes übrig bleibt, und führe danach die Ladeprüfung de
                                              alle neun Präfixe von «go mod vendor», ohne *.go) und
                                              vendor/github.com/sergi/go-diff/APACHE-LICENSE-2.0,
                                              wenn core/vendor vorliegt (Quellarchiv; 0.8 Nr. 131, 145)
+/usr/share/doc/alpe-shell/plugins-anpassen.md   Anleitung für fremde Plugins (0.8 Nr. 154 (3)); Fedora legt dort
+                                             zusätzlich README.md und CHANGELOG.md ab (%doc)
 ```
 
 **Fedora-Zusatz (0.8 Nr. 148 (4)):** Das RPM legt zusätzlich `README.md` und `CHANGELOG.md` als `%doc` ab
