@@ -483,6 +483,41 @@ r, calls, rc = uebernehmen()
 check(r.get("skip") == "schon übernommen" and "setForeignShortcutKeys" not in calls and "unregister" not in calls,
       "F1.6b: nur einmal – mit Vermerk tut ein weiterer Start nichts")
 
+# 0.8 Nr. 154 (7), B3: vor dem Setzen vermerkt die Shell den bisherigen Stand jedes alpe-*-Eintrags, den sie setzen könnte,
+# so wie er in kglobalshortcutsrc steht (Maskierung der Datei und der Liste bleiben); fehlt ein Eintrag: None. Ein
+# Wiederholen nach einem Fehler behält den ersten Vermerk.
+KGS_ROH = {"alpe-dash": "Meta+Q,Meta+Q,Dash öffnen", "alpe-settings": "Meta+\\\\\\,,Meta+\\\\\\,,Einstellungen \\s"}
+with open(os.path.join(cfg2, "kglobalshortcutsrc"), "w", encoding="utf-8") as f:
+    f.write("[ActivityManager]\nalpe-dash=Falsche Gruppe\n\n[kwin]\n_k_friendly_name=KWin\n"
+            + "".join("%s=%s\n" % kv for kv in KGS_ROH.items()) + "Foo=Meta+X,none,Foo\n")
+protokoll_neu()
+kglobalaccel(setzen_scheitert=["alpe-settings"])
+r, calls, rc = uebernehmen()
+p1 = json.load(open(os.path.join(umzug, "protokoll.json")))["schritte"]["kuerzel"]
+erwartet_vorher = {z: {"roh": KGS_ROH.get(z)} for z in ("alpe-clipboard", "alpe-dash", "alpe-launcher", "alpe-notepad",
+                                                       "alpe-powermenu", "alpe-settings")}
+with open(os.path.join(cfg2, "kglobalshortcutsrc"), "a", encoding="utf-8") as f:
+    f.write("alpe-launcher=Meta+D,Meta+Space,Starter (inzwischen gesetzt)\n")
+z = json.load(open(zustand))
+z["setzen_scheitert"] = []
+json.dump(z, open(zustand, "w"))
+r2, calls, rc = uebernehmen()
+p2 = json.load(open(os.path.join(umzug, "protokoll.json")))["schritte"]["kuerzel"]
+check(r.get("ok") is False and p1.get("shell_vorher") == erwartet_vorher and p1.get("shell") is None
+      and r2.get("ok") and p2.get("shell_vorher") == erwartet_vorher and p2.get("shell"),
+      "Nr. 154 (7), B3: Stand vor dem Setzen vermerkt (Wert wie in der Datei, None ohne Eintrag, nur Gruppe [kwin]); "
+      "ein Wiederholen nach einem Fehler behält den ersten Vermerk " + str(p1.get("shell_vorher")) + str(p2.get("shell_vorher")))
+# B4 (b): die Mitteilung kommt nur mit dem Vermerk und nur, wenn eine gemerkte Taste nicht gesetzt wurde
+check(r.get("mitteilung") is None and r2.get("nicht_gesetzt") == ["alpe-clipboard: Taste «Hyper+Q» nicht erkannt – nicht "
+                                                                 "gesetzt", "alpe-powermenu: Taste «Meta+X» hält schon "
+                                                                 "kwin/Foo – nicht gesetzt"]
+      and (r2.get("mitteilung") or "").startswith("Alpe 1.1: 2 Tastenkürzel von Alpe 1.0 nicht übernommen"),
+      "Nr. 154 (7), B4 (b): Mitteilung nur mit dem Vermerk, wenn gemerkte Tasten nicht gesetzt wurden (2) " + str(r2))
+os.remove(os.path.join(cfg2, "kglobalshortcutsrc"))
+qml = open(os.path.join(os.path.dirname(SCRIPT), "..", "Services", "KwinService.qml"), encoding="utf-8").read()
+check("if (r.mitteilung)\n                    ToastService.showWarning(r.mitteilung" in qml,
+      "Nr. 154 (7), B4 (b): KwinService.qml zeigt die Mitteilung der Übernahme über ToastService, nur wenn es sie gibt")
+
 
 def nie_doppelt():
     return all(len(v) <= 1 for v in halter_jetzt().values())
@@ -495,6 +530,7 @@ for tausch in ({"dms-launcher": ["Meta+D"], "dms-dash": ["Meta+Space"]}, {"dms-d
     r, calls, rc = uebernehmen()
     h = halter_jetzt()
     check(r.get("ok") and r.get("gesetzt") == {"alpe-launcher": ["Meta+D"], "alpe-dash": ["Meta+Space"]} and not r.get("genannt")
+          and r.get("mitteilung") is None and r.get("nicht_gesetzt") == []
           and h.get(str(META | ord("D"))) == [["kwin", "alpe-launcher"]] and h.get(str(META | 0x20)) == [["kwin", "alpe-dash"]],
           "F1.6b, Befund 3: Tausch zweier Tasten übernommen, keine doppelt (Reihenfolge im Protokoll: %s) " % list(tausch) + str(r))
 # Befund 4: scheitert unregister, hält die alte Aktion ihre Taste – sie wird nicht zusätzlich vergeben, kein Vermerk
@@ -543,8 +579,9 @@ for n in range(1, 60):
           and oct(os.stat(os.path.join(umzug, "protokoll.json")).st_mode & 0o777) == "0o600",
           "F1.6b: Abbruch an Stelle %d (%s), dann nächster Start: fortgesetzt, Vermerk, nie doppelt, keine Temp-Reste"
           % (n, r.get("wo")) + str(r2))
-# 1× nach dem Abmelden, 4× nach dem Setzen (dash, launcher, notepad, settings), vor dem Vermerk, vor dem Umbenennen
-check(stellen == 7, "F1.6b: Abbruchstellen erzwungen: %d (erwartet 7)" % stellen)
+# 1× nach dem Abmelden, vor dem Umbenennen des Protokolls mit dem Stand vor dem Setzen (Nr. 154 (7)), 4× nach dem Setzen
+# (dash, launcher, notepad, settings), vor dem Vermerk, vor dem Umbenennen
+check(stellen == 8, "F1.6b: Abbruchstellen erzwungen: %d (erwartet 8)" % stellen)
 # L1 (Fall des Prüfers): zwei Aktionen von 1.0 hatten dieselbe Taste Meta+K – alpe-clipboard (in sortierter Reihenfolge
 # zuerst) behält sie; alpe-dash geht leer aus und behält seine Vorgabe Meta+Q, die alpe-settings will → nicht doppelt
 K, Q = META | ord("K"), META | ord("Q")
@@ -573,7 +610,8 @@ for n in range(1, 20):
           and h.get(str(META | 0x20)) == [["kwin", "alpe-dash"]] and vermerk() is not None,
           "F1.6b, L6: Abbruch an Stelle %d (%s) im Tausch, dann nächster Start: getauscht, nie doppelt" % (n, r.get("wo"))
           + str(r2) + str(h))
-check(tausch_stellen == 4, "F1.6b, L6: Abbruchstellen im Tausch erzwungen: %d (erwartet 4)" % tausch_stellen)
+check(tausch_stellen == 5, "F1.6b, L6: Abbruchstellen im Tausch erzwungen: %d (erwartet 5, mit dem Stand vor dem "
+      "Setzen)" % tausch_stellen)
 protokoll_neu()
 kglobalaccel()
 r, calls, rc = uebernehmen(extra={"ALPE_KWIN_ABBRUCH": "1"})

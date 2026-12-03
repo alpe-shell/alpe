@@ -805,6 +805,38 @@ def _halter(code):
     return [(row[2], row[0]) for row in rows if row]
 
 
+def _roh_eintrag(datei, gruppe, schluessel):
+    """Der Wert eines Eintrags so, wie er in der Datei steht (nur die Maskierung der Datei bleibt, die der Liste auch –
+    nicht über unescape, das die Listenmaskierung «\\,» mit auflösen würde); None, wenn es ihn nicht gibt. Für den
+    Vermerk vor dem Setzen (0.8 Nr. 154 (7), B3): der Rückweg des Umzugs gibt den Wert über kwriteconfig6 zurück."""
+    try:
+        with open(os.path.join(CONFIG, datei), encoding="utf-8", errors="surrogateescape") as handle:
+            zeilen = handle.read().splitlines()
+    except FileNotFoundError:
+        return None
+    aktuell = None
+    for z in zeilen:
+        s = z.strip()
+        if s.startswith("["):
+            namen = [n for n in re.findall(r"\[([^\]]*)\]", s) if not n.startswith("$")]
+            aktuell = "/".join(namen) if namen else None
+            continue
+        if aktuell == gruppe and "=" in s and not s.startswith("#"):
+            k, v = s.split("=", 1)
+            if k.strip() == schluessel:
+                return v.strip()
+    return None
+
+
+def kuerzel_mitteilung(nicht_gesetzt):
+    """0.8 Nr. 154 (7), B4 (b): Text der einen Mitteilung der Shell, wenn eine gemerkte Taste von 1.0 nicht gesetzt
+    wurde (Deutsch wie die Ausgaben des Umzugs); None, wenn alle gesetzt sind."""
+    if not nicht_gesetzt:
+        return None
+    return ("Alpe 1.1: %d Tastenkürzel von Alpe 1.0 nicht übernommen (die Taste ist anderweitig belegt oder unbekannt) – "
+            "Systemeinstellungen → Tastatur → Kurzbefehle; Einzelheiten im Journal von alpe.service" % len(nicht_gesetzt))
+
+
 def kuerzel_uebernehmen():
     if "/alpe.service" not in _cgroup():
         return {"ok": True, "skip": "nicht als alpe.service gestartet"}
@@ -832,7 +864,7 @@ def kuerzel_uebernehmen():
         aktionen = _kwin_aktionen()
         if aktionen is None or any(t.get("ziel") not in aktionen for t in tasten.values()):
             return {"ok": False, "skip": "Aktionen von Alpe noch nicht angemeldet – beim nächsten Start"}
-        abgemeldet, gesetzt, genannt, fehler = [], {}, [], []
+        abgemeldet, gesetzt, genannt, fehler, nicht_gesetzt = [], {}, [], [], []
         # die Kennungen von 1.0 stehen im Protokoll: nur die gemerkten abmelden, nie andere; als abgemeldet gilt nur, wenn
         # der Aufruf gelingt (sonst hielte die alte Aktion ihre Taste weiter). Die Antwort «b» wird nicht ausgewertet:
         # «false» heisst, kglobalaccel kennt die Aktion nicht – dann hält sie auch keine Taste (L4)
@@ -852,6 +884,7 @@ def kuerzel_uebernehmen():
                 code = qt_key(text)
                 if code is None:
                     genannt.append("%s: Taste «%s» nicht erkannt – nicht gesetzt" % (ziel, text))
+                    nicht_gesetzt.append(genannt[-1])
                 elif code not in [c for c, _t in codes]:
                     codes.append((code, text))
             wunsch[ziel] = (liste, codes)
@@ -865,6 +898,7 @@ def kuerzel_uebernehmen():
                 if code in erster:
                     genannt.append("%s: Taste «%s» war in 1.0 auch bei %s – bleibt dort, hier nicht gesetzt"
                                    % (ziel, text, erster[code]))
+                    nicht_gesetzt.append(genannt[-1])
                 else:
                     erster[code] = ziel
                     behalten.append((code, text))
@@ -889,6 +923,16 @@ def kuerzel_uebernehmen():
             if neu2 == neu:
                 break
             neu = neu2
+        # 0.8 Nr. 154 (7), B3: vor dem ersten Setzen den bisherigen Stand jedes alpe-*-Eintrags in kglobalshortcutsrc
+        # vermerken, den die Shell setzen könnte (None: gab es nicht) – ein Wiederholen nach einem Fehler oder Abbruch
+        # behält den ersten Vermerk (dann steht dort schon der Stand vor der Shell); der Rückweg des Umzugs setzt genau
+        # diese Einträge zurück
+        vorher = eintrag.setdefault("shell_vorher", {})
+        neu_vermerkt = [z for z in sorted(wunsch) if z not in vorher]
+        for ziel in neu_vermerkt:
+            vorher[ziel] = {"roh": _roh_eintrag("kglobalshortcutsrc", "kwin", ziel)}
+        if neu_vermerkt:
+            _schreibe_protokoll(ordner, protokoll)
         vergeben = set()
         for ziel in sorted(wunsch):
             liste, codes = wunsch[ziel]
@@ -899,6 +943,7 @@ def kuerzel_uebernehmen():
                 elif (code, text) not in frei[ziel] or code in vergeben:
                     andere = [h for h in halter[code] if h != ("kwin", ziel)] or [("?", "?")]
                     genannt.append("%s: Taste «%s» hält schon %s – nicht gesetzt" % (ziel, text, "/".join(andere[0])))
+                    nicht_gesetzt.append(genannt[-1])
                 else:
                     setzen.append((code, text))
             if liste and not setzen:
@@ -920,7 +965,8 @@ def kuerzel_uebernehmen():
         eintrag["shell"] = dict(ergebnis, zeit=time.strftime("%Y-%m-%dT%H:%M:%S"))
         _abbruch("vor dem Vermerk")
         _schreibe_protokoll(ordner, protokoll)
-        return dict(ergebnis, ok=True)
+        # B4 (b): die Mitteilung nur mit dem Vermerk – danach läuft die Übernahme nie wieder, die Mitteilung kommt einmal
+        return dict(ergebnis, ok=True, nicht_gesetzt=nicht_gesetzt, mitteilung=kuerzel_mitteilung(nicht_gesetzt))
     finally:
         os.close(fd)
 

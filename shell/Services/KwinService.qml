@@ -290,10 +290,15 @@ Singleton {
             }
             if (r && r.skip && r.ok)
                 return;
-            if (!r || exitCode !== 0 || !r.ok)
+            if (!r || exitCode !== 0 || !r.ok) {
                 log.warn("Taking over the shortcuts of 1.0 failed:", r && r.skip ? r.skip : output);
-            else
+            } else {
                 log.info("Shortcuts of 1.0 taken over:", JSON.stringify(r));
+                // 0.8 Nr. 154 (7), B4 (b): einmal eine Mitteilung, nur wenn eine gemerkte Taste nicht gesetzt wurde – das
+                // Skript liefert den Text nur mit dem Vermerk, danach läuft die Übernahme nie wieder
+                if (r.mitteilung)
+                    ToastService.showWarning(r.mitteilung, (r.nicht_gesetzt || []).join("\n"));
+            }
         }, 0, 20000);
     }
 

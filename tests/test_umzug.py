@@ -2623,26 +2623,49 @@ try:
           "F1.6 (KDE): Rückweg – Befehle zurück auf 1.0, die gemerkten Tasten der 9 Aktionen zurück in kglobalshortcutsrc; "
           "Baum wie vorher (bis auf Inode und Zeit der zurückgeschriebenen Datei und die bleibende *.vor-alpe-1.1)",
           zr.stdout + str(aufrufe) + str(nach_rueckweg(st0, heim)))
-    check("Die Shell von 1.1 hatte" not in zr.stdout
-          and "Die Shell von 1.1 hat womöglich schon Tasten auf ihre Aktionen gesetzt (kein Vermerk im Protokoll)" in zr.stdout,
-          "F1.6b, L2: ohne Vermerk der Shell (Fehler, Abbruch, noch nicht gestartet) nennt der Rückweg, dass sie womöglich "
-          "Tasten gesetzt hat", zr.stdout[-600:])
-    # F1.6b (B3, bis zum Entscheid (a)): hat die Shell Tasten gesetzt, nennt der Rückweg sie und den Ausweg
-    heim, sich = baum("kde")
-    lauf(heim, "KDE")
-    pfad = os.path.join(heim, ".config/alpe/umzug-1.1/protokoll.json")
-    p = json.load(open(pfad, encoding="utf-8"))
-    p["schritte"]["kuerzel"]["shell"] = {"zeit": "2026-12-01T03:00:00", "abgemeldet": [], "genannt": [],
-                                        "gesetzt": {"alpe-dash": ["Meta+D", "Meta+Shift+D"], "alpe-notepad": []}}
-    with open(pfad, "w", encoding="utf-8") as handle:                 # wie der Vermerk der Shell (alpe-kwin.py)
-        json.dump(p, handle, ensure_ascii=False, indent=2)
-    zr = lauf(heim, "KDE", "--zurueck")
-    check(zr.returncode == 0 and "Die Shell von 1.1 hatte diese Tasten gesetzt" in zr.stdout
-          and "alpe-dash (Meta+D und Meta+Shift+D)" in zr.stdout and "alpe-notepad" not in zr.stdout
-          and "einen Konflikt, dort die Tasten dieser Aktionen von Alpe 1.1 leeren" in zr.stdout
-          and "Frage B3" not in zr.stdout and "womöglich schon" not in zr.stdout,
-          "F1.6b: Rückweg nennt die von der Shell gesetzten Tasten von 1.1 und den Ausweg, ohne Plan-Jargon (B3 geparkt, "
-          "bis dahin (a); L5)", zr.stdout[-800:])
+    check("Die Shell von 1.1" not in zr.stdout and "die Shell von 1.1 gesetzt hatte" not in zr.stdout,
+          "Nr. 154 (7), B3: ohne Vorher-Vermerk der Shell hat sie nichts gesetzt – der Rückweg nennt nichts", zr.stdout[-600:])
+
+    # Nr. 154 (7), B3: Der Rückweg setzt die alpe-*-Einträge, deren Stand die Shell vor dem Setzen vermerkt hat, über
+    # kwriteconfig6 zurück (gab es den Eintrag nicht: --delete) – im aktuellen Stand (Frage 2 zu 0.1 geparkt, (b)): nur,
+    # solange der Eintrag noch die von der Shell gesetzten Tasten trägt; ein danach geänderter bleibt und wird genannt.
+    # Mit Abschluss-Vermerk genau die vermerkten Tasten, ohne (Fehler, Abbruch) ein Teil der gemerkten von 1.0.
+    def shell_hat_gesetzt(heim, mit_vermerk):
+        lauf(heim, "KDE")
+        pfad = os.path.join(heim, ".config/alpe/umzug-1.1/protokoll.json")
+        p = json.load(open(pfad, encoding="utf-8"))
+        k = p["schritte"]["kuerzel"]
+        k["shell_vorher"] = {"alpe-dash": {"roh": "Meta+Q,Meta+Q,Dashboard"}, "alpe-notepad": {"roh": None},
+                             "alpe-settings": {"roh": "Meta+I,Meta+I,Einstellungen"},
+                             "alpe-launcher": {"roh": "Meta+Space,Meta+Space,Starter"}}
+        if mit_vermerk:
+            k["shell"] = {"zeit": "2026-12-03T03:00:00", "abgemeldet": [], "genannt": [],
+                          "gesetzt": {"alpe-dash": ["Meta+D", "Meta+Shift+D"], "alpe-notepad": [], "alpe-settings": ["Meta+,"]}}
+        with open(pfad, "w", encoding="utf-8") as handle:             # wie die Vermerke der Shell (alpe-kwin.py)
+            json.dump(p, handle, ensure_ascii=False, indent=2)
+        with open(os.path.join(heim, ".config/kglobalshortcutsrc"), "a", encoding="utf-8") as handle:
+            handle.write("\n[kwin]\nalpe-dash=Meta+D\\tMeta+Shift+D,Meta+Q,Dashboard\nalpe-notepad=none,none,Notizblock\n"
+                         "alpe-settings=Meta+Y,Meta+I,Einstellungen\nalpe-launcher=Meta+Space,Meta+Space,Starter\n")
+    for mit_vermerk in (True, False):
+        heim, sich = baum("kde")
+        shell_hat_gesetzt(heim, mit_vermerk)
+        vorher_a = open(attrappen_protokoll, encoding="utf-8").read()
+        zr = lauf(heim, "KDE", "--zurueck")
+        auf = [a for a in attrappen_seit(vorher_a) if " --key alpe-" in a]
+        erwartet = ["kwriteconfig6 --file kglobalshortcutsrc --group kwin --key alpe-dash Meta+Q,Meta+Q,Dashboard"]
+        if mit_vermerk:
+            erwartet.append("kwriteconfig6 --file kglobalshortcutsrc --group kwin --key alpe-notepad --delete")
+        check(zr.returncode == 0 and auf == erwartet
+              and "Tasten, die die Shell von 1.1 gesetzt hatte, wieder wie vor dem Setzen (kglobalshortcutsrc): alpe-dash"
+              in zr.stdout and "jetzt den Rechner neu starten" in zr.stdout
+              and "Nach dem Setzen durch die Shell von 1.1 geändert, bleibt: " in zr.stdout
+              and "alpe-settings (Meta+Y)" in zr.stdout
+              and (mit_vermerk or "alpe-notepad (keine Taste)" in zr.stdout)
+              and "alpe-launcher" not in zr.stdout,
+              "Nr. 154 (7), B3 (%s Abschluss-Vermerk der Shell): Rückweg setzt die von der Shell gesetzten alpe-*-Einträge "
+              "über kwriteconfig6 auf den vermerkten Stand (fehlte er: --delete), lässt einen danach geänderten (genannt) und "
+              "einen unveränderten" % ("mit" if mit_vermerk else "ohne"), zr.stdout[-1200:] + str(auf))
+        shutil.rmtree(heim, ignore_errors=True)
     # L2 nach einem Rückweg im Schritt «Kürzel» vor dem Entladen der Brücke: kein Hinweis (die Shell setzte nichts)
     heim, sich = baum("kde")
     zr = lauf(heim, "KDE", "--zurueck")

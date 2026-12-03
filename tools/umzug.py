@@ -2213,20 +2213,60 @@ def kuerzel_zurueck(ctx):
         # (ohne die abgemeldeten dms-*) – darum jetzt neu starten (gefolgert, für die echten Tests in der KDE-VM)
         print("    Tasten der Aktionen von 1.0 zurück in kglobalshortcutsrc – jetzt den Rechner neu starten (ein laufendes "
               "kglobalaccel kann die Einträge sonst wieder überschreiben)")
-    # F1.6b: hat die Shell von 1.1 die gemerkten Tasten auf ihre alpe-*-Aktionen gesetzt, bleiben sie in
-    # kglobalshortcutsrc eingetragen. Ein nicht vorhandener Eintrag greift keine Taste (kglobalacceld, !_isPresent); zu
-    # erwarten sind eher ein Konflikt in den Systemeinstellungen und doppelte Belegungen, sobald 1.1 wieder läuft
-    # (gefolgert). Bis zum Entscheid (Frage B3 zu F1.6b) nennt der Rückweg sie nur – auch ohne Vermerk der Shell (L2:
-    # nach einem Fehler oder Abbruch können schon Tasten gesetzt sein).
-    shell = ctx["protokoll"]["schritte"].get("kuerzel", {}).get("shell") or {}
-    belegt = ["%s (%s)" % (z, " und ".join(t)) for z, t in sorted((shell.get("gesetzt") or {}).items()) if t]
-    if belegt:
-        print("    Die Shell von 1.1 hatte diese Tasten gesetzt; sie bleiben bei den Aktionen von Alpe 1.1 eingetragen: %s – "
-              "zeigen die Systemeinstellungen bei den Kurzbefehlen einen Konflikt, dort die Tasten dieser Aktionen von "
-              "Alpe 1.1 leeren" % ", ".join(belegt))
-    elif not shell and plan.get("tasten") and plan.get("bruecke", "geplant") != "geplant":
-        print("    Die Shell von 1.1 hat womöglich schon Tasten auf ihre Aktionen gesetzt (kein Vermerk im Protokoll) – zeigen "
-              "die Systemeinstellungen bei den Kurzbefehlen einen Konflikt, dort die Tasten der Aktionen von Alpe 1.1 leeren")
+    kuerzel_shell_zurueck(ctx["protokoll"]["schritte"].get("kuerzel", {}), plan)
+
+
+def _tasten_im_eintrag(roh):
+    """Die Tasten (erstes Feld der Liste) eines Eintrags von kglobalshortcutsrc, wie er in der Datei steht; [] für «none»
+    oder leer, None ohne Eintrag."""
+    if roh is None:
+        return None
+    erstes = kconfig_liste_lesen(kconfig_entmaskieren(roh.strip()))[0]
+    return [] if erstes in ("", "none") else erstes.split("\t")
+
+
+def kuerzel_shell_zurueck(eintrag, plan):
+    """0.8 Nr. 154 (7), B3: die alpe-*-Einträge, deren Stand die Shell von 1.1 vor dem ersten Setzen vermerkt hat
+    (schritte.kuerzel.shell_vorher), über kwriteconfig6 auf diesen Stand zurück – gab es den Eintrag nicht: löschen. Auch
+    ohne Abschluss-Vermerk der Shell (nach einem Fehler oder Abbruch). Im aktuellen Stand (Frage 2 des Prüfers zu 0.1
+    geparkt, bis zum Entscheid (b)): nur ein Eintrag, der noch die von der Shell gesetzten Tasten trägt – mit Vermerk genau
+    die vermerkten, ohne einen Teil der gemerkten Tasten von 1.0 –; einen danach geänderten lässt er und nennt ihn.
+    Ohne Vorher-Vermerk hat die Shell nichts gesetzt."""
+    vorher = eintrag.get("shell_vorher") or {}
+    shell = eintrag.get("shell") or {}
+    gemerkt = {t.get("ziel"): t.get("tasten") or [] for t in (plan.get("tasten") or {}).values()}
+    jetzt = _kde_gruppe("kglobalshortcutsrc", "[kwin]")
+    zurueck, geblieben, gescheitert = [], [], []
+    for ziel in sorted(vorher):
+        roh_vorher = vorher[ziel].get("roh")
+        roh_jetzt = jetzt.get(ziel)
+        roh_jetzt = roh_jetzt.strip() if roh_jetzt is not None else None
+        if roh_jetzt == roh_vorher:
+            continue                                  # nicht gesetzt oder schon zurück
+        tasten = _tasten_im_eintrag(roh_jetzt)
+        if shell:
+            von_shell = ziel in (shell.get("gesetzt") or {}) and tasten == shell["gesetzt"][ziel]
+        else:
+            # ohne Abschluss-Vermerk: die Shell setzt nur gemerkte Tasten, eine leere Liste nur, wenn 1.0 keine hatte
+            g = gemerkt.get(ziel, [])
+            von_shell = tasten is not None and (set(tasten) <= set(g) if tasten else not g)
+        if not von_shell:
+            geblieben.append("%s (%s)" % (ziel, " und ".join(tasten) if tasten else "keine Taste" if tasten == [] else
+                                          "Eintrag fehlt"))
+            continue
+        if _kde_setzen("kglobalshortcutsrc", ["kwin"], ziel, None if roh_vorher is None else kconfig_entmaskieren(roh_vorher)):
+            zurueck.append(ziel)
+        else:
+            gescheitert.append(ziel)
+    if zurueck:
+        print("    Tasten, die die Shell von 1.1 gesetzt hatte, wieder wie vor dem Setzen (kglobalshortcutsrc): %s – jetzt "
+              "den Rechner neu starten" % ", ".join(zurueck))
+    if geblieben:
+        print("    Nach dem Setzen durch die Shell von 1.1 geändert, bleibt: %s – zeigen die Systemeinstellungen bei den "
+              "Kurzbefehlen einen Konflikt, dort die Tasten dieser Aktionen von Alpe 1.1 leeren" % ", ".join(geblieben))
+    if gescheitert:
+        print("    Nicht zurückgesetzt (kwriteconfig6 scheiterte): %s – dort die Tasten dieser Aktionen von Alpe 1.1 in den "
+              "Systemeinstellungen leeren" % ", ".join(gescheitert))
 
 
 # --- Schritt «Hyprland» (F1.8a: Aufbau; Plan 7.4 Schritte 1–4; 0.8 Nr. 2, 57, 148 (5), 150 (8), 152 (10)) ------------
