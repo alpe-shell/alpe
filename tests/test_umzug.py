@@ -4051,6 +4051,21 @@ try:
           and baeume.unterschiede(st_e, baeume.stand(heim, ["shell-eigen"])) == [],
           "C1 zu F1.9c: zweite Generation ohne den Drop-in – der Baum aus dem Protokoll von Generation 1 gilt weiter",
           r3.stdout[-1200:] + str(gens))
+    # CA2 zu C: unlesbare Protokolle anderer Generationen (kaputtes JSON, Liste statt Objekt, git_baeume keine Liste)
+    # liegen in der Reihenfolge vor der einzigen Generation, die den Baum noch kennt – sie lassen diese gelten
+    zr2 = lauf(heim, "KDE", "--zurueck")
+    p1 = protokoll(heim)
+    del p1["schritte"]["pruefen"]["daten"]["git_baeume"]
+    baeume.datei(heim, U + "/protokoll.json", json.dumps(p1, ensure_ascii=False, indent=2) + "\n", 0o600)
+    for name, inhalt in (("19990101-000000", "{kaputt\n"), ("19990101-000001", "[]\n"),
+                         ("19990101-000002", '{"schritte": {"pruefen": {"daten": {"git_baeume": 5}}}}\n')):
+        baeume.datei(heim, "%s/%s/protokoll.json" % (U, name), inhalt, 0o600)
+    r4 = lauf(heim, "KDE")
+    check(zr2.returncode == 0 and r4.returncode == 0
+          and "shell-eigen/quickshell/vorlage.conf liegt in einem Git-Arbeitsbaum von 1.0" in r4.stdout
+          and baeume.unterschiede(st_e, baeume.stand(heim, ["shell-eigen"])) == [],
+          "CA2 zu C: drei unlesbare Protokolle (kaputtes JSON, Liste, git_baeume keine Liste) vor der Generation, die den "
+          "Baum kennt – sie gilt weiter, die Vorlage bleibt unberührt", zr2.stdout[-400:] + r4.stdout[-1200:])
     shutil.rmtree(heim, ignore_errors=True)
 
     # K2 zu 0.2: Befehlskürzel – ändert ein anderes Programm die .desktop-Datei bei jedem Versuch, hält der Schritt
@@ -4758,6 +4773,53 @@ try:
           "F1.10a: ~/.local/bin als Verweis – Schritt 10 wartet (Rückgabewert 4) und entfernt dort nichts; der Rückweg "
           "geht", r.stdout[-800:] + zr.stdout[-400:])
     shutil.rmtree(heim, ignore_errors=True)
+
+    # CA1 zu F1.10a: ~/.local/bin wird nach dem Umzug ein Verweis in einen Dotfiles-Baum – der Probelauf des Rückwegs
+    # zeigt den Halt, der Rückweg endet mit 4 und schreibt nichts, auch nicht im Ziel des Verweises
+    heim, sich = baum("kde")
+    lauf(heim, "KDE")
+    os.rename(os.path.join(heim, ".local/bin"), os.path.join(heim, "dotfiles-bin"))
+    baeume.verweis(heim, ".local/bin", "../dotfiles-bin")
+    st_ganz = baeume.stand(heim)
+    zc = lauf(heim, "KDE", "--zurueck", "--check")
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(zc.returncode == 0 and "hielte an" in zc.stdout and "~/.local/bin ist ein Verweis" in zc.stdout
+          and zr.returncode == 4 and "Rückweg angehalten, nichts geschrieben" in zr.stdout
+          and "~/.local/bin ist ein Verweis" in zr.stdout and juengstes(heim).get("status") != "zurueckgenommen"
+          and baeume.unterschiede(st_ganz, baeume.stand(heim)) == [],
+          "CA1 zu F1.10a: ~/.local/bin nach dem Umzug ein Ordner-Verweis – der Probelauf des Rückwegs zeigt den Halt, der "
+          "Rückweg endet mit 4 und ändert nichts (auch nicht in dotfiles-bin)", zc.stdout[-600:] + zr.stdout[-600:])
+    shutil.rmtree(heim, ignore_errors=True)
+    # … und beim Fortsetzen: Abbruch nach dem ersten Entfernen in Schritt 10 (Plan im Protokoll), dann wird ~/.local/bin
+    # ein Verweis – der fortgesetzte Lauf wartet (rc 4) und entfernt im Ziel nichts; ohne Verweis setzt er fort
+    gefunden = None
+    for n in range(n10["kde"], n10["kde"] + 40):
+        heim, sich = baum("kde")
+        ab = lauf(heim, "KDE", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        plan10 = (juengstes(heim)["schritte"].get("aufraeumen") or {}).get("plan")
+        if (ab.returncode == 99 and plan10 and not os.path.lexists(os.path.join(heim, ".local/bin/alpe"))
+                and os.path.lexists(os.path.join(heim, ".local/bin/dms"))):
+            gefunden = n
+            break
+        shutil.rmtree(heim, ignore_errors=True)
+    if gefunden is not None:
+        os.rename(os.path.join(heim, ".local/bin"), os.path.join(heim, "dotfiles-bin"))
+        baeume.verweis(heim, ".local/bin", "../dotfiles-bin")
+        st_bin = baeume.stand(heim, ["dotfiles-bin"])
+        r = lauf(heim, "KDE")
+        a10 = juengstes(heim)["schritte"]["aufraeumen"]
+        unberuehrt = baeume.unterschiede(st_bin, baeume.stand(heim, ["dotfiles-bin"])) == []
+        os.remove(os.path.join(heim, ".local/bin"))
+        os.rename(os.path.join(heim, "dotfiles-bin"), os.path.join(heim, ".local/bin"))
+        r2 = lauf(heim, "KDE")
+        shutil.rmtree(heim, ignore_errors=True)
+    check(gefunden is not None and r.returncode == 4 and "Schritt 10 – Aufräumen: wartet" in r.stdout
+          and "~/.local/bin ist ein Verweis" in r.stdout and a10.get("status") == "wartet"
+          and a10.get("wartet_auf") == "Verweis" and unberuehrt
+          and r2.returncode == 0 and "Schritt 10 – Aufräumen: fertig" in r2.stdout,
+          "CA1 zu F1.10a: fortgesetzter Schritt 10 (Abbruch an Stelle %s, Plan im Protokoll) mit ~/.local/bin als Verweis "
+          "wartet (Rückgabewert 4) und entfernt in dotfiles-bin nichts; ohne den Verweis setzt er fort" % gefunden,
+          (r.stdout[-800:] + r2.stdout[-400:]) if gefunden is not None else "keine passende Abbruchstelle")
 
     # Punkt 2.2: Abbruch an jeder Stelle von Schritt 10 und der Marke – dann fortgesetzt bzw. zurückgenommen
     stellen10 = 0

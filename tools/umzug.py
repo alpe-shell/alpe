@@ -339,6 +339,8 @@ def rueckweg_verweise(protokoll):
     ep = protokoll.get("schritte", {}).get("einbindungen", {}).get("plan") or {}   # F1.9a
     if ep:
         wege |= set(_einbindungen_wege(ep))
+    ap = protokoll.get("schritte", {}).get("aufraeumen", {}).get("plan") or {}     # F1.10a (CA1)
+    wege |= set(_aufraeumen_wege(ap.get("weg", []), ap.get("lib_ordner") == "entfernen"))
     return sorted({v for v in (verweis_auf_weg(w) for w in wege) if v})
 
 
@@ -3942,6 +3944,13 @@ def _aufraeumen_kandidaten():
     return weg, genannt
 
 
+def _aufraeumen_wege(weg, lib):
+    """Nur lesend: die Ordner, in denen Schritt 10 entfernt bzw. sein Rückweg schreibt – die Ordner der Einträge, die
+    nicht «bleibt» sind, dazu ~/.local/lib/alpe selbst, wenn der Schritt ihn entfernt (CA1 zu F1.10a)."""
+    wege = [os.path.dirname(os.path.join(HOME, e["pfad"])) for e in weg if e.get("status") != "bleibt"]
+    return wege + ([LOKAL_LIB] if lib else [])
+
+
 def _pacman_installiert(name):
     """Nur lesend: steht NAME in der Datenbank von pacman unter der Wurzel (local/<name>-<Fassung>/desc)? None, wenn es
     die Datenbank nicht gibt. Keine Paketverwaltung gefragt."""
@@ -4028,12 +4037,17 @@ def aufraeumen_aus(ctx):
     eintrag = protokoll["schritte"].setdefault("aufraeumen", {})
     plan = eintrag.get("plan")
     archiv = os.path.join(ordner, "sicherung.tar.gz")
+    # nie durch einen Ordner-Verweis entfernen (Nr. 153 (5)) – bei jedem Lauf geprüft, auch beim Fortsetzen (CA1 zu
+    # F1.10a); beim ersten Lauf vor dem Plan, damit der Rückweg eines wartenden Schritts nichts vorfindet
     if plan is None:
         weg, genannt = _aufraeumen_kandidaten()
-        for e in weg:                             # nie durch einen Ordner-Verweis entfernen (Nr. 153 (5))
-            v = verweis_auf_weg(os.path.dirname(os.path.join(HOME, e["pfad"])))
-            if v:
-                raise SchrittWartet("wartet – " + verweis_meldung(v), "Verweis")
+        wege = _aufraeumen_wege(weg, False)
+    else:
+        wege = _aufraeumen_wege([e for e in plan["weg"] if e["status"] != "fertig"], plan.get("lib_ordner") == "entfernen")
+    for v in (verweis_auf_weg(w) for w in wege):
+        if v:
+            raise SchrittWartet("wartet – " + verweis_meldung(v), "Verweis")
+    if plan is None:
         eigene = {os.path.basename(e["pfad"]) for e in weg if os.path.join(HOME, os.path.dirname(e["pfad"])) == LOKAL_LIB}
         lib_ordner = None
         if eigene and os.path.isdir(LOKAL_LIB) and not os.path.islink(LOKAL_LIB) and set(os.listdir(LOKAL_LIB)) == eigene:
