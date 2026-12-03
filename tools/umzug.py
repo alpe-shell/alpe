@@ -246,10 +246,30 @@ def _git_wurzel(pfad):
     return None
 
 
+_GIT_BAEUME = None                  # je Prozess einmal bestimmt (K1 zu 0.2)
+
+
 def git_baeume_10():
-    """Nur lesend (Nr. 154 (10), B4 (b)): Git-Arbeitsbäume, aus denen 1.0 lief – ~/dux-shell und ~/alpe (beide, wenn es
-    sie gibt, auch ohne «.git»), dazu der Baum hinter dem Verweis ~/.local/bin/alpe und hinter den Pfaden in den
-    Drop-ins von dms.service und in hypr/alpe.conf. Verweise aufgelöst, sortiert."""
+    """Nur lesend (Nr. 154 (10), B4 (b)): Git-Arbeitsbäume, aus denen 1.0 lief. Einmal je Lauf bestimmt (K1 zu 0.2):
+    was _git_baeume_jetzt() findet, vereint mit den Bäumen, die Schritt 1 einer Generation im Protokoll festhielt –
+    die Quellen (Drop-ins, hypr/alpe.conf) entfernt der Umzug selbst, bevor «Einbindungen» läuft."""
+    global _GIT_BAEUME
+    if _GIT_BAEUME is None:
+        baeume = set(_git_baeume_jetzt())
+        try:
+            for g in generationen():
+                p = lies_protokoll(g) or {}
+                baeume |= set(((p.get("schritte") or {}).get("pruefen") or {}).get("daten", {}).get("git_baeume") or [])
+        except (OSError, ValueError, AttributeError):
+            pass
+        _GIT_BAEUME = sorted(baeume)
+    return _GIT_BAEUME
+
+
+def _git_baeume_jetzt():
+    """Nur lesend: ~/dux-shell und ~/alpe (beide, wenn es sie gibt, auch ohne «.git»), dazu der Baum hinter dem Verweis
+    ~/.local/bin/alpe und hinter den Pfaden in den Drop-ins von dms.service und in hypr/alpe.conf. Verweise aufgelöst,
+    sortiert."""
     baeume = {os.path.realpath(os.path.join(HOME, n)) for n in ("dux-shell", "alpe") if os.path.isdir(os.path.join(HOME, n))}
     pfade = []
     lokal = os.path.join(HOME, ".local", "bin", "alpe")
@@ -279,7 +299,7 @@ def in_git_baum_10(pfad):
 def nie_in_git_baum(pfad):
     """Nr. 154 (10): der Umzug schreibt nie in einen Git-Arbeitsbaum von 1.0 – sonst hält der Schritt an."""
     if in_git_baum_10(pfad):
-        raise RuntimeError("Git-Arbeitsbaum von 1.0: %s wird nicht geschrieben (Nr. 154 (10))" % zeige(pfad))
+        raise RuntimeError("%s liegt in einem Git-Arbeitsbaum von Alpe 1.0 – der Umzug schreibt dort nicht" % zeige(pfad))
 
 
 def rueckweg_verweise(protokoll):
@@ -993,20 +1013,23 @@ def alpe_fassung():
 
 
 def anleitung_pfad():
-    """Der lokale Pfad der Anleitung: im Paket <PREFIX>/share/doc/alpe-shell/ (neben <PREFIX>/share/alpe), im
-    Repository docs/; sonst der Ort im Paket unter /usr."""
-    for p in (os.path.join(os.path.dirname(ALPE_DIR), "doc", "alpe-shell", ANLEITUNG_NAME),
-              os.path.join(ALPE_DIR, "docs", ANLEITUNG_NAME)):
+    """(Pfad, Herkunft) der Anleitung: im Paket <PREFIX>/share/doc/alpe-shell/ (neben <PREFIX>/share/alpe), im
+    Repository docs/; fehlt sie, (None, None)."""
+    for p, wo in ((os.path.join(os.path.dirname(ALPE_DIR), "doc", "alpe-shell", ANLEITUNG_NAME), "im Paket"),
+                  (os.path.join(ALPE_DIR, "docs", ANLEITUNG_NAME), "im Repository")):
         if os.path.isfile(p):
-            return p
-    return os.path.join("/usr/share/doc/alpe-shell", ANLEITUNG_NAME)
+            return p, wo
+    return None, None
 
 
 def anleitung_zeile():
-    """Nr. 154 (3): die eine Zeile mit der Anleitung – lokaler Pfad und Adresse auf den Tag der Fassung."""
+    """Nr. 154 (3): die eine Zeile mit der Anleitung – lokaler Pfad (mit Herkunft; fehlt die Doku, steht das da) und
+    Adresse auf den Tag der Fassung."""
     fassung = alpe_fassung()
     adresse = ANLEITUNG_ADRESSE % fassung if fassung else ANLEITUNG_ADRESSE.replace("v%s", "main")
-    return "Anleitung zum Anpassen fremder Plugins: %s (im Paket) – im Netz: %s" % (anleitung_pfad(), adresse)
+    pfad, wo = anleitung_pfad()
+    lokal = "%s (%s)" % (pfad, wo) if pfad else "lokal nicht installiert"
+    return "Anleitung zum Anpassen fremder Plugins: %s – im Netz: %s" % (lokal, adresse)
 
 
 def eigene_plugin_ids():
@@ -1396,7 +1419,7 @@ def dateien_probe(ctx):
     if vorschau.get("status") != "fertig" or (vorschau.get("nur_dateien") and wireplumber_befund() == "beide"):
         zeilen += wireplumber_probe()
     elif vorschau.get("nur_dateien"):
-        zeilen.append("WirePlumber: schon mit «--nur-dateien» umbenannt (Nr. 154 (2))")
+        zeilen.append("WirePlumber: schon mit «--nur-dateien» umbenannt")
     return zeilen
 
 
@@ -2127,18 +2150,26 @@ def kuerzel_aus(ctx):
         if b["status"] != "geplant":
             continue
         p = os.path.join(HOME, b["datei"])
-        alt = _lies(p)
-        if b["ersetzungen"]:
+        for _versuch in range(3 if b["ersetzungen"] else 0):
+            # K2 zu 0.2 (wie R3): ändert ein anderes Programm die Datei zwischen Lesen und Ersetzen, liefert
+            # _ersetze_atomar False – neu lesen; nach drei Versuchen anhalten (fortsetzbar), nie «fertig» melden
+            alt = _lies(p)
             neu = "\n".join(_ersetze_zeile(z, b["ersetzungen"]) for z in alt.split("\n"))
-            if neu != alt:
-                if "sicherung" not in b:
-                    # vorher vermerken, ob sie neu entsteht (Prüfer zu F1.6a, Befund 4: ein Abbruch zwischen Anlegen und
-                    # Vermerk liesse sonst eine eigene Sicherung ohne Eintrag im Protokoll)
-                    b["sicherung"] = None if os.path.lexists(p + ".vor-alpe-1.1") else rel(p + ".vor-alpe-1.1")
-                    schreibe_protokoll(ordner, protokoll)
-                if b["sicherung"]:
-                    sicherung_anlegen(p, p + ".vor-alpe-1.1")
-                _ersetze_atomar(p, alt, neu)
+            if neu == alt:
+                break
+            if "sicherung" not in b:
+                # vorher vermerken, ob sie neu entsteht (Prüfer zu F1.6a, Befund 4: ein Abbruch zwischen Anlegen und
+                # Vermerk liesse sonst eine eigene Sicherung ohne Eintrag im Protokoll)
+                b["sicherung"] = None if os.path.lexists(p + ".vor-alpe-1.1") else rel(p + ".vor-alpe-1.1")
+                schreibe_protokoll(ordner, protokoll)
+            if b["sicherung"]:
+                sicherung_anlegen(p, p + ".vor-alpe-1.1")
+            if _ersetze_atomar(p, alt, neu):
+                break
+        else:
+            if b["ersetzungen"]:
+                raise SchrittFehler("~/%s wurde während des Umschreibens mehrfach geändert – nichts ersetzt; danach "
+                                    "nochmals «alpe umzug»" % b["datei"])
         b["status"] = "fertig"
         schreibe_protokoll(ordner, protokoll)
         for z_alt, z_neu in b["ersetzungen"]:
@@ -2187,10 +2218,9 @@ def kuerzel_zurueck(ctx):
         if not b["ersetzungen"] or not os.path.isfile(p):
             continue
         rueck = [[neu, alt] for alt, neu in b["ersetzungen"]]
-        alt_text = _lies(p)
-        neu_text = "\n".join(_ersetze_zeile(z, rueck) for z in alt_text.split("\n"))
-        if neu_text != alt_text:
-            _ersetze_atomar(p, alt_text, neu_text)
+        # K2 zu 0.2: «zurück auf 1.0» nur, wenn wirklich ersetzt (bei fremder Änderung neu gelesen, sonst angehalten)
+        if _zurueck_ersetzen(p, lambda t, rueck=rueck: "\n".join(_ersetze_zeile(z, rueck) for z in t.split("\n")),
+                             text=True):
             print("    ~/%s: Befehle zurück auf 1.0" % b["datei"])
     k = plan.get("klassen")
     if k and k.get("status") == "fertig" and _kde_gruppe("kwinrc", BLUR_GRUPPE).get("WindowClasses") == k.get("nachher"):
@@ -2502,19 +2532,23 @@ def _ersetze_bytes(pfad, alt, neu):
     return True
 
 
-def _zurueck_ersetzen(pfad, berechne, wann="des Rückwegs"):
+def _zurueck_ersetzen(pfad, berechne, wann="des Rückwegs", text=False):
     """PFAD neu lesen und mit BERECHNE(alt) ersetzen (Byte für Byte über _ersetze_bytes). Ändert ein anderes Programm
     die Datei zwischen Lesen und Ersetzen, liefert _ersetze_bytes False – dann neu lesen, bis zu dreimal; danach hält der
     Schritt an (SchrittFehler, fortsetzbar). True nur, wenn wirklich ersetzt wurde; False, wenn nichts zu tun war
     (BERECHNE liefert None oder dieselben Bytes) – «wie vor dem Umzug» meldet der Aufrufer nur bei True (Offen notiert
-    vom 05.12.2026, Auflage 3 der Prüfung zu R)."""
+    vom 05.12.2026, Auflage 3 der Prüfung zu R). TEXT: als Text über _lies und _ersetze_atomar (Schritt «Kürzel», K2 zu
+    0.2)."""
     for _versuch in range(3):
-        with open(pfad, "rb") as handle:
-            alt = handle.read()
+        if text:
+            alt = _lies(pfad)
+        else:
+            with open(pfad, "rb") as handle:
+                alt = handle.read()
         neu = berechne(alt)
         if neu is None or neu == alt:
             return False
-        if _ersetze_bytes(pfad, alt, neu):
+        if (_ersetze_atomar if text else _ersetze_bytes)(pfad, alt, neu):
             return True
     raise SchrittFehler("%s wurde während %s mehrfach geändert – nichts ersetzt; danach nochmals «alpe umzug%s»"
                         % (zeige(pfad), wann, " --zurueck" if wann == "des Rückwegs" else ""))
@@ -3059,8 +3093,8 @@ def einbindungen_befund():
                                        zeige(os.path.join(KONF, os.path.basename(os.path.dirname(p)), paare[0][1]))))
                     continue
                 if in_git_baum_10(neu_abs):
-                    hinweise.append("~/%s: Verweis auf %s in einem Git-Arbeitsbaum von 1.0 – nicht umgestellt (Nr. 154 "
-                                    "(10))" % (rel(p), os.readlink(p)))
+                    hinweise.append("~/%s: Verweis auf %s in einem Git-Arbeitsbaum von 1.0 – nicht umgestellt"
+                                    % (rel(p), os.readlink(p)))
                     continue
                 if not os.path.lexists(neu_abs) and rel(neu_abs) not in geplant_neu:
                     if os.path.isfile(alt_abs) and not ist_geschuetzt(neu_abs) and not os.path.isabs(rel(neu_abs)):
@@ -3857,7 +3891,8 @@ def pruefen_aus(ctx):
         raise SchrittFehler("Sitzung weder KDE noch Hyprland erkannt (XDG_CURRENT_DESKTOP) – Umzug angehalten")
     if b["frei"] < b["noetig"]:
         raise SchrittFehler("zu wenig Platz: frei %s, nötig etwa %s" % (_mb(b["frei"]), _mb(b["noetig"])))
-    return {"system": b["system"], "funde": b["funde"], "paket": b["paket"]}
+    # K1 zu 0.2: die Git-Bäume von 1.0 einmal festhalten – spätere Schritte entfernen ihre Quellen (Drop-ins, alpe.conf)
+    return {"system": b["system"], "funde": b["funde"], "paket": b["paket"], "git_baeume": git_baeume_10()}
 
 
 def pruefen_zurueck(ctx):
@@ -4067,9 +4102,14 @@ def zuruecknehmen(nur_zeigen):
         for nr, (name, titel, _probe, _aus, zurueck) in reversed(offen):
             try:
                 zurueck(ctx)
-            except SchrittFehler as fehler:
-                # etwa eine Datei, die ein anderes Programm während des Rückwegs mehrfach änderte: der Schritt bleibt,
-                # wie er ist (nicht «zurückgenommen»); ein weiteres «--zurueck» setzt fort
+            except (SchrittFehler, RuntimeError, OSError) as fehler:
+                # etwa eine Datei, die ein anderes Programm während des Rückwegs mehrfach änderte, die Schutzliste, ein
+                # Git-Baum von 1.0 oder das Dateisystem (K3 zu 0.2, wie im Hinweg): der Schritt bleibt, wie er ist
+                # (nicht «zurückgenommen»); ein weiteres «--zurueck» setzt fort
+                if isinstance(fehler, OSError):
+                    fehler = "%s: %s" % (fehler.strerror or fehler, zeige(fehler.filename) if fehler.filename else "?")
+                if not isinstance(fehler, SchrittFehler):
+                    fehler = "%s – Ursache beheben, dann nochmals «alpe umzug --zurueck»" % fehler
                 schreibe_protokoll(ordner, protokoll)
                 print("Schritt %d – %s: Rückweg angehalten – %s" % (nr, titel, fehler))
                 return 1

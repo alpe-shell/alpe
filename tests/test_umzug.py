@@ -1646,7 +1646,7 @@ try:
               and not any(m.startswith(("notizFremd", "alpe", "claude", "sport-kopie")) for m in meld)
               and not any("plugins-anpassen.md" in m for m in meld)
               and r.stdout.count("Anleitung zum Anpassen fremder Plugins: ") == 1
-              and "Anleitung zum Anpassen fremder Plugins: %s (im Paket) – im Netz: "
+              and "Anleitung zum Anpassen fremder Plugins: %s (im Repository) – im Netz: "
                   "https://github.com/alpe-shell/alpe/blob/v%s/docs/plugins-anpassen.md" % (
                       os.path.join(REPO, "docs", "plugins-anpassen.md"), BRAND_FASSUNG) in r.stdout
               and "Plugin wetterFremd" in r.stdout,
@@ -3953,13 +3953,114 @@ try:
                              "lambda: u._exklusiv(z, z + '.kopie', 'x'), lambda: u._ersetze_bytes(z, b'', b'x')):\n"
                              "    try:\n        f()\n        print('GESCHRIEBEN')\n    except RuntimeError as e:\n"
                              "        print('HALT', e)\nprint(json.dumps(u.git_baeume_10()))\n")
-    check(tg.returncode == 0 and tg.stdout.count("HALT Git-Arbeitsbaum von 1.0") == 4 and "GESCHRIEBEN" not in tg.stdout
+    check(tg.returncode == 0 and tg.stdout.count("liegt in einem Git-Arbeitsbaum von Alpe 1.0 – der Umzug schreibt dort "
+                                                  "nicht") == 4 and tg.stdout.count("HALT ") == 4
+          and "GESCHRIEBEN" not in tg.stdout
           and json.loads(tg.stdout.strip().splitlines()[-1]) == sorted([os.path.realpath(os.path.join(heim, "alpe")),
                                                                          os.path.realpath(os.path.join(heim, "dux-shell"))])
           and baeume.unterschiede(st_g, baeume.stand(heim, ["dux-shell", "alpe"])) == [],
           "Nr. 154 (10): sicherung_anlegen, _eigene_reste, _exklusiv und _ersetze_bytes halten vor ~/dux-shell an "
           "(RuntimeError, nichts geschrieben); git_baeume_10 nennt ~/alpe und ~/dux-shell, nicht HOME",
           tg.stdout[-800:] + tg.stderr[-800:])
+
+    # K1 zu 0.2: ein Shell-Baum von 1.0 an einem anderen Ort, den nur ein Drop-in (KDE) bzw. nur hypr/alpe.conf
+    # (Hyprland) nennt – beide entfernt der Umzug vor «Einbindungen». Schritt 1 hält den Baum im Protokoll fest; eine
+    # matugen-Vorlage darin bleibt über den ganzen Lauf und den Rückweg unberührt (nur genannt)
+    for art, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
+        heim, sich = baum(art)
+        baeume.datei(heim, "shell-eigen/.git/HEAD", "ref: refs/heads/alpe\n")
+        baeume.datei(heim, "shell-eigen/quickshell/vorlage.conf", "farbe = {{dank16.color3}}\n")
+        if art == "kde":
+            baeume.datei(heim, ".config/systemd/user/dms.service.d/eigen.conf",
+                         "[Service]\nExecStart=\nExecStart=/usr/bin/qs -c %s/shell-eigen/quickshell\n" % heim)
+        else:
+            baeume.datei(heim, ".config/hypr/alpe.conf", "env = DMS_SHELL_DIR,%s/shell-eigen/quickshell\n" % heim)
+        baeume.datei(heim, ".config/matugen/config.toml", lies(heim, ".config/matugen/config.toml")
+                     + "\n[templates.eigen]\ninput_path = \"~/shell-eigen/quickshell/vorlage.conf\"\n"
+                       "output_path = \"~/.cache/eigen.conf\"\n")
+        st_e = baeume.stand(heim, ["shell-eigen"])
+        r = lauf(heim, desktop)
+        gb = (juengstes(heim)["schritte"].get("pruefen", {}).get("daten") or {}).get("git_baeume") or []
+        quelle_weg = not os.path.exists(os.path.join(heim, ".config/systemd/user/dms.service.d/eigen.conf"
+                                                     if art == "kde" else ".config/hypr/alpe.conf"))
+        zr = lauf(heim, desktop, "--zurueck")
+        check(r.returncode == 0 and zr.returncode == 0 and os.path.realpath(os.path.join(heim, "shell-eigen")) in gb
+              and quelle_weg and "shell-eigen/quickshell/vorlage.conf liegt in einem Git-Arbeitsbaum von 1.0" in r.stdout
+              and baeume.unterschiede(st_e, baeume.stand(heim, ["shell-eigen"])) == [],
+              "K1 zu 0.2 (%s): Schritt 1 hält einen Baum von 1.0, den nur %s nennt, im Protokoll fest; obwohl der Umzug "
+              "die Quelle vor «Einbindungen» entfernt, bleibt die Vorlage darin über Hin- und Rückweg unberührt"
+              % (art, "ein Drop-in" if art == "kde" else "hypr/alpe.conf"), r.stdout[-1500:] + str(gb))
+        shutil.rmtree(heim, ignore_errors=True)
+
+    # K2 zu 0.2: Befehlskürzel – ändert ein anderes Programm die .desktop-Datei bei jedem Versuch, hält der Schritt
+    # «Kürzel» nach drei Versuchen an (rc 1, Status «fehler», nichts ersetzt) und setzt ungestört fort; der Rückweg hält
+    # ebenso an (rc 1, keine Meldung «zurück auf 1.0») und setzt beim nächsten --zurueck fort
+    stoeren_text = ("import os\nalt = u._ersetze_atomar\nzaehler = [0]\n"
+                    "def immer(p, a, n):\n    if p.endswith(ZIEL):\n        zaehler[0] += 1\n"
+                    "        open(p, 'a').write('# fremd %d\\n' % zaehler[0])\n    return alt(p, a, n)\n"
+                    "u._ersetze_atomar = immer\n")
+    heim, sich = baum("kde")
+    nl_vorher = lies(heim, NL)
+    tk = werkzeug_umzug(heim, "KDE", "ZIEL = %r\n" % ("/" + os.path.basename(NL)) + stoeren_text +
+                        "rc = u.umziehen()\n_o, p = u.aktuelle_generation()\n"
+                        "print(json.dumps([rc, zaehler[0], p['schritte']['kuerzel']['status']]))\n")
+    rk = json.loads(tk.stdout.strip().splitlines()[-1]) if tk.returncode == 0 and tk.stdout.strip() else []
+    vorher_k = lies(heim, NL)
+    r = lauf(heim, "KDE")
+    check(len(rk) == 3 and rk == [1, 3, "fehler"] and "mehrfach geändert" in tk.stdout and "dms" in vorher_k
+          and r.returncode == 0 and "alpe-dienst" in lies(heim, NL) and "# fremd 3\n" in lies(heim, NL),
+          "K2 zu 0.2: Befehlskürzel – nach drei gestörten Versuchen angehalten (rc 1, «fehler»), ungestört fortgesetzt",
+          tk.stdout[-800:] + tk.stderr[-800:] + r.stdout[-400:])
+    tk = werkzeug_umzug(heim, "KDE", "ZIEL = %r\n" % ("/" + os.path.basename(NL)) + stoeren_text +
+                        "rc = u.zuruecknehmen(False)\n_o, p = u.aktuelle_generation()\n"
+                        "print(json.dumps([rc, p['schritte']['kuerzel']['status']]))\n")
+    rk = json.loads(tk.stdout.strip().splitlines()[-1]) if tk.returncode == 0 and tk.stdout.strip() else []
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(len(rk) == 2 and rk[0] == 1 and rk[1] != "zurueckgenommen" and "Rückweg angehalten" in tk.stdout
+          and "Befehle zurück auf 1.0" not in tk.stdout and zr.returncode == 0 and "Befehle zurück auf 1.0" in zr.stdout
+          and lies(heim, NL).startswith(nl_vorher),
+          "K2 zu 0.2: Befehlskürzel im Rückweg – immer gestört: angehalten (rc 1), keine Meldung; das nächste --zurueck "
+          "setzt fort", tk.stdout[-800:] + tk.stderr[-800:] + zr.stdout[-400:])
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # K3 zu 0.2: ein RuntimeError im Rückweg (Schutzliste, Git-Baum von 1.0) endet wie im Hinweg – rc 1, Schritt bleibt,
+    # kein Traceback; ein weiteres --zurueck setzt fort
+    heim, sich = baum("hyprland")
+    lauf(heim, "Hyprland")
+    tk = werkzeug_umzug(heim, "Hyprland", "def nein(*a, **k):\n    raise RuntimeError('Testfall: Schutzliste')\n"
+                        "u._ersetze_bytes = nein\nrc = u.zuruecknehmen(False)\n_o, p = u.aktuelle_generation()\n"
+                        "print(json.dumps([rc, p.get('status')]))\n")
+    rk = json.loads(tk.stdout.strip().splitlines()[-1]) if tk.returncode == 0 and tk.stdout.strip() else []
+    zr = lauf(heim, "Hyprland", "--zurueck")
+    check(len(rk) == 2 and rk[0] == 1 and rk[1] != "zurueckgenommen" and "Traceback" not in tk.stderr
+          and "Rückweg angehalten – Testfall: Schutzliste – Ursache beheben" in tk.stdout and zr.returncode == 0,
+          "K3 zu 0.2: RuntimeError im Rückweg → rc 1, angehalten, fortsetzbar (wie im Hinweg)",
+          tk.stdout[-800:] + tk.stderr[-800:] + zr.stdout[-300:])
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # K5 zu 0.2: (a) ein Ordner-Verweis unterhalb eines Basisordners, der selbst ein Verweis ist, hält weiter an;
+    # (b) XDG_CONFIG_HOME an einem anderen Ort in HOME (als Verweis) ist der Basisordner – genannt, hält nichts an
+    heim, sich = wp_baum("nur_alt")
+    os.rename(os.path.join(heim, ".config"), os.path.join(heim, "dotfiles-config"))
+    baeume.verweis(heim, ".config", "dotfiles-config")
+    os.rename(os.path.join(heim, "dotfiles-config/wireplumber"), os.path.join(heim, "dotfiles-wp-ordner"))
+    baeume.verweis(heim, "dotfiles-config/wireplumber", "../dotfiles-wp-ordner")
+    r = lauf(heim, "KDE")
+    check(r.returncode == 4 and "~/.config/wireplumber ist ein Verweis" in r.stdout and wp_da(heim) == [WA],
+          "K5 zu 0.2 (a): ~/.config ist ein Verweis (Basisordner), ~/.config/wireplumber darunter auch – Schritt 4 wartet, "
+          "nichts umbenannt", r.stdout[-800:])
+    shutil.rmtree(heim, ignore_errors=True)
+    heim, sich = baum("hyprland")
+    os.rename(os.path.join(heim, ".config"), os.path.join(heim, "dotfiles-konf"))
+    baeume.verweis(heim, ".konf", "dotfiles-konf")
+    xdg = {"XDG_CONFIG_HOME": os.path.join(heim, ".konf")}
+    pr = lauf(heim, "Hyprland", "--check", extra=xdg)
+    r = lauf(heim, "Hyprland", extra=xdg)
+    check(pr.returncode == 0 and "Basisordner als Verweis: ~/.konf" in pr.stdout and "hält an" not in pr.stdout
+          and r.returncode == 0 and os.path.isfile(os.path.join(heim, "dotfiles-konf/alpe/settings.json")),
+          "K5 zu 0.2 (b): XDG_CONFIG_HOME=~/.konf (ein Verweis) ist der Basisordner – Schritt 1 nennt ihn, der Umzug läuft "
+          "durch und schreibt durch ihn", pr.stdout[-1200:] + r.stdout[-600:])
+    shutil.rmtree(heim, ignore_errors=True)
 
     # R4 und Nachtrag: ~/.emacs.el wird umgestellt; jede Datei, die der Schritt umschreiben kann (einbindung_pfade),
     # liegt unverändert im Archiv – auch ~/.emacs.el, eine Unit unter systemd/user und eine matugen-Vorlage ausserhalb
