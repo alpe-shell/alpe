@@ -15,7 +15,8 @@ Aufbau (Plan 7.10): ein Schritt je Funktion mit Probelauf (probe), Ausführung (
 wartet – angezeigt «wartet auf Paket», nur_dateien – nur «--nur-dateien» lief, zurueckgenommen) und wird
 nach jeder Änderung atomar geschrieben (Temp-Datei im selben Ordner, dann umbenennen); ein abgebrochener Umzug setzt
 beim ersten nicht fertigen Schritt fort. Genau eine Sperre (flock auf umzug-1.1/sperre) für alle Generationen
-verhindert zwei Läufe. Nach einem Rückweg legt ein neuer Umzug eine weitere Generation umzug-1.1/<Zeitstempel>/ mit
+verhindert zwei Läufe. Sind alle Schritte fertig, bekommt das Protokoll den Status «fertig», und die Marke
+umzug-1.1/fertig (bzw. <Generation>/fertig) entsteht; der Rückweg entfernt sie zuerst (F1.10). Nach einem Rückweg legt ein neuer Umzug eine weitere Generation umzug-1.1/<Zeitstempel>/ mit
 eigenem Protokoll und Archiv an; die vorige bleibt unverändert (Nr. 152 (12)). SCHUTZ_NAMEN ist die eine Schutzliste
 für alle Schritte: darin wird nie geschrieben, nichts umbenannt, gelöscht oder verändert. Ausnahmen (Plan 7.10): unter
 umzug-1.1/ die eigenen Dateien (EIGENE_DATEIEN samt ihren Temp-Dateien über schreibe_atomar, die Sperrdatei über
@@ -27,7 +28,9 @@ Sicherung) und neue *.vor-alpe-1.1 bzw. *.vor-umzug, nur wenn es sie noch nicht 
 Temp-Reste nach einem Abbruch entfernt sicherung_reste_entfernen, auch im Rückweg) – das sind die
 einzigen Wege in eine fremde Sicherung (den Aufbau-Ordner legt die benannte Funktion beiseite_aufbau an, exklusiv). Dazu
 legt Schritt 4 einmal die Sicherung des Sperr-Layouts ~/.local/state/alpe/layout.vorher.json als Kopie des alten Orts an,
-nur wenn es sie nicht gibt (Nr. 149 (4), 151 (7)); sie bleibt auch nach dem Rückweg. Schritt 2 legt das Archiv
+nur wenn es sie nicht gibt (Nr. 149 (4), 151 (7)); sie bleibt auch nach dem Rückweg. Schritt 10 «Aufräumen» entfernt
+die Befehle und den eigenen Bau von 1.0 unter ~/.local samt dev.duxlabs.shell.desktop, nur unverändert gegenüber dem
+Archiv; ~/.local/bin/alpe.vorher und dms.vor-alpe (Schutzliste) bleiben, die Pakete von 1.0 werden nur gezeigt. Schritt 2 legt das Archiv
 umzug-1.1/sicherung.tar.gz an (ohne Sicherungen darin; von einer Konfigurationsdatei, die ein Verweis ist, zusätzlich der
 Inhalt des Ziels unter VERWEIS_PRAEFIX, ausser das Ziel liegt in einer Sicherung – Nr. 153 (5)); aus_archiv() spielt
 Einträge daraus zurück, nie über eine Sicherung. Rechte (Nr. 153 (6)): Archiv, Protokoll und Sperrdatei 0600, die
@@ -813,8 +816,8 @@ def paket_da():
     return all(os.path.exists(os.path.join(WURZEL, p)) for p in PAKET_DATEIEN)
 
 
-def paket_befehle():
-    """Die Befehle zum Installieren je Distribution, nach os-release unter der Wurzel (nur gelesen)."""
+def os_familie():
+    """«fedora», «arch» oder None – nach os-release unter der Wurzel (nur gelesen)."""
     werte = {}
     # os-release(5): zuerst /etc/os-release, fehlt sie, dann /usr/lib/os-release; Werte mit "…" oder '…'
     inhalt = _lies(os.path.join(WURZEL, "etc", "os-release")) or _lies(os.path.join(WURZEL, "usr", "lib", "os-release"))
@@ -827,8 +830,18 @@ def paket_befehle():
             werte[k.strip()] = v
     familie = " ".join((werte.get("ID", ""), werte.get("ID_LIKE", ""))).split()
     if "fedora" in familie or "fedora-asahi-remix" in familie:
-        return ["sudo dnf copr enable alpe-shell/alpe", "sudo dnf install alpe-shell"]
+        return "fedora"
     if "arch" in familie or "cachyos" in familie:          # CachyOS ohne ID_LIKE (bei manchen Installationen)
+        return "arch"
+    return None
+
+
+def paket_befehle():
+    """Die Befehle zum Installieren je Distribution, nach os-release unter der Wurzel (nur gelesen)."""
+    familie = os_familie()
+    if familie == "fedora":
+        return ["sudo dnf copr enable alpe-shell/alpe", "sudo dnf install alpe-shell"]
+    if familie == "arch":
         return ["paru -S alpe-shell"]
     return ["Paket alpe-shell über die Paketverwaltung installieren (Arch: paru -S alpe-shell; Fedora: COPR "
             "alpe-shell/alpe, dann sudo dnf install alpe-shell)"]
@@ -3879,6 +3892,218 @@ def nur_dateien():
     return 0 if os.path.isfile(neu) else 1
 
 
+# --- Schritt 10: Aufräumen (Plan 7.2 Schritt 9, 7.10 F1.10; Nr. 152 (5)) -------------------------------------------
+# Verweise und Dateien von 1.0 unter ~/.local: sie liegen seit Schritt 2 im Archiv und gehen nur, wenn sie unverändert
+# sind. Die Pakete von 1.0 werden nur gezeigt. Die alten Ordner (~/.config/dms …) entfernt erst «alpe umzug aufraeumen».
+
+LOKAL_BIN = os.path.join(HOME, ".local", "bin")
+LOKAL_LIB = os.path.join(HOME, ".local", "lib", "alpe")
+DESKTOP_10 = os.path.join(DATEN, "applications", "dev.duxlabs.shell.desktop")
+PAKETE_10 = {"arch": ("dux-shell", "dux-gop"), "fedora": ("dms", "dms-cli", "dgop")}
+PAKETE_WANN = "nach dem Neustart, wenn Alpe 1.1 läuft und «alpe doctor» ohne Fehler endet"
+
+
+def _aufraeumen_kandidaten():
+    """Nur lesend: (zu entfernen, nur genannt). Zu entfernen: der Verweis ~/.local/bin/alpe (install.sh von 1.0, verdeckt
+    /usr/bin/alpe), ~/.local/bin/dms als Verweis auf den eigenen Bau (backend.sh von 1.0), ~/.local/lib/alpe/alpe und
+    alpe.prev (eigener Bau von 1.0; nie alpe-dienst von «alpe entwicklung»), dev.duxlabs.shell.desktop (install.sh von
+    1.0). Alles andere an diesen Orten bleibt; die Sicherungen werden genannt."""
+    weg, genannt = [], []
+
+    def nimm(p, was):
+        if os.path.isabs(rel(p)):                 # ausserhalb von HOME: nicht im Archiv – bleibt
+            genannt.append("%s liegt ausserhalb von HOME (nicht im Archiv) – bleibt" % p)
+        else:
+            weg.append({"pfad": rel(p), "was": was})
+
+    alpe = os.path.join(LOKAL_BIN, "alpe")
+    if os.path.islink(alpe):
+        nimm(alpe, "Befehl alpe von 1.0, Verweis auf %s (verdeckt /usr/bin/alpe)" % os.readlink(alpe))
+    elif os.path.lexists(alpe):
+        genannt.append("~/.local/bin/alpe ist kein Verweis (nicht von 1.0 angelegt) – bleibt; verdeckt /usr/bin/alpe, "
+                       "solange ~/.local/bin im PATH vorne steht")
+    dms = os.path.join(LOKAL_BIN, "dms")
+    if os.path.islink(dms) and os.path.realpath(dms) == os.path.realpath(os.path.join(LOKAL_LIB, "alpe")):
+        nimm(dms, "Befehl dms von 1.0, Verweis auf den eigenen Bau (backend.sh)")
+    elif os.path.lexists(dms):
+        genannt.append("~/.local/bin/dms zeigt nicht auf den eigenen Bau von 1.0 – bleibt")
+    for n, was in (("alpe", "eigener Bau des Dienstes von 1.0 (backend.sh)"),
+                   ("alpe.prev", "voriger eigener Bau des Dienstes von 1.0 (backend.sh)")):
+        p = os.path.join(LOKAL_LIB, n)
+        if os.path.lexists(p) and not os.path.isdir(p):
+            nimm(p, was)
+    if os.path.lexists(os.path.join(LOKAL_LIB, "alpe-dienst")):
+        genannt.append("~/.local/lib/alpe/alpe-dienst: eigener Bau von 1.1 («alpe entwicklung») – bleibt")
+    if os.path.lexists(DESKTOP_10) and not os.path.isdir(DESKTOP_10):
+        nimm(DESKTOP_10, "Desktop-Eintrag von 1.0 (install.sh, Name «Alpe» für dev.duxlabs.shell)")
+    for n in ("alpe.vorher", "dms.vor-alpe"):
+        if os.path.lexists(os.path.join(LOKAL_BIN, n)):
+            genannt.append("~/.local/bin/%s: Sicherung – bleibt" % n)
+    return weg, genannt
+
+
+def _pacman_installiert(name):
+    """Nur lesend: steht NAME in der Datenbank von pacman unter der Wurzel (local/<name>-<Fassung>/desc)? None, wenn es
+    die Datenbank nicht gibt. Keine Paketverwaltung gefragt."""
+    db = os.path.join(WURZEL, "var", "lib", "pacman", "local")
+    if not os.path.isdir(db):
+        return None
+    for d in glob.glob(os.path.join(glob.escape(db), glob.escape(name) + "-*")):
+        zeilen = _lies(os.path.join(d, "desc")).splitlines()
+        if "%NAME%" in zeilen[:-1] and zeilen[zeilen.index("%NAME%") + 1] == name:
+            return True
+    return False
+
+
+def fremde_coprs():
+    """Nur lesend (Nr. 141 (8)): eingeschaltete COPR-Quellen unter /etc/yum.repos.d ausser alpe-shell/alpe – sie können
+    quickshell, matugen oder kora in einer höheren Fassung liefern. [(Anzeige owner/project, Kennung der Quelle)]"""
+    ordner = os.path.join(WURZEL, "etc", "yum.repos.d")
+    try:
+        namen = sorted(os.listdir(ordner))
+    except OSError:
+        return []
+    aus = []
+    for n in namen:
+        if not (n.startswith("_copr") and n.endswith(".repo")):
+            continue
+        text = _lies(os.path.join(ordner, n))
+        if re.search(r'^\s*enabled\s*=\s*0\s*$', text, re.M) and not re.search(r'^\s*enabled\s*=\s*1\s*$', text, re.M):
+            continue
+        teile = n[:-len(".repo")].split(":")
+        anzeige = "/".join(teile[-2:]) if n.startswith("_copr:") and len(teile) >= 3 else n[len("_copr_"):-len(".repo")]
+        if anzeige == "alpe-shell/alpe":
+            continue
+        kopf = re.search(r'^\s*\[([^\]]+)\]', text, re.M)
+        aus.append((anzeige, kopf.group(1) if kopf else n[:-len(".repo")]))
+    return aus
+
+
+def pakete_10_hinweise():
+    """Nur gezeigt, nie ausgeführt (Nr. 152 (5), 6.6): die Pakete von 1.0 zum Entfernen (zuerst anzeigen, dann der Befehl
+    mit sudo), die IgnorePkg-Zeile in /etc/pacman.conf, fremde COPRs."""
+    familie = os_familie()
+    zeilen = []
+    if familie == "arch":
+        namen = [p for p in PAKETE_10["arch"] if _pacman_installiert(p) is not False]
+        if namen:
+            zeilen += ["Pakete von 1.0 entfernen – %s; der Umzug führt keinen dieser Befehle aus. Zuerst anzeigen:"
+                       % PAKETE_WANN, "    pacman -Rs --print " + " ".join(namen), "dann:",
+                       "    sudo pacman -Rns " + " ".join(namen)]
+        else:
+            zeilen.append("Pakete von 1.0 (%s): nicht installiert" % ", ".join(PAKETE_10["arch"]))
+        for z in _lies(os.path.join(WURZEL, "etc", "pacman.conf")).splitlines():
+            if re.match(r'\s*IgnorePkg\s*=', z) and re.search(r'(?<![\w-])dux-(?:shell|gop)(?![\w-])', z):
+                zeilen.append("/etc/pacman.conf nimmt Pakete von 1.0 von Updates aus («%s») – die Zeile nach dem "
+                              "Entfernen von Hand anpassen (der Umzug fasst die Datei nicht an)" % z.strip())
+    elif familie == "fedora":
+        namen = " ".join(PAKETE_10["fedora"])
+        zeilen += ["Pakete von 1.0 entfernen – %s; der Umzug führt keinen dieser Befehle aus. Zuerst anzeigen:"
+                   % PAKETE_WANN, "    dnf remove --assumeno " + namen, "dann:", "    sudo dnf remove " + namen]
+        for anzeige, kennung in fremde_coprs():
+            zeilen.append("fremdes COPR %s ist eingeschaltet – es kann quickshell, matugen oder kora in einer höheren "
+                          "Fassung liefern als alpe-shell/alpe; nachsehen: dnf repoquery --repo=%s quickshell matugen "
+                          "kora-icon-theme" % (anzeige, kennung))
+    else:
+        zeilen.append("Pakete von 1.0 mit der Paketverwaltung entfernen – %s (Arch: zuerst pacman -Rs --print dux-shell "
+                      "dux-gop, dann sudo pacman -Rns …; Fedora: zuerst dnf remove --assumeno dms dms-cli dgop, dann "
+                      "sudo dnf remove …)" % PAKETE_WANN)
+    return zeilen
+
+
+def aufraeumen_probe(ctx):
+    weg, genannt = _aufraeumen_kandidaten()
+    zeilen = ["entfernt, wenn unverändert seit dem Sichern (liegt im Archiv): ~/%s – %s" % (e["pfad"], e["was"])
+              for e in weg] or ["unter ~/.local nichts von 1.0 zu entfernen"]
+    zeilen += genannt + pakete_10_hinweise()
+    zeilen.append("Die alten Ordner von 1.0 bleiben bis «alpe umzug aufraeumen»")
+    return zeilen
+
+
+def aufraeumen_aus(ctx):
+    """F1.10: erst geplant ins Protokoll, dann entfernen – nur, was unverändert im Archiv liegt (sonst bleibt es und wird
+    genannt). Ein Abbruch setzt fort: ein geplanter Eintrag, den es nicht mehr gibt, ist entfernt. ~/.local/lib/alpe geht
+    nur, wenn er beim Planen nur Einträge des Schritts enthielt und danach leer ist. Die Pakete von 1.0 nur zeigen."""
+    protokoll, ordner = ctx["protokoll"], ctx["ordner"]
+    eintrag = protokoll["schritte"].setdefault("aufraeumen", {})
+    plan = eintrag.get("plan")
+    archiv = os.path.join(ordner, "sicherung.tar.gz")
+    if plan is None:
+        weg, genannt = _aufraeumen_kandidaten()
+        for e in weg:                             # nie durch einen Ordner-Verweis entfernen (Nr. 153 (5))
+            v = verweis_auf_weg(os.path.dirname(os.path.join(HOME, e["pfad"])))
+            if v:
+                raise SchrittWartet("wartet – " + verweis_meldung(v), "Verweis")
+        eigene = {os.path.basename(e["pfad"]) for e in weg if os.path.join(HOME, os.path.dirname(e["pfad"])) == LOKAL_LIB}
+        lib_ordner = None
+        if eigene and os.path.isdir(LOKAL_LIB) and not os.path.islink(LOKAL_LIB) and set(os.listdir(LOKAL_LIB)) == eigene:
+            lib_ordner = "entfernen"
+        plan = {"weg": [dict(e, status="geplant") for e in weg], "genannt": genannt, "lib_ordner": lib_ordner}
+        eintrag["plan"] = plan
+        schreibe_protokoll(ordner, protokoll)
+    for e in plan["weg"]:
+        if e["status"] in ("fertig", "bleibt"):
+            continue
+        p = os.path.join(HOME, e["pfad"])
+        if os.path.lexists(p):
+            if ist_geschuetzt(p):
+                raise RuntimeError("Schutzliste: %s wird nicht entfernt" % zeige(p))
+            nie_in_git_baum(p)
+            if not _im_archiv(archiv, p):
+                e["status"] = "bleibt"
+                print("    ~/%s seit dem Sichern geändert – bleibt" % e["pfad"])
+                continue
+            os.remove(p)
+            ordner_sync(os.path.dirname(p))
+            abbruchstelle("nach dem Entfernen von %s" % e["pfad"])
+        e["status"] = "fertig"
+        print("    entfernt (liegt im Archiv): ~/%s – %s" % (e["pfad"], e["was"]))
+    if plan.get("lib_ordner") == "entfernen" and os.path.isdir(LOKAL_LIB) and not os.path.islink(LOKAL_LIB):
+        try:
+            os.rmdir(LOKAL_LIB)                   # nur leer: was seit dem Planen hinzukam, hält ihn
+        except OSError:
+            print("    ~/%s bleibt (nicht leer)" % rel(LOKAL_LIB))
+        else:
+            ordner_sync(os.path.dirname(LOKAL_LIB))
+            abbruchstelle("nach dem Entfernen von %s" % rel(LOKAL_LIB))
+            print("    ~/%s entfernt (leer)" % rel(LOKAL_LIB))
+    schreibe_protokoll(ordner, protokoll)
+    for z in plan["genannt"] + pakete_10_hinweise():
+        print("    " + z)
+    return {"entfernt": [e["pfad"] for e in plan["weg"] if e["status"] == "fertig"],
+            "bleibt": [e["pfad"] for e in plan["weg"] if e["status"] == "bleibt"]}
+
+
+def aufraeumen_zurueck(ctx):
+    """Rückweg (7.10 F1.10): die entfernten Einträge namentlich aus dem Archiv zurück, nie das Archiv als Ganzes – nur
+    dort, wo heute nichts liegt; was seither dort neu entstand, bleibt und wird genannt."""
+    plan = ctx["protokoll"]["schritte"].get("aufraeumen", {}).get("plan") or {}
+    archiv = os.path.join(ctx["ordner"], "sicherung.tar.gz")
+    namen = []
+    if plan.get("lib_ordner") == "entfernen" and (plan.get("lib_zurueck") or not os.path.lexists(LOKAL_LIB)):
+        # vorher ins Protokoll: ein abgebrochener Rückweg hat den Ordner womöglich schon angelegt – der fortgesetzte
+        # spielt ihn trotzdem zurück (Rechte und Zeit aus dem Archiv, gesetzt nach dem Inhalt)
+        if not plan.get("lib_zurueck"):
+            plan["lib_zurueck"] = True
+            schreibe_protokoll(ctx["ordner"], ctx["protokoll"])
+        namen.append(rel(LOKAL_LIB))
+    for e in plan.get("weg", []):
+        if e.get("status") == "bleibt":
+            continue
+        p = os.path.join(HOME, e["pfad"])
+        _eigene_reste(p)                          # Temp-Rest eines abgebrochenen Rückwegs (aus_archiv)
+        if not os.path.lexists(p):
+            namen.append(e["pfad"])
+        elif e.get("status") == "fertig" and not _im_archiv(archiv, p):
+            print("    ~/%s seit dem Umzug neu angelegt – bleibt" % e["pfad"])
+    if namen:
+        zurueck, uebersprungen = aus_archiv(archiv, namen)
+        if zurueck:
+            print("    aus dem Archiv zurück: " + ", ".join("~/" + n for n in zurueck))
+        for n in uebersprungen:
+            print("    nicht zurückgespielt (fehlt im Archiv oder Sicherung): ~/" + n)
+
+
 def befund():
     """Was 1.0 hinterlassen hat (nur lesen): erkannt, System, Fundstellen, Paket, Platz."""
     systemd = os.path.join(KONF, "systemd", "user")
@@ -3997,6 +4222,8 @@ SCHRITTE = (
     # Plan 7.2 Schritt 9 (F1.9a): nach «Dienste» – ein Ordner-Verweis bei einem Programm (Dotfiles) hält dann nur noch die
     # kosmetische Umstellung auf, nicht den Wechsel zu 1.1 (altnamen.go hält die alten Namen bis dahin aktuell)
     ("einbindungen", "Einbindungen", einbindungen_probe, einbindungen_aus, einbindungen_zurueck),  # Plan 7.6 (F1.9a)
+    # Plan 7.2 Schritt 9 (F1.10): zuletzt – entfernt Befehle und den Bau von 1.0 unter ~/.local, zeigt die Pakete
+    ("aufraeumen", "Aufräumen", aufraeumen_probe, aufraeumen_aus, aufraeumen_zurueck),
 )
 
 # --- Abläufe --------------------------------------------------------------------------------------------------------
@@ -4124,6 +4351,15 @@ def umziehen():
                 eintrag["daten"] = daten
             schreibe_protokoll(ordner, protokoll)
             print("Schritt %d – %s: fertig" % (nr, titel))
+        # Plan 7.2 Schritt 10 (F1.10): alle Schritte fertig – Status und Marke «fertig» der Generation (ein Abbruch
+        # dazwischen: der nächste Lauf findet alle Schritte erledigt und holt beides nach)
+        if protokoll.get("status") != "fertig":
+            protokoll.update({"status": "fertig", "fertig": time.strftime("%Y-%m-%dT%H:%M:%S")})
+            schreibe_protokoll(ordner, protokoll)
+        marke = os.path.join(ordner, "fertig")
+        if not os.path.isfile(marke):
+            schreibe_atomar(marke, ("%s\n" % protokoll["fertig"]).encode("utf-8"), EIGENE_RECHTE)
+        print("Umzug fertig (Marke %s)." % zeige(marke))
         print("Weitere Schritte folgen mit den nächsten Stücken von F1 (Plan 7.10).")
         return 0
     finally:
@@ -4176,6 +4412,11 @@ def zuruecknehmen(nur_zeigen):
         if rc is not None:
             return rc
         reste_entfernen(ordner)
+        marke = os.path.join(ordner, "fertig")    # F1.10: die Marke dieser Generation gilt nicht mehr
+        if os.path.lexists(marke):
+            os.remove(marke)
+            ordner_sync(ordner)
+            abbruchstelle("nach dem Entfernen der Marke fertig")
         offen = [(nr, s) for nr, s in enumerate(SCHRITTE, 1)
                  if protokoll["schritte"].get(s[0], {}).get("status") in ZURUECKZUNEHMEN]
         ctx = {"ordner": ordner, "protokoll": protokoll}

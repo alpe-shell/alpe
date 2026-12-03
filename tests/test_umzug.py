@@ -470,6 +470,16 @@ try:
             if l.get("status") == "fertig":
                 geaendert_ok.add(l["datei"])
                 ordner.add(os.path.dirname(l["datei"]))
+        # F1.10: Schritt «Aufräumen» laut Protokoll – die entfernten Einträge unter ~/.local (samt dem leer entfernten
+        # ~/.local/lib/alpe), die Zeiten ihrer Ordner
+        ap = juengstes(heim).get("schritte", {}).get("aufraeumen", {}).get("plan") or {}
+        for e in ap.get("weg", []):
+            if e.get("status") == "fertig":
+                weg_erlaubt += (e["pfad"],)
+                ordner.add(os.path.dirname(e["pfad"]))
+        if ap.get("lib_ordner") == "entfernen" and not os.path.lexists(os.path.join(heim, ".local/lib/alpe")):
+            weg_erlaubt += (".local/lib/alpe",)
+            ordner.add(".local/lib")
         # F1.4: WirePlumber laut Protokoll – die alte Datei weg (umbenannt bzw. entfernt), die neue da, Zeit des Ordners
         wp = d.get("wireplumber") or {}
         if wp.get("fall") in ("nur_alt", "beide") and wp.get("status") == "fertig":
@@ -581,6 +591,14 @@ try:
             erlaubt |= {"geändert (%s): %s" % (a, l["datei"]) for a in ("Änderungszeit, Inode", "Inode, Änderungszeit",
                                                                          "Inode", "Änderungszeit")}
             erlaubt.add("geändert (Änderungszeit): " + os.path.dirname(l["datei"]))
+        # F1.10, gebunden an das Protokoll: aus dem Archiv zurückgespielte Einträge unter ~/.local (neue Inodes; Inhalt
+        # bzw. Ziel, Rechte und Zeiten aus dem Archiv), die Zeiten ihrer Ordner (ausserhalb von …/alpe, Nr. 153 (9))
+        ap = juengstes(heim).get("schritte", {}).get("aufraeumen", {}).get("plan") or {}
+        for e in ap.get("weg", []):
+            if e.get("status") in ("fertig", "geplant"):
+                erlaubt |= {"geändert (Inode): " + e["pfad"], "geändert (Änderungszeit): " + os.path.dirname(e["pfad"])}
+        if ap.get("lib_ordner") == "entfernen":
+            erlaubt |= {"geändert (Inode): .local/lib/alpe", "geändert (Änderungszeit): .local/lib"}
         sp = juengstes(heim).get("schritte", {}).get("sperre", {}).get("plan") or {}
         kopie_zurueck = ()
         if sp.get("kopie") == "ohne_marke" and sp.get("kopie_status") == "zurueckgenommen":
@@ -636,16 +654,20 @@ try:
         p = protokoll(heim) if ru.returncode == 0 else {}
         check(ru.returncode == 0 and "Schritt 1 – Prüfen: fertig" in ru.stdout
               and p.get("schritte", {}).get("pruefen", {}).get("status") == "fertig"
-              and p["schritte"]["pruefen"]["daten"]["system"] == art and p.get("status") == "laeuft",
-              "%s: Schritt 1 läuft, Protokoll ~/.config/alpe/umzug-1.1/protokoll.json mit «fertig»" % art,
+              and p["schritte"]["pruefen"]["daten"]["system"] == art and p.get("status") == "fertig"
+              and "Umzug fertig (Marke ~/.config/alpe/umzug-1.1/fertig)." in ru.stdout,
+              "%s: Schritt 1 läuft, Protokoll ~/.config/alpe/umzug-1.1/protokoll.json mit «fertig»; nach dem letzten "
+              "Schritt Status und Marke «fertig» (F1.10)" % art,
               ru.stdout + ru.stderr)
         check(umzug_unterschiede(st0, st1, heim) == [],
               "%s: nach dem Umzug ist der Baum unverändert bis auf die eigenen Dateien unter umzug-1.1/ und die Kopien "
               "von Schritt 4 (Sicherungen samt notiz-des-nutzers.txt bytegleich, gleicher Inode, gleiche mtime)" % art,
               umzug_unterschiede(st0, st1, heim))
         check(sorted(os.listdir(os.path.join(heim, ".config/alpe/umzug-1.1")))
-              == ["notiz-des-nutzers.txt", "protokoll.json", "sicherung.tar.gz", "sperre"],
-              "%s: unter umzug-1.1/ nur eigene Dateien (protokoll.json, sicherung.tar.gz, sperre) neben dem Bestehenden, "
+              == ["fertig", "notiz-des-nutzers.txt", "protokoll.json", "sicherung.tar.gz", "sperre"]
+              and oct(os.stat(os.path.join(heim, ".config/alpe/umzug-1.1/fertig")).st_mode & 0o777) == "0o600",
+              "%s: unter umzug-1.1/ nur eigene Dateien (protokoll.json, sicherung.tar.gz, sperre, die Marke fertig mit "
+              "0600) neben dem Bestehenden, "
               "keine Temp-Reste" % art,
               os.listdir(os.path.join(heim, ".config/alpe/umzug-1.1")))
         pr2 = lauf(heim, desktop, "--check")
@@ -946,6 +968,7 @@ try:
         check("#   alpe umzug" in handle.read(), "tools/alpe: «alpe umzug» in der Hilfe")
 
     # ==== F1.2: Schritt 2 «Sichern» (Plan 7.2 Schritt 2, 7.10) =====================================================
+    import hashlib
     import tarfile
     import time
 
@@ -1004,13 +1027,11 @@ try:
         check(len(verweise) == 3 and all(m[n].issym() for n in verweise)
               and m[".local/bin/alpe"].linkname == os.path.join(heim, "alpe/tools/alpe"),
               "%s: Verweise als Verweise im Archiv (~/.local/bin/alpe, DankMaterialShell, wants)" % art)
-        def jetzt(n):
-            """Pfad im Baum nach dem Umzug: die WirePlumber-Datei trägt seit F1.4 den neuen Namen (gleicher Inhalt)."""
-            p = os.path.join(heim, n)
-            return p if os.path.lexists(p) else p.replace("51-dms-audio-aliases", "51-alpe-audio-aliases")
+        # verglichen mit dem Stand vor dem Umzug (seit F1.4 trägt die WirePlumber-Datei den neuen Namen, seit F1.10a
+        # entfernt Schritt 10 den Bau unter ~/.local/lib/alpe)
         with tarfile.open(archiv, "r:gz") as tar:
-            gleich = all(n in m and tar.extractfile(m[n]).read() == open(jetzt(n), "rb").read()
-                         and m[n].mtime == baeume.ALT_NS // 10**9 and m[n].mode == os.stat(jetzt(n)).st_mode & 0o7777
+            gleich = all(n in m and hashlib.sha256(tar.extractfile(m[n]).read()).hexdigest() == st0[n][1]
+                         and m[n].mtime == baeume.ALT_NS // 10**9 and m[n].mode == st0[n][4] & 0o7777
                          for n in (".config/dms/settings.json", ".local/lib/alpe/alpe",
                                    ".config/wireplumber/wireplumber.conf.d/51-dms-audio-aliases.conf"))
         p = protokoll(heim)["schritte"]["sichern"]
@@ -1048,7 +1069,8 @@ try:
     lauf(heim, "KDE")
     archiv = os.path.join(heim, U, "sicherung.tar.gz")
     for n in zurueck_namen:
-        os.remove(os.path.join(heim, n))
+        if os.path.lexists(os.path.join(heim, n)):         # ~/.local/bin/alpe entfernt seit F1.10a schon Schritt 10
+            os.remove(os.path.join(heim, n))
     code = ("import importlib.util, json, sys\n"
             "s = importlib.util.spec_from_file_location('u', %r); u = importlib.util.module_from_spec(s); "
             "s.loader.exec_module(u)\n"
@@ -4560,6 +4582,233 @@ try:
           "Nr. 153 (9): eine Ordnerzeit in …/alpe, die sich seit dem Ende von Schritt 4 geändert hat, bleibt (genannt)",
           zr.stdout + str(rest))
 
+    # ==== F1.10a: Schritt 10 «Aufräumen» (Plan 7.2 Schritt 9, 7.10 F1.10; Nr. 152 (5); Auftrag 1.2, Punkt 2.2) ========
+    AUF = (".local/bin/alpe", ".local/bin/dms", ".local/lib/alpe/alpe", ".local/lib/alpe/alpe.prev",
+           ".local/share/applications/dev.duxlabs.shell.desktop")
+
+    def paketwurzel(name, dateien):
+        """Kopie der Paketwurzel mit os-release und Dateien der Paketverwaltung (nur gelesen, nie gefragt)."""
+        w = os.path.join(tmp, name)
+        shutil.copytree(wurzel, w, symlinks=True)
+        for p, inhalt in dateien.items():
+            baeume.datei(w, p, inhalt)
+        return w
+
+    w10_arch = paketwurzel("wurzel-10-arch", {
+        "etc/os-release": 'NAME="CachyOS Linux"\nID=cachyos\nID_LIKE="arch"\n',
+        "var/lib/pacman/local/dux-shell-1.0.4-1/desc": "%NAME%\ndux-shell\n\n%VERSION%\n1.0.4-1\n",
+        # ein anderes Paket, dessen Name mit «dux-shell-» beginnt, zählt nicht; dux-gop ist nicht installiert
+        "var/lib/pacman/local/dux-shell-extras-2.0-1/desc": "%NAME%\ndux-shell-extras\n",
+        "etc/pacman.conf": "[options]\n#IgnorePkg = dux-gop\nIgnorePkg = dux-shell linux\n"})
+    w10_fedora = paketwurzel("wurzel-10-fedora", {
+        "etc/os-release": 'NAME="Fedora Linux Asahi Remix"\nID=fedora-asahi-remix\nID_LIKE="fedora"\n',
+        "etc/yum.repos.d/_copr:copr.fedorainfracloud.org:alpe-shell:alpe.repo":
+            "[copr:copr.fedorainfracloud.org:alpe-shell:alpe]\nenabled=1\n",
+        "etc/yum.repos.d/_copr:copr.fedorainfracloud.org:beispiel:quickshell.repo":
+            "[copr:copr.fedorainfracloud.org:beispiel:quickshell]\nname=Beispiel (Testbaum)\nenabled=1\n",
+        "etc/yum.repos.d/_copr:copr.fedorainfracloud.org:beispiel:aus.repo":
+            "[copr:copr.fedorainfracloud.org:beispiel:aus]\nenabled=0\n",
+        "etc/yum.repos.d/fedora.repo": "[fedora]\nenabled=1\n"})
+    PAKET_ZEILEN = {"kde": ["        pacman -Rs --print dux-shell\n", "        sudo pacman -Rns dux-shell\n",
+                            "/etc/pacman.conf nimmt Pakete von 1.0 von Updates aus («IgnorePkg = dux-shell linux»)",
+                            "nach dem Neustart, wenn Alpe 1.1 läuft und «alpe doctor» ohne Fehler"],
+                    "hyprland": ["        dnf remove --assumeno dms dms-cli dgop\n", "        sudo dnf remove dms dms-cli dgop\n",
+                                 "fremdes COPR beispiel/quickshell ist eingeschaltet",
+                                 "dnf repoquery --repo=copr:copr.fedorainfracloud.org:beispiel:quickshell quickshell"]}
+    PAKET_NIE = {"kde": ["dux-gop\n", "dux-shell-extras", "#IgnorePkg"],
+                 "hyprland": ["COPR alpe-shell/alpe", "beispiel/aus", "COPR fedora"]}
+
+    def ohne_inode(eintrag):
+        return eintrag[:2] + eintrag[3:]
+
+    for art, desktop, w in (("kde", "KDE", w10_arch), ("hyprland", "Hyprland", w10_fedora)):
+        heim, sich = baum(art)
+        st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+        vorher = baeume.stand(heim, list(AUF))
+        pr = lauf(heim, desktop, "--check", extra={"ALPE_UMZUG_WURZEL": w})
+        gleich_probe = baeume.unterschiede(st0, baeume.stand(heim)) == []
+        r = lauf(heim, desktop, extra={"ALPE_UMZUG_WURZEL": w})
+        ap = juengstes(heim).get("schritte", {}).get("aufraeumen", {})
+        check(pr.returncode == 0 and gleich_probe and "Schritt 10 – Aufräumen: offen" in pr.stdout
+              and all("~/" + a in pr.stdout for a in AUF) and "~/.local/bin/alpe.vorher: Sicherung – bleibt" in pr.stdout
+              and "~/.local/bin/dms.vor-alpe: Sicherung – bleibt" in pr.stdout
+              and all(z in pr.stdout for z in PAKET_ZEILEN[art]) and not any(z in pr.stdout for z in PAKET_NIE[art]),
+              "F1.10a (%s): Probelauf nennt die fünf Einträge unter ~/.local, die Sicherungen und die Pakete von 1.0 (nur "
+              "die installierten, IgnorePkg bzw. fremde COPRs); ändert nichts (ganzer Baum, auch mtime)" % art,
+              pr.stdout[-2500:])
+        check(r.returncode == 0 and "Schritt 10 – Aufräumen: fertig" in r.stdout
+              and not any(os.path.lexists(os.path.join(heim, a)) for a in AUF)
+              and not os.path.lexists(os.path.join(heim, ".local/lib/alpe"))
+              and all(os.path.isfile(os.path.join(heim, ".local/bin", n)) for n in ("alpe.vorher", "dms.vor-alpe"))
+              and ap.get("status") == "fertig" and sorted(ap.get("daten", {}).get("entfernt", [])) == sorted(AUF)
+              and ap.get("plan", {}).get("lib_ordner") == "entfernen"
+              and all(z in r.stdout for z in PAKET_ZEILEN[art]) and not any(z in r.stdout for z in PAKET_NIE[art])
+              and umzug_unterschiede(st0, baeume.stand(heim), heim) == []
+              and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+              "F1.10a (%s): Schritt 10 entfernt die fünf Einträge (nur unverändert gegenüber dem Archiv) und den leeren "
+              "~/.local/lib/alpe; alpe.vorher und dms.vor-alpe bleiben; Pakete nur gezeigt; sonst nichts geändert, "
+              "Sicherungen gleich" % art, r.stdout[-2000:] + str(umzug_unterschiede(st0, baeume.stand(heim), heim)))
+        pr2 = lauf(heim, desktop, "--check", extra={"ALPE_UMZUG_WURZEL": w})
+        check(pr2.returncode == 0 and "Schritt 10 – Aufräumen: fertig" in pr2.stdout
+              and "unter ~/.local nichts von 1.0 zu entfernen" in pr2.stdout,
+              "F1.10a (%s): Probelauf nach dem Umzug – Schritt 10 fertig, nichts mehr zu entfernen" % art, pr2.stdout[-800:])
+        zr = lauf(heim, desktop, "--zurueck", extra={"ALPE_UMZUG_WURZEL": w})
+        nachher = baeume.stand(heim, list(AUF))
+        check(zr.returncode == 0 and all(ohne_inode(nachher[a]) == ohne_inode(vorher[a]) for a in AUF)
+              and "aus dem Archiv zurück: ~/.local/lib/alpe, ~/.local/bin/alpe, ~/.local/bin/dms" in zr.stdout
+              and not os.path.lexists(os.path.join(heim, U, "fertig"))
+              and nach_rueckweg(st0, heim) == [] and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+              "F1.10a (%s): Rückweg spielt die fünf Einträge und ~/.local/lib/alpe namentlich aus dem Archiv zurück (Inhalt "
+              "bzw. Ziel, Rechte, Zeit gleich), die Marke fertig ist weg; Baum wie vorher, Sicherungen gleich" % art,
+              zr.stdout[-1500:] + str(nach_rueckweg(st0, heim)))
+        r2 = lauf(heim, desktop, extra={"ALPE_UMZUG_WURZEL": w})
+        gens = gen_ordner(heim)
+        check(r2.returncode == 0 and len(gens) == 1 and os.path.isfile(os.path.join(heim, U, gens[0], "fertig"))
+              and not os.path.lexists(os.path.join(heim, U, "fertig"))
+              and protokoll(heim)["status"] == "zurueckgenommen"
+              and protokoll(heim, gens[0])["schritte"]["aufraeumen"]["status"] == "fertig"
+              and not any(os.path.lexists(os.path.join(heim, a)) for a in AUF),
+              "F1.10a (%s): ein zweiter Hinweg nach dem Rückweg ist eine zweite Generation mit eigener Marke fertig; die "
+              "erste bleibt «zurückgenommen» ohne Marke" % art, r2.stdout[-800:] + str(gens))
+        shutil.rmtree(heim, ignore_errors=True)
+    check(all(not werkzeug.ist_geschuetzt(a) for a in AUF)
+          and all(werkzeug.ist_geschuetzt(s) for s in (".local/bin/alpe.vorher", ".local/bin/dms.vor-alpe")),
+          "F1.10a: die fünf Einträge stehen nicht in der Schutzliste, alpe.vorher und dms.vor-alpe schon")
+
+    # alpe-dienst (eigener Bau von 1.1) bleibt samt Ordner; ein seit dem Sichern geänderter Eintrag bleibt und wird
+    # genannt; ~/.local/bin/alpe als Datei und ~/.local/bin/dms mit fremdem Ziel bleiben
+    heim, sich = baum("kde")
+    baeume.datei(heim, ".local/lib/alpe/alpe-dienst", b"\x7fELF-Testbaum-Dienst-1.1", 0o755)
+    os.remove(os.path.join(heim, ".local/bin/alpe"))
+    baeume.datei(heim, ".local/bin/alpe", "#!/bin/sh\n# eigenes Skript (Testbaum)\n", 0o755)
+    os.remove(os.path.join(heim, ".local/bin/dms"))
+    baeume.verweis(heim, ".local/bin/dms", "/usr/bin/dms")
+    st0 = baeume.stand(heim)
+    bleiben = baeume.stand(heim, [".local/bin/alpe", ".local/bin/dms", ".local/lib/alpe/alpe-dienst"])
+    r = lauf(heim, "KDE")
+    check(r.returncode == 0 and baeume.unterschiede(bleiben, baeume.stand(heim, list(bleiben))) == []
+          and not os.path.lexists(os.path.join(heim, ".local/lib/alpe/alpe"))
+          and not os.path.lexists(os.path.join(heim, ".local/lib/alpe/alpe.prev"))
+          and "~/.local/bin/alpe ist kein Verweis (nicht von 1.0 angelegt) – bleibt" in r.stdout
+          and "~/.local/bin/dms zeigt nicht auf den eigenen Bau von 1.0 – bleibt" in r.stdout
+          and "~/.local/lib/alpe/alpe-dienst: eigener Bau von 1.1 («alpe entwicklung») – bleibt" in r.stdout
+          and juengstes(heim)["schritte"]["aufraeumen"]["plan"]["lib_ordner"] is None
+          and umzug_unterschiede(st0, baeume.stand(heim), heim) == [],
+          "F1.10a: alpe-dienst samt ~/.local/lib/alpe bleibt; ~/.local/bin/alpe als Datei und ~/.local/bin/dms mit "
+          "fremdem Ziel bleiben und werden genannt; nur der Bau von 1.0 geht", r.stdout[-1500:])
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(zr.returncode == 0 and nach_rueckweg(st0, heim) == [],
+          "F1.10a: Rückweg mit alpe-dienst – Baum wie vorher", zr.stdout[-800:] + str(nach_rueckweg(st0, heim)))
+    shutil.rmtree(heim, ignore_errors=True)
+
+    def erste_stelle(art, desktop, schritt):
+        """Kleinste Abbruchstelle, nach der SCHRITT im Protokoll steht (Bisektion; ein Lauf bis zum Ende zählt mit)."""
+        lo, hi = 1, 1500
+        while lo < hi:
+            mitte = (lo + hi) // 2
+            h, _s = baum(art)
+            ab = lauf(h, desktop, extra={"ALPE_UMZUG_ABBRUCH": str(mitte)})
+            drin = ab.returncode == 0 or schritt in juengstes(h).get("schritte", {})
+            shutil.rmtree(h, ignore_errors=True)
+            lo, hi = (lo, mitte) if drin else (mitte + 1, hi)
+        return lo
+
+    n10 = {art: erste_stelle(art, desktop, "aufraeumen") for art, desktop in (("kde", "KDE"), ("hyprland", "Hyprland"))}
+    # seit dem Sichern geändert: Abbruch beim Beginn von Schritt 10, dann alpe.prev geändert – bleibt, wird genannt
+    heim, sich = baum("kde")
+    ab = lauf(heim, "KDE", extra={"ALPE_UMZUG_ABBRUCH": str(n10["kde"])})
+    baeume.datei(heim, ".local/lib/alpe/alpe.prev", b"\x7fELF-nach-dem-Sichern-geaendert", 0o755)
+    r = lauf(heim, "KDE")
+    ap = juengstes(heim)["schritte"]["aufraeumen"]
+    check(ab.returncode == 99 and r.returncode == 0 and "~/.local/lib/alpe/alpe.prev seit dem Sichern geändert – bleibt"
+          in r.stdout and lies(heim, ".local/lib/alpe/alpe.prev") is not None
+          and [e["status"] for e in ap["plan"]["weg"] if e["pfad"] == ".local/lib/alpe/alpe.prev"] == ["bleibt"]
+          and ".local/lib/alpe/alpe.prev" in ap["daten"]["bleibt"]
+          and not os.path.lexists(os.path.join(heim, ".local/lib/alpe/alpe"))
+          and os.path.isdir(os.path.join(heim, ".local/lib/alpe")),
+          "F1.10a: ein seit dem Sichern geänderter Eintrag (alpe.prev) bleibt samt Ordner und wird genannt",
+          ab.stdout[-300:] + r.stdout[-1200:])
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(zr.returncode == 0 and "~/.local/lib/alpe/alpe.prev" not in zr.stdout.split("aus dem Archiv zurück:")[-1]
+          and open(os.path.join(heim, ".local/lib/alpe/alpe.prev"), "rb").read() == b"\x7fELF-nach-dem-Sichern-geaendert"
+          and os.path.isfile(os.path.join(heim, ".local/lib/alpe/alpe")),
+          "F1.10a: Rückweg – der geänderte Eintrag bleibt, wie er ist; der entfernte kommt zurück", zr.stdout[-800:])
+    shutil.rmtree(heim, ignore_errors=True)
+    # nach dem Umzug neu angelegt: der Rückweg lässt die neue Fassung stehen und nennt sie
+    heim, sich = baum("hyprland")
+    lauf(heim, "Hyprland")
+    baeume.verweis(heim, ".local/bin/alpe", "/usr/bin/alpe")
+    zr = lauf(heim, "Hyprland", "--zurueck")
+    check(zr.returncode == 0 and os.readlink(os.path.join(heim, ".local/bin/alpe")) == "/usr/bin/alpe"
+          and "~/.local/bin/alpe seit dem Umzug neu angelegt – bleibt" in zr.stdout
+          and os.path.islink(os.path.join(heim, ".local/bin/dms")),
+          "F1.10a: Rückweg – ein nach dem Umzug neu angelegtes ~/.local/bin/alpe bleibt und wird genannt; die übrigen "
+          "kommen zurück", zr.stdout[-800:])
+    shutil.rmtree(heim, ignore_errors=True)
+    # Ordner-Verweis: ~/.local/bin zeigt in einen Dotfiles-Baum – Schritt 10 wartet (rc 4), entfernt nichts dort
+    heim, sich = baum("kde")
+    os.rename(os.path.join(heim, ".local/bin"), os.path.join(heim, "dotfiles-bin"))
+    baeume.verweis(heim, ".local/bin", "../dotfiles-bin")
+    st_bin = baeume.stand(heim, ["dotfiles-bin"])
+    r = lauf(heim, "KDE")
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(r.returncode == 4 and "Schritt 10 – Aufräumen: wartet" in r.stdout and "~/.local/bin" in r.stdout
+          and juengstes(heim)["schritte"]["aufraeumen"]["status"] == "zurueckgenommen"
+          and baeume.unterschiede(st_bin, baeume.stand(heim, ["dotfiles-bin"])) == [] and zr.returncode == 0,
+          "F1.10a: ~/.local/bin als Verweis – Schritt 10 wartet (Rückgabewert 4) und entfernt dort nichts; der Rückweg "
+          "geht", r.stdout[-800:] + zr.stdout[-400:])
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # Punkt 2.2: Abbruch an jeder Stelle von Schritt 10 und der Marke – dann fortgesetzt bzw. zurückgenommen
+    stellen10 = 0
+    for art, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
+        for n in range(n10[art], n10[art] + 200):
+            heim, sich = baum(art)
+            st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+            ab = lauf(heim, desktop, extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+            if ab.returncode == 0:
+                shutil.rmtree(heim, ignore_errors=True)
+                break
+            stellen10 += 1
+            if n % 2:
+                fort = lauf(heim, desktop)
+                ok = (fort.returncode == 0 and not any(os.path.lexists(os.path.join(heim, a)) for a in AUF)
+                      and os.path.isfile(os.path.join(heim, U, "fertig"))
+                      and umzug_unterschiede(st0, baeume.stand(heim), heim) == [])
+            else:
+                fort = lauf(heim, desktop, "--zurueck")
+                ok = (fort.returncode == 0 and nach_rueckweg(st0, heim) == []
+                      and not os.path.lexists(os.path.join(heim, U, "fertig")))
+            reste = alle_reste(heim) + [x for o in (".local/bin", ".local/lib", ".local/lib/alpe",
+                                                    ".local/share/applications")
+                                        if os.path.isdir(os.path.join(heim, o))
+                                        for x in os.listdir(os.path.join(heim, o)) if x.endswith(".neu")]
+            check(ab.returncode == 99 and ok and not reste
+                  and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+                  "F1.10a (%s): Abbruch an Stelle %d, dann %s – keine Temp-Reste, Sicherungen unverändert"
+                  % (art, n, "fortgesetzt" if n % 2 else "Rückweg"), ab.stdout[-300:] + fort.stdout[-500:] + str(reste))
+            shutil.rmtree(heim, ignore_errors=True)
+    # … und an jeder Stelle des Rückwegs von Schritt 10 (samt der Marke), dann fortgesetzt
+    for n in range(1, 100):
+        heim, sich = baum("kde")
+        st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+        lauf(heim, "KDE")
+        ab = lauf(heim, "KDE", "--zurueck", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode == 0 or juengstes(heim)["schritte"]["aufraeumen"]["status"] == "zurueckgenommen":
+            shutil.rmtree(heim, ignore_errors=True)
+            break
+        stellen10 += 1
+        fort = lauf(heim, "KDE", "--zurueck")
+        reste = [x for o in (".local/bin", ".local/lib/alpe", ".local/share/applications")
+                 if os.path.isdir(os.path.join(heim, o)) for x in os.listdir(os.path.join(heim, o)) if x.endswith(".neu")]
+        check(ab.returncode == 99 and fort.returncode == 0 and nach_rueckweg(st0, heim) == [] and not reste
+              and not os.path.lexists(os.path.join(heim, U, "fertig"))
+              and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+              "F1.10a: Rückweg an Stelle %d abgebrochen, dann fortgesetzt – Baum wie vorher, keine Temp-Reste" % n,
+              ab.stdout[-300:] + fort.stdout[-500:] + str(nach_rueckweg(st0, heim)) + str(reste))
+        shutil.rmtree(heim, ignore_errors=True)
+    check(stellen10 >= 30, "F1.10a: Abbruchstellen in Schritt 10, an der Marke und im Rückweg erzwungen: %d" % stellen10)
+
     # Seit F1.5 ruft Schritt 5 unter KDE «lockscreen.sh install» mit Attrappen für kreadconfig6, kwriteconfig6 (nur
     # plasmashellrc, kscreenlockerrc) und den Greeter; jede andere Attrappe (systemctl, busctl, qdbus6, Pakete …) bleibt
     # unberührt
@@ -4582,7 +4831,7 @@ try:
                         r"notepad)", a))]
     check(not os.path.exists(fallen_protokoll) and open(attrappen_protokoll, encoding="utf-8").read().startswith(attrappen_vorher)
           and not fremd and systemctl_ok,
-          "F1.1–F1.9: kein fremdes Programm aufgerufen (keine Falle – auch kein sudo, pacman, paru, dnf –), Attrappen nur "
+          "F1.1–F1.10: kein fremdes Programm aufgerufen (keine Falle – auch kein sudo, pacman, paru, dnf –), Attrappen nur "
           "kreadconfig6 (plasmashellrc, kscreenlockerrc), kwriteconfig6 (plasmashellrc, kscreenlockerrc, kwinrc, "
           "kglobalshortcutsrc, kwinrulesrc), der Greeter, busctl (Brücke von 1.0 entladen, ihre neun Aktionen abmelden) und "
           "systemctl nur in den drei Läufen mit --jetzt und «j» (%d übrige Aufrufe)" % len(neue_aufrufe),
