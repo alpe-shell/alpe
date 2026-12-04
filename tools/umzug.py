@@ -6,7 +6,8 @@
     alpe umzug --zurueck       Rückweg: nimmt die Schritte des Umzugs in umgekehrter Folge zurück (--check: nur zeigen)
     alpe umzug --nur-dateien   nur die Einstellungen, von «alpe start» aufgerufen: settings.json, plugin_settings.json,
                                session.json und die Plugins (Nutzerkopien mitgelieferter Plugins beiseite)
-    alpe umzug aufraeumen      alte Ordner von 1.0 entfernen (kommt mit F1.10)
+    alpe umzug aufraeumen      nach dem Neustart: den Bau und die umgezogenen Dateien von 1.0 entfernen (F1.10b; nur an
+                               einem Terminal, nach Rückfrage; --check: nur die Liste)
     Option --jetzt             Units sofort umschalten (nur an einem Terminal und nach Rückfrage; seit F1.7): daemon-reload,
                                dms.service anhalten, alpe.service starten – ohne --jetzt nichts davon
 
@@ -45,7 +46,8 @@ Rückgabewert 99) und ALPE_UMZUG_FREI (freier Platz in Byte). ALPE_UMZUG_WURZEL 
 des Pakets gesucht werden (Vorgabe /) – nur zum Lesen, nie als Schreibziel.
 
 Rückgabewerte: 0 erledigt (oder nichts zu tun, auch «--zurueck» nach einem schon vollständigen Rückweg), 1 Fehler (auch
-«--zurueck» ohne jeden Umzug), 2 Aufruf/Abbruch ohne Temp-HOME, 3 noch nicht verfügbar, 75 ein anderer Umzug hält die
+«--zurueck» ohne jeden Umzug), 2 Aufruf/Abbruch ohne Temp-HOME bzw. ohne Terminal (--jetzt, aufraeumen), 75 ein
+anderer Umzug hält die
 Sperre, 4 angehalten und fortsetzbar (Status «wartet»: auf das Paket – erst installieren – oder auf das Auflösen eines
 Ordner-Verweises; dann nochmals «alpe umzug»), 99 erzwungener Abbruch (nur Tests). «--nur-dateien»: 0, wenn
 ~/.config/alpe/settings.json danach da ist (auch «nichts zu tun»), und 0 ohne Kopie, wenn Schritt 4 schon fertig oder
@@ -341,6 +343,7 @@ def rueckweg_verweise(protokoll):
         wege |= set(_einbindungen_wege(ep))
     ap = protokoll.get("schritte", {}).get("aufraeumen", {}).get("plan") or {}     # F1.10a (CA1)
     wege |= set(_aufraeumen_wege(ap.get("weg", []), ap.get("lib_ordner") == "entfernen"))
+    wege |= set(_befehl_wege((protokoll.get("aufraeumen_befehl") or {}).get("plan") or {}))   # F1.10b
     return sorted({v for v in (verweis_auf_weg(w) for w in wege) if v})
 
 
@@ -3905,41 +3908,47 @@ PAKETE_10 = {"arch": ("dux-shell", "dux-gop"), "fedora": ("dms", "dms-cli", "dgo
 PAKETE_WANN = "nach dem Neustart, wenn Alpe 1.1 läuft und «alpe doctor» ohne Fehler endet"
 
 
-def _aufraeumen_kandidaten():
-    """Nur lesend: (zu entfernen, nur genannt). Zu entfernen: der Verweis ~/.local/bin/alpe (install.sh von 1.0, verdeckt
-    /usr/bin/alpe), ~/.local/bin/dms als Verweis auf den eigenen Bau (backend.sh von 1.0), ~/.local/lib/alpe/alpe und
-    alpe.prev (eigener Bau von 1.0; nie alpe-dienst von «alpe entwicklung»), dev.duxlabs.shell.desktop (install.sh von
-    1.0). Alles andere an diesen Orten bleibt; die Sicherungen werden genannt."""
+def _aufraeumen_kandidaten(bau=False):
+    """Nur lesend: (zu entfernen, nur genannt). Schritt 10 (BAU=False): der Verweis ~/.local/bin/alpe (install.sh von
+    1.0, verdeckt /usr/bin/alpe) und dev.duxlabs.shell.desktop (install.sh von 1.0). «alpe umzug aufraeumen» (BAU=True;
+    Option (c) aus Plan 7.2 Schritt 9, bis zum Entscheid): der Bau von 1.0 – ~/.local/bin/dms als Verweis auf den eigenen
+    Bau (backend.sh), ~/.local/lib/alpe/alpe und alpe.prev (nie alpe-dienst von «alpe entwicklung»); Schritt 10 nennt ihn
+    nur. So bleibt der Bau, auf den die geladene ExecStart-Zeile von 1.0 zeigt, bis nach dem Rechnerneustart da (ein
+    Neustart von dms.service davor findet ihn; Prüfer zu F1.10a, Befund 1). Alles andere an diesen Orten bleibt; die
+    Sicherungen werden genannt."""
     weg, genannt = [], []
 
-    def nimm(p, was):
-        if os.path.isabs(rel(p)):                 # ausserhalb von HOME: nicht im Archiv – bleibt
+    def nimm(p, was, ist_bau):
+        if ist_bau != bau:
+            if not bau:
+                genannt.append("~/%s – %s: bleibt bis «alpe umzug aufraeumen» (nach dem Neustart)" % (rel(p), was))
+        elif os.path.isabs(rel(p)):               # ausserhalb von HOME: nicht im Archiv – bleibt
             genannt.append("%s liegt ausserhalb von HOME (nicht im Archiv) – bleibt" % p)
         else:
             weg.append({"pfad": rel(p), "was": was})
 
     alpe = os.path.join(LOKAL_BIN, "alpe")
     if os.path.islink(alpe):
-        nimm(alpe, "Befehl alpe von 1.0, Verweis auf %s (verdeckt /usr/bin/alpe)" % os.readlink(alpe))
-    elif os.path.lexists(alpe):
+        nimm(alpe, "Befehl alpe von 1.0, Verweis auf %s (verdeckt /usr/bin/alpe)" % os.readlink(alpe), False)
+    elif os.path.lexists(alpe) and not bau:
         genannt.append("~/.local/bin/alpe ist kein Verweis (nicht von 1.0 angelegt) – bleibt; verdeckt /usr/bin/alpe, "
                        "solange ~/.local/bin im PATH vorne steht")
     dms = os.path.join(LOKAL_BIN, "dms")
     if os.path.islink(dms) and os.path.realpath(dms) == os.path.realpath(os.path.join(LOKAL_LIB, "alpe")):
-        nimm(dms, "Befehl dms von 1.0, Verweis auf den eigenen Bau (backend.sh)")
+        nimm(dms, "Befehl dms von 1.0, Verweis auf den eigenen Bau (backend.sh)", True)
     elif os.path.lexists(dms):
         genannt.append("~/.local/bin/dms zeigt nicht auf den eigenen Bau von 1.0 – bleibt")
     for n, was in (("alpe", "eigener Bau des Dienstes von 1.0 (backend.sh)"),
                    ("alpe.prev", "voriger eigener Bau des Dienstes von 1.0 (backend.sh)")):
         p = os.path.join(LOKAL_LIB, n)
         if os.path.lexists(p) and not os.path.isdir(p):
-            nimm(p, was)
+            nimm(p, was, True)
     if os.path.lexists(os.path.join(LOKAL_LIB, "alpe-dienst")):
         genannt.append("~/.local/lib/alpe/alpe-dienst: eigener Bau von 1.1 («alpe entwicklung») – bleibt")
     if os.path.lexists(DESKTOP_10) and not os.path.isdir(DESKTOP_10):
-        nimm(DESKTOP_10, "Desktop-Eintrag von 1.0 (install.sh, Name «Alpe» für dev.duxlabs.shell)")
+        nimm(DESKTOP_10, "Desktop-Eintrag von 1.0 (install.sh, Name «Alpe» für dev.duxlabs.shell)", False)
     for n in ("alpe.vorher", "dms.vor-alpe"):
-        if os.path.lexists(os.path.join(LOKAL_BIN, n)):
+        if os.path.lexists(os.path.join(LOKAL_BIN, n)) and not bau:
             genannt.append("~/.local/bin/%s: Sicherung – bleibt" % n)
     return weg, genannt
 
@@ -4025,7 +4034,7 @@ def aufraeumen_probe(ctx):
     zeilen = ["entfernt, wenn unverändert seit dem Sichern (liegt im Archiv): ~/%s – %s" % (e["pfad"], e["was"])
               for e in weg] or ["unter ~/.local nichts von 1.0 zu entfernen"]
     zeilen += genannt + pakete_10_hinweise()
-    zeilen.append("Die alten Ordner von 1.0 bleiben bis «alpe umzug aufraeumen»")
+    zeilen.append("Der Bau und die alten Ordner von 1.0 bleiben bis «alpe umzug aufraeumen» (nach dem Neustart)")
     return zeilen
 
 
@@ -4116,6 +4125,471 @@ def aufraeumen_zurueck(ctx):
             print("    aus dem Archiv zurück: " + ", ".join("~/" + n for n in zurueck))
         for n in uebersprungen:
             print("    nicht zurückgespielt (fehlt im Archiv oder Sicherung): ~/" + n)
+
+
+# --- «alpe umzug aufraeumen» (F1.10b; Plan 7.2 Schritt 9, 7.10 F1.10; Auftrag vom 06.12.2026, 1.2) --------------------
+# Nach dem Neustart, wenn Alpe 1.1 läuft: entfernt den Bau von 1.0 (Option (c) aus 7.2 Schritt 9, bis zum Entscheid), die
+# Quellen, die Schritt 4 umgezogen hat, die Kopien mitgelieferter Plugins unter ~/.config/dms/plugins (Nr. 153 (7)), die
+# Quellen in hypr/dms/, die der Schritt «Hyprland» kopiert hat (erst nach der Suche nach Restverweisen), die Zeilen mit der
+# Marke HYPR_MARKE und danach leere Ordner. Nur, was laut Protokoll umgezogen ist und unverändert im Archiv liegt; nie die
+# Schutzliste, das Archiv oder umzug-1.1/. Erst geplant ins Protokoll (Schlüssel «aufraeumen_befehl» der Generation), dann
+# entfernt; ein Abbruch setzt fort. Der Rückweg spielt namentlich aus dem Archiv zurück und setzt die Zeilen mit der Marke
+# wieder ein; «alpe umzug --zurueck» nimmt ihn vor allen Schritten zurück.
+
+RE_MARKE = re.compile(r'^\s*(?:# |-- )' + re.escape(HYPR_MARKE))
+# Restverweise auf hypr/dms/ (Offen notiert vom 05.12.2026 zu F1.10, Befund 6): der Pfad (auch Platzhalter wie
+# hypr/dms/*.conf), Module require("dms.x") bzw. require("dms/x") (auch x/init.lua), source/dofile mit relativem dms/
+RE_RESTVERWEIS = (re.compile(r'(?<![\w.\-])hypr/dms(?![\w.\-])'), re.compile(r'require\s*\(?\s*["\']dms[./]'),
+                  re.compile(r'^\s*source\s*=\s*(?:\./)?dms/'), re.compile(r'dofile\s*\(\s*["\'](?:\./)?dms/'))
+RE_EINGEBUNDEN = re.compile(r'^\s*source\s*=\s*(\S.*?)\s*$|dofile\s*\(\s*["\']([^"\']+)["\']')
+
+
+def _befehl_wurzeln():
+    """Die Ordner von 1.0, in denen «aufraeumen» entfernt (und leere Ordner bis hinauf zu ihnen)."""
+    return [os.path.join(KONF, "dms"), os.path.join(STATE, "dms"), os.path.join(CACHE, "dms"), HYPR_ALT, LOKAL_LIB]
+
+
+def _archiv_stand(archiv, namen):
+    """Nur lesend, ein Durchgang durch das Archiv: {Name: ("verweis", Ziel) | ("datei", sha256) | ("ordner", None)} für
+    die Einträge NAMEN, die es dort gibt (_im_archiv öffnete das Archiv für jede Datei neu)."""
+    namen, aus = set(namen), {}
+    try:
+        with tarfile.open(archiv, "r:gz") as tar:
+            for m in tar:
+                if m.name not in namen:
+                    continue
+                if m.issym():
+                    aus[m.name] = ("verweis", m.linkname)
+                elif m.isdir():
+                    aus[m.name] = ("ordner", None)
+                elif m.isfile():
+                    with tar.extractfile(m) as handle:
+                        aus[m.name] = ("datei", hashlib.sha256(handle.read()).hexdigest())
+    except (OSError, tarfile.TarError, EOFError):
+        return {}
+    return aus
+
+
+def _wie_im_archiv(stand, pfad):
+    """Liegt PFAD unverändert im Archiv (STAND aus _archiv_stand) – Datei mit gleichem sha256, Verweis mit gleichem Ziel?"""
+    a = stand.get(rel(pfad))
+    if a is None:
+        return False
+    if os.path.islink(pfad):
+        return a == ("verweis", os.readlink(pfad))
+    return os.path.isfile(pfad) and a == ("datei", _sha256(pfad))
+
+
+def hypr_restverweise():
+    """Nur lesend (Auftrag 1.2): Zeilen, die noch auf hypr/dms/ angewiesen sind (RE_RESTVERWEIS), in jeder *.lua/*.conf
+    unter hypr/ ausser hypr/dms/ und den Sicherungen, und in Dateien ausserhalb von hypr/, die eine davon mit Pfad über
+    «source =» bzw. dofile(…) einbindet (ein fehlendes Modul bricht die ganze Konfiguration ab). Kommentarzeilen zählen
+    nicht. Dazu, nur genannt (Frage 2 zu F1.10a, A): Zeilen, die «dms» aufrufen, auch mit Pfad. → (Restverweise,
+    Aufrufe) als «~/Datei: Zeile»."""
+    dateien, gesehen, rest, aufrufe = [], set(), [], []
+    if os.path.isdir(HYPR):
+        for ort, ordner, namen in os.walk(HYPR):
+            ordner[:] = sorted(o for o in ordner if not ist_geschuetzt(os.path.join(ort, o))
+                               and os.path.join(ort, o) != HYPR_ALT)
+            dateien += [os.path.join(ort, n) for n in sorted(namen)]
+    while dateien and len(gesehen) < 500:
+        p = dateien.pop(0)
+        if (p in gesehen or not _hypr_text(p) or ist_geschuetzt(p) or not os.path.isfile(p)
+                or p.startswith(HYPR_ALT + os.sep)):
+            continue
+        gesehen.add(p)
+        for z in _lies(p).split("\n"):
+            s = z.strip()
+            if not s or s.startswith(("#", "--")):
+                continue
+            if any(r.search(z) for r in RE_RESTVERWEIS):
+                rest.append("%s: %s" % (zeige(p), s))
+            elif re.search(DMS_BEFEHL + r'\s+\w', z) or RE_LUA_PFAD.search(z):
+                aufrufe.append("%s: %s" % (zeige(p), s))
+            m = RE_EINGEBUNDEN.search(z)
+            if m:
+                ziel = re.sub(r'^(?:~|\$HOME)(?=/)', lambda _m: HOME, (m.group(1) or m.group(2)).strip().strip("\"'"))
+                if os.path.isabs(ziel):
+                    dateien += sorted(glob.glob(ziel))
+    return rest, aufrufe
+
+
+def _befehl_plan(ordner, protokoll):
+    """Nur lesend: der Plan von «aufraeumen» aus dem Protokoll der Generation ORDNER – weg (Dateien und Verweise mit
+    Gruppe bau/dateien/plugin/hypr), marken (Dateien mit Zeilen der Marke), ordner (die danach leer sind und als Ordner
+    im Archiv liegen, die tiefsten zuerst), genannt."""
+    s = protokoll.get("schritte", {})
+    weg, gesehen = [], set()
+
+    def nimm(p, gruppe):
+        r = rel(p)
+        if (r in gesehen or os.path.isabs(r) or ist_geschuetzt(r) or not os.path.lexists(p)
+                or (os.path.isdir(p) and not os.path.islink(p))):
+            return
+        gesehen.add(r)
+        weg.append({"pfad": r, "gruppe": gruppe, "status": "geplant"})
+
+    bau, genannt = _aufraeumen_kandidaten(bau=True)                      # Option (c)
+    for e in bau:
+        nimm(os.path.join(HOME, e["pfad"]), "bau")
+    d = s.get("dateien", {})
+    quellen = [os.path.join(KONF, "dms"), os.path.join(STATE, "dms"), os.path.join(CACHE, "dms")]
+    for e in d.get("dateien", []):
+        q = os.path.join(HOME, e["quelle"])
+        if e.get("status") == "neu" and any(q.startswith(w + os.sep) for w in quellen):
+            nimm(q, "dateien")
+    eigene, plugins = eigene_plugin_ids(), os.path.join(KONF, "dms", "plugins")
+    for e in d.get("plugins_dms_liegen", []):                            # Nr. 153 (7)
+        o = os.path.join(plugins, e["ordner"])
+        if os.path.islink(o) or not os.path.isdir(o) or _plugin_id(o) != e["id"] or e["id"] not in eigene:
+            if os.path.lexists(o):
+                genannt.append("%s: als Kopie von %s vermerkt, jetzt ein Verweis oder mit anderer ID – bleibt"
+                               % (zeige(o), e["id"]))
+            continue
+        for ort, unter, namen in os.walk(o):
+            unter.sort()
+            for n in sorted(namen) + [u for u in unter if os.path.islink(os.path.join(ort, u))]:
+                nimm(os.path.join(ort, n), "plugin")
+    hp, marken = s.get("hyprland", {}).get("plan") or {}, []
+    if hp.get("system") == "hyprland":
+        for e in hp.get("kopien", []):
+            if e.get("status") == "fertig" and e.get("fall") in ("neu", "gleich", "ersetzen"):
+                nimm(os.path.join(HOME, e["quelle"]), "hypr")
+        kand = [u["datei"] for u in hp.get("umschreiben", []) if u.get("status") == "fertig"]
+        kand += [e["ziel"] for e in hp.get("kopien", []) if e.get("status") == "fertig"
+                 and e.get("fall") in ("neu", "ersetzen") and e.get("art") == "datei"]
+        for datei in dict.fromkeys(kand):
+            p = os.path.join(HOME, datei)
+            if _hypr_text(p) and not ist_geschuetzt(p) and os.path.isfile(p) and not os.path.islink(p):
+                zeilen = [z.strip() for z in _lies(p).split("\n") if RE_MARKE.match(z)]
+                if zeilen:
+                    marken.append({"datei": datei, "anzeige": zeilen, "status": "geplant"})
+    kandidaten = set()
+    for e in weg:
+        p = os.path.dirname(os.path.join(HOME, e["pfad"]))
+        for w in _befehl_wurzeln():
+            if p == w or p.startswith(w + os.sep):
+                while True:
+                    kandidaten.add(rel(p))
+                    if p == w:
+                        break
+                    p = os.path.dirname(p)
+                break
+    kandidaten = sorted(kandidaten, key=lambda o: (-o.count("/"), o))
+    stand = _archiv_stand(os.path.join(ordner, "sicherung.tar.gz"), kandidaten)
+    pfade, leer = {e["pfad"] for e in weg}, set()
+    for o in kandidaten:
+        p = os.path.join(HOME, o)
+        if (not os.path.islink(p) and os.path.isdir(p) and not ist_geschuetzt(p) and stand.get(o) == ("ordner", None)
+                and all(rel(os.path.join(p, n)) in pfade | leer for n in os.listdir(p))):
+            leer.add(o)
+    return {"weg": weg, "marken": marken, "ordner": [{"pfad": o, "status": "geplant"} for o in kandidaten if o in leer],
+            "genannt": genannt}
+
+
+def _befehl_wege(plan, nur_offen=False):
+    """Nur lesend: die Ordner, in denen «aufraeumen» entfernt bzw. sein Rückweg schreibt (Nr. 153 (5), wie CA1 zu
+    F1.10a) – NUR_OFFEN: nur die noch geplanten Einträge."""
+    ok = ("geplant",) if nur_offen else ("geplant", "fertig")
+    return ([os.path.dirname(os.path.join(HOME, e["pfad"])) for e in plan.get("weg", []) if e.get("status") in ok]
+            + [os.path.dirname(os.path.join(HOME, o["pfad"])) for o in plan.get("ordner", []) if o.get("status") in ok]
+            + [os.path.dirname(os.path.join(HOME, m["datei"])) for m in plan.get("marken", []) if m.get("status") in ok])
+
+
+def _befehl_bleibt(plan):
+    """Nur lesend: was in den Ordnern von 1.0 bleibt (Sicherungen, fremde Plugins und .repos, nicht Umgezogenes),
+    ~/dux-shell (nur genannt) und die beim Planen genannten Einträge."""
+    zeilen = list(plan.get("genannt", []))
+    weg = {e["pfad"] for e in plan["weg"] if e["status"] != "bleibt"}
+    leer = {o["pfad"] for o in plan["ordner"] if o["status"] != "bleibt"}
+    plugins = os.path.join(KONF, "dms", "plugins")
+    for w in _befehl_wurzeln():
+        if os.path.islink(w):
+            zeilen.append("%s ist ein Verweis – bleibt" % zeige(w))
+        if os.path.islink(w) or not os.path.isdir(w) or rel(w) in leer:
+            continue
+        for ort, unter, namen in os.walk(w):
+            weiter = []
+            for u in sorted(unter):
+                pu = os.path.join(ort, u)
+                hat = any(x.startswith(rel(pu) + "/") for x in weg)
+                if ist_geschuetzt(pu):
+                    zeilen.append("%s/ – Sicherung – bleibt" % zeige(pu))
+                elif os.path.islink(pu):
+                    zeilen.append("%s – Verweis auf einen Ordner – bleibt" % zeige(pu))
+                elif ort == plugins and not hat:
+                    zeilen.append("%s/ – %s – bleibt" % (zeige(pu), "Plugin-Quellen" if u.startswith(".")
+                                                         else "fremdes Plugin (nicht mitgeliefert)"))
+                elif not hat and rel(pu) not in leer:
+                    zeilen.append("%s/ – nicht umgezogen – bleibt" % zeige(pu))
+                else:
+                    weiter.append(u)
+            unter[:] = weiter
+            for n in sorted(namen):
+                p = os.path.join(ort, n)
+                if rel(p) not in weg:
+                    zeilen.append("%s – %s – bleibt" % (zeige(p), "Sicherung" if ist_geschuetzt(p) else "nicht umgezogen"))
+    if os.path.isdir(os.path.join(HOME, "dux-shell")):
+        zeilen.append("~/dux-shell/ – Shell-Code von 1.0 (install.sh) – bleibt; von Hand entfernen, wenn du ihn nicht mehr "
+                      "brauchst")
+    return zeilen
+
+
+def _befehl_liste(plan, aufrufe):
+    """Die volle Liste – dieselbe für «--check» und vor der Rückfrage."""
+    titel = (("bau", "Bau von 1.0 (backend.sh; bis zum Neustart braucht ihn die geladene Unit von 1.0)"),
+             ("dateien", "nach …/alpe umgezogen (Schritt 4)"),
+             ("plugin", "Kopien mitgelieferter Plugins (kommen aus dem Paket; Nr. 153 (7))"),
+             ("hypr", "nach hypr/alpe/ kopiert (Schritt «Hyprland»)"))
+    zeilen = ["Entfernt, wenn unverändert seit dem Sichern (alles liegt im Archiv; zurück mit «alpe umzug --zurueck»):"]
+    offen = [e for e in plan["weg"] if e["status"] == "geplant"]
+    for gruppe, text in titel:
+        es = [e for e in offen if e["gruppe"] == gruppe]
+        if es:
+            zeilen += ["  %s:" % text] + ["    ~/" + e["pfad"] for e in es]
+    marken = [m for m in plan["marken"] if m["status"] == "geplant"]
+    if marken:
+        zeilen.append("  Zeilen, die der Umzug mit «%s» auskommentiert hat:" % HYPR_MARKE.strip())
+        zeilen += ["    ~/%s: %s" % (m["datei"], z) for m in marken for z in m["anzeige"]]
+    ordner = [o for o in plan["ordner"] if o["status"] == "geplant"]
+    if ordner:
+        zeilen += ["  Ordner, die danach leer sind:"] + ["    ~/%s/" % o["pfad"] for o in ordner]
+    if not (offen or marken or ordner):
+        zeilen.append("  nichts")
+    zeilen += ["Bleibt:"] + ["    " + b for b in _befehl_bleibt(plan)]
+    if aufrufe:
+        zeilen.append("Zeilen der Hyprland-Konfiguration, die «dms» aufrufen – ohne den Bau und die Pakete von 1.0 gibt es "
+                      "den Befehl nicht mehr; von Hand umstellen (Plan 7.4, Tabelle):")
+        zeilen += ["    " + a for a in aufrufe]
+    zeilen += ["Nur gezeigt, nie ausgeführt:"] + ["    " + z for z in pakete_10_hinweise()]
+    return zeilen
+
+
+def _befehl_halt(plan):
+    """Gründe, nichts zu entfernen: Ordner-Verweise auf den Wegen (Nr. 153 (5)) und, solange Quellen in hypr/dms/ offen
+    sind, Restverweise darauf (Auftrag 1.2). → (Gründe, Aufrufe)."""
+    gruende = [verweis_meldung(v) for v in sorted({v for v in (verweis_auf_weg(w) for w in _befehl_wege(plan, True)) if v})]
+    rest, aufrufe = hypr_restverweise()
+    if any(e["gruppe"] == "hypr" and e["status"] == "geplant" for e in plan["weg"]):
+        gruende += ["noch auf hypr/dms/ angewiesen – %s" % r for r in rest]
+    return gruende, aufrufe
+
+
+def _befehl_aus(ordner, protokoll, ab):
+    """Entfernt nach dem Plan (fortsetzbar): Einträge, die unverändert im Archiv liegen (sonst «bleibt»), die Zeilen mit
+    der Marke (Zeilen und sha256 vorher ins Protokoll), dann leere Ordner, die als Ordner im Archiv liegen."""
+    plan = ab["plan"]
+    stand = _archiv_stand(os.path.join(ordner, "sicherung.tar.gz"),
+                          [e["pfad"] for e in plan["weg"]] + [o["pfad"] for o in plan["ordner"]])
+    for e in plan["weg"]:
+        if e["status"] != "geplant":
+            continue
+        p = os.path.join(HOME, e["pfad"])
+        if os.path.lexists(p):
+            if ist_geschuetzt(p) or ist_geschuetzt(os.path.realpath(os.path.dirname(p))):
+                raise RuntimeError("Schutzliste: %s wird nicht entfernt" % zeige(p))
+            nie_in_git_baum(p)
+            if not _wie_im_archiv(stand, p):
+                e["status"] = "bleibt"
+                print("    ~/%s seit dem Sichern geändert – bleibt" % e["pfad"])
+                continue
+            os.remove(p)
+            ordner_sync(os.path.dirname(p))
+            abbruchstelle("nach dem Entfernen von %s" % e["pfad"])
+        e["status"] = "fertig"
+    schreibe_protokoll(ordner, protokoll)
+    for m in plan["marken"]:
+        if m["status"] != "geplant":
+            continue
+        p = os.path.join(HOME, m["datei"])
+        if not os.path.isfile(p) or os.path.islink(p):
+            m["status"] = "bleibt"
+            continue
+        with open(p, "rb") as handle:
+            alt = handle.read()
+        if m.get("sha_nachher") == hashlib.sha256(alt).hexdigest():
+            m["status"] = "fertig"                # ein Abbruch nach dem Ersetzen
+            continue
+        zeilen = _hypr_zeilen(alt)
+        weg_z = [[i, z] for i, z in enumerate(zeilen or []) if RE_MARKE.match(z)]
+        if not weg_z:
+            m.update(status="fertig", zeilen=[])
+            continue
+        neu = "\n".join(z for z in zeilen if not RE_MARKE.match(z)).encode("utf-8")
+        m.update(zeilen=weg_z, sha_vorher=hashlib.sha256(alt).hexdigest(), sha_nachher=hashlib.sha256(neu).hexdigest())
+        schreibe_protokoll(ordner, protokoll)     # vor dem Ersetzen: der Rückweg setzt genau diese Zeilen wieder ein
+        if not _ersetze_bytes(p, alt, neu):
+            raise SchrittFehler("~/%s wurde während des Aufräumens geändert – nichts ersetzt; danach nochmals «alpe umzug "
+                                "aufraeumen»" % m["datei"])
+        m["status"] = "fertig"
+        schreibe_protokoll(ordner, protokoll)
+        print("    ~/%s: %d Zeile(n) mit der Marke entfernt" % (m["datei"], len(weg_z)))
+    for o in plan["ordner"]:
+        if o["status"] != "geplant":
+            continue
+        p = os.path.join(HOME, o["pfad"])
+        if not os.path.lexists(p):
+            o["status"] = "fertig"
+            continue
+        try:
+            if os.path.islink(p) or ist_geschuetzt(p) or stand.get(o["pfad"]) != ("ordner", None):
+                raise OSError
+            os.rmdir(p)                           # nur leer: was seit dem Planen hinzukam oder bleibt, hält ihn
+        except OSError:
+            o["status"] = "bleibt"
+            print("    ~/%s/ bleibt (nicht leer)" % o["pfad"])
+            continue
+        ordner_sync(os.path.dirname(p))
+        abbruchstelle("nach dem Entfernen von %s" % o["pfad"])
+        o["status"] = "fertig"
+    schreibe_protokoll(ordner, protokoll)
+
+
+def aufraeumen_befehl_zurueck(ctx):
+    """Rückweg von «aufraeumen» (vor allen Schritten): die Zeilen mit der Marke wieder einsetzen – nur, solange die Datei
+    genau so ist wie nach dem Aufräumen –, dann Ordner und Einträge namentlich aus dem Archiv, nur wo heute nichts liegt."""
+    plan = (ctx["protokoll"].get("aufraeumen_befehl") or {}).get("plan") or {}
+    archiv = os.path.join(ctx["ordner"], "sicherung.tar.gz")
+    for m in plan.get("marken", []):
+        if not m.get("zeilen"):
+            continue
+        p = os.path.join(HOME, m["datei"])
+        _eigene_reste(p)
+        if not os.path.isfile(p) or os.path.islink(p):
+            print("    ~/%s fehlt oder ist ein Verweis – die Zeilen mit der Marke kommen nicht zurück" % m["datei"])
+            continue
+        with open(p, "rb") as handle:
+            if hashlib.sha256(handle.read()).hexdigest() == m["sha_vorher"]:
+                continue                          # schon wie vor dem Aufräumen (auch nach einem Abbruch)
+
+        def einsetzen(alt, m=m):
+            if hashlib.sha256(alt).hexdigest() != m["sha_nachher"]:
+                return None
+            zeilen = _hypr_zeilen(alt)
+            for i, z in m["zeilen"]:
+                zeilen.insert(i, z)
+            return "\n".join(zeilen).encode("utf-8")
+        if _zurueck_ersetzen(p, einsetzen):
+            print("    ~/%s: Zeilen mit der Marke wieder eingesetzt" % m["datei"])
+        else:
+            print("    ~/%s seit dem Aufräumen geändert – die Zeilen mit der Marke kommen nicht zurück: %s"
+                  % (m["datei"], " | ".join(z for _i, z in m["zeilen"])))
+    # die Ordner, die zurückkommen, stehen vor dem ersten Zurückspielen im Protokoll: ein abgebrochener Rückweg hat sie
+    # womöglich schon angelegt – der fortgesetzte spielt sie trotzdem zurück (Rechte und Zeit aus dem Archiv, gesetzt nach
+    # dem Inhalt; wie lib_zurueck in Schritt 10)
+    if plan.get("ordner_zurueck") is None:
+        plan["ordner_zurueck"] = [o["pfad"] for o in sorted(plan.get("ordner", []), key=lambda o: o["pfad"].count("/"))
+                                  if o.get("status") != "bleibt" and not os.path.lexists(os.path.join(HOME, o["pfad"]))]
+        schreibe_protokoll(ctx["ordner"], ctx["protokoll"])
+    namen = list(plan["ordner_zurueck"])
+    for e in plan.get("weg", []):
+        if e.get("status") == "bleibt":
+            continue
+        p = os.path.join(HOME, e["pfad"])
+        if os.path.isdir(os.path.dirname(p)):
+            _eigene_reste(p)                      # Temp-Rest eines abgebrochenen Rückwegs (aus_archiv)
+        if not os.path.lexists(p):
+            namen.append(e["pfad"])
+        elif e.get("status") == "fertig" and not _im_archiv(archiv, p):
+            print("    ~/%s seit dem Aufräumen neu angelegt – bleibt" % e["pfad"])
+    if namen:
+        zurueck, uebersprungen = aus_archiv(archiv, namen)
+        if zurueck:
+            print("    aus dem Archiv zurück: %d Einträge (etwa ~/%s)" % (len(zurueck), zurueck[0]))
+        for n in uebersprungen:
+            print("    nicht zurückgespielt (fehlt im Archiv oder Sicherung): ~/" + n)
+
+
+def aufraeumen_befehl(nur_zeigen):
+    """«alpe umzug aufraeumen [--check]» (Auftrag 1.2): nur nach einem fertigen Umzug; zeigt die volle Liste (mit --check
+    nur das, ohne jede Änderung); sonst nur an einem Terminal und nach Rückfrage. Rückgabewerte: 0 fertig, nichts zu tun
+    oder abgelehnt; 1 kein fertiger Umzug oder angehalten; 2 kein Terminal; 4 Ordner-Verweis oder Restverweis auf
+    hypr/dms/ (nichts geschrieben); 75 ein anderer Lauf hält die Sperre."""
+    ordner, protokoll = aktuelle_generation()
+    kopf = "alpe umzug aufraeumen" + (" – Probelauf (ändert nichts)" if nur_zeigen else "")
+    if protokoll is None or protokoll.get("status") != "fertig":
+        print("%s: kein fertiger Umzug%s – zuerst «alpe umzug», nach dem Neustart dann «alpe umzug aufraeumen»; nichts "
+              "geändert." % (kopf, "" if protokoll is None else " (Status: %s)" % status_text(protokoll.get("status"))))
+        return 1
+    if not nur_zeigen and not sys.stdin.isatty():
+        print("alpe umzug aufraeumen: nur an einem Terminal (es zeigt die Liste und fragt vor dem Entfernen) – nichts "
+              "geändert; die Liste zeigt «alpe umzug aufraeumen --check».")
+        return 2
+    ab = protokoll.get("aufraeumen_befehl") or {}
+    if ab.get("status") == "fertig":
+        print("%s: schon aufgeräumt (%s) – nichts zu tun. Rückweg: alpe umzug --zurueck" % (kopf, ab.get("fertig", "?")))
+        return 0
+    plan = ab.get("plan") or _befehl_plan(ordner, protokoll)
+    gruende, aufrufe = _befehl_halt(plan)
+    print("%s: %s" % (kopf, zeige(os.path.join(ordner, "protokoll.json"))))
+    for z in _befehl_liste(plan, aufrufe):
+        print(z)
+    if gruende:
+        print(("Hielte an, nichts geschrieben (Rückgabewert 4):" if nur_zeigen else "Angehalten, nichts geschrieben:")
+              + "".join("\n    " + g for g in gruende)
+              + "\n    Ausweg: die Zeilen auf hypr/alpe/ umstellen bzw. den Verweis auflösen, dann nochmals «alpe umzug "
+                "aufraeumen»")
+        return 0 if nur_zeigen else 4
+    if nur_zeigen:
+        return 0
+    offen = any(x["status"] == "geplant" for x in plan["weg"] + plan["marken"] + plan["ordner"])
+    if not offen and not ab.get("plan"):
+        print("Nichts zu entfernen – nichts geändert.")
+        return 0
+    if offen:
+        print("Diese Einträge entfernen? Erst nach dem Neustart des Rechners, wenn Alpe 1.1 läuft. [j/N] ", end="")
+        sys.stdout.flush()
+        if sys.stdin.readline().strip().lower() not in ("j", "ja", "y"):
+            print("Nichts entfernt.")
+            return 0
+    else:
+        # ein Abbruch nach dem letzten Entfernen: nichts mehr offen – nur noch den Abschluss nachholen (ohne Rückfrage)
+        print("Nichts mehr zu entfernen – das Aufräumen wird abgeschlossen.")
+    sperre = sperre_nehmen()
+    if sperre is None:
+        print("Ein anderer Umzug läuft gerade (Sperre) – später nochmals «alpe umzug aufraeumen».")
+        return 75
+    try:
+        # unter der Sperre neu lesen und neu prüfen: ein anderer Lauf kann seit der Liste etwas geändert haben; vorher die
+        # eigenen Temp-Reste eines abgebrochenen Laufs weg (wie umziehen und zuruecknehmen)
+        reste_entfernen(UMZUG)
+        ordner_jetzt, protokoll = aktuelle_generation()
+        if ordner_jetzt != ordner or protokoll.get("status") != "fertig":
+            print("Der Umzug hat sich seit der Liste geändert – nichts entfernt; nochmals «alpe umzug aufraeumen».")
+            return 1
+        reste_entfernen(ordner)
+        ab = protokoll.setdefault("aufraeumen_befehl", {})
+        if ab.get("status") == "fertig":
+            print("Schon aufgeräumt – nichts zu tun.")
+            return 0
+        plan = ab.get("plan") or plan
+        gruende, _a = _befehl_halt(plan)
+        if gruende:
+            print("Angehalten, nichts geschrieben:" + "".join("\n    " + g for g in gruende))
+            return 4
+        if not ab.get("plan"):
+            ab.update(plan=plan, begonnen=time.strftime("%Y-%m-%dT%H:%M:%S"))
+        ab["status"] = "laeuft"
+        schreibe_protokoll(ordner, protokoll)
+        try:
+            _befehl_aus(ordner, protokoll, ab)
+        except (SchrittFehler, RuntimeError, OSError) as fehler:
+            if isinstance(fehler, OSError):
+                fehler = "%s: %s" % (fehler.strerror or fehler, zeige(fehler.filename) if fehler.filename else "?")
+            schreibe_protokoll(ordner, protokoll)
+            print("Aufräumen angehalten – %s – Ursache beheben, dann nochmals «alpe umzug aufraeumen»" % fehler)
+            return 1
+        ab.update(status="fertig", fertig=time.strftime("%Y-%m-%dT%H:%M:%S"))
+        schreibe_protokoll(ordner, protokoll)
+        print("Aufgeräumt: %d Einträge entfernt, %d bleiben (seit dem Sichern geändert); Zeilen mit der Marke in %d "
+              "Dateien; %d leere Ordner entfernt. Rückweg: alpe umzug --zurueck"
+              % (len([e for e in plan["weg"] if e["status"] == "fertig"]),
+                 len([e for e in plan["weg"] if e["status"] == "bleibt"]),
+                 len([m for m in plan["marken"] if m["status"] == "fertig" and m.get("zeilen")]),
+                 len([o for o in plan["ordner"] if o["status"] == "fertig"])))
+        return 0
+    finally:
+        os.close(sperre)
 
 
 def befund():
@@ -4374,7 +4848,8 @@ def umziehen():
         if not os.path.isfile(marke):
             schreibe_atomar(marke, ("%s\n" % protokoll["fertig"]).encode("utf-8"), EIGENE_RECHTE)
         print("Umzug fertig (Marke %s)." % zeige(marke))
-        print("Weitere Schritte folgen mit den nächsten Stücken von F1 (Plan 7.10).")
+        print("Nach dem Neustart, wenn Alpe 1.1 läuft: «alpe umzug aufraeumen» entfernt den Bau und die umgezogenen "
+              "Dateien von 1.0 (zuerst die Liste: «alpe umzug aufraeumen --check»).")
         return 0
     finally:
         os.close(sperre)
@@ -4408,6 +4883,8 @@ def zuruecknehmen(nur_zeigen):
         if verweise:
             print("Der Rückweg hielte an, nichts geschrieben: " + "\n    ".join(verweis_meldung(v) for v in verweise))
             return 0
+        if (protokoll.get("aufraeumen_befehl") or {}).get("status") in ("laeuft", "fertig"):
+            print("«alpe umzug aufraeumen»: würde zurückgenommen (zuerst)")
         for nr, (name, titel, *_r) in reversed(offen):
             print("Schritt %d – %s: würde zurückgenommen" % (nr, titel))
         return 0
@@ -4434,6 +4911,21 @@ def zuruecknehmen(nur_zeigen):
         offen = [(nr, s) for nr, s in enumerate(SCHRITTE, 1)
                  if protokoll["schritte"].get(s[0], {}).get("status") in ZURUECKZUNEHMEN]
         ctx = {"ordner": ordner, "protokoll": protokoll}
+        ab = protokoll.get("aufraeumen_befehl") or {}
+        if ab.get("status") in ("laeuft", "fertig"):
+            # F1.10b: zuerst – die Schritte «Hyprland» und «Dateien» brauchen die Quellen und die Zeilen mit der Marke
+            try:
+                aufraeumen_befehl_zurueck(ctx)
+            except (SchrittFehler, RuntimeError, OSError) as fehler:
+                if isinstance(fehler, OSError):
+                    fehler = "%s: %s" % (fehler.strerror or fehler, zeige(fehler.filename) if fehler.filename else "?")
+                schreibe_protokoll(ordner, protokoll)
+                print("«alpe umzug aufraeumen»: Rückweg angehalten – %s – Ursache beheben, dann nochmals «alpe umzug "
+                      "--zurueck»" % fehler)
+                return 1
+            ab["status"] = "zurueckgenommen"
+            schreibe_protokoll(ordner, protokoll)
+            print("«alpe umzug aufraeumen»: zurückgenommen")
         for nr, (name, titel, _probe, _aus, zurueck) in reversed(offen):
             try:
                 zurueck(ctx)
@@ -4477,8 +4969,10 @@ def main(argv=None):
     teile.add_argument("--jetzt", action="store_true", help="Units sofort umschalten (Terminal, Rückfrage)")
     args = teile.parse_args(argv)
     if args.befehl == "aufraeumen":
-        print("alpe umzug aufraeumen: kommt mit F1.10 (Plan 7.10) – noch nicht verfügbar, nichts geändert.")
-        return 3
+        if args.zurueck or args.nur_dateien or args.jetzt:
+            print("alpe umzug aufraeumen lässt sich nur mit --check verbinden – nichts geändert.")
+            return 2
+        return aufraeumen_befehl(args.check)
     if args.jetzt:
         # F1.7: Units sofort umschalten nur an einem Terminal und nach Rückfrage (Nr. 152 (3)); nichts geändert, wenn nicht
         if args.check or args.zurueck or args.nur_dateien:

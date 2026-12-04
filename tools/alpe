@@ -28,7 +28,10 @@
 #   alpe umzug [--check|--zurueck|--nur-dateien|--jetzt]
 #                           Umzug von Alpe 1.0 auf 1.1 (fortsetzbar; --check: nur zeigen; --zurueck: Rückweg;
 #                           --nur-dateien: nur die Einstellungen, von «alpe start» aufgerufen; --jetzt: danach sofort
-#                           umschalten, nur an einem Terminal und nach Rückfrage; aufraeumen folgt)
+#                           umschalten, nur an einem Terminal und nach Rückfrage)
+#   alpe umzug aufraeumen [--check]
+#                           nach dem Neustart: Bau und umgezogene Dateien von 1.0 entfernen (nur an einem Terminal,
+#                           nach Rückfrage; --check: nur die Liste)
 #   alpe entfernen [--alles] Alpe entfernen (--alles: auch Einstellungen und ~/alpe; Pakete nur gezeigt; --check)
 #   alpe help               diese Übersicht
 set -uo pipefail
