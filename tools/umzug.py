@@ -30,8 +30,10 @@ Temp-Reste nach einem Abbruch entfernt sicherung_reste_entfernen, auch im Rückw
 einzigen Wege in eine fremde Sicherung (den Aufbau-Ordner legt die benannte Funktion beiseite_aufbau an, exklusiv). Dazu
 legt Schritt 4 einmal die Sicherung des Sperr-Layouts ~/.local/state/alpe/layout.vorher.json als Kopie des alten Orts an,
 nur wenn es sie nicht gibt (Nr. 149 (4), 151 (7)); sie bleibt auch nach dem Rückweg. Schritt 10 «Aufräumen» entfernt
-die Befehle und den eigenen Bau von 1.0 unter ~/.local samt dev.duxlabs.shell.desktop, nur unverändert gegenüber dem
-Archiv; ~/.local/bin/alpe.vorher und dms.vor-alpe (Schutzliste) bleiben, die Pakete von 1.0 werden nur gezeigt. Schritt 2 legt das Archiv
+~/.local/bin/alpe und dev.duxlabs.shell.desktop, nur unverändert gegenüber dem Archiv; den Bau von 1.0
+(~/.local/bin/dms, ~/.local/lib/alpe/{alpe,alpe.prev}) nennt er nur – er geht mit «alpe umzug aufraeumen» nach dem
+Neustart (Option (c) aus Plan 7.2 Schritt 9, bis zum Entscheid); ~/.local/bin/alpe.vorher und dms.vor-alpe
+(Schutzliste) bleiben, die Pakete von 1.0 werden nur gezeigt. Schritt 2 legt das Archiv
 umzug-1.1/sicherung.tar.gz an (ohne Sicherungen darin; von einer Konfigurationsdatei, die ein Verweis ist, zusätzlich der
 Inhalt des Ziels unter VERWEIS_PRAEFIX, ausser das Ziel liegt in einer Sicherung – Nr. 153 (5)); aus_archiv() spielt
 Einträge daraus zurück, nie über eine Sicherung. Rechte (Nr. 153 (6)): Archiv, Protokoll und Sperrdatei 0600, die
@@ -46,10 +48,12 @@ Rückgabewert 99) und ALPE_UMZUG_FREI (freier Platz in Byte). ALPE_UMZUG_WURZEL 
 des Pakets gesucht werden (Vorgabe /) – nur zum Lesen, nie als Schreibziel.
 
 Rückgabewerte: 0 erledigt (oder nichts zu tun, auch «--zurueck» nach einem schon vollständigen Rückweg), 1 Fehler (auch
-«--zurueck» ohne jeden Umzug), 2 Aufruf/Abbruch ohne Temp-HOME bzw. ohne Terminal (--jetzt, aufraeumen), 75 ein
-anderer Umzug hält die
-Sperre, 4 angehalten und fortsetzbar (Status «wartet»: auf das Paket – erst installieren – oder auf das Auflösen eines
-Ordner-Verweises; dann nochmals «alpe umzug»), 99 erzwungener Abbruch (nur Tests). «--nur-dateien»: 0, wenn
+«--zurueck» ohne jeden Umzug), 2 Aufruf/Abbruch ohne Temp-HOME bzw. ohne Terminal (--jetzt, aufraeumen), 75 ein anderer
+Umzug hält die Sperre, 4 angehalten und fortsetzbar (Status «wartet»: auf das Paket – erst installieren – oder auf das
+Auflösen eines Ordner-Verweises; dann nochmals «alpe umzug»), 99 erzwungener Abbruch (nur Tests). «aufraeumen»: 0
+fertig, nichts zu tun oder abgelehnt; 1 kein abgeschlossener Umzug, Rückweg begonnen, kein Neustart seit dem Umzug oder
+angehalten; 2 kein Terminal oder mit --zurueck/--nur-dateien/--jetzt verbunden; 4 Ordner-Verweis oder Restverweis auf
+hypr/dms/ (nichts geschrieben); 75 Sperre. «--nur-dateien»: 0, wenn
 ~/.config/alpe/settings.json danach da ist (auch «nichts zu tun»), und 0 ohne Kopie, wenn Schritt 4 schon fertig oder
 «nur Dateien» ist und settings.json seither fehlt (Meldung SCHON_ERFOLGT, Nr. 153 (8)); sonst 1; mit --check oder
 --zurueck verbunden 2.
@@ -3798,7 +3802,24 @@ def umschalten_jetzt():
                   "blosses «start dms.service» liefe ohne die Drop-ins von 1.0)" % rc)
             return 1
     print("Umgeschaltet: alpe.service läuft, dms.service ist angehalten.")
+    _umgeschaltet_vermerken()
     return 0
+
+
+def _umgeschaltet_vermerken():
+    """B3 zu F1.10b (bis zum Entscheid (b)): nach «--jetzt» läuft 1.1 schon – «aufraeumen» muss nicht auf den Neustart
+    warten. Unter der Sperre im Protokoll der fertigen Generation vermerkt; hält ein anderer Lauf die Sperre, bleibt es
+    beim Warten auf den Neustart (der vorsichtige Fall)."""
+    sperre = sperre_nehmen()
+    if sperre is None:
+        return
+    try:
+        ordner, protokoll = aktuelle_generation()
+        if protokoll is not None and protokoll.get("status") == "fertig" and not protokoll.get("umgeschaltet"):
+            protokoll["umgeschaltet"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+            schreibe_protokoll(ordner, protokoll)
+    finally:
+        os.close(sperre)
 
 
 def _dateien_angefangen():
@@ -4041,7 +4062,9 @@ def aufraeumen_probe(ctx):
 def aufraeumen_aus(ctx):
     """F1.10: erst geplant ins Protokoll, dann entfernen – nur, was unverändert im Archiv liegt (sonst bleibt es und wird
     genannt). Ein Abbruch setzt fort: ein geplanter Eintrag, den es nicht mehr gibt, ist entfernt. ~/.local/lib/alpe geht
-    nur, wenn er beim Planen nur Einträge des Schritts enthielt und danach leer ist. Die Pakete von 1.0 nur zeigen."""
+    nur, wenn er beim Planen nur Einträge des Schritts enthielt und danach leer ist – seit Option (c) erreicht das kein
+    Lauf mehr (der Bau darin bleibt bis «alpe umzug aufraeumen»; T2 zu F1.10b), der Weg bleibt für Protokolle aus der
+    Zeit vor (c). Die Pakete von 1.0 nur zeigen."""
     protokoll, ordner = ctx["protokoll"], ctx["ordner"]
     eintrag = protokoll["schritte"].setdefault("aufraeumen", {})
     plan = eintrag.get("plan")
@@ -4138,8 +4161,10 @@ def aufraeumen_zurueck(ctx):
 
 RE_MARKE = re.compile(r'^\s*(?:# |-- )' + re.escape(HYPR_MARKE))
 # Restverweise auf hypr/dms/ (Offen notiert vom 05.12.2026 zu F1.10, Befund 6): der Pfad (auch Platzhalter wie
-# hypr/dms/*.conf), Module require("dms.x") bzw. require("dms/x") (auch x/init.lua), source/dofile mit relativem dms/
-RE_RESTVERWEIS = (re.compile(r'(?<![\w.\-])hypr/dms(?![\w.\-])'), re.compile(r'require\s*\(?\s*["\']dms[./]'),
+# hypr/dms/*.conf), Module require("dms.x") bzw. require("dms/x") (auch x/init.lua) und require("dms") bzw. require "dms"
+# ohne Untermodul (CB5 zu F1.10b), source/dofile mit relativem dms/. Grenzen (Plan 7.2 Schritt 9): nur *.lua und *.conf;
+# ausserhalb von hypr/ nur Einbindungen mit absolutem Pfad oder ~/$HOME; keine Lua-Verkettungen und kein package.path
+RE_RESTVERWEIS = (re.compile(r'(?<![\w.\-])hypr/dms(?![\w.\-])'), re.compile(r'require\s*\(?\s*["\']dms(?:[./]|["\'])'),
                   re.compile(r'^\s*source\s*=\s*(?:\./)?dms/'), re.compile(r'dofile\s*\(\s*["\'](?:\./)?dms/'))
 RE_EINGEBUNDEN = re.compile(r'^\s*source\s*=\s*(\S.*?)\s*$|dofile\s*\(\s*["\']([^"\']+)["\']')
 
@@ -4296,10 +4321,41 @@ def _befehl_wege(plan, nur_offen=False):
             + [os.path.dirname(os.path.join(HOME, m["datei"])) for m in plan.get("marken", []) if m.get("status") in ok])
 
 
-def _befehl_bleibt(plan):
-    """Nur lesend: was in den Ordnern von 1.0 bleibt (Sicherungen, fremde Plugins und .repos, nicht Umgezogenes),
-    ~/dux-shell (nur genannt) und die beim Planen genannten Einträge."""
-    zeilen = list(plan.get("genannt", []))
+def _befehl_gruende(protokoll):
+    """Nur lesend (F1 zu F1.10b, Wunsch): warum eine Datei in den Ordnern von 1.0 nicht umgezogen ist – {rel: Grund} für
+    Kollisionen aus Schritt 4 und Quellen in hypr/dms/ im Fall «bleibt»."""
+    s, gruende = protokoll.get("schritte", {}), {}
+    for k in s.get("dateien", {}).get("kollisionen", []):
+        gruende[k["quelle"]] = "nicht umgezogen (Kollision: ~/%s gab es schon, die Datei von 1.1 blieb)" % k["ziel"]
+    for e in (s.get("hyprland", {}).get("plan") or {}).get("kopien", []):
+        if e.get("fall") == "bleibt":
+            gruende[e["quelle"]] = "nicht umgezogen (%s)" % (
+                "die Fassung von 1.1 lag schon in hypr/alpe/" if not e.get("grund") else e["grund"])
+    return gruende
+
+
+def _verwaiste_verweise(plan):
+    """Nur lesend (CB6 zu F1.10b): Verweise neben den Ordnern von 1.0 (etwa ~/.local/state/DankMaterialShell → dms), deren
+    Ziel «aufraeumen» als leeren Ordner entfernt – sie bleiben und zeigen danach ins Leere."""
+    leer = {os.path.realpath(os.path.join(HOME, o["pfad"])) for o in plan["ordner"] if o["status"] != "bleibt"}
+    zeilen = []
+    for basis in sorted({os.path.dirname(w) for w in _befehl_wurzeln()}):
+        try:
+            namen = sorted(os.listdir(basis))
+        except OSError:
+            continue
+        for n in namen:
+            p = os.path.join(basis, n)
+            if os.path.islink(p) and os.path.realpath(p) in leer:
+                zeilen.append("%s → %s – zeigt nach dem Aufräumen ins Leere – bleibt; von Hand entfernen"
+                              % (zeige(p), os.readlink(p)))
+    return zeilen
+
+
+def _befehl_bleibt(plan, gruende=None):
+    """Nur lesend: was in den Ordnern von 1.0 bleibt (Sicherungen, fremde Plugins und .repos, nicht Umgezogenes mit
+    Grund aus GRUENDE), ~/dux-shell (nur genannt), verwaiste Verweise und die beim Planen genannten Einträge."""
+    zeilen, gruende = list(plan.get("genannt", [])), gruende or {}
     weg = {e["pfad"] for e in plan["weg"] if e["status"] != "bleibt"}
     leer = {o["pfad"] for o in plan["ordner"] if o["status"] != "bleibt"}
     plugins = os.path.join(KONF, "dms", "plugins")
@@ -4328,21 +4384,33 @@ def _befehl_bleibt(plan):
             for n in sorted(namen):
                 p = os.path.join(ort, n)
                 if rel(p) not in weg:
-                    zeilen.append("%s – %s – bleibt" % (zeige(p), "Sicherung" if ist_geschuetzt(p) else "nicht umgezogen"))
+                    zeilen.append("%s – %s – bleibt" % (zeige(p), "Sicherung" if ist_geschuetzt(p)
+                                                         else gruende.get(rel(p), "nicht umgezogen")))
     if os.path.isdir(os.path.join(HOME, "dux-shell")):
         zeilen.append("~/dux-shell/ – Shell-Code von 1.0 (install.sh) – bleibt; von Hand entfernen, wenn du ihn nicht mehr "
                       "brauchst")
-    return zeilen
+    return zeilen + _verwaiste_verweise(plan)
 
 
-def _befehl_liste(plan, aufrufe):
-    """Die volle Liste – dieselbe für «--check» und vor der Rückfrage."""
+def _befehl_abweichend(ordner, plan):
+    """Nur lesend (CB3 zu F1.10b), ein Durchgang durch das Archiv: {rel: Grund} der geplanten Einträge, die heute nicht
+    unverändert im Archiv liegen – «aufraeumen» liesse sie liegen."""
+    offen = [e["pfad"] for e in plan["weg"] if e["status"] == "geplant"]
+    stand = _archiv_stand(os.path.join(ordner, "sicherung.tar.gz"), offen)
+    return {r: ("seit dem Sichern geändert" if r in stand else "nicht im Archiv") for r in offen
+            if os.path.lexists(os.path.join(HOME, r)) and not _wie_im_archiv(stand, os.path.join(HOME, r))}
+
+
+def _befehl_liste(plan, aufrufe, abweichend, gruende):
+    """Die volle Liste – dieselbe für «--check» und vor der Rückfrage; je Eintrag schon mit dem heutigen Vergleich mit dem
+    Archiv (ABWEICHEND aus _befehl_abweichend: bleibt, mit Grund)."""
     titel = (("bau", "Bau von 1.0 (backend.sh; bis zum Neustart braucht ihn die geladene Unit von 1.0)"),
              ("dateien", "nach …/alpe umgezogen (Schritt 4)"),
-             ("plugin", "Kopien mitgelieferter Plugins (kommen aus dem Paket; Nr. 153 (7))"),
+             ("plugin", "Kopien mitgelieferter Plugins (kommen aus dem Paket)"),
              ("hypr", "nach hypr/alpe/ kopiert (Schritt «Hyprland»)"))
-    zeilen = ["Entfernt, wenn unverändert seit dem Sichern (alles liegt im Archiv; zurück mit «alpe umzug --zurueck»):"]
-    offen = [e for e in plan["weg"] if e["status"] == "geplant"]
+    zeilen = ["Wird entfernt – unverändert seit dem Sichern (alles liegt im Archiv; zurück mit «alpe umzug --zurueck»):"]
+    offen = [e for e in plan["weg"] if e["status"] == "geplant" and e["pfad"] not in abweichend
+             and os.path.lexists(os.path.join(HOME, e["pfad"]))]
     for gruppe, text in titel:
         es = [e for e in offen if e["gruppe"] == gruppe]
         if es:
@@ -4351,24 +4419,30 @@ def _befehl_liste(plan, aufrufe):
     if marken:
         zeilen.append("  Zeilen, die der Umzug mit «%s» auskommentiert hat:" % HYPR_MARKE.strip())
         zeilen += ["    ~/%s: %s" % (m["datei"], z) for m in marken for z in m["anzeige"]]
-    ordner = [o for o in plan["ordner"] if o["status"] == "geplant"]
+    # ein Ordner, in dem ein abweichender Eintrag liegt, wird nicht leer – er bleibt (auch für die verwaisten Verweise)
+    halten = {o["pfad"] for o in plan["ordner"] if any(a.startswith(o["pfad"] + "/") for a in abweichend)}
+    ordner = [o for o in plan["ordner"] if o["status"] == "geplant" and o["pfad"] not in halten]
     if ordner:
         zeilen += ["  Ordner, die danach leer sind:"] + ["    ~/%s/" % o["pfad"] for o in ordner]
     if not (offen or marken or ordner):
         zeilen.append("  nichts")
-    zeilen += ["Bleibt:"] + ["    " + b for b in _befehl_bleibt(plan)]
+    zeilen += ["Bleibt:"] + ["    ~/%s – %s – bleibt" % (r, g) for r, g in sorted(abweichend.items())]
+    sicht = dict(plan, ordner=[dict(o, status="bleibt") if o["pfad"] in halten else o for o in plan["ordner"]])
+    zeilen += ["    " + b for b in _befehl_bleibt(sicht, gruende)]
     if aufrufe:
         zeilen.append("Zeilen der Hyprland-Konfiguration, die «dms» aufrufen – ohne den Bau und die Pakete von 1.0 gibt es "
-                      "den Befehl nicht mehr; von Hand umstellen (Plan 7.4, Tabelle):")
+                      "den Befehl nicht mehr; von Hand auf alpe-dienst bzw. alpe umstellen:")
         zeilen += ["    " + a for a in aufrufe]
     zeilen += ["Nur gezeigt, nie ausgeführt:"] + ["    " + z for z in pakete_10_hinweise()]
     return zeilen
 
 
 def _befehl_halt(plan):
-    """Gründe, nichts zu entfernen: Ordner-Verweise auf den Wegen (Nr. 153 (5)) und, solange Quellen in hypr/dms/ offen
-    sind, Restverweise darauf (Auftrag 1.2). → (Gründe, Aufrufe)."""
-    gruende = [verweis_meldung(v) for v in sorted({v for v in (verweis_auf_weg(w) for w in _befehl_wege(plan, True)) if v})]
+    """Gründe, nichts zu entfernen: Ordner-Verweise auf den Wegen und auf umzug-1.1 (Nr. 153 (5), CB1 zu F1.10b: Sperre
+    und Protokoll entstünden dahinter) und, solange Quellen in hypr/dms/ offen sind, Restverweise darauf (Auftrag 1.2).
+    → (Gründe, Aufrufe)."""
+    wege = _befehl_wege(plan, True) + [UMZUG]
+    gruende = [verweis_meldung(v) for v in sorted({v for v in (verweis_auf_weg(w) for w in wege) if v})]
     rest, aufrufe = hypr_restverweise()
     if any(e["gruppe"] == "hypr" and e["status"] == "geplant" for e in plan["weg"]):
         gruende += ["noch auf hypr/dms/ angewiesen – %s" % r for r in rest]
@@ -4500,16 +4574,59 @@ def aufraeumen_befehl_zurueck(ctx):
             print("    nicht zurückgespielt (fehlt im Archiv oder Sicherung): ~/" + n)
 
 
+def boot_kennung():
+    """Nur lesend (B3 zu F1.10b, geparkt; bis zum Entscheid (b)): die Kennung des laufenden Starts des Rechners aus
+    /proc/sys/kernel/random/boot_id, None, wenn sie sich nicht lesen lässt. Im Test (testbetrieb) ALPE_UMZUG_BOOT_ID."""
+    if testbetrieb() and os.environ.get("ALPE_UMZUG_BOOT_ID"):
+        return os.environ["ALPE_UMZUG_BOOT_ID"]
+    try:
+        with open("/proc/sys/kernel/random/boot_id", encoding="ascii") as handle:
+            return handle.read().strip() or None
+    except (OSError, ValueError):
+        return None
+
+
+def _befehl_nicht_bereit(ordner, protokoll):
+    """CB2 zu F1.10b: Text, warum «aufraeumen» nicht läuft – der Umzug ist nicht abgeschlossen (Marke fertig fehlt, ein
+    Schritt nicht fertig) oder ein Rückweg ist begonnen; sonst None."""
+    schritte = protokoll.get("schritte", {})
+    if ((protokoll.get("aufraeumen_befehl") or {}).get("status") == "zurueckgenommen"
+            or any(schritte.get(s[0], {}).get("status") == "zurueckgenommen" for s in SCHRITTE)):
+        return "Rückweg begonnen – zuerst «alpe umzug --zurueck» zu Ende"
+    if not os.path.isfile(os.path.join(ordner, "fertig")) or any(
+            schritte.get(s[0], {}).get("status") != "fertig" for s in SCHRITTE):
+        return ("Umzug nicht abgeschlossen oder Rückweg begonnen (die Marke fertig fehlt) – zuerst «alpe umzug» bzw. «alpe "
+                "umzug --zurueck» zu Ende")
+    return None
+
+
+def _gleicher_start(protokoll):
+    """B3 zu F1.10b (bis zum Entscheid (b)): Lief der Umzug in diesem Start des Rechners und ohne «--jetzt»? Dann läuft
+    womöglich noch 1.0, und ein Neustart von dms.service bräuchte den Bau (Befund 1 zu F1.10a)."""
+    boot = protokoll.get("boot_id")
+    return bool(boot) and not protokoll.get("umgeschaltet") and boot == boot_kennung()
+
+
+GLEICHER_START = ("der Rechner wurde seit dem Umzug nicht neu gestartet – Alpe 1.0 läuft womöglich noch und braucht den "
+                  "Bau (ein Neustart von dms.service fände ihn nicht mehr). Erst nach dem Neustart des Rechners")
+
+
 def aufraeumen_befehl(nur_zeigen):
-    """«alpe umzug aufraeumen [--check]» (Auftrag 1.2): nur nach einem fertigen Umzug; zeigt die volle Liste (mit --check
-    nur das, ohne jede Änderung); sonst nur an einem Terminal und nach Rückfrage. Rückgabewerte: 0 fertig, nichts zu tun
-    oder abgelehnt; 1 kein fertiger Umzug oder angehalten; 2 kein Terminal; 4 Ordner-Verweis oder Restverweis auf
-    hypr/dms/ (nichts geschrieben); 75 ein anderer Lauf hält die Sperre."""
+    """«alpe umzug aufraeumen [--check]» (Auftrag 1.2): nur nach einem abgeschlossenen Umzug ohne begonnenen Rückweg (CB2)
+    und erst nach einem Neustart des Rechners oder «--jetzt» (B3, bis zum Entscheid (b)); zeigt die volle Liste (mit
+    --check nur das, ohne jede Änderung); sonst nur an einem Terminal und nach Rückfrage. Rückgabewerte: 0 fertig, nichts
+    zu tun oder abgelehnt; 1 kein abgeschlossener Umzug, Rückweg begonnen, kein Neustart seit dem Umzug oder angehalten;
+    2 kein Terminal; 4 Ordner-Verweis (auch auf umzug-1.1) oder Restverweis auf hypr/dms/ (nichts geschrieben); 75 ein
+    anderer Lauf hält die Sperre."""
     ordner, protokoll = aktuelle_generation()
     kopf = "alpe umzug aufraeumen" + (" – Probelauf (ändert nichts)" if nur_zeigen else "")
     if protokoll is None or protokoll.get("status") != "fertig":
         print("%s: kein fertiger Umzug%s – zuerst «alpe umzug», nach dem Neustart dann «alpe umzug aufraeumen»; nichts "
               "geändert." % (kopf, "" if protokoll is None else " (Status: %s)" % status_text(protokoll.get("status"))))
+        return 1
+    grund = _befehl_nicht_bereit(ordner, protokoll)
+    if grund:
+        print("%s: %s; nichts geändert." % (kopf, grund))
         return 1
     if not nur_zeigen and not sys.stdin.isatty():
         print("alpe umzug aufraeumen: nur an einem Terminal (es zeigt die Liste und fragt vor dem Entfernen) – nichts "
@@ -4519,10 +4636,13 @@ def aufraeumen_befehl(nur_zeigen):
     if ab.get("status") == "fertig":
         print("%s: schon aufgeräumt (%s) – nichts zu tun. Rückweg: alpe umzug --zurueck" % (kopf, ab.get("fertig", "?")))
         return 0
+    if not nur_zeigen and _gleicher_start(protokoll):
+        print("%s: %s; nichts geändert. Die Liste zeigt «alpe umzug aufraeumen --check»." % (kopf, GLEICHER_START))
+        return 1
     plan = ab.get("plan") or _befehl_plan(ordner, protokoll)
     gruende, aufrufe = _befehl_halt(plan)
     print("%s: %s" % (kopf, zeige(os.path.join(ordner, "protokoll.json"))))
-    for z in _befehl_liste(plan, aufrufe):
+    for z in _befehl_liste(plan, aufrufe, _befehl_abweichend(ordner, plan), _befehl_gruende(protokoll)):
         print(z)
     if gruende:
         print(("Hielte an, nichts geschrieben (Rückgabewert 4):" if nur_zeigen else "Angehalten, nichts geschrieben:")
@@ -4531,6 +4651,8 @@ def aufraeumen_befehl(nur_zeigen):
                 "aufraeumen»")
         return 0 if nur_zeigen else 4
     if nur_zeigen:
+        if _gleicher_start(protokoll):
+            print("«alpe umzug aufraeumen» lehnte jetzt ab (Rückgabewert 1): %s." % GLEICHER_START)
         return 0
     offen = any(x["status"] == "geplant" for x in plan["weg"] + plan["marken"] + plan["ordner"])
     if not offen and not ab.get("plan"):
@@ -4554,7 +4676,8 @@ def aufraeumen_befehl(nur_zeigen):
         # eigenen Temp-Reste eines abgebrochenen Laufs weg (wie umziehen und zuruecknehmen)
         reste_entfernen(UMZUG)
         ordner_jetzt, protokoll = aktuelle_generation()
-        if ordner_jetzt != ordner or protokoll.get("status") != "fertig":
+        if (ordner_jetzt != ordner or protokoll.get("status") != "fertig" or _befehl_nicht_bereit(ordner, protokoll)
+                or _gleicher_start(protokoll)):
             print("Der Umzug hat sich seit der Liste geändert – nichts entfernt; nochmals «alpe umzug aufraeumen».")
             return 1
         reste_entfernen(ordner)
@@ -4842,7 +4965,10 @@ def umziehen():
         # Plan 7.2 Schritt 10 (F1.10): alle Schritte fertig – Status und Marke «fertig» der Generation (ein Abbruch
         # dazwischen: der nächste Lauf findet alle Schritte erledigt und holt beides nach)
         if protokoll.get("status") != "fertig":
-            protokoll.update({"status": "fertig", "fertig": time.strftime("%Y-%m-%dT%H:%M:%S")})
+            # B3 zu F1.10b (bis zum Entscheid (b)): der Start des Rechners, in dem der Umzug fertig wurde – «aufraeumen»
+            # wartet auf den nächsten (oder «--jetzt»)
+            protokoll.update({"status": "fertig", "fertig": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                              "boot_id": boot_kennung()})
             schreibe_protokoll(ordner, protokoll)
         marke = os.path.join(ordner, "fertig")
         if not os.path.isfile(marke):
@@ -4962,7 +5088,7 @@ def main(argv=None):
         print("alpe umzug: ABBRUCH – HOME=%s liegt nicht unter dem Temp-Ordner (ALPE_UMZUG_NUR_TEMP)" % HOME)
         return 2
     teile = argparse.ArgumentParser(prog="alpe umzug", description="Umzug von Alpe 1.0 auf 1.1")
-    teile.add_argument("befehl", nargs="?", choices=["aufraeumen"], help="aufraeumen: alte Ordner von 1.0 entfernen")
+    teile.add_argument("befehl", nargs="?", choices=["aufraeumen"], help="aufraeumen: nach dem Neustart Bau und umgezogene Dateien von 1.0 entfernen")
     teile.add_argument("--check", action="store_true", help="Probelauf: nur zeigen, nichts ändern")
     teile.add_argument("--zurueck", action="store_true", help="Rückweg")
     teile.add_argument("--nur-dateien", action="store_true", help="nur die Einstellungen (alpe start)")

@@ -328,6 +328,11 @@ try:
         sich = (baeume.baue_kde if art == "kde" else baeume.baue_hyprland)(heim, mit_umzug_ordner=mit_umzug_ordner)
         return heim, sich
 
+    def boot_fuer(args):
+        """B3 zu F1.10b (bis zum Entscheid (b)): «aufraeumen» läuft im Test nach einem gedachten Neustart, alles andere im
+        Start des Umzugs – ein Test, der denselben Start braucht, setzt ALPE_UMZUG_BOOT_ID über EXTRA."""
+        return {"ALPE_UMZUG_BOOT_ID": "boot-nach-neustart" if args[:1] == ("aufraeumen",) else "boot-umzug"}
+
     def lauf(heim, desktop, *args, extra=None, ueber_alpe=False, umask=None):
         """Ein Lauf des Umzugs – prüft als Erstes, dass HEIM unter dem Temp-Ordner liegt (sonst Abbruch, rc 2)."""
         baeume.heim_pruefen(heim)
@@ -337,6 +342,7 @@ try:
         zusatz.update({"ALPE_UMZUG_NUR_TEMP": "1", "ALPE_UMZUG_WURZEL": wurzel,
                        "XDG_DATA_DIRS": os.path.join(wurzel, "usr", "share"),
                        "ATTRAPPE_KREADCONFIG6_AUSGABE": "org.alpe.desktop"})
+        zusatz.update(boot_fuer(args))
         zusatz.update(extra or {})
         env = baeume.umgebung(heim, desktop, pfad_vorne=[fallen], extra=zusatz)
         befehl = (["bash", os.path.join(REPO, "tools", "alpe"), "umzug"] if ueber_alpe else [sys.executable, "-I", UMZUG])
@@ -4467,6 +4473,7 @@ try:
         zusatz.update({"ALPE_UMZUG_NUR_TEMP": "1", "ALPE_UMZUG_WURZEL": wurzel,
                        "XDG_DATA_DIRS": os.path.join(wurzel, "usr", "share"),
                        "ATTRAPPE_KREADCONFIG6_AUSGABE": "org.alpe.desktop"})
+        zusatz.update(boot_fuer(args))
         zusatz.update(extra or {})
         env = baeume.umgebung(heim, desktop, pfad_vorne=[fallen], extra=zusatz)
         master, slave = os.openpty()
@@ -4490,6 +4497,25 @@ try:
                   antwort, "nichts umgeschaltet" if not erwartet else "daemon-reload, dann nur start alpe.service (kein "
                                                                        "eigenes stop dms.service)"),
               aus[-600:] + str(aufrufe))
+        # B3 zu F1.10b (bis zum Entscheid (b)): im selben Start lehnt «aufraeumen» ab, ausser nach «--jetzt» mit «j»
+        gleich = {"ALPE_UMZUG_BOOT_ID": "boot-umzug"}
+        st_j = baeume.stand(heim)
+        ac = lauf(heim, "KDE", "aufraeumen", "--check", extra=gleich)
+        rc_a, aus_a = lauf_pty(heim, "n", "aufraeumen", extra=gleich)
+        p = juengstes(heim)
+        if erwartet:
+            ok = (ac.returncode == 0 and "lehnte jetzt ab" not in ac.stdout and p.get("umgeschaltet")
+                  and rc_a == 0 and "Diese Einträge entfernen?" in aus_a and "Nichts entfernt." in aus_a)
+        else:
+            ok = (ac.returncode == 0 and "Wird entfernt" in ac.stdout
+                  and "«alpe umzug aufraeumen» lehnte jetzt ab (Rückgabewert 1): der Rechner wurde seit dem Umzug nicht "
+                  "neu gestartet" in ac.stdout and not p.get("umgeschaltet")
+                  and rc_a == 1 and "nicht neu gestartet" in aus_a and "Diese Einträge entfernen?" not in aus_a)
+        check(ok and p.get("boot_id") == "boot-umzug" and baeume.unterschiede(st_j, baeume.stand(heim)) == [],
+              "B3 zu F1.10b (bis zum Entscheid (b)): «aufraeumen» im Start des Umzugs – %s; nichts geändert" % (
+                  "nach «--jetzt» mit «j» bereit (vermerkt «umgeschaltet»)" if erwartet else
+                  "ohne Umschalten: --check zeigt die Liste und nennt die Ablehnung, «aufraeumen» endet mit 1 vor der "
+                  "Rückfrage"), ac.stdout[-600:] + aus_a[-400:] + str(p.get("boot_id")) + str(p.get("umgeschaltet")))
     # daemon-reload scheitert → nichts weiter (kein start), Rückgabewert 1
     heim, sich = baum("kde")
     lauf(heim, "KDE")
@@ -4719,11 +4745,14 @@ try:
               and "~/.config/dms/settings.json.bak – Sicherung – bleibt" in ac.stdout
               and "~/.config/dms/plugins/wetterFremd/ – fremdes Plugin (nicht mitgeliefert) – bleibt" in ac.stdout
               and "    ~/.local/state/dms/\n" in ac.stdout and "    ~/.local/lib/alpe/\n" in ac.stdout
+              and "~/.local/state/DankMaterialShell → dms – zeigt nach dem Aufräumen ins Leere – bleibt" in ac.stdout
+              and "Nr. 153" not in ac.stdout and "Plan 7" not in ac.stdout
               and all(z in ac.stdout for z in PAKET_ZEILEN[art])
               and an.returncode == 2 and "nur an einem Terminal" in an.stdout
               and rc_n == 0 and "Nichts entfernt." in aus_n and gleich_n,
               "F1.10b (%s): «aufraeumen --check» zeigt die volle Liste (Bau, umgezogene Quellen, Kopien mitgelieferter "
-              "Plugins%s, leere Ordner; was bleibt; Pakete) und ändert nichts (ganzer Baum, auch mtime); ohne Terminal "
+              "Plugins%s, leere Ordner; was bleibt, auch der verwaiste Verweis DankMaterialShell (CB6); Pakete; keine "
+              "Plan-Verweise) und ändert nichts (ganzer Baum, auch mtime); ohne Terminal "
               "Rückgabewert 2, Antwort «n» – nichts geändert" % (art, ", hypr/dms" if art == "hyprland" else ""),
               ac.stdout[-3000:] + an.stdout + aus_n[-500:])
         rc_j, aus_j = lauf_pty(heim, "j", "aufraeumen", extra={"ALPE_UMZUG_WURZEL": w}, desktop=desktop)
@@ -4987,17 +5016,20 @@ try:
     marke_da = "# alpe-umzug 1.1: source = ~/.config/hypr/alpe.conf" in (lies(heim, KONF_H) or "")
     baeume.datei(heim, ".config/hypr/eigen/extra.lua", '-- eigenes Modul (Testbaum)\nrequire("dms.binds")\n')
     baeume.datei(heim, "dotfiles-hypr/extra.conf", "source = ~/.config/hypr/dms/alt.conf\n# hypr/dms/ im Kommentar zählt nicht\n")
+    baeume.datei(heim, ".config/hypr/eigen/zwei.lua", '-- CB5: Modul ohne Untermodul (Testbaum)\nrequire "dms"\n')
     st1 = baeume.stand(heim)
     ac = lauf(heim, "Hyprland", "aufraeumen", "--check")
     rc_j, aus_j = lauf_pty(heim, "j", "aufraeumen", desktop="Hyprland")
     check(r.returncode == 0 and marke_da and ac.returncode == 0
           and "Hielte an, nichts geschrieben (Rückgabewert 4)" in ac.stdout
           and 'noch auf hypr/dms/ angewiesen – ~/.config/hypr/eigen/extra.lua: require("dms.binds")' in ac.stdout
+          and 'noch auf hypr/dms/ angewiesen – ~/.config/hypr/eigen/zwei.lua: require "dms"' in ac.stdout
           and "noch auf hypr/dms/ angewiesen – ~/dotfiles-hypr/extra.conf: source = ~/.config/hypr/dms/alt.conf" in ac.stdout
           and "im Kommentar" not in ac.stdout
           and rc_j == 4 and "Angehalten, nichts geschrieben" in aus_j and "Diese Einträge entfernen?" not in aus_j
           and "aufraeumen_befehl" not in juengstes(heim) and baeume.unterschiede(st1, baeume.stand(heim)) == [],
-          "F1.10b: Restverweise auf hypr/dms/ (require in hypr/eigen/, source in einer eingebundenen Datei ausserhalb von "
+          "F1.10b: Restverweise auf hypr/dms/ (require in hypr/eigen/, auch require \"dms\" ohne Untermodul (CB5), source "
+          "in einer eingebundenen Datei ausserhalb von "
           "hypr/; Kommentare zählen nicht) – «--check» nennt den Halt, «aufraeumen» endet mit 4 vor der Rückfrage und "
           "ändert nichts", ac.stdout[-2000:] + aus_j[-800:])
     shutil.rmtree(heim, ignore_errors=True)
@@ -5056,6 +5088,181 @@ try:
           "F1.10b: Ordner-Verweis auf dem Weg von «aufraeumen» – hält an (Rückgabewert 4), ändert nichts; ohne ihn läuft "
           "es; ~/.local/lib als Verweis nach dem Aufräumen – der Rückweg hält an (4) und schreibt nichts",
           ac.stdout[-800:] + aus_v[-500:] + zc.stdout[-500:] + zr.stdout[-500:])
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # ==== Auflagen CB1–CB6 zu F1.10b (Prüfung vom 06.12.2026) ===========================================================
+    # CB1: ~/.config/alpe nach dem Umzug als Verweis – «aufraeumen» hält an (4), bevor Sperre oder Protokoll entstehen
+    heim, sich = baum("kde")
+    lauf(heim, "KDE")
+    os.rename(os.path.join(heim, ".config/alpe"), os.path.join(heim, "dotfiles-alpe"))
+    baeume.verweis(heim, ".config/alpe", "../dotfiles-alpe")
+    st1 = baeume.stand(heim)
+    ac = lauf(heim, "KDE", "aufraeumen", "--check")
+    rc_v, aus_v = lauf_pty(heim, "j", "aufraeumen")
+    check(ac.returncode == 0 and "Hielte an, nichts geschrieben (Rückgabewert 4)" in ac.stdout
+          and "~/.config/alpe ist ein Verweis" in ac.stdout and rc_v == 4 and "~/.config/alpe ist ein Verweis" in aus_v
+          and "Diese Einträge entfernen?" not in aus_v and baeume.unterschiede(st1, baeume.stand(heim)) == [],
+          "CB1 zu F1.10b: ~/.config/alpe als Verweis – «--check» nennt den Halt, «aufraeumen» endet mit 4 vor der Rückfrage; "
+          "keine Sperre, kein Protokoll, nichts geändert (auch nicht hinter dem Verweis)", ac.stdout[-800:] + aus_v[-600:])
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # CB2: nach einem begonnenen Rückweg lehnt «aufraeumen» ab (1) – Marke fertig weg (Abbruch an Stelle 1), bzw. nach
+    # einem fertigen Aufräumen ist «aufraeumen» schon zurückgenommen, der Rückweg aber nicht zu Ende
+    heim, sich = baum("kde")
+    st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+    lauf(heim, "KDE")
+    z1 = lauf(heim, "KDE", "--zurueck", extra={"ALPE_UMZUG_ABBRUCH": "1"})
+    st1 = baeume.stand(heim)
+    a1, (rc_a1, aus_a1) = lauf(heim, "KDE", "aufraeumen", "--check"), lauf_pty(heim, "j", "aufraeumen")
+    ok1 = (z1.returncode == 99 and not os.path.lexists(os.path.join(heim, U, "fertig")) and a1.returncode == 1
+           and "Rückweg begonnen" in a1.stdout and rc_a1 == 1 and "Rückweg begonnen" in aus_a1
+           and baeume.unterschiede(st1, baeume.stand(heim)) == [])
+    nochmal = lauf(heim, "KDE")                   # der Umzug holt die Marke nach – dann läuft «aufraeumen»
+    rc_j, aus_j = lauf_pty(heim, "j", "aufraeumen")
+    ok2 = nochmal.returncode == 0 and os.path.isfile(os.path.join(heim, U, "fertig")) and rc_j == 0 and "Aufgeräumt:" in aus_j
+    # der Rückweg hält an Schritt 10 an (Rückgabewert 1, wie in der Prüfung beschrieben) – «aufraeumen» ist dann schon
+    # zurückgenommen, der Status der Generation noch «fertig»
+    zl = werkzeug_umzug(heim, "KDE", "def halt(ctx):\n    raise u.SchrittFehler('Testhalt')\n"
+                                     "u.SCHRITTE = tuple(s if s[0] != 'aufraeumen' else s[:4] + (halt,) for s in u.SCHRITTE)\n"
+                                     "print('rc', u.zuruecknehmen(False))\n")
+    p = juengstes(heim)
+    st2 = baeume.stand(heim)
+    a2, (rc_a2, aus_a2) = lauf(heim, "KDE", "aufraeumen", "--check"), lauf_pty(heim, "j", "aufraeumen")
+    ok3 = ("rc 1" in zl.stdout and "Testhalt" in zl.stdout
+           and p.get("status") == "fertig" and p["aufraeumen_befehl"]["status"] == "zurueckgenommen"
+           and a2.returncode == 1 and "Rückweg begonnen – zuerst «alpe umzug --zurueck» zu Ende" in a2.stdout
+           and rc_a2 == 1 and "Rückweg begonnen" in aus_a2 and "Aufgeräumt" not in aus_a2
+           and "Nichts mehr zu entfernen" not in aus_a2 and baeume.unterschiede(st2, baeume.stand(heim)) == [])
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(ok1 and ok2 and ok3 and zr.returncode == 0 and nach_rueckweg(st0, heim) == []
+          and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+          "CB2 zu F1.10b: Rückweg begonnen (Marke fertig weg; bzw. «aufraeumen» schon zurückgenommen, Rückweg nicht zu "
+          "Ende) – «aufraeumen» und «--check» enden mit 1, nichts geändert, kein «Aufgeräumt»; nach einem neuen «alpe "
+          "umzug» mit Marke läuft es; der fortgesetzte Rückweg stellt alles her",
+          a1.stdout[-300:] + aus_a1[-300:] + zl.stdout[-400:] + zl.stderr[-400:] + a2.stdout[-300:] + aus_a2[-400:]
+          + zr.stdout[-400:]
+          + str((ok1, ok2, ok3)) + str(nach_rueckweg(st0, heim)))
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # CB3 und F1 zu F1.10b: die Liste vergleicht schon heute mit dem Archiv – ein seit dem Sichern geänderter Eintrag steht
+    # unter «Bleibt» mit Grund (auch vor der Rückfrage gleich); Kollisionen aus Schritt 4 bleiben mit Grund
+    heim, sich = baum("kde")
+    baeume.datei(heim, ".config/alpe/plugin_settings.json", "{}\n")      # Kollision in Schritt 4
+    lauf(heim, "KDE")
+    with open(os.path.join(heim, ".local/state/dms/session.json"), "a", encoding="utf-8") as handle:
+        handle.write("\n")                        # 1.0 schreibt bis zum Neustart weiter (B3 der Prüfung)
+    ac = lauf(heim, "KDE", "aufraeumen", "--check")
+    rc_j, aus_j = lauf_pty(heim, "j", "aufraeumen")
+    teil = ac.stdout.split("Bleibt:")
+    check(ac.returncode == 0 and len(teil) == 2 and "~/.local/state/dms/session.json" not in teil[0]
+          and "~/.local/state/dms/session.json – seit dem Sichern geändert – bleibt" in teil[1]
+          and "    ~/.local/state/dms/\n" not in teil[0]
+          and "~/.config/dms/plugin_settings.json – nicht umgezogen (Kollision: ~/.config/alpe/plugin_settings.json gab "
+              "es schon, die Datei von 1.1 blieb) – bleibt" in teil[1]
+          and rc_j == 0 and aus_j.split("Diese Einträge entfernen?")[0].split("\n", 1)[-1] == ac.stdout.split("\n", 1)[-1]
+          and os.path.isfile(os.path.join(heim, ".local/state/dms/session.json"))
+          and os.path.isfile(os.path.join(heim, ".config/dms/plugin_settings.json")),
+          "CB3 zu F1.10b: ein seit dem Sichern geänderter Eintrag steht schon in der Liste unter «Bleibt» (nicht unter «Wird "
+          "entfernt», sein Ordner nicht unter den leeren); Kollision aus Schritt 4 mit Grund; dieselbe Liste vor der "
+          "Rückfrage; beide bleiben", ac.stdout[-3000:] + aus_j[-400:])
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # F1 zu F1.10b: eine Quelle in hypr/dms/ im Fall «bleibt» (die Fassung von 1.1 lag schon in hypr/alpe/) bleibt mit Grund
+    heim, sich = baum("hyprland")
+    baeume.datei(heim, ".config/hypr/alpe/colors.lua", "-- Farben von 1.1 (Testbaum)\n")
+    lauf(heim, "Hyprland")
+    ac = lauf(heim, "Hyprland", "aufraeumen", "--check")
+    rc_j, aus_j = lauf_pty(heim, "j", "aufraeumen", desktop="Hyprland")
+    check(ac.returncode == 0 and "~/.config/hypr/dms/colors.lua – nicht umgezogen (die Fassung von 1.1 lag schon in "
+                                 "hypr/alpe/) – bleibt" in ac.stdout
+          and rc_j == 0 and os.path.isfile(os.path.join(heim, ".config/hypr/dms/colors.lua")),
+          "F1 zu F1.10b: hypr/dms/colors.lua im Fall «bleibt» – genannt mit Grund, bleibt", ac.stdout[-2500:] + aus_j[-400:])
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # CB4: «Aufräumen angehalten» – Dateisystem (~/.local/bin schreibgeschützt), Schutzliste und Git-Baum (Einträge in einem
+    # fremd geänderten Protokoll); jeweils fortsetzbar, danach fertig
+    heim, sich = baum("kde")
+    st_sich = baeume.stand(heim, sich)
+    lauf(heim, "KDE")
+    lb = os.path.join(heim, ".local/bin")
+    os.chmod(lb, 0o555)
+    try:
+        rc_o, aus_o = lauf_pty(heim, "j", "aufraeumen")
+    finally:
+        os.chmod(lb, 0o755)
+    ab_o = (juengstes(heim).get("aufraeumen_befehl") or {}).get("status")
+    pfad_p = os.path.join(heim, U, "protokoll.json")
+
+    def einschieben(pfad):
+        with open(pfad_p, encoding="utf-8") as handle:
+            pr = json.load(handle)
+        pr["aufraeumen_befehl"]["plan"]["weg"].insert(0, {"pfad": pfad, "gruppe": "dateien", "status": "geplant"})
+        with open(pfad_p, "w", encoding="utf-8") as handle:
+            json.dump(pr, handle)
+    einschieben(".config/dms/settings.json.bak")
+    rc_s, aus_s = lauf_pty(heim, "j", "aufraeumen")
+    with open(pfad_p, encoding="utf-8") as handle:
+        pr = json.load(handle)
+    pr["aufraeumen_befehl"]["plan"]["weg"].pop(0)
+    with open(pfad_p, "w", encoding="utf-8") as handle:
+        json.dump(pr, handle)
+    einschieben("dux-shell/quickshell/shell.qml")
+    rc_g, aus_g = lauf_pty(heim, "j", "aufraeumen")
+    with open(pfad_p, encoding="utf-8") as handle:
+        pr = json.load(handle)
+    pr["aufraeumen_befehl"]["plan"]["weg"].pop(0)
+    with open(pfad_p, "w", encoding="utf-8") as handle:
+        json.dump(pr, handle)
+    rc_f, aus_f = lauf_pty(heim, "j", "aufraeumen")
+    check(rc_o == 1 and "Aufräumen angehalten – " in aus_o and "~/.local/bin/dms" in aus_o and ab_o == "laeuft"
+          and rc_s == 1 and "Aufräumen angehalten – Schutzliste: ~/.config/dms/settings.json.bak wird nicht entfernt" in aus_s
+          and rc_g == 1 and "Aufräumen angehalten – ~/dux-shell/quickshell/shell.qml liegt in einem Git-Arbeitsbaum von "
+                            "Alpe 1.0" in aus_g
+          and os.path.isfile(os.path.join(heim, "dux-shell/quickshell/shell.qml"))
+          and rc_f == 0 and "Aufgeräumt:" in aus_f and juengstes(heim)["aufraeumen_befehl"]["status"] == "fertig"
+          and not os.path.lexists(os.path.join(heim, ".local/bin/dms"))
+          and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+          "CB4 zu F1.10b: «Aufräumen angehalten» (Rückgabewert 1, fortsetzbar) – ~/.local/bin schreibgeschützt, ein Eintrag "
+          "der Schutzliste, ein Eintrag im Git-Baum von 1.0; nichts davon entfernt, Sicherungen gleich; danach fertig",
+          aus_o[-500:] + aus_s[-400:] + aus_g[-400:] + aus_f[-400:])
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # CB4: _ersetze_bytes liefert False (die Datei mit der Marke ändert sich zwischen Lesen und Ersetzen) – angehalten,
+    # die Zeilen bleiben «geplant»; ungestört setzt «aufraeumen» fort, die fremde Änderung bleibt
+    heim, sich = baum_10b()
+    lauf(heim, "Hyprland")
+    te = werkzeug_umzug(heim, "Hyprland", "ZIEL = '/%s'\n" % KONF_H + stoeren +
+                        "import io, sys\nclass T(io.StringIO):\n    def isatty(self):\n        return True\n"
+                        "sys.stdin = T('j\\n')\nos.environ['ALPE_UMZUG_BOOT_ID'] = 'boot-nach-neustart'\n"
+                        "u._ersetze_bytes = immer\nrc = u.aufraeumen_befehl(False)\n"
+                        "_o, p = u.aktuelle_generation()\nab = p['aufraeumen_befehl']\n"
+                        "print(json.dumps([rc, zaehler[0], [m['status'] for m in ab['plan']['marken']], ab['status']]))\n")
+    re_ = json.loads(te.stdout.strip().splitlines()[-1]) if te.returncode == 0 and te.stdout.strip() else []
+    rc_f, aus_f = lauf_pty(heim, "j", "aufraeumen", desktop="Hyprland")
+    check(len(re_) == 4 and re_[0] == 1 and re_[1] == 1 and re_[2] == ["geplant"] and re_[3] == "laeuft"
+          and "Aufräumen angehalten – ~/%s wurde während des Aufräumens geändert" % KONF_H in te.stdout
+          and rc_f == 0 and HYPR_MARKE_T not in (lies(heim, KONF_H) or "") and "# fremd 1\n" in (lies(heim, KONF_H) or ""),
+          "CB4 zu F1.10b: ändert sich die Datei mit der Marke zwischen Lesen und Ersetzen, hält «aufraeumen» an (1, Zeilen "
+          "«geplant», nichts ersetzt); danach setzt es fort, die fremde Änderung bleibt", te.stdout[-800:] + te.stderr[-800:]
+          + aus_f[-400:])
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # CB4: Rückweg nach dem Aufräumen – die Datei mit der Marke seither geändert: die Zeilen kommen nicht zurück, die
+    # Änderung bleibt; eine entfernte Quelle seither neu angelegt: bleibt und wird genannt
+    heim, sich = baum_10b()
+    lauf(heim, "Hyprland")
+    rc_j, aus_j = lauf_pty(heim, "j", "aufraeumen", desktop="Hyprland")
+    with open(os.path.join(heim, KONF_H), "a", encoding="utf-8") as handle:
+        handle.write("# eigene Zeile nach dem Aufräumen\n")
+    baeume.datei(heim, ".config/dms/settings.json", '{"neu": "nach dem Aufräumen"}\n')
+    zr = lauf(heim, "Hyprland", "--zurueck")
+    check(rc_j == 0 and "~/%s seit dem Aufräumen geändert – die Zeilen mit der Marke kommen nicht zurück: # alpe-umzug "
+                        "1.1: source = ~/.config/hypr/alpe.conf" % KONF_H in zr.stdout
+          and "# eigene Zeile nach dem Aufräumen\n" in (lies(heim, KONF_H) or "")
+          and "~/.config/dms/settings.json seit dem Aufräumen neu angelegt – bleibt" in zr.stdout
+          and lies(heim, ".config/dms/settings.json") == '{"neu": "nach dem Aufräumen"}\n',
+          "CB4 zu F1.10b: Rückweg von «aufraeumen» – Datei mit der Marke seither geändert (Zeilen kommen nicht zurück, die "
+          "Änderung bleibt); entfernte Quelle seither neu angelegt (bleibt, genannt)", zr.stdout[-2500:])
     shutil.rmtree(heim, ignore_errors=True)
 
     # Punkt 2.2: Abbruch an jeder Stelle von «aufraeumen» (Hyprland-Baum mit der Marke) – dann fortgesetzt bzw. Rückweg
