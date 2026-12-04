@@ -74,6 +74,8 @@ try:
                          '*"show -p ActiveState --value alpe.service"*) echo "${ATTRAPPE_ZUSTAND-inactive}" ;;\n'
                          '*"is-active --quiet dms.service"*) exit "${ATTRAPPE_ALT:-3}" ;;\n'
                          '*is-active*) exit "${ATTRAPPE_AKTIV:-3}" ;;\n'
+                         # F1.12: «is-enabled» auf die Unit von 1.0 nach $ATTRAPPE_ALT_AN (Vorgabe 1 = aus)
+                         '*"is-enabled --quiet dms.service"*) exit "${ATTRAPPE_ALT_AN:-1}" ;;\n'
                          '*is-enabled*) exit "${ATTRAPPE_AN:-0}" ;;\n'
                          'esac\n')
     # pacman: «-Q dux-shell» nach ATTRAPPE_DUX (0 = installiert, Vorgabe 1); pgrep nach ATTRAPPE_PGREP (Vorgabe 1)
@@ -393,6 +395,22 @@ try:
           and [a for a in aufrufe if a.startswith("rpm")] == ["rpm -q dms", "rpm -q dms-cli", "rpm -q dgop"],
           "doctor dienst: Pakete von 1.0 unter Fedora (rpm) nach 7.2 Schritt 9 – dms, dms-cli, dgop, kein dms-shell "
           "(Plan 0.8 Nr. 153)", [aus.stdout, aufrufe])
+    # F1.12 (Plan 7.1, 0.8 Nr. 152 (2)): eine nur eingeschaltete Unit von 1.0 (unter Hyprland gewollt von
+    # hyprland-session.target) und ein Umzug, der ansteht (Einstellungen von 1.0 da, kein Umzug) – genannt, nicht aufgerufen
+    aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", ATTRAPPE_ALT_AN="0", XDG_CURRENT_DESKTOP="Hyprland")
+    check("Die Unit von Alpe 1.0 (dms.service) ist noch eingeschaltet – «alpe umzug» schaltet auf alpe.service um"
+          in aus.stdout and "systemctl --user is-enabled --quiet dms.service" in aufrufe,
+          "F1.12: doctor dienst nennt eine eingeschaltete Unit von 1.0 (Hyprland)", [aus.stdout, aufrufe])
+    alt_einst = os.path.join(heim, ".config", "dms", "settings.json")
+    os.makedirs(os.path.dirname(alt_einst), exist_ok=True)
+    with open(alt_einst, "w", encoding="utf-8") as handle:
+        handle.write("{}\n")
+    aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active")
+    check("Alpe 1.0 ist eingerichtet und noch nicht auf 1.1 umgezogen – alpe umzug" in aus.stdout
+          and not os.path.exists(os.path.join(heim, ".config", "alpe", "umzug-1.1")),
+          "F1.12: doctor dienst nennt einen Umzug, der ansteht, und ruft ihn nicht auf (kein Protokoll angelegt)",
+          aus.stdout)
+    os.remove(alt_einst)
     # alpe-namen-ausnahme: umzug-ende
     # «alpe doctor sport» (Auftrag vom 05.12.2026, 0.2): Nutzerkopie zuerst, sonst das Plugin des Pakets (hier eines
     # eigenen Baums mit einer Attrappe für «sport selftest»); erst wenn beides fehlt: «Sport-Plugin fehlt»

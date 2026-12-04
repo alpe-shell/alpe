@@ -17,6 +17,7 @@ Seit N2 (Plan 0.8 Nr. 151 (1)) schaltet einrichten die Sitzung nie um: kein enab
 ein», kein «alpe systemd enable» – es zeigt den Zustand und nennt den Befehl; die Kürzel setzt es unter KDE einmal
 (Marke kuerzel-eingerichtet nach Erfolg).
 """
+import json
 import os
 import re
 import shutil
@@ -108,6 +109,23 @@ try:
           "E4.13: mit Einstellungen von 1.0 und ohne ~/.config/alpe/settings.json Abbruch vor allem anderen (kein enable)",
           [aus.stdout, aufrufe])
     os.remove(alt)
+
+    # F1.12 (Plan 7.1, 0.8 Nr. 152 (2)): ein Umzug, der nicht abgeschlossen ist (hier: wartet auf das Paket), wird genannt,
+    # aber nicht aufgerufen – kein Protokoll geändert, kein Archiv angelegt
+    umzug_ordner = os.path.join(konf, "alpe", "umzug-1.1")
+    os.makedirs(umzug_ordner)
+    protokoll_text = json.dumps({"format": 1, "status": "laeuft", "schritte": {
+        "pruefen": {"status": "fertig"}, "sichern": {"status": "fertig"},
+        "paket": {"status": "wartet", "wartet_auf": "Paket"}}}) + "\n"
+    open(os.path.join(umzug_ordner, "protokoll.json"), "w").write(protokoll_text)
+    aus, aufrufe = einrichten("--check")
+    check(aus.returncode == 0 and "HINWEIS: Der Umzug von Alpe 1.0 auf 1.1 ist nicht abgeschlossen (Schritt 3 – Paket: "
+          "wartet auf Paket) – «alpe umzug» (alpe einrichten ruft ihn nicht auf)." in aus.stdout
+          and sorted(os.listdir(umzug_ordner)) == ["protokoll.json"]
+          and open(os.path.join(umzug_ordner, "protokoll.json")).read() == protokoll_text,
+          "F1.12: ein Umzug, der nicht abgeschlossen ist – «alpe einrichten» nennt «alpe umzug», ruft ihn aber nicht auf",
+          [aus.stdout, aufrufe])
+    shutil.rmtree(os.path.join(konf, "alpe"))
 
     # N2 (Plan 0.8 Nr. 151 (1)): kein Aufruf, der die Sitzung umschaltet
     def schaltet(aufrufe):

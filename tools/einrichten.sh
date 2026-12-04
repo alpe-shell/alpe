@@ -38,6 +38,11 @@ if [ ! -f "$CONFIG/alpe/settings.json" ] && [ -f "$CONFIG/dms/settings.json" ]; 
     exit 1
 fi
 # alpe-namen-ausnahme: umzug-ende
+# F1.12 (Plan 7.1, 0.8 Nr. 152 (2)): steht ein Umzug an (etwa nach «alpe start», der nur die Einstellungen holt),
+# nennt «alpe einrichten» den Befehl – es ruft den Umzug nie selbst auf
+if umzug_grund="$(python3 "$HERE/tools/umzug.py" --offen 2>/dev/null)"; then
+    say "HINWEIS: $umzug_grund – «alpe umzug» (alpe einrichten ruft ihn nicht auf)."
+fi
 [ -f "$SHELL_DIR/shell.qml" ] || { say "FEHLER: $SHELL_DIR/shell.qml fehlt – ist das Paket alpe-shell vollständig?"; exit 1; }
 [ "$CHECK" = 1 ] && say "Probelauf – nichts wird verändert."
 

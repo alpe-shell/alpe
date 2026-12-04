@@ -43,10 +43,11 @@ SCHUTZ_NAMEN = (
 )
 
 # Fremde Programme, die der Umzug nie selbst erreichen darf: die 16 des Fallenordners der Nachtläufe, dazu kquitapp6,
-# make, go und – seit dem Nachtrag zu F1.2b – yay, dnf5, makepkg, run0
+# make, go und – seit dem Nachtrag zu F1.2b – yay, dnf5, makepkg, run0; seit F1.12 git (git pull nur als Attrappe, kein
+# Netz; Auftrag vom 06.12.2026)
 FALLEN_NAMEN = ("systemctl", "systemd-run", "journalctl", "loginctl", "busctl", "qdbus6", "kwriteconfig6",
                 "kreadconfig6", "pacman", "paru", "dnf", "rpm", "sudo", "pkexec", "hyprctl", "plasmashell", "kquitapp6",
-                "make", "go", "yay", "dnf5", "makepkg", "run0")
+                "make", "go", "yay", "dnf5", "makepkg", "run0", "git")
 
 
 def echtes_home():
@@ -108,7 +109,9 @@ ATTRAPPEN = {"systemctl": "ALPE_SYSTEMCTL", "kwriteconfig6": "ALPE_KWRITECONFIG"
              "busctl": "ALPE_BUSCTL", "qdbus6": "ALPE_QDBUS", "pacman": "ALPE_PACMAN", "paru": "ALPE_PARU",
              "dnf": "ALPE_DNF", "rpm": "ALPE_RPM", "hyprctl": "ALPE_HYPRCTL", "sudo": "ALPE_SUDO",
              # F1.5: der Greeter der Probe in tools/lockscreen.sh (ALPE_GREETER ersetzt die Suche ganz)
-             "kscreenlocker_greet": "ALPE_GREETER"}
+             "kscreenlocker_greet": "ALPE_GREETER",
+             # F1.12: «alpe update» im Repository von 1.0 (git pull) – wie ALPE_GIT in tools/alpe
+             "git": "ALPE_GIT"}
 
 
 def attrappen_anlegen(ordner, protokoll):

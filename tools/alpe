@@ -13,7 +13,8 @@
 #   alpe kde [ein|aus]      KDE: Plasmas Oberfläche durch Alpe ersetzen bzw. zurück (status)
 #   alpe kuerzel [M]        KDE: Alpe-Kürzel status|vorgaben|zurueck (Meta+Q schliesst, Meta+M Systemmonitor)
 #   alpe update             neue Fassung: Paket (paru bzw. dnf), danach alpe einrichten; im Entwicklungsmodus
-#                           git pull und Neubau (Alpe wird dafür angehalten und wieder gestartet)
+#                           git pull und Neubau (Alpe wird dafür angehalten und wieder gestartet); im Repository von
+#                           Alpe 1.0: git pull, das Paket nach Rückfrage, dann alpe umzug
 #   alpe design [BEFEHL]    Aussehen festhalten oder einspielen: status|export|apply (tools/design.py)
 #   alpe backup             Einstellungen sichern (Shell, Sperrbildschirm, KWin, hyprlock …)
 #   alpe restore ARCHIV     gesicherte Einstellungen zurückspielen (fragt vorher)
@@ -158,6 +159,12 @@ doctor_dienst() {
     # Alpe 1.0 (bis Umzug-Ende): Unit und Pakete von 1.0 nur abfragen (E4.18)
     # alpe-namen-ausnahme: umzug-ende – Unit und Pakete von 1.0
     "$SYSTEMCTL" --user is-active --quiet dms.service 2>/dev/null && warn "Alpe 1.0 läuft noch (dms.service) – zuerst alpe umzug"
+    # F1.12 (Plan 7.1, 0.8 Nr. 152 (2)): auch eine nur eingeschaltete Unit von 1.0 (unter Hyprland gewollt von
+    # hyprland-session.target) und ein Umzug, der ansteht – doctor nennt den Befehl, ruft ihn aber nicht auf
+    "$SYSTEMCTL" --user is-enabled --quiet dms.service 2>/dev/null \
+        && warn "Die Unit von Alpe 1.0 (dms.service) ist noch eingeschaltet – «alpe umzug» schaltet auf alpe.service um"
+    local umzug_grund
+    umzug_grund="$(python3 "$ALPE_DIR/tools/umzug.py" --offen 2>/dev/null)" && warn "$umzug_grund – alpe umzug"
     # Pakete von 1.0 wie Plan 7.2 Schritt 9: Arch dux-shell und dux-gop, Fedora dms, dms-cli, dgop (kein dms-shell, Plan
     # 0.8 Nr. 153); nur abfragen, zum Entfernen erst zeigen lassen (Nachbesserung 1)
     local alt_pakete=() p
@@ -426,11 +433,89 @@ update_paket() {
     say "Die laufende Shell lädt die neue Fassung nicht von selbst – danach: alpe restart"
 }
 
+# F1.12 (Plan 7.1; 0.8 Nr. 152 (11)): die Befehle aus «alpe umzug --paket», je Zeile, über die Attrappen-Variablen
+# ausführen. Nur paru und «sudo dnf»; alles andere nennt es zum Ausführen von Hand.
+paket_installieren() {
+    local z w=()
+    while IFS= read -r z; do
+        [ -n "$z" ] || continue
+        read -ra w <<<"$z"
+        case "${w[0]} ${w[1]:-}" in
+            "paru "*)
+                have "$PARU" || { say "paru fehlt – von Hand: $z (oder ein anderer AUR-Helfer)"; return 1; }
+                say "== $z"
+                "$PARU" "${w[@]:1}" || return 1 ;;
+            "sudo dnf")
+                say "== $z"
+                "$SUDO" "$DNF" "${w[@]:2}" || return 1 ;;
+            *) say "Von Hand: $z"; return 1 ;;
+        esac
+    done <<<"$1"
+}
+
+# F1.12 (Plan 7.1; 0.8 Nr. 152 (2), (11)): «alpe update» im Repository von 1.0 (kein Entwicklungsmodus, ein Umzug steht
+# an). Mit PULL=1 zuerst git pull, dann übernimmt install.sh des neuen Stands (es kommt mit --ohne-pull hierher zurück).
+# Dann das Paket – an einem Terminal nach Rückfrage, sonst nur gezeigt –, dann «alpe umzug» (hält ohne Paket bei
+# Schritt 3 an, «wartet auf Paket», fortsetzbar).
+update_von_10() {
+    local pull="$1" grund="$2" befehle rc antwort
+    say "$grund – «alpe update» zieht um: Paket alpe-shell, dann «alpe umzug»."
+    if [ "$pull" = 1 ]; then
+        say "== git pull in $ALPE_DIR"
+        "$GIT" -C "$ALPE_DIR" pull --ff-only || { say "git pull fehlgeschlagen – nichts weiter getan"; exit 1; }
+        exec bash "$ALPE_DIR/install.sh"
+    fi
+    befehle="$(python3 "$ALPE_DIR/tools/umzug.py" --paket)"
+    rc=$?
+    if [ "$rc" = 1 ]; then
+        say "== Paket alpe-shell fehlt"
+        while IFS= read -r antwort; do [ -n "$antwort" ] && say "   $antwort"; done <<<"$befehle"
+        if [ -t 0 ]; then
+            read -r -p "Jetzt installieren (sudo fragt nach dem Passwort)? [j/N] " antwort || antwort=""
+            case "$antwort" in
+                j|J|ja|Ja)
+                    paket_installieren "$befehle" || { say "Paket nicht installiert – nichts weiter getan."; exit 1; } ;;
+                *) say "Nicht installiert – «alpe umzug» hält bei Schritt 3 an, bis das Paket da ist." ;;
+            esac
+        else
+            say "Kein Terminal – nichts installiert; «alpe umzug» hält bei Schritt 3 an, bis das Paket da ist."
+        fi
+    elif [ "$rc" != 0 ]; then
+        say "«alpe umzug --paket» endete mit $rc – nichts weiter getan."
+        exit 1
+    fi
+    say "== alpe umzug"
+    exec python3 "$ALPE_DIR/tools/umzug.py"
+}
+
+# F1.12: steht ein Umzug an? 0 mit dem Grund in UMZUG_GRUND, sonst 1. Lässt sich der Stand nicht lesen («--offen» endet
+# mit 3, etwa bei einem unlesbaren Protokoll, oder ohne tools/umzug.py), wird das genannt und gilt als «steht nicht an»:
+# es löst nichts aus, und «alpe update» bleibt beim bisherigen Weg
+umzug_offen() {
+    local rc
+    UMZUG_GRUND="$(python3 "$ALPE_DIR/tools/umzug.py" --offen 2>/dev/null)"
+    rc=$?
+    [ "$rc" = 0 ] && return 0
+    if [ "$rc" != 1 ]; then
+        warn "Stand des Umzugs nicht lesbar («alpe umzug --offen» endete mit $rc${UMZUG_GRUND:+: $UMZUG_GRUND}) – kein Umzug ausgelöst"
+    fi
+    return 1
+}
+
 cmd_update() {
+    local pull=1
+    # F1.12: install.sh ruft «alpe update --ohne-pull» nach dem git pull von 1.0 auf (Plan 7.1)
+    if [ "${1:-}" = --ohne-pull ]; then pull=0; shift; fi
     [ $# -eq 0 ] || { say "Aufruf: alpe update (ein Archiv nimmt «alpe update» seit 1.1 nicht mehr)"; exit 2; }
+    if [ "$pull" = 0 ]; then
+        if entw_repo "$ALPE_DIR" && umzug_offen; then update_von_10 0 "$UMZUG_GRUND"; fi
+        say "«alpe update --ohne-pull» gilt nur im Repository von Alpe 1.0, wenn ein Umzug ansteht (install.sh) – nichts getan."
+        exit 2
+    fi
     if entw_unser; then update_entwicklung; fi
     # E4.17 (Auflage zu E4.10): zuerst das Repository, dann der Weg ohne Paket (PREFIX unter ~, Plan 6.4), dann das Paket
     if entw_repo "$ALPE_DIR"; then
+        if umzug_offen; then update_von_10 1 "$UMZUG_GRUND"; fi
         say "$ALPE_DIR ist ein Repository, aber nicht im Entwicklungsmodus – «alpe entwicklung ein» verwenden oder das"
         say "Paket alpe-shell installieren."
         exit 1

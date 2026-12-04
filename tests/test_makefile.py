@@ -234,6 +234,49 @@ try:
           and os.path.isfile(os.path.join(alt_sperr, "alpe-sperrpaket")),
           "N6: make install über einer Entwicklungskopie entfernt die liegengebliebene Marke alpe-entwicklung", out)
 
+    # F1.12 (Plan 0.8 Nr. 152 (14)): PREFIX im Home (hier ein Temp-HOME) – liegt unter PREFIX/bin ein alpe, das nicht von
+    # «make install» stammt (der Verweis von 1.0 ins Repository, eine eigene Datei), Abbruch vor jeder Datei; ALT_ALPE
+    # aus der Umgebung gilt nicht; ALT_ALPE=ueberschreiben auf der Befehlszeile ersetzt es; der eigene Verweis von «make
+    # install» geht ohne Schalter durch. PREFIX ausserhalb des Home (DESTDIR, PREFIX=/usr) ist nicht betroffen.
+    heim = os.path.join(tmp, "heim")
+    lokal = os.path.join(heim, ".local")
+    bin_alpe = os.path.join(lokal, "bin", "alpe")
+    os.makedirs(os.path.dirname(bin_alpe))
+    os.symlink(os.path.join(heim, "alpe", "tools", "alpe"), bin_alpe)
+    env_heim = dict(env, HOME=heim)
+    out = make("install", "BUILD=" + bau, "PREFIX=" + lokal, env=env_heim)
+    check(out.returncode != 0 and "stammt nicht von «make install»" in out.stdout + out.stderr
+          and "ALT_ALPE=ueberschreiben" in out.stdout + out.stderr
+          and sorted(os.listdir(lokal)) == ["bin"] and os.listdir(os.path.dirname(bin_alpe)) == ["alpe"]
+          and os.readlink(bin_alpe) == os.path.join(heim, "alpe", "tools", "alpe"),
+          "F1.12: make install mit PREFIX im Home und dem Verweis von 1.0 unter bin/alpe – Abbruch vor jeder Datei, der "
+          "Verweis bleibt", out)
+    out = make("install", "BUILD=" + bau, "PREFIX=" + lokal, env=dict(env_heim, ALT_ALPE="ueberschreiben"))
+    check(out.returncode != 0 and "ALT_ALPE aus der Umgebung gilt nicht" in out.stdout + out.stderr
+          and sorted(os.listdir(lokal)) == ["bin"],
+          "F1.12: ALT_ALPE=ueberschreiben aus der Umgebung – Abbruch wie ohne", out)
+    os.remove(bin_alpe)
+    with open(bin_alpe, "w", encoding="utf-8") as handle:
+        handle.write("#!/bin/sh\necho eigenes alpe\n")
+    out = make("install", "BUILD=" + bau, "PREFIX=" + lokal, env=env_heim)
+    check(out.returncode != 0 and "eigene Datei" in out.stdout + out.stderr and sorted(os.listdir(lokal)) == ["bin"]
+          and open(bin_alpe, encoding="utf-8").read() == "#!/bin/sh\necho eigenes alpe\n",
+          "F1.12: make install mit PREFIX im Home und einer eigenen Datei bin/alpe – Abbruch, die Datei bleibt", out)
+    out = make("install", "BUILD=" + bau, "PREFIX=" + lokal, "ALT_ALPE=ueberschreiben", env=env_heim)
+    check(out.returncode == 0 and os.readlink(bin_alpe) == "../share/alpe/tools/alpe"
+          and os.path.isfile(os.path.join(lokal, "share", "alpe", "tools", "alpe")),
+          "F1.12: ALT_ALPE=ueberschreiben auf der Befehlszeile – bin/alpe wird der Verweis von «make install»", out)
+    out = make("install", "BUILD=" + bau, "PREFIX=" + lokal, env=env_heim)
+    check(out.returncode == 0 and os.readlink(bin_alpe) == "../share/alpe/tools/alpe",
+          "F1.12: zweites make install über den eigenen Verweis läuft ohne Schalter durch", out)
+    fremd_wurzel = os.path.join(tmp, "wurzel-fremdes-alpe")
+    os.makedirs(os.path.join(fremd_wurzel, "usr", "bin"))
+    with open(os.path.join(fremd_wurzel, "usr", "bin", "alpe"), "w", encoding="utf-8") as handle:
+        handle.write("fremd\n")
+    out = make("install", "BUILD=" + bau, "DESTDIR=" + fremd_wurzel, "PREFIX=/usr", env=env_heim)
+    check(out.returncode == 0 and os.readlink(os.path.join(fremd_wurzel, "usr", "bin", "alpe")) == "../share/alpe/tools/alpe",
+          "F1.12: PREFIX ausserhalb des Home (Paketbau mit DESTDIR) – kein Abbruch", out)
+
     # Mit anderem PREFIX zeigen die Unit und seit E4.3c (Plan 0.8 Nr. 150 (3)) auch die Shell-Desktop-Datei auf den Baum
     # unter PREFIX (fester Pfad wie ExecStart); Notizblock und alpe-open rufen alpe-dienst aus dem PATH.
     anders = os.path.join(tmp, "wurzel-opt")

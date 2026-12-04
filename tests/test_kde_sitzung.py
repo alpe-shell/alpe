@@ -130,6 +130,11 @@ try:
     check(aus.returncode == 0 and sc + "mask plasma-plasmashell.service" in aufrufe and sc + "disable dms.service" in aufrufe
           and sc + "enable alpe.service" in aufrufe and not [a for a in aufrufe if " start " in a or " stop " in a],
           "ein: plasmashell maskiert, Unit von 1.0 ausgeschaltet (Plan 6.2), alpe.service eingeschaltet", aufrufe)
+    # F1.12 (Plan 7.1, 0.8 Nr. 152 (2)): Alpe 1.0 noch eingerichtet (Einstellungen von 1.0 da, kein Umzug) – «ein» nennt
+    # «alpe umzug», ruft ihn aber nicht auf (kein Protokoll, kein Archiv)
+    check("HINWEIS: Alpe 1.0 ist eingerichtet und noch nicht auf 1.1 umgezogen – «alpe umzug» (alpe kde ein ruft ihn "
+          "nicht auf)." in aus.stdout and not os.path.exists(os.path.join(heim, ".config", "alpe", "umzug-1.1")),
+          "F1.12: ein nennt einen Umzug, der ansteht, und ruft ihn nicht auf", aus.stdout)
     dropin_text = lies(dropin) or ""
     check("[Service]\nEnvironment=QT_QPA_PLATFORMTHEME=kde\n" in dropin_text and "Drop-in angelegt" in aus.stdout
           and sc + "daemon-reload" in aufrufe and sc + "enable alpe.service" in aufrufe

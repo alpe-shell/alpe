@@ -5624,6 +5624,192 @@ try:
           "kglobalshortcutsrc, kwinrulesrc), der Greeter, busctl (Brücke von 1.0 entladen, ihre neun Aktionen abmelden) und "
           "systemctl nur in den drei Läufen mit --jetzt und «j» (%d übrige Aufrufe)" % len(neue_aufrufe),
           (open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "") + str(fremd))
+
+    # ==== F1.12: Übergang install.sh, Auslöser (Auftrag 1.4; Plan 7.1, 7.10; Nr. 152 (2), (5), (11), (14)) ===========
+    # Eigene Attrappen mit eigenem Protokoll (die Prüfung darüber bleibt bei F1.1–F1.10). Paketverwaltung, sudo und git
+    # nur als Attrappen; unter den echten Namen liegen die Fallen vorne im PATH (kein Netz, kein Paket, kein sudo).
+    attr12_protokoll = os.path.join(tmp, "attrappen-f112.txt")
+    attr12 = baeume.attrappen_anlegen(os.path.join(tmp, "attrappen-f112"), attr12_protokoll)
+
+    def wurzel_mit(name, os_release):
+        """Eine neue Paketwurzel ohne das Paket, nur mit os-release (Arch oder Fedora); der Name ist neu (F1.2b benutzt
+        «wurzel-arch» und «wurzel-fedora» und legt dort später das Paket hinein)."""
+        w = os.path.join(tmp, name)
+        os.makedirs(w)                                  # scheitert, wenn es den Ordner schon gibt
+        baeume.datei(w, "etc/os-release", os_release)
+        return w
+    w_arch = wurzel_mit("wurzel-f112-arch", 'NAME="CachyOS Linux"\nID=cachyos\nID_LIKE=arch\n')
+    w_fedora = wurzel_mit("wurzel-f112-fedora", 'NAME="Fedora Linux Asahi Remix"\nID=fedora-asahi-remix\nID_LIKE=fedora\n')
+    # paru, das «installiert»: hält den Aufruf fest und legt die Dateien des Pakets in die Wurzel des Laufs (eine Kopie
+    # der Paketwurzel des Tests), wie ein echtes «paru -S alpe-shell»
+    paru_inst = os.path.join(tmp, "attrappen-f112", "attrappe-paru-installiert")
+    with open(paru_inst, "w", encoding="utf-8") as handle:
+        handle.write('#!/bin/sh\necho "paru $*" >>"%s"\ncp -R "%s/usr" "$ALPE_UMZUG_WURZEL/"\n' % (attr12_protokoll, wurzel))
+    os.chmod(paru_inst, 0o755)
+
+    def aufrufe12(seit):
+        """Aufrufe von Paketverwaltung, sudo und git im Protokoll der F1.12-Attrappen seit dem Stand SEIT."""
+        text = open(attr12_protokoll, encoding="utf-8").read() if os.path.exists(attr12_protokoll) else ""
+        return [a for a in text[len(seit):].splitlines() if a.split(" ", 1)[0] in ("paru", "sudo", "dnf", "pacman", "rpm", "git")]
+
+    def stand12():
+        return open(attr12_protokoll, encoding="utf-8").read() if os.path.exists(attr12_protokoll) else ""
+
+    def lauf12(heim, befehl, w, antwort=None, extra=None, desktop="KDE"):
+        """BEFEHL (install.sh, tools/alpe, umzug.py) im Temp-HOME HEIM mit Paketwurzel W; ohne ANTWORT ohne Terminal, sonst
+        an einem Pseudo-Terminal mit dieser Antwort. Prüft als Erstes, dass HEIM unter dem Temp-Ordner liegt."""
+        baeume.heim_pruefen(heim)
+        zusatz = dict(attr12)
+        zusatz.update({"ALPE_UMZUG_NUR_TEMP": "1", "ALPE_UMZUG_WURZEL": w,
+                       "XDG_DATA_DIRS": os.path.join(w, "usr", "share"),
+                       "ATTRAPPE_KREADCONFIG6_AUSGABE": "org.alpe.desktop", "ALPE_UMZUG_BOOT_ID": "boot-umzug"})
+        zusatz.update(extra or {})
+        env = baeume.umgebung(heim, desktop, pfad_vorne=[fallen], extra=zusatz)
+        if antwort is None:
+            p = subprocess.run(befehl, capture_output=True, text=True, timeout=300, env=env, stdin=subprocess.DEVNULL,
+                               cwd=heim)
+            return p.returncode, p.stdout + p.stderr
+        master, slave = os.openpty()
+        p = subprocess.Popen(befehl, stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env,
+                             cwd=heim)
+        os.close(slave)
+        os.write(master, antwort.encode() + b"\n")
+        out, err = p.communicate(timeout=300)
+        os.close(master)
+        return p.returncode, out + err
+
+    INSTALL = ["bash", os.path.join(REPO, "install.sh")]
+    ALPE_BEFEHL = ["bash", os.path.join(REPO, "tools", "alpe")]
+    UMZUG12 = [sys.executable, "-I", UMZUG]
+
+    # --offen und --paket: nur lesend (der ganze Baum samt Zeiten unverändert), Rückgabewerte nach Plan 7.1
+    leer = baeume.neues_heim("alpe-test-umzug-f112-leer-")
+    heime.append(leer)
+    heim, sich = baum("kde")
+    st_leer, st_heim, st_sich12 = baeume.stand(leer), baeume.stand(heim), baeume.stand(heim, sich)
+    o_leer = lauf12(leer, UMZUG12 + ["--offen"], wurzel)
+    o_heim = lauf12(heim, UMZUG12 + ["--offen"], wurzel)
+    p_da = lauf12(heim, UMZUG12 + ["--paket"], wurzel)
+    p_arch = lauf12(heim, UMZUG12 + ["--paket"], w_arch)
+    p_fedora = lauf12(heim, UMZUG12 + ["--paket"], w_fedora)
+    p_zwei = lauf12(heim, UMZUG12 + ["--offen", "--paket"], wurzel)
+    p_check = lauf12(heim, UMZUG12 + ["--offen", "--check"], wurzel)
+    check(o_leer == (1, "") and o_heim == (0, "Alpe 1.0 ist eingerichtet und noch nicht auf 1.1 umgezogen\n")
+          and p_da == (0, "") and p_arch == (1, "paru -S alpe-shell\n")
+          and p_fedora == (1, "sudo dnf copr enable alpe-shell/alpe\nsudo dnf install alpe-shell\n")
+          and p_zwei[0] == 2 and p_check[0] == 2
+          and baeume.unterschiede(st_leer, baeume.stand(leer)) == [] and baeume.unterschiede(st_heim, baeume.stand(heim)) == [],
+          "F1.12: «alpe umzug --offen» (0 und der Grund, wenn ein Umzug ansteht; sonst 1 ohne Ausgabe) und «--paket» (0, "
+          "wenn alpe-shell da ist; sonst 1 und die Befehle je System) – nur lesend, Baum samt Zeiten unverändert; mit "
+          "etwas anderem verbunden 2", str((o_leer, o_heim, p_da, p_arch, p_fedora, p_zwei, p_check)))
+
+    # install.sh ohne Alpe 1.0: nur der Hinweis, nichts geändert, nichts aufgerufen (auch kein lockscreen.sh, kein
+    # ~/.local/bin/alpe – Nr. 149 (9), 151 (7))
+    a12 = stand12()
+    r_leer = lauf12(leer, INSTALL, w_arch)
+    r_check = lauf12(leer, INSTALL + ["--check"], w_arch)
+    r_falsch = lauf12(leer, INSTALL + ["--alles"], w_arch)
+    check(r_leer[0] == 0 and "install.sh ist seit Alpe 1.1 ersetzt" in r_leer[1] and "    paru -S alpe-shell" in r_leer[1]
+          and "alpe einrichten" in r_leer[1] and "Nichts geändert." in r_leer[1] and r_check[0] == 0
+          and r_falsch[0] == 2 and baeume.unterschiede(st_leer, baeume.stand(leer)) == [] and aufrufe12(a12) == []
+          and stand12() == a12,
+          "F1.12: install.sh ohne Alpe 1.0 – nur der Hinweis (Paket mit dem Befehl des Systems, dann «alpe einrichten»), "
+          "auch mit --check; ein anderes Argument 2; Baum unverändert, kein Programm aufgerufen", r_leer[1] + r_falsch[1])
+
+    # install.sh --check mit Alpe 1.0: der Probelauf des Umzugs, nichts geändert
+    r = lauf12(heim, INSTALL + ["--check"], w_arch)
+    check(r[0] == 0 and "Alpe 1.0 ist eingerichtet" in r[1] and "Probelauf (ändert nichts)" in r[1]
+          and "paru -S alpe-shell" in r[1] and baeume.unterschiede(st_heim, baeume.stand(heim)) == []
+          and aufrufe12(a12) == [],
+          "F1.12: install.sh --check mit Alpe 1.0 – Probelauf des Umzugs (zeigt den Paketbefehl), Baum unverändert",
+          r[1][-800:])
+
+    # Der Weg von 1.0: «alpe update» von 1.0 = git pull, dann «bash install.sh» (Plan 7.1). Ohne Paket und ohne Terminal:
+    # der Befehl wird gezeigt, nichts installiert, der Umzug hält bei Schritt 3 an («wartet auf Paket», 4); an einem
+    # Terminal mit «n» ebenso; mit «j» installiert paru (Attrappe), dann läuft der Umzug zu Ende.
+    w_lauf = os.path.join(tmp, "wurzel-lauf-arch")
+    shutil.copytree(w_arch, w_lauf)
+    a12 = stand12()
+    r1 = lauf12(heim, INSTALL, w_lauf)
+    p1 = juengstes(heim)
+    r2 = lauf12(heim, INSTALL, w_lauf, antwort="n")
+    a_n = aufrufe12(a12)
+    r3 = lauf12(heim, INSTALL, w_lauf, antwort="j", extra={"ALPE_PARU": paru_inst})
+    p3 = juengstes(heim)
+    o3 = lauf12(heim, UMZUG12 + ["--offen"], w_lauf)
+    check(r1[0] == 4 and "Kein Terminal – nichts installiert" in r1[1] and "paru -S alpe-shell" in r1[1]
+          and "wartet auf Paket" in r1[1] and p1.get("schritte", {}).get("paket", {}).get("status") == "wartet"
+          and r2[0] == 4 and "[j/N]" in r2[1] and "Nicht installiert" in r2[1] and a_n == []
+          and r3[0] == 0 and "Der Umzug von Alpe 1.0 auf 1.1 ist nicht abgeschlossen (Schritt 3 – Paket: wartet auf Paket)" in r3[1]
+          and aufrufe12(a12) == ["paru -S alpe-shell"] and "Umzug fertig" in r3[1] and p3.get("status") == "fertig"
+          and o3[0] == 1 and baeume.unterschiede(st_sich12, baeume.stand(heim, sich)) == [],
+          "F1.12: Weg von 1.0 (git pull, dann install.sh) unter KDE/Arch – ohne Terminal und mit «n» nur der Befehl, "
+          "Halt bei Schritt 3 (4); mit «j» paru -S alpe-shell (Attrappe), dann der Umzug zu Ende (fertig); danach steht kein "
+          "Umzug mehr an; Sicherungen (auch ~/.local/bin/alpe.vorher) unverändert",
+          "%s\n---\n%s\n---\n%s\nAufrufe: %s" % (r1[1][-500:], r2[1][-300:], r3[1][-600:], aufrufe12(a12)))
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # «alpe update» von 1.1 im Repository von 1.0 (Nr. 152 (11)): git pull (Attrappe), dann install.sh des neuen Stands,
+    # dann das Paket nach Rückfrage – unter Fedora «sudo dnf copr enable …» und «sudo dnf install …» über die Attrappen
+    # (die nichts installieren: der Umzug hält danach bei Schritt 3 an) –, dann der Umzug
+    heim, sich = baum("hyprland")
+    st_sich12 = baeume.stand(heim, sich)
+    w_lauf = os.path.join(tmp, "wurzel-lauf-fedora")
+    shutil.copytree(w_fedora, w_lauf)
+    a12 = stand12()
+    r = lauf12(heim, ALPE_BEFEHL + ["update"], w_lauf, antwort="j", desktop="Hyprland")
+    dnf = attr12["ALPE_DNF"]
+    check(r[0] == 4 and aufrufe12(a12) == ["git -C %s pull --ff-only" % REPO,
+                                           "sudo %s copr enable alpe-shell/alpe" % dnf, "sudo %s install alpe-shell" % dnf]
+          and "== git pull in %s" % REPO in r[1] and "== sudo dnf install alpe-shell" in r[1] and "wartet auf Paket" in r[1]
+          and juengstes(heim).get("schritte", {}).get("paket", {}).get("status") == "wartet"
+          and baeume.unterschiede(st_sich12, baeume.stand(heim, sich)) == [],
+          "F1.12: «alpe update» im Repository von 1.0 (Hyprland/Fedora, «j») – git pull über ALPE_GIT, dann install.sh, "
+          "dann sudo dnf copr enable und sudo dnf install über ALPE_SUDO/ALPE_DNF (Attrappen), dann der Umzug (ohne Paket "
+          "Halt bei Schritt 3); Sicherungen unverändert", r[1][-800:] + str(aufrufe12(a12)))
+    # mit dem Paket in der Wurzel: keine Frage, kein Paketbefehl, der Umzug läuft zu Ende. Die Wurzel liest der Umzug
+    # nur: bis hier liegt darin nur os-release.
+    check(sorted(os.path.relpath(os.path.join(d, n), w_lauf) for d, ds, fs in os.walk(w_lauf) for n in ds + fs)
+          == ["etc", "etc/os-release"], "F1.12: die Paketwurzel wird nur gelesen (danach nur etc/os-release darin)")
+    shutil.copytree(os.path.join(wurzel, "usr"), os.path.join(w_lauf, "usr"), dirs_exist_ok=True)
+    a12 = stand12()
+    r = lauf12(heim, ALPE_BEFEHL + ["update"], w_lauf, desktop="Hyprland")
+    check(r[0] == 0 and aufrufe12(a12) == ["git -C %s pull --ff-only" % REPO] and "[j/N]" not in r[1]
+          and "Umzug fertig" in r[1] and juengstes(heim).get("status") == "fertig"
+          and baeume.unterschiede(st_sich12, baeume.stand(heim, sich)) == [],
+          "F1.12: «alpe update» im Repository von 1.0 mit installiertem Paket – nur git pull, keine Frage, dann der Umzug zu "
+          "Ende", r[1][-600:] + str(aufrufe12(a12)))
+    # danach steht kein Umzug mehr an: «alpe update» im Repository nennt wie bisher den Entwicklungsmodus
+    a12 = stand12()
+    r = lauf12(heim, ALPE_BEFEHL + ["update"], w_lauf, desktop="Hyprland")
+    r_ohne = lauf12(heim, ALPE_BEFEHL + ["update", "--ohne-pull"], w_lauf, desktop="Hyprland")
+    check(r[0] == 1 and "nicht im Entwicklungsmodus" in r[1] and r_ohne[0] == 2 and "--ohne-pull" in r_ohne[1]
+          and aufrufe12(a12) == [],
+          "F1.12: nach dem Umzug – «alpe update» im Repository wie bisher (1, Entwicklungsmodus), «--ohne-pull» 2; kein "
+          "git pull, kein Paketbefehl", r[1][-300:] + r_ohne[1][-300:])
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # Fehler unterwegs: git pull scheitert → nichts weiter; paru scheitert → nichts weiter (kein Umzug angefangen)
+    heim, sich = baum("kde")
+    st_heim = baeume.stand(heim)
+    w_lauf = os.path.join(tmp, "wurzel-lauf-arch-2")
+    shutil.copytree(w_arch, w_lauf)
+    a12 = stand12()
+    r_git = lauf12(heim, ALPE_BEFEHL + ["update"], w_lauf, antwort="j", extra={"ATTRAPPE_GIT_RC": "1"})
+    a_git = aufrufe12(a12)
+    a12 = stand12()
+    r_paru = lauf12(heim, INSTALL, w_lauf, antwort="j", extra={"ATTRAPPE_PARU_RC": "1"})
+    check(r_git[0] == 1 and "git pull fehlgeschlagen – nichts weiter getan" in r_git[1]
+          and a_git == ["git -C %s pull --ff-only" % REPO]
+          and r_paru[0] == 1 and "Paket nicht installiert – nichts weiter getan" in r_paru[1]
+          and aufrufe12(a12) == ["paru -S alpe-shell"]
+          and baeume.unterschiede(st_heim, baeume.stand(heim)) == [],
+          "F1.12: git pull scheitert bzw. paru scheitert – Rückgabewert 1, nichts weiter getan, der Baum unverändert (kein "
+          "Umzug angefangen)", r_git[1][-300:] + r_paru[1][-300:])
+    shutil.rmtree(heim, ignore_errors=True)
+    check(not os.path.exists(fallen_protokoll),
+          "F1.12: keine Falle – Paketverwaltung, sudo und git nur über die Attrappen (kein Netz)",
+          open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
     for h in heime:

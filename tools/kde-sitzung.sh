@@ -97,6 +97,10 @@ ein)
     systemd_boot || { say "Plasma startet nicht über systemd (startkderc systemdBoot=false). Bitte zuerst einschalten:"
         say "   kwriteconfig6 --file startkderc --group General --key systemdBoot --delete"; exit 1; }
     ohne_umzug && { say "Die Einstellungen von Alpe 1.0 sind noch nicht übernommen – zuerst «alpe umzug». Nichts umgeschaltet."; exit 1; }
+    # F1.12 (Plan 7.1, 0.8 Nr. 152 (2)): ein Umzug, der ansteht, wird genannt, aber nicht aufgerufen
+    if umzug_grund="$(python3 "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/umzug.py" --offen 2>/dev/null)"; then
+        say "HINWEIS: $umzug_grund – «alpe umzug» (alpe kde ein ruft ihn nicht auf)."
+    fi
     sc mask plasma-plasmashell.service >/dev/null 2>&1 && say "plasmashell abgeschaltet (maskiert)"
     # Plan 6.2: «alpe kde ein» schaltet die Unit von 1.0 ab – nie zwei Shells (bis Umzug-Ende)
     # alpe-namen-ausnahme: umzug-ende – Unit von 1.0 abschalten

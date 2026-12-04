@@ -57,6 +57,10 @@ SPERR_MARKE := alpe-sperrpaket
 # Liegt unter PREFIX ein Sperrpaket ohne Marke, bricht «install» ab; ALT_SPERRPAKET=ueberschreiben ersetzt es (E4.7).
 # Nur von der Befehlszeile (E4.11, Auflage zu E4.7): eine liegengebliebene Umgebungsvariable löst das Ersetzen nie aus.
 ALT_SPERRPAKET_BEFEHL := $(if $(filter command line,$(origin ALT_SPERRPAKET)),$(ALT_SPERRPAKET))
+# F1.12 (Plan 0.8 Nr. 152 (14)): Liegt bei PREFIX im Home unter PREFIX/bin ein alpe, das nicht von «make install» stammt
+# (der Verweis von Alpe 1.0 ins Repository, eine eigene Datei), bricht «install» ab; ALT_ALPE=ueberschreiben (nur auf
+# der Befehlszeile, wie ALT_SPERRPAKET) ersetzt es. Von «make install» stammt nur der Verweis ../share/alpe/tools/alpe.
+ALT_ALPE_BEFEHL := $(if $(filter command line,$(origin ALT_ALPE)),$(ALT_ALPE))
 LOCKVIEW := shell/Modules/Lock/Alpe
 
 all: build
@@ -125,6 +129,20 @@ install: $(BUILD_ABS)/alpe-dienst $(SPERR)/$(SPERR_MARKE) $(KOMPL)/alpe-dienst.f
 			echo "Abbruch: unter $$ziel liegt ein Sperrpaket ohne die Marke von «make sperrpaket» (Kopie aus Alpe 1.0?)."; \
 			echo "Nichts installiert. Ersetzen mit: make install ALT_SPERRPAKET=ueberschreiben (auf der Befehlszeile)"; \
 			[ '$(origin ALT_SPERRPAKET)' = environment ] && echo "(ALT_SPERRPAKET aus der Umgebung gilt nicht)"; exit 1; \
+		fi; \
+	fi
+	@# F1.12 (Plan 0.8 Nr. 152 (14)): ebenso vor allem anderen – bin/alpe bei PREFIX im Home (siehe ALT_ALPE oben)
+	@ziel='$(DESTDIR)$(PREFIX)/bin/alpe'; \
+	case '$(PREFIX)/' in "$$HOME"/*) ;; *) ziel= ;; esac; \
+	if [ -n "$$HOME" ] && [ -n "$$ziel" ] && { [ -e "$$ziel" ] || [ -L "$$ziel" ]; } \
+		&& [ "$$(readlink "$$ziel" 2>/dev/null)" != ../share/alpe/tools/alpe ]; then \
+		if [ '$(ALT_ALPE_BEFEHL)' = ueberschreiben ]; then \
+			echo "$$ziel stammt nicht von «make install» und wird ersetzt (ALT_ALPE=ueberschreiben)"; \
+		else \
+			echo "Abbruch: $$ziel stammt nicht von «make install» ($$( [ -L "$$ziel" ] && echo "Verweis auf $$(readlink "$$ziel") – von Alpe 1.0?" || echo "eigene Datei"))."; \
+			echo "Nichts installiert. Zuerst «alpe umzug» (er nimmt den Verweis von 1.0 ins Archiv), oder ersetzen mit:"; \
+			echo "make install PREFIX=$(PREFIX) ALT_ALPE=ueberschreiben (auf der Befehlszeile)"; \
+			[ '$(origin ALT_ALPE)' = environment ] && echo "(ALT_ALPE aus der Umgebung gilt nicht)"; exit 1; \
 		fi; \
 	fi
 	install -Dm755 $(BUILD_ABS)/alpe-dienst $(DESTDIR)$(PREFIX)/bin/alpe-dienst

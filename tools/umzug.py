@@ -56,7 +56,10 @@ angehalten; 2 kein Terminal oder mit --zurueck/--nur-dateien/--jetzt verbunden; 
 hypr/dms/ (nichts geschrieben); 75 Sperre. «--nur-dateien»: 0, wenn
 ~/.config/alpe/settings.json danach da ist (auch «nichts zu tun»), und 0 ohne Kopie, wenn Schritt 4 schon fertig oder
 «nur Dateien» ist und settings.json seither fehlt (Meldung SCHON_ERFOLGT, Nr. 153 (8)); sonst 1; mit --check oder
---zurueck verbunden 2.
+--zurueck verbunden 2. «--offen» (F1.12, nur lesend): 0 und ein Satz, wenn ein voller Umzug ansteht, sonst 1; 3, wenn
+sich der Stand nicht lesen lässt (etwa ein unlesbares Protokoll).
+«--paket» (F1.12, nur lesend): 0, wenn alpe-shell da ist, sonst 1 und die Befehle zum Installieren, einer je Zeile.
+Beide mit etwas anderem verbunden: 2.
 """
 import argparse
 import fcntl
@@ -4884,6 +4887,24 @@ def probelauf():
     return 0
 
 
+def offen_grund():
+    """F1.12 (Plan 7.1; Nr. 152 (2), (11)), nur lesend: Steht ein voller Umzug an? Der Satz dazu für den Nutzer oder None.
+    Er steht an, wenn die jüngste Generation weder fertig noch zurückgenommen ist, oder wenn es keine bzw. nur eine
+    zurückgenommene gibt und Alpe 1.0 eingerichtet ist (wie «alpe umzug» es erkennt). install.sh, «alpe update» im
+    Repository von 1.0, «alpe einrichten», «alpe kde ein» und «alpe doctor» fragen hier nach."""
+    _ordner, protokoll = aktuelle_generation()
+    if protokoll is not None and protokoll.get("status") not in ("fertig", "zurueckgenommen"):
+        for nr, (name, titel, _probe, _aus, _zurueck) in enumerate(SCHRITTE, 1):
+            e = protokoll.get("schritte", {}).get(name, {})
+            if e.get("status") != "fertig":
+                return "Der Umzug von Alpe 1.0 auf 1.1 ist nicht abgeschlossen (Schritt %d – %s: %s)" % (
+                    nr, titel, status_text(e.get("status", "offen"), e.get("wartet_auf")))
+        return "Der Umzug von Alpe 1.0 auf 1.1 ist nicht abgeschlossen (alle Schritte erledigt, die Marke fehlt)"
+    if (protokoll is None or protokoll.get("status") == "zurueckgenommen") and befund()["erkannt"]:
+        return "Alpe 1.0 ist eingerichtet und noch nicht auf 1.1 umgezogen"
+    return None
+
+
 def generation_sicherstellen():
     """Unter der Sperre: Reste entfernen, die jüngste laufende Generation lesen oder eine neue anlegen (die erste
     direkt in umzug-1.1/, jede weitere erst vollständig im Aufbau-Ordner, dann umbenennen). Gibt (Ordner, Protokoll)."""
@@ -5140,7 +5161,29 @@ def main(argv=None):
     teile.add_argument("--zurueck", action="store_true", help="Rückweg")
     teile.add_argument("--nur-dateien", action="store_true", help="nur die Einstellungen (alpe start)")
     teile.add_argument("--jetzt", action="store_true", help="Units sofort umschalten (Terminal, Rückfrage)")
+    # F1.12: nur lesend, für install.sh und tools/alpe (Plan 7.1)
+    teile.add_argument("--offen", action="store_true", help="nur lesend: 0 und der Grund, wenn ein Umzug ansteht; sonst 1")
+    teile.add_argument("--paket", action="store_true",
+                       help="nur lesend: 0, wenn alpe-shell da ist; sonst 1 und die Befehle zum Installieren, je Zeile")
     args = teile.parse_args(argv)
+    if args.offen or args.paket:
+        if args.befehl or args.check or args.zurueck or args.nur_dateien or args.jetzt or (args.offen and args.paket):
+            print("alpe umzug: --offen und --paket lassen sich mit nichts verbinden – nichts geändert.")
+            return 2
+        if args.paket:
+            if paket_da():
+                return 0
+            print("\n".join(paket_befehle()))
+            return 1
+        try:
+            grund = offen_grund()
+        except Exception as fehler:               # etwa ein unlesbares Protokoll: nicht «nichts steht an» (1)
+            print("alpe umzug --offen: Stand nicht lesbar (%s: %s)" % (type(fehler).__name__, fehler))
+            return 3
+        if grund is None:
+            return 1
+        print(grund)
+        return 0
     if args.befehl == "aufraeumen":
         if args.zurueck or args.nur_dateien or args.jetzt:
             print("alpe umzug aufraeumen lässt sich nur mit --check verbinden – nichts geändert.")
