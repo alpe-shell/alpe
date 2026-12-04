@@ -4996,6 +4996,51 @@ def _schon_zurueck(ordner, protokoll):
     return None
 
 
+def rueckweg_liste(desktop):
+    """Was der Rückweg zurücksetzt, auch wenn es nach dem Umzug geändert wurde, und was er nicht zurücksetzt (Plan 7.7;
+    F1.11). Ausgegeben am Ende von «--zurueck» und von «--zurueck --check»; Zeilen nur für KDE bzw. Hyprland nur dort."""
+    kde, hypr = desktop == "kde", desktop == "hyprland"
+    alpe_k, alpe_s = zeige(os.path.join(KONF, "alpe")), zeige(os.path.join(STATE, "alpe"))
+    zeilen = ["Auch wenn seit dem Umzug geändert, zurückgesetzt:"]
+    if hypr:
+        zeilen.append("  Fensterregeln: wieder «DMS-RULE» mit den IDs von 1.0 in %s – seither geänderte und neue Regeln "
+                      "bleiben erhalten" % zeige(os.path.join(KONF, "hypr", "dms", "windowrules.lua")))
+    zeilen += [
+        "  Audio-Gerätenamen: 51-alpe-audio-aliases.conf heisst wieder 51-dms-audio-aliases.conf – seither vergebene "
+        "Namen bleiben",
+        "  Einträge mit dem Namen von Alpe 1.1 (KDE-Farbschema, qt5ct/qt6ct, Zed, Emacs, fcitx5) zeigen wieder auf die "
+        "Namen von 1.0",
+        "Nicht zurückgesetzt:",
+        "  seit dem Umzug geänderte Einstellungen und Session in %s und %s – 1.0 liest wieder %s und %s im Stand des "
+        "Umzugs" % (alpe_k, alpe_s, zeige(os.path.join(KONF, "dms")), zeige(os.path.join(STATE, "dms"))),
+        "  seit dem Umzug installierte oder geänderte Plugins unter %s" % zeige(os.path.join(KONF, "alpe", "plugins")),
+        "  Zwischenablage und Mitteilungsverlauf seit dem Umzug",
+        "  eigene matugen-Vorlagen mit «palette16» (1.0 kennt nur «dank16»)",
+        "  Sicherungen unter neuem Namen (*.alpe-backup, .alpe-backups/); die Sicherungen von 1.0 liegen unverändert daneben",
+        "  die Sicherungen des Umzugs: %s (Protokolle, Archive, weitere Generationen), die neuen Ordner unter %s, "
+        "*.vor-alpe-1.1, *.vor-umzug und %s" % (zeige(UMZUG), zeige(os.path.join(KONF, "alpe", "plugins.beiseite")),
+                                                zeige(os.path.join(STATE, "alpe", "layout.vorher.json"))),
+        "  seit dem Umzug geänderte Kopien (oben einzeln genannt)",
+        "  Zeiten: zurückgeschriebene und aus dem Archiv zurückgeholte Dateien sind neu angelegt; Ordner ausserhalb von "
+        "%s, %s, %s und %s behalten die Zeit des Umzugs" % (alpe_k, alpe_s, zeige(os.path.join(CACHE, "alpe")),
+                                                            zeige(os.path.join(DATEN, "alpe"))),
+        "  Dienste: Der Rückweg schaltet keine Unit um – wirksam nach dem nächsten Neustart des Rechners",
+    ]
+    if hypr:
+        zeilen.append("  seit dem Umzug unter %s angelegte Kürzel und Anzeigeprofile; seither geänderte Kopien dort "
+                      "(oben genannt)" % zeige(os.path.join(KONF, "hypr", "alpe")))
+    if kde:
+        zeilen += [
+            "  Kürzel: Die Tasten von 1.0 greifen erst nach dem nächsten Neustart (kglobalaccel liest sie beim Start); "
+            "seither vergebene andere Tasten der Aktionen alpe-* bleiben",
+            "  was das Sperrpaket beim Einrichten selbst tat: ein zur Seite gelegtes fremdes Shell-Paket unter %s, die "
+            "Marke lockstil-1.4.3" % zeige(os.path.join(DATEN, "alpe", "alte-shells")),
+        ]
+    zeilen.append("  die Verbindung «Alpe Hotspot», falls seit dem Umzug angelegt, und gekündigte CUPS-Abonnements von 1.0 "
+                  "(1.0 abonniert beim Start neu)")
+    return zeilen
+
+
 def zuruecknehmen(nur_zeigen):
     ordner, protokoll = aktuelle_generation()
     rc = _schon_zurueck(ordner, protokoll)
@@ -5013,6 +5058,7 @@ def zuruecknehmen(nur_zeigen):
             print("«alpe umzug aufraeumen»: würde zurückgenommen (zuerst)")
         for nr, (name, titel, *_r) in reversed(offen):
             print("Schritt %d – %s: würde zurückgenommen" % (nr, titel))
+        print("\n".join(rueckweg_liste(_system({"protokoll": protokoll}))))
         return 0
     if verweise:                                  # nie durch einen Ordner-Verweis schreiben (Nr. 153 (5), K1 zu 0.2)
         print("Rückweg angehalten, nichts geschrieben: " + "\n    ".join(verweis_meldung(v) for v in verweise))
@@ -5073,6 +5119,7 @@ def zuruecknehmen(nur_zeigen):
         protokoll["zurueckgenommen"] = time.strftime("%Y-%m-%dT%H:%M:%S")
         schreibe_protokoll(ordner, protokoll)
         print("Rückweg fertig. Ein neuer «alpe umzug» legt eine weitere Generation an; diese bleibt liegen.")
+        print("\n".join(rueckweg_liste(_system(ctx))))
         return 0
     finally:
         os.close(sperre)

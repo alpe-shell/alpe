@@ -5321,6 +5321,255 @@ try:
         shutil.rmtree(heim, ignore_errors=True)
     check(stellen10b >= 40, "F1.10b: Abbruchstellen in «aufraeumen» und seinem Rückweg erzwungen: %d" % stellen10b)
 
+    # ==== F1.11: ganzer Rückweg (Auftrag 1.3; Plan 7.2 «Rückweg», 7.5, 7.7, 7.10; Nr. 57, 58, 152 (12), 153 (9)) ==========
+    import shlex
+    import tarfile
+
+    # Gleiche Liste wie «alpe restore» (Plan 7.10 F1.11): jeder Eintrag von RESTORE_SKIP und RESTORE_SKIP_NAMEN in
+    # tools/alpe gilt auch der Schutzliste des Umzugs als Sicherung, samt allem darunter – aus_archiv und die Rückwege der
+    # Schritte prüfen sie. Ausnahmen mit Grund:
+    RESTORE_AUSNAHMEN = {
+        ".config/systemd/user/alpe.service.d/entwicklung.conf":
+            "Drop-in des Entwicklungsmodus von 1.1, keine Sicherung: restore lässt ihn aus, damit ein altes Archiv den "
+            "Entwicklungsmodus nicht einschaltet; der Umzug liest und schreibt ihn nie (Schritt «Dienste» kennt nur die "
+            "Drop-ins von dms.service und kde.conf)",
+    }
+    alpe_text = open(os.path.join(REPO, "tools", "alpe"), encoding="utf-8").read()
+
+    def bash_wert(name):
+        m = re.search(r"^%s=(\S+)$" % name, alpe_text, re.M)
+        return shlex.split(m.group(1))[0] if m else None
+
+    def bash_liste(name):
+        m = re.search(r"^%s=\((.*?)\)" % name, alpe_text, re.M | re.S)
+        werte = shlex.split(m.group(1)) if m else []
+        return [bash_wert(w[1:]) if w.startswith("$") else w for w in werte]
+    skip_pfade, skip_namen = bash_liste("RESTORE_SKIP"), bash_liste("RESTORE_SKIP_NAMEN")
+    ungeschuetzt = [p for p in skip_pfade if not (werkzeug.ist_geschuetzt(p) and werkzeug.ist_geschuetzt(p + "/innen/datei"))]
+    beispiele = [".config/irgendwo/" + n.replace("*", "beispiel") for n in skip_namen]
+    ungeschuetzt += [b for b in beispiele if not (werkzeug.ist_geschuetzt(b) and werkzeug.ist_geschuetzt(b + "/innen"))]
+    check(len(skip_pfade) >= 4 and len(skip_namen) >= 9 and None not in skip_pfade + skip_namen
+          and sorted(ungeschuetzt) == sorted(RESTORE_AUSNAHMEN),
+          "F1.11: jeder Eintrag der Liste von «alpe restore» (%d Pfade, %d Namen aus tools/alpe) ist auch für den Umzug eine "
+          "Sicherung, ausser %s (Grund im Test)" % (len(skip_pfade), len(skip_namen), ", ".join(sorted(RESTORE_AUSNAHMEN))),
+          str(skip_pfade) + str(skip_namen) + " ungeschützt: " + str(ungeschuetzt))
+
+    # Erlaubte Abweichungen des Stands nach Hin- und Rückweg vom Stand davor (Zeilen von baeume.unterschiede). Jede Regel:
+    # (Grund, Muster, Bedingung(Treffer, Stand davor, Stand danach, Namen im Archiv)). Alles andere ist ein Fehler.
+    ALPE_BAEUME = (".config/alpe", ".local/state/alpe", ".cache/alpe", ".local/share/alpe")
+
+    def in_alpe_baum(p):
+        return any(p == w or p.startswith(w + "/") for w in ALPE_BAEUME)
+    ERLAUBT_RUECKWEG = (
+        ("umzug-1.1/: Protokoll, Archiv und Generationen des Umzugs bleiben als Sicherung (Plan 7.7; Nr. 57, 152 (12)); "
+         "die Notiz des Nutzers darin bleibt unberührt",
+         r"neu: \.config/alpe/umzug-1\.1(/(?!notiz-des-nutzers\.txt$).+)?|geändert \(Änderungszeit\): \.config/alpe/umzug-1\.1",
+         lambda m, st0, st1, ar: True),
+        ("~/.config/alpe ändert seine Zeit, wenn der Umzug umzug-1.1/ darin neu anlegt (der Ordner bleibt, Plan 7.7)",
+         r"geändert \(Änderungszeit\): \.config/alpe",
+         lambda m, st0, st1, ar: ".config/alpe/umzug-1.1" not in st0),
+        ("*.vor-alpe-1.1: die Fassung vor dem Umschreiben einer Datei, die es vorher gab, bleibt (Plan 7.7)",
+         r"neu: (.+)\.vor-alpe-1\.1",
+         lambda m, st0, st1, ar: m.group(1) in st0 and st0[m.group(1)][0] != "fehlt"),
+        ("plugins.beiseite/<Zeit>/: die neue Sicherung der eigenen Plugin-Kopien bleibt, die Kopien kommen zurück (Plan 7.7, "
+         "F1.3b); der Ordner ändert dafür seine Zeit; der Unterordner von 1.0 bleibt unberührt",
+         r"neu: \.config/alpe/plugins\.beiseite/(?!20261021-091500(/|$))[^/]+(/.+)?|"
+         r"geändert \(Änderungszeit\): \.config/alpe/plugins\.beiseite",
+         lambda m, st0, st1, ar: True),
+        ("layout.vorher.json: die Layout-Sicherung, die Schritt 4 einmal kopiert, bleibt (Nr. 149 (4), Plan 7.7)",
+         r"neu: \.local/state/alpe/layout\.vorher\.json",
+         lambda m, st0, st1, ar: True),
+        ("eigene Plugin-Kopien aus der neuen plugins.beiseite/<Zeit>/ zurückkopiert: neuer Inode, Inhalt, Rechte und Zeit "
+         "wie vorher (Plan 7.7, F1.3b)",
+         r"geändert \(Inode\): \.config/alpe/plugins/(.+)",
+         lambda m, st0, st1, ar: any(k.startswith(".config/alpe/plugins.beiseite/") and k.endswith("/" + m.group(1))
+                                     and k not in st0 for k in st1)),
+        # namentlich aus dem Archiv zurückgespielt – neuer Inode, Inhalt bzw. Ziel, Rechte und Zeit wie vorher (Plan 7.7);
+        # je Schritt genau seine Einträge, damit ein Rückweg, der das Archiv als Ganzes entpackt, auffällt (Auftrag 1.3)
+        ("Schritt 10 «Aufräumen»: ~/.local/bin/alpe und dev.duxlabs.shell.desktop aus dem Archiv zurück (neuer Inode)",
+         r"geändert \(Inode\): (\.local/bin/alpe|\.local/share/applications/dev\.duxlabs\.shell\.desktop)",
+         lambda m, st0, st1, ar: m.group(1) in ar),
+        ("Schritt «Dienste»: Drop-ins von dms.service und der wants-Verweis aus dem Archiv zurück (neue Inodes, Plan 7.7)",
+         r"geändert \(Inode\): (\.config/systemd/user/dms\.service\.d(/[^/]+)?|"
+         r"\.config/systemd/user/[^/]+\.target\.wants/dms\.service)",
+         lambda m, st0, st1, ar: m.group(1) in ar),
+        ("Schritt 5 «Sperre» (KDE): die Nutzerkopie org.alpe.desktop aus dem Archiv zurück (neue Inodes, Plan 7.7)",
+         r"geändert \(Inode\): (\.local/share/plasma/shells/org\.alpe\.desktop(/.+)?)",
+         lambda m, st0, st1, ar: m.group(1) in ar),
+        ("Schritt «Hyprland»: hypr/alpe.conf aus dem Archiv zurück (neuer Inode, Plan 7.7)",
+         r"geändert \(Inode\): (\.config/hypr/alpe\.conf)",
+         lambda m, st0, st1, ar: m.group(1) in ar),
+        ("im Rückweg zurückgeschrieben (Inhalt und Rechte wie vorher, neuer Inode, neue Zeit); die Fassung des Umzugs davor "
+         "liegt als *.vor-alpe-1.1 daneben (Plan 7.7)",
+         r"geändert \(Inode, Änderungszeit\): (.+)",
+         lambda m, st0, st1, ar: m.group(1) + ".vor-alpe-1.1" in st1 and m.group(1) + ".vor-alpe-1.1" not in st0),
+        ("Ordnerzeiten ausserhalb der Bäume …/alpe bleiben auf dem Stand des Rückwegs (Nr. 153 (9))",
+         r"geändert \(Änderungszeit\): (.+)",
+         lambda m, st0, st1, ar: st0[m.group(1)][0] == "ordner" and not in_alpe_baum(m.group(1))),
+    )
+
+    def archiv_namen(heim, gen=""):
+        with tarfile.open(os.path.join(heim, ".config/alpe/umzug-1.1", gen, "sicherung.tar.gz"), "r:gz") as tar:
+            return {m.name.rstrip("/") for m in tar.getmembers()}
+
+    def abweichungen(st0, st1, ar, regeln):
+        """(nicht erlaubte Zeilen, {Grund: Zahl der Treffer})."""
+        offen, treffer = [], {}
+        for u in baeume.unterschiede(st0, st1):
+            for grund, muster, bedingung in regeln:
+                m = re.fullmatch(muster, u)
+                if m and bedingung(m, st0, st1, ar):
+                    treffer[grund] = treffer.get(grund, 0) + 1
+                    break
+            else:
+                offen.append(u)
+        return offen, treffer
+
+    def rueckweg_folge(text):
+        """Die Nummern der Zeilen «Schritt N – …: zurückgenommen» in der Reihenfolge der Ausgabe."""
+        return [int(n) for n in re.findall(r"^Schritt (\d+) – .*: zurückgenommen$", text, re.M)]
+
+    def inhalt(st):
+        """Art, Inhalt und Rechte ohne die Sicherungen des Umzugs (umzug-1.1/, plugins.beiseite/<Zeit>/ ausser dem von 1.0)."""
+        return {k: (v[0], v[1], v[4]) for k, v in st.items()
+                if not (k == ".config/alpe/umzug-1.1" or k.startswith(".config/alpe/umzug-1.1/")
+                        or (k.startswith(".config/alpe/plugins.beiseite/")
+                            and not k.startswith(".config/alpe/plugins.beiseite/20261021-091500")))}
+    # robust für Gegenproben gegen Stände ohne die Liste
+    liste_kde = getattr(werkzeug, "rueckweg_liste", lambda d: ["(rueckweg_liste fehlt)"])("kde")
+    liste_hypr = getattr(werkzeug, "rueckweg_liste", lambda d: ["(rueckweg_liste fehlt)"])("hyprland")
+    alle_regeln_getroffen = {}
+    for art, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
+        liste = liste_kde if art == "kde" else liste_hypr
+        for mit_umzug_ordner in (False, True):
+            heim, sich = baum(art, mit_umzug_ordner=mit_umzug_ordner)
+            st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+            hin = lauf(heim, desktop)
+            st1 = baeume.stand(heim)
+            ar = archiv_namen(heim)
+            aufrufe_vorher = open(attrappen_protokoll, encoding="utf-8").read()
+            zc = lauf(heim, desktop, "--zurueck", "--check")
+            zr = lauf(heim, desktop, "--zurueck")
+            aufrufe = open(attrappen_protokoll, encoding="utf-8").read()[len(aufrufe_vorher):].splitlines()
+            st2 = baeume.stand(heim)
+            offen, treffer = abweichungen(st0, st2, ar, ERLAUBT_RUECKWEG)
+            for g, z in treffer.items():
+                alle_regeln_getroffen[g] = alle_regeln_getroffen.get(g, 0) + z
+            folge = rueckweg_folge(zr.stdout)
+            check(hin.returncode == 0 and zc.returncode == 0 and zr.returncode == 0 and offen == []
+                  and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == []
+                  and folge == list(range(len(werkzeug.SCHRITTE), 0, -1))
+                  and zr.stdout.rstrip("\n").endswith("\n".join(liste)) and zc.stdout.rstrip("\n").endswith("\n".join(liste))
+                  and not any(a.startswith("systemctl") for a in aufrufe),
+                  "F1.11 (%s, %s umzug-1.1/): ganzer Hin- und Rückweg – Stand danach wie davor bis auf die erlaubten "
+                  "Abweichungen mit Grund; Sicherungen bytegleich; Protokoll rückwärts (Schritt %d bis 1); --zurueck und "
+                  "--check enden mit der Liste, was zurückgesetzt wird und was nicht; keine Unit umgeschaltet"
+                  % (art, "mit" if mit_umzug_ordner else "ohne", len(werkzeug.SCHRITTE)),
+                  "nicht erlaubt: %s\nFolge: %s\nAufrufe: %s\n%s" % (offen, folge, aufrufe, zr.stdout[-1500:]))
+            # Danach ein zweiter Hinweg als zweite Generation: die erste bleibt unverändert, der Stand gleicht dem nach dem
+            # ersten Hinweg (Inhalt, Art, Rechte; ohne die Sicherungen des Umzugs)
+            st_gen1 = baeume.stand(heim, [".config/alpe/umzug-1.1/protokoll.json", ".config/alpe/umzug-1.1/sicherung.tar.gz"])
+            zweit = lauf(heim, desktop)
+            gens = gen_ordner(heim)
+            st3 = baeume.stand(heim)
+            ungleich = baeume.unterschiede({k: v + (0, 0) for k, v in inhalt(st1).items()},
+                                           {k: v + (0, 0) for k, v in inhalt(st3).items()})
+            check(zweit.returncode == 0 and len(gens) == 1 and protokoll(heim, gens[0])["status"] == "fertig"
+                  and protokoll(heim)["status"] == "zurueckgenommen"
+                  and baeume.unterschiede(st_gen1, baeume.stand(heim, [".config/alpe/umzug-1.1/protokoll.json",
+                                                                       ".config/alpe/umzug-1.1/sicherung.tar.gz"])) == []
+                  and ungleich == [] and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+                  "F1.11 (%s, %s umzug-1.1/): zweiter Hinweg nach dem Rückweg ist eine zweite Generation, die erste bleibt "
+                  "unverändert; Inhalt wie nach dem ersten Hinweg; Sicherungen bytegleich"
+                  % (art, "mit" if mit_umzug_ordner else "ohne"), zweit.stdout[-800:] + str(gens) + str(ungleich))
+            shutil.rmtree(heim, ignore_errors=True)
+    check(sorted(alle_regeln_getroffen) == sorted(g for g, _m, _b in ERLAUBT_RUECKWEG),
+          "F1.11: jede erlaubte Abweichung kommt in den Läufen vor (keine tote Regel)",
+          sorted(set(g for g, _m, _b in ERLAUBT_RUECKWEG) - set(alle_regeln_getroffen)))
+    check("Nicht zurückgesetzt:" in liste_kde and not any("Plan" in z or "Nr." in z for z in liste_kde + liste_hypr)
+          and any("DMS-RULE" in z for z in liste_hypr) and not any("DMS-RULE" in z for z in liste_kde)
+          and any("kglobalaccel" in z for z in liste_kde) and not any("kglobalaccel" in z for z in liste_hypr),
+          "F1.11: die Liste nennt je System das Zutreffende, ohne Verweise auf den Plan", liste_kde + liste_hypr)
+
+    # Ganzer Weg mit «aufraeumen»: Hinweg, Neustart, «alpe umzug aufraeumen» (j), dann der Rückweg – dieselben Regeln und
+    # dazu genau die Einträge, die «aufraeumen» entfernt (nur in diesem Lauf erlaubt)
+    ERLAUBT_AUFRAEUMEN = (
+        ("«aufraeumen»: Quellen von 1.0, der Bau und hypr/dms/ aus dem Archiv zurück (neue Inodes, Plan 7.7, F1.10b)",
+         r"geändert \(Inode\): (\.(config|cache|local/state)/dms(/.+)?|\.local/lib/alpe(/.+)?|\.local/bin/dms|"
+         r"\.config/hypr/dms/[^/]+)",
+         lambda m, st0, st1, ar: m.group(1) in ar),
+    )
+    for art, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
+        heim, sich = baum(art, mit_umzug_ordner=False)
+        st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+        hin = lauf(heim, desktop)
+        ar = archiv_namen(heim)
+        au = lauf_pty(heim, "j", "aufraeumen", desktop=desktop)
+        zr = lauf(heim, desktop, "--zurueck")
+        offen, treffer = abweichungen(st0, baeume.stand(heim), ar, ERLAUBT_RUECKWEG + ERLAUBT_AUFRAEUMEN)
+        check(hin.returncode == 0 and au[0] == 0 and "Aufgeräumt" in au[1] and zr.returncode == 0
+              and "«alpe umzug aufraeumen»: zurückgenommen" in zr.stdout and offen == []
+              and treffer.get(ERLAUBT_AUFRAEUMEN[0][0], 0) >= 20
+              and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == []
+              and rueckweg_folge(zr.stdout) == list(range(len(werkzeug.SCHRITTE), 0, -1)),
+              "F1.11 (%s): ganzer Weg mit «aufraeumen» – der Rückweg nimmt es zuerst zurück, danach die Schritte rückwärts; "
+              "Stand wie davor bis auf die erlaubten Abweichungen; Sicherungen bytegleich" % art,
+              "nicht erlaubt: %s\n%s\n%s" % (offen, au[1][-600:], zr.stdout[-1200:]))
+        shutil.rmtree(heim, ignore_errors=True)
+
+    # Was nach dem Umzug geändert wurde, bleibt (Auftrag 1.3, Plan 7.7): Einstellungen in ~/.config/alpe, ein neues Plugin,
+    # unter Hyprland eine geänderte und eine neue Fensterregel (zurück als DMS-RULE mit den IDs von 1.0) und eine geänderte
+    # Kopie in hypr/alpe/. Jede Abweichung über ERLAUBT_RUECKWEG hinaus steht mit Grund in NACH_DEM_UMZUG.
+    for art, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
+        heim, sich = baum(art, mit_umzug_ordner=False)
+        st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+        hin = lauf(heim, desktop)
+        ar = archiv_namen(heim)
+        with open(os.path.join(heim, ".config/alpe/settings.json"), "a", encoding="utf-8") as handle:
+            handle.write("\n")
+        einstellungen = lies(heim, ".config/alpe/settings.json")
+        baeume.datei(heim, ".config/alpe/plugins/nachUmzug/plugin.json", '{"id": "nachUmzug"}\n')
+        NACH_DEM_UMZUG = [
+            ("Einstellungen nach dem Umzug in ~/.config/alpe geändert – bleiben (Plan 7.7)",
+             r"neu: \.config/alpe/settings\.json"),
+            ("Plugin nach dem Umzug installiert – bleibt, sein Ordner ändert die Zeit von plugins/ (Plan 7.7)",
+             r"neu: \.config/alpe/plugins/nachUmzug(/plugin\.json)?|geändert \(Änderungszeit\): \.config/alpe/plugins"),
+        ]
+        if art == "hyprland":
+            wr = lies(heim, ".config/hypr/alpe/windowrules.lua")
+            wr = wr.replace('match = { class = "rechner" }, float = true', 'match = { class = "rechner" }, float = false') + \
+                '\n-- ALPE-RULE: id=alpe_rule_2, name=Neu\nhl.window_rule({ match = { class = "neu" }, float = true })\n'
+            baeume.datei(heim, ".config/hypr/alpe/windowrules.lua", wr)
+            kopie = lies(heim, ".config/hypr/alpe/layout.lua") + "-- nach dem Umzug geändert (Test)\n"
+            baeume.datei(heim, ".config/hypr/alpe/layout.lua", kopie)
+            NACH_DEM_UMZUG += [
+                ("Regeln nach dem Umzug geändert und angelegt – im aktuellen Stand zurück nach hypr/dms/ (Inhalt anders als "
+                 "vorher, Nr. 58)", r"geändert \(Inhalt, Inode, Änderungszeit\): \.config/hypr/dms/windowrules\.lua"),
+                ("geänderte Kopien in hypr/alpe/ (Regeln, layout.lua) bleiben samt ihrem Ordner (Plan 7.7)",
+                 r"neu: \.config/hypr/alpe(/windowrules\.lua|/layout\.lua)?"),
+            ]
+        zr = lauf(heim, desktop, "--zurueck")
+        regeln = ERLAUBT_RUECKWEG + tuple((g, m, lambda *_a: True) for g, m in NACH_DEM_UMZUG)
+        offen, treffer = abweichungen(st0, baeume.stand(heim), ar, regeln)
+        ok_regeln = True
+        if art == "hyprland":
+            dms_wr = lies(heim, ".config/hypr/dms/windowrules.lua")
+            ok_regeln = ("-- DMS-RULE: id=dms_rule_1, name=Rechner" in dms_wr and 'class = "rechner" }, float = false' in dms_wr
+                         and "-- DMS-RULE: id=dms_rule_2, name=Neu" in dms_wr and "id=dms-floating-windows" in dms_wr
+                         and "ALPE-RULE" not in dms_wr and "alpe_rule" not in dms_wr
+                         and lies(heim, ".config/hypr/alpe/windowrules.lua") == wr
+                         and lies(heim, ".config/hypr/alpe/layout.lua") == kopie)
+        check(hin.returncode == 0 and zr.returncode == 0 and offen == []
+              and all(g in treffer for g, _m in NACH_DEM_UMZUG)
+              and lies(heim, ".config/alpe/settings.json") == einstellungen
+              and os.path.isfile(os.path.join(heim, ".config/alpe/plugins/nachUmzug/plugin.json")) and ok_regeln
+              and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+              "F1.11 (%s): was nach dem Umzug geändert wurde, bleibt (Einstellungen, neues Plugin%s); jede weitere "
+              "Abweichung mit Grund; Sicherungen bytegleich"
+              % (art, ", Regeln als DMS-RULE mit den IDs von 1.0, geänderte Kopien in hypr/alpe/" if art == "hyprland" else ""),
+              "nicht erlaubt: %s\nTreffer: %s\n%s" % (offen, sorted(treffer), zr.stdout[-1500:]))
+        shutil.rmtree(heim, ignore_errors=True)
+
     # Seit F1.5 ruft Schritt 5 unter KDE «lockscreen.sh install» mit Attrappen für kreadconfig6, kwriteconfig6 (nur
     # plasmashellrc, kscreenlockerrc) und den Greeter; jede andere Attrappe (systemctl, busctl, qdbus6, Pakete …) bleibt
     # unberührt
