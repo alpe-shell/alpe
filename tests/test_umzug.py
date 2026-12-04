@@ -5807,6 +5807,55 @@ try:
           "F1.12: git pull scheitert bzw. paru scheitert – Rückgabewert 1, nichts weiter getan, der Baum unverändert (kein "
           "Umzug angefangen)", r_git[1][-300:] + r_paru[1][-300:])
     shutil.rmtree(heim, ignore_errors=True)
+
+    # CD1 zu F1.12: bootstrap.sh von 1.0 ruft install.sh mit ALPE_NO_RESTART=1 und stellt danach den Start auf den
+    # Shell-Code im Repository um (Drop-in alpe.conf, Hyprland-Zeile, Neustart von dms.service). Steht ein Umzug an, endet
+    # install.sh dort mit 1 und nur dem Hinweis – bootstrap.sh bricht («set -e») ab, bevor es etwas schreibt. Das Paket liegt
+    # in der Wurzel (sonst hielte schon ein Umzug bei Schritt 3). qs nur als Attrappe (bootstrap.sh fragt es mit «command
+    # -v» ab). Der eigene Bau von 1.0 (~/.local/bin/dms → ~/.local/lib/alpe/alpe) meldet wie der echte seine Fassung – im
+    # Testbaum liegt dort sonst kein lauffähiges Programm, und bootstrap.sh bräche schon an «dms version» ab
+    # («set -euo pipefail»), bevor es install.sh erreicht.
+    werkzeug = os.path.join(tmp, "werkzeug-f112")
+    os.makedirs(werkzeug)
+    with open(os.path.join(werkzeug, "qs"), "w", encoding="utf-8") as handle:
+        handle.write('#!/bin/sh\necho "qs $*" >>"%s"\nexit 1\n' % attr12_protokoll)
+    os.chmod(os.path.join(werkzeug, "qs"), 0o755)
+    heim, sich = baum("kde")
+    baeume.datei(heim, ".local/lib/alpe/alpe", "#!/bin/sh\necho 'alpe v1.0 (Attrappe des eigenen Baus)'\n", 0o755)
+    st_heim = baeume.stand(heim)
+    a12 = stand12()
+    r_boot = lauf12(heim, ["bash", os.path.join(REPO, "bootstrap.sh")], wurzel,
+                    extra={"PATH": os.pathsep.join([fallen, werkzeug, "/usr/bin", "/bin"])})
+    check(r_boot[0] == 1 and "bootstrap.sh richtet Alpe 1.1 nicht ein" in r_boot[1] and "== Start der Shell" not in r_boot[1]
+          and "nichts geändert" in r_boot[1] and stand12() == a12
+          and baeume.unterschiede(st_heim, baeume.stand(heim)) == []
+          and not os.path.lexists(os.path.join(heim, ".config/alpe/umzug-1.1/protokoll.json")),
+          "F1.12 (CD1): bootstrap.sh von 1.0 mit anstehendem Umzug – install.sh endet mit 1 und dem Hinweis, bootstrap.sh "
+          "bricht vor «Start der Shell» ab: kein Umzug, kein Drop-in, kein Programm aufgerufen (auch kein systemctl), Baum "
+          "samt Zeiten unverändert", r_boot[1][-900:] + "\nAufrufe: " + stand12()[len(a12):])
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # CD2 zu F1.12: ein unlesbarer Stand (kaputtes Protokoll) – «--offen» endet mit 3 und nennt den Grund; install.sh endet
+    # mit 1 («nichts geändert»); «alpe update» im Repository warnt, löst keinen Umzug aus, ruft weder git noch einen
+    # Paketbefehl auf und nimmt den bisherigen Weg (1, Entwicklungsmodus)
+    heim, sich = baum("kde")
+    baeume.datei(heim, ".config/alpe/umzug-1.1/protokoll.json", "{kaputt\n")
+    st_heim = baeume.stand(heim)
+    a12 = stand12()
+    o_kaputt = lauf12(heim, UMZUG12 + ["--offen"], w_arch)
+    i_kaputt = lauf12(heim, INSTALL, w_arch, antwort="j")
+    u_kaputt = lauf12(heim, ALPE_BEFEHL + ["update"], w_arch, antwort="j")
+    check(o_kaputt[0] == 3 and o_kaputt[1].startswith("alpe umzug --offen: Stand nicht lesbar (JSONDecodeError")
+          and i_kaputt[0] == 1 and "endete mit 3 – nichts geändert" in i_kaputt[1] and "[j/N]" not in i_kaputt[1]
+          and u_kaputt[0] == 1 and "Stand des Umzugs nicht lesbar («alpe umzug --offen» endete mit 3" in u_kaputt[1]
+          and "kein Umzug ausgelöst" in u_kaputt[1] and "nicht im Entwicklungsmodus" in u_kaputt[1]
+          and "[j/N]" not in u_kaputt[1] and stand12() == a12
+          and baeume.unterschiede(st_heim, baeume.stand(heim)) == [],
+          "F1.12 (CD2): unlesbares Protokoll – «alpe umzug --offen» 3 mit Grund, install.sh 1 («nichts geändert»), «alpe "
+          "update» warnt und nimmt den bisherigen Weg (1); kein git, kein Paketbefehl, keine Rückfrage, Baum samt Zeiten "
+          "unverändert", "%s\n---\n%s\n---\n%s\nAufrufe: %s" % (o_kaputt, i_kaputt[1][-400:], u_kaputt[1][-500:],
+                                                            stand12()[len(a12):]))
+    shutil.rmtree(heim, ignore_errors=True)
     check(not os.path.exists(fallen_protokoll),
           "F1.12: keine Falle – Paketverwaltung, sudo und git nur über die Attrappen (kein Netz)",
           open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")

@@ -4,6 +4,8 @@
 # Skript bleibt nur als Übergang und schreibt selbst nichts:
 #   - Steht ein Umzug an (Alpe 1.0 eingerichtet oder ein Umzug nicht abgeschlossen; «alpe umzug --offen»), übernimmt
 #     «alpe update» aus diesem Repository: das Paket nach Rückfrage, dann «alpe umzug» (Plan 0.8 Nr. 152 (2), (11)).
+#   - Aufgerufen aus bootstrap.sh (ALPE_NO_RESTART) bei anstehendem Umzug: nur der Hinweis, Rückgabewert 1 – bootstrap.sh
+#     bricht dann ab, bevor es den Start umstellt.
 #   - Sonst nur der Hinweis auf das Paket und «alpe einrichten».
 #
 #   bash ~/alpe/install.sh            wie oben
@@ -26,6 +28,13 @@ rc=$?
 case "$rc" in
     0)
         say "$grund."
+        if [ -n "${ALPE_NO_RESTART:-}" ]; then
+            # CD1 zu F1.12: ALPE_NO_RESTART setzt nur bootstrap.sh von 1.0 – es stellt danach den Start auf den
+            # Shell-Code im Repository um (Drop-in, Hyprland-Zeile, Neustart von dms.service) und drehte damit Teile des
+            # Umzugs zurück. Darum hier kein Umzug und kein Probelauf; bootstrap.sh bricht wegen «set -e» vor jedem Schreiben ab.
+            say "bootstrap.sh richtet Alpe 1.1 nicht ein. Zuerst umziehen: alpe update (oder bash $HERE/install.sh) – nichts geändert."
+            exit 1
+        fi
         if [ "${1:-}" = --check ]; then
             exec python3 "$HERE/tools/umzug.py" --check
         fi
