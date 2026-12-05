@@ -1,0 +1,192 @@
+# Echte Tests nach F1 (Umzug 1.0 → 1.1)
+
+Plan 0.8 Nr. 155 (3): jede Aussage aus F1, die nur gefolgert oder nur mit Attrappen geprüft ist, mit dem Rechner, an
+dem sie zu messen ist, und dem Handgriff dafür. Geordnet nach Rechner (KDE-VM, PC, Mac) und darin nach der Reihenfolge
+der Handgriffe; eine Aussage, die an mehreren Rechnern zu messen ist, steht bei jedem. Übernommen aus dem lokalen
+Bericht des Nachtlaufs vom 06.12.2026 («Für die echten Tests»), ergänzt um die Entscheide in Nr. 155. In Klammern die
+Herkunft (Stück, Nummer in 0.8, Auflage).
+
+Vor jedem echten Umzug: Snapshot bzw. `alpe backup`; zuerst immer `alpe umzug --check`. Befehle für fish: ein Befehl
+pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befehl ab), Rückgabewert mit `echo $status`.
+
+## KDE-VM (CachyOS mit KDE, Snapshot «frisch» bzw. mit 1.0)
+
+**Vor dem Umzug**
+
+1. Erkennung einer echten Einrichtung von 1.0 (F1.1, F1.2). `alpe umzug --check` lesen – Schritt 1: erkannte Orte,
+   Basisordner-Verweise, Git-Bäume `~/alpe` und `~/dux-shell`.
+2. Pakete von 1.0 aus `/var/lib/pacman/local/<name>-<Fassung>/desc` (F1.10a; im Test nachgebaut). `alpe umzug --check`
+   mit `pacman -Qq dux-shell dux-gop` vergleichen; «Nächste Handgriffe» nennt dieselben Pakete mit `pacman -Rs --print`
+   (Durchsicht des Maintainers, Nr. 155).
+3. Drop-ins von 1.0 (F1.13a c, Nr. 155): `ls ~/.config/systemd/user/dms.service.d/`, jede Datei mit `cat` ansehen; dann im
+   Abschnitt «Dienste» von `alpe umzug --check` je Drop-in genau eine Zeile – «Startbefehl von 1.0, entfällt …» nur bei
+   einem Drop-in mit `ExecStart`, sonst «Eintrag von 1.0 (install.sh), entfällt»; eigene, von Hand geänderte Zeilen
+   einzeln.
+4. Mitteilung der Shell nach Nr. 154 (7) B4 (Nr. 155 (6): Text über `I18n.tr`, deutsch übersetzt): einer Aktion von 1.0
+   eine Taste geben, die in der VM schon eine andere Aktion hält (so wird sie beim ersten Start nicht gesetzt). Nach dem
+   Umzug und Neustart (Punkt 13) die Mitteilung lesen – einmal, auf Deutsch – und dem Pfad «Systemeinstellungen →
+   Tastatur → Kurzbefehle» folgen.
+5. `bootstrap.sh` nach `git pull` (H/CD1, Nr. 155 (2)): `ls -la ~/.config/systemd/user/dms.service.d/` und
+   `systemctl --user status dms.service` festhalten, `bash ~/alpe/bootstrap.sh`, `echo $status` – erwartet 1, der
+   Hinweis, nichts geändert; danach dieselben zwei Befehle vergleichen.
+
+**Paket und Umzug**
+
+6. Paketerkennung über die echte Paketwurzel (F1.2b). Vor und nach `paru -S alpe-shell` je `alpe umzug --check`,
+   Schritt 3.
+7. Der Weg über `alpe update` von 1.0 (F1.12): `~/alpe` von 1.0 auf diesen Stand bringen, `alpe update` (von 1.0), bei
+   der Frage nach dem Paket «j», sudo-Passwort; bis «Umzug fertig». Dabei die Dauer messen (`time`) und
+   `ls -l ~/.config/alpe/umzug-1.1/` (F1.2: Grösse des Archivs).
+8. Reihenfolge der Ausgabe mit echten `kwriteconfig6`/`busctl` (F1.13a): steht etwas von stderr über einer Schrittzeile?
+   Beim Umzug `alpe umzug 2>&1 | less` lesen (bzw. die Ausgabe aus Punkt 7).
+9. Probe des Sperrbildschirms mit `kscreenlocker_greet --testing` und `lockscreen.sh install` (F1.5): Ausgabe von
+   Schritt 5 lesen.
+
+**Nach dem Umzug, vor dem Neustart**
+
+10. «Bis dahin greifen die Tastenkürzel von Alpe 1.0 nicht» (Nächste Handgriffe 1, TA7 zum Halt vom 06.12.): ohne
+    `--jetzt`, ohne Neustart die Tasten von 1.0 drücken – erwartet keine Wirkung und keine Fehlermeldung von KWin
+    (`journalctl --user -b` nach «kwin» durchsehen).
+11. Die geladene `ExecStart`-Zeile von 1.0 (Befund 1 zu F1.10a): `systemctl --user show -p ExecStart -p NeedDaemonReload
+    dms.service`, dann `systemctl --user restart dms.service` und das Journal ansehen – startet die alte Zeile noch (der
+    Bau liegt bis `aufraeumen`)?
+12. `aufraeumen` vor dem Neustart (B3 (b), Nr. 155 (10)): `alpe umzug aufraeumen`, `echo $status` – erwartet Ablehnung,
+    1. Nur mit einer eigenen Kopie der VM: die Prüfung umgehen, `systemctl --user restart dms.service`, Journal ansehen.
+    Dazu: in 1.0 Einstellungen ändern (Leiste, Zwischenablage, Mitteilungen) – für Punkt 17.
+13. `alpe umzug --jetzt` aus einem Terminal, das der Starter von 1.0 geöffnet hat (F1.7): läuft danach `alpe.service`,
+    endet das Terminal? (Nur in einem eigenen Durchgang; sonst den Rechner neu starten.)
+
+**Nach dem Neustart**
+
+14. Erster Start als `alpe.service` (Nr. 150 (4)): `journalctl --user -u alpe.service -b` – das Sicherheitsnetz
+    `alpe umzug --nur-dateien` läuft ohne Terminal und innerhalb der Zeitgrenze (30 s bzw. `TimeoutStartSec`).
+15. Tasten (F1.6): Systemeinstellungen → Kurzbefehle, die Aktionen «Alpe: …» ansehen, die Tasten von 1.0 ausprobieren;
+    die Mitteilung aus Punkt 4.
+16. Sperre (F1.5): Meta+L, ansehen; `ls ~/.local/share/alpe/design/` (Standbild neben dem Video).
+17. `alpe doctor` (F1.13b): vor dem Neustart hiess es «nach dem Neustart des Rechners», jetzt «jetzt». Dann
+    `alpe umzug aufraeumen --check` lesen – welche Einträge bleiben als «seit dem Sichern geändert» (T5 zu F1.10b)?
+18. `systemd-run`-Wege unter KWin (Nr. 150 (9)): `alpe kde aus --jetzt`, `alpe kde plasma-jetzt` je einmal (in einem
+    eigenen Durchgang), danach `systemctl --user status alpe.service plasma-plasmashell.service`.
+
+**Aufräumen**
+
+19. `alpe umzug aufraeumen` (F1.10b): «j», die Shell bedienen, `alpe restart`, Journal von `alpe.service` – läuft 1.1 ohne
+    `~/.local/lib/alpe/alpe` und `~/.config/dms`? `alpe doctor` erinnert danach nicht mehr.
+20. Danach `alpe entfernen --alles --check` lesen; `alpe entfernen` nur in einem eigenen Durchgang (Nr. 150 (9)).
+
+**Rückweg**
+
+21. Rückweg der Tasten bei laufendem kglobalaccel (Nr. 154 (6), (7) B3): `alpe umzug --zurueck`, ohne Neustart
+    `kglobalshortcutsrc` lesen, dann neu starten und wieder lesen – überschreibt kglobalaccel die zurückgesetzten
+    `alpe-*`- und `dms-*`-Einträge?
+22. Ganzer Rückweg (F1.11): `alpe umzug --zurueck --check` lesen, `--zurueck`, Neustart, `systemctl --user status
+    dms.service`, Leiste und Kürzel von 1.0 ausprobieren; die Liste am Ende mit dem Befund vergleichen. `alpe doctor` nennt
+    danach «umgezogen und zurückgenommen» (Nr. 155 (1)).
+23. Erneuter Umzug nach dem Rückweg (Nr. 155 (1)): in `~/alpe` `alpe update` an einem Terminal – erwartet die Frage
+    «Erneut auf Alpe 1.1 umziehen?»; mit «N» nichts geändert, `echo $status` 1.
+
+## PC (CachyOS, KWin, Alpe 1.0 in Gebrauch)
+
+**Vor dem Umzug**
+
+1. Erkennung (F1.1, F1.2): `alpe umzug --check` lesen (Schritt 1).
+2. `IgnorePkg` in der echten `/etc/pacman.conf` (F1.10a): `grep IgnorePkg /etc/pacman.conf`, dann in `alpe umzug
+   --check` die Zeile in Schritt 10.
+3. Pakete von 1.0 (F1.10a): `alpe umzug --check` mit `pacman -Qq dux-shell dux-gop` vergleichen.
+4. Drop-ins von 1.0 (F1.13a c, Nr. 155): wie KDE-VM Punkt 3; dazu der fremde Drop-in `kwin.conf` mit der Variable mit
+   `_QT6` (Nr. 152) – er wird nur genannt.
+5. Ein echter `makepkg`-Lauf mit `check()` des PKGBUILD (Plan 10): `makepkg -f` im Paketordner (ohne `-i`), Ausgabe von
+   `check()` lesen.
+
+**Umzug, nach dem Umzug ohne Neustart**
+
+6. Dauer und Grösse (F1.2): `time alpe umzug` bis Schritt 3, `ls -l ~/.config/alpe/umzug-1.1/`.
+7. 1.0 läuft weiter, obwohl der Bau bis `aufraeumen` liegt (F1.10a, gefolgert): Umzug ohne `--jetzt`, die Shell von 1.0
+   bedienen (Starter, Sperre) bis zum Neustart.
+8. `palette16` unter der laufenden 1.0 (Nr. 155 (9), gemessen statt gefolgert): in 1.0 einen Farbwechsel auslösen, dann
+   das Journal von `dms.service` und die Ausgaben einer Vorlage aus `config.toml` bzw. `matugen/dms/configs` ansehen –
+   bricht matugen an `{{palette16.…}}` den ganzen Lauf ab oder nur die eine Vorlage?
+9. Zwischen `git pull` und fertigem Umzug (F1.12, gefolgert): bei «N» am Paketprompt bleibt `~/.local/bin/alpe` das Skript
+   von 1.1, während 1.0 läuft; in 1.0 die Sperr-Gestaltung öffnen und anwenden (ruft `~/alpe/tools/hyprlock2qml.py`).
+
+**Nach dem Neustart**
+
+10. `which alpe` → `/usr/bin/alpe` (F1.10a).
+11. Einstellungen, Session, Zwischenablage (F1.3): Leiste, Wetter, Sport und Zwischenablage ansehen;
+    `ls ~/.config/alpe/plugins.beiseite/`.
+12. WirePlumber (F1.4): `wpctl status` – stehen die eigenen Gerätenamen da?
+13. Einbindungen (F1.9): in Alpe einen Farbwechsel auslösen, kitty, eine GTK-Anwendung und Discord neu öffnen und die
+    Farben vergleichen.
+14. Der fremde Drop-in `kwin.conf` (Nr. 152): `systemctl --user show -p Environment alpe.service` – fehlt die Variable mit
+    `_QT6`, und stört es?
+15. Anmeldeklang (F1.13b, Nr. 116): abmelden, anmelden, hören; Einstellungen → Sounds ansehen («Systemklänge» an,
+    Systemthema mit `desktop-login`).
+
+**Aufräumen**
+
+16. `time alpe umzug aufraeumen --check` mit einem echten, grossen `~/.cache/dms/clipboard` (F1.10b): Dauer und Länge der
+    Liste.
+17. Danach die Pakete von 1.0 nach «Nächste Handgriffe»: zuerst `pacman -Rs --print dux-shell dux-gop`, dann selbst
+    `sudo pacman -Rns …`.
+
+## Mac (Fedora Asahi Remix, Hyprland)
+
+**Vor dem Umzug**
+
+1. Erkennung (F1.1, F1.2): `alpe umzug --check` lesen – Verweise unter `~/.config/hypr`, Startzeile von 1.0,
+   `.dms-backups`.
+2. Verweise aus Dotfiles (F1.8a): `ls -la ~/.config/hypr ~/.config/environment.d`, dann `alpe umzug --check` – Verweise
+   auf `~/.config/hypr`, `hypr/dms`, `hyprland.lua` oder `environment.d` werden genannt, der Schritt wartet.
+3. Sicherungen `*.vor-phase-a` und `*.vor-d7` (Nr. 148 (5)): je Ordner `find ~/.config/dms.vor-d7 -type f -exec sha256sum
+   {} +` und `ls -laR --time-style=full-iso ~/.config/dms.vor-d7` festhalten (ebenso jeder `*.vor-phase-a`); nach Umzug,
+   `aufraeumen` und Rückweg vergleichen.
+4. Startzeile ohne systemd-Start (Nr. 154 (8)): `grep -n "dms run" ~/.config/hypr/hyprland.lua` (und ebenso
+   `hyprland.conf`, falls es sie gibt); nach dem Umzug dieselben Dateien nach `alpe start` durchsuchen.
+5. COPR-Dateien (F1.10a, gefolgert): `ls /etc/yum.repos.d`, `dnf repolist`, dann `alpe umzug --check` und den genannten
+   Befehl `dnf repoquery --repo=…` ausführen.
+6. `bootstrap.sh` nach `git pull` (H/CD1, Nr. 155 (2)): wie KDE-VM Punkt 5.
+7. Neubau in mock mit `%doc … docs/plugins-anpassen.md` (Nr. 154 (3)): nach `packaging/fedora/LIESMICH.md`, dann
+   `rpmlint -r packaging/fedora/alpe-shell.rpmlintrc` über Spec, SRPM und RPM; erwartet 0 Fehler.
+
+**Paket und Umzug**
+
+8. Paketerkennung (F1.2b): vor und nach `sudo dnf install alpe-shell` je `alpe umzug --check`, Schritt 3.
+9. `alpe update` von 1.0 (F1.12): gibt es `dnf copr enable` (dnf5-Plugin), erreichen die Rückfragen von `dnf` das
+   Terminal? In `~/alpe` von 1.0 `alpe update`, «j».
+10. Neuladen von Hyprland während des Umzugs (F1.8a/b): `hyprctl configerrors` während und nach Schritt 7; `hypr/alpe/`
+    muss da sein, wenn `hyprland.lua` neu geladen wird.
+11. Dauer und Grösse (F1.2): `ls -l ~/.config/alpe/umzug-1.1/`.
+
+**Nach dem Umzug, vor dem Neustart**
+
+12. `palette16` unter der laufenden 1.0 (Nr. 155 (9)): wie PC Punkt 8.
+13. `alpe umzug --jetzt` aus einem Terminal, das der Starter von 1.0 geöffnet hat (F1.7) – nur in einem eigenen
+    Durchgang.
+
+**Nach dem Neustart**
+
+14. Erster Start (Nr. 150 (4)): `journalctl --user -u alpe.service -b`.
+15. Fensterregeln mit `ALPE-RULE`, Dock bei Verschieben per Taste (`alpe:geometry`, P1 zu F1.8b): eine Fensterregel und
+    das Dock ausprobieren.
+16. Einbindungen (F1.9): Farbwechsel, kitty, eine GTK-Anwendung und Ghostty neu öffnen.
+17. Standbild ohne `ffmpeg` (F1.5, Nr. 106): `command -v ffmpeg`, sperren, ansehen.
+18. Sperre der Shell (Plan 10, Zeile F1): Breite des Passwortfelds (2560 × 1664) und Streifen im Sperrbild beurteilen;
+    Bild an den Bericht.
+19. `alpe doctor` (F1.13b): Erinnerung an `aufraeumen` («jetzt»).
+20. `maclock.sh undo` nach dem Umzug (F1.13b): `bash /usr/share/alpe/tools/maclock.sh undo` – nennt es den Rückweg des
+    Umzugs, und spielt es nichts von 1.0 zurück? Die umgeschriebenen Dateien mit ihren `*.vor-alpe-1.1` vergleichen
+    (`diff`).
+21. `alpe entfernen --alles --check` nennt die älteste `hyprland.lua` vor Alpe (F1.13b, Nr. 152 (10)).
+
+**Aufräumen**
+
+22. Restverweise (F1.10b): `alpe umzug aufraeumen --check` gegen die echte `hyprland.lua` mit Modulen (`require`, `dofile`,
+    `package.path`); nach dem Aufräumen `hyprctl reload` und `hyprctl configerrors`.
+23. `alpe umzug aufraeumen` (F1.10b): «j», die Shell bedienen, `alpe restart`, Journal ansehen.
+24. Pakete von 1.0 (F1.10a, Nr. 155): `dnf remove --assumeno dms dms-cli dgop`, auch wenn eines fehlt – Rückgabewert und
+    Meldung; dann selbst `sudo dnf remove …`.
+
+**Rückweg**
+
+25. Ganzer Rückweg (F1.11): wie KDE-VM Punkt 22 (unter Hyprland), danach die Sicherungen aus Punkt 3 vergleichen.
+26. Erneuter Umzug nach dem Rückweg (Nr. 155 (1)): wie KDE-VM Punkt 23.
