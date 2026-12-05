@@ -62,7 +62,8 @@ for t in tests/test_*.py; do
     case "$t" in
         tests/test_get.py|tests/test_bootstrap*.py)
             # F2 (Plan 6.4): bricht ab, wenn HOME nicht unter einem Temp-Ordner liegt – eigenes HOME und alle
-            # XDG-Ordner in einem Temp-Ordner, ohne Session-Bus und Display (wie bei den Teilen des Umzugs)
+            # XDG-Ordner in einem Temp-Ordner, ohne Session-Bus und Display; anders als die Teile des Umzugs ohne
+            # eigenes TMPDIR (läuft nicht nebenher; die Selbstprobe zählt nur Ordner mit dem Präfix alpe-test-get-)
             o="$(mktemp -d)"
             mkdir -p "$o/.config" "$o/.local/share" "$o/.local/state" "$o/.cache" "$o/run"
             chmod 700 "$o/run"

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Alpe: get.sh im Temp-HOME (F2, Plan 6.4, Aufteilung von F2; Stück F2.0: Testgerüst und Anbindung).
 
-    bash tools/test.sh                      (eigenes Temp-HOME)
-    env HOME="$(mktemp -d)" python3 tests/test_get.py
+    bash tools/test.sh                      (eigenes Temp-HOME samt XDG-Ordnern)
+    h="$(mktemp -d)"; env HOME="$h" XDG_CONFIG_HOME="$h/.config" XDG_DATA_HOME="$h/.local/share" \
+        XDG_STATE_HOME="$h/.local/state" XDG_CACHE_HOME="$h/.cache" XDG_RUNTIME_DIR="$h/run" python3 tests/test_get.py
 
 Nie gegen das laufende System: Als Erstes prüft der Test sein eigenes HOME (Abbruch mit 2, wenn es nicht unter einem
 Temp-Ordner liegt oder das echte Home ist). get.sh liest unter einer Temp-Wurzel (ALPE_GET_WURZEL, mit dem Testhaken
@@ -175,6 +176,81 @@ try:
           and baeume.unterschiede(st0, baeume.stand(heim)) == [] and not os.path.exists(fallen_protokoll),
           "F2.0: am (Pseudo-)Terminal über ALPE_TTY – Antwort «n» auf die erste Frage, nichts aufgerufen, nichts "
           "geändert, Rückgabewert 1", aus[-800:])
+
+    # --- Prüfung zu F2.0, K4: ein HOME ausserhalb des Temp-Ordners (/var/empty) – Abbruch mit 2, nichts aufgerufen --
+    a0 = stand_attrappen()
+    env_fremd = baeume.umgebung(heim, "KDE", pfad_vorne=[fallen], extra=dict(
+        attrappen, ALPE_GET_WURZEL=w_arch, ALPE_GET_NUR_TEMP="1", TMPDIR=baeume.TEMP,
+        ALPE_TTY=os.path.join(tmp, "kein-terminal")))
+    env_fremd.update({"HOME": "/var/empty", "XDG_CONFIG_HOME": "/var/empty/.config"})
+    p = subprocess.run(["bash", GET, "--check"], capture_output=True, text=True, timeout=60, env=env_fremd,
+                       stdin=subprocess.DEVNULL, cwd=tmp)
+    check(p.returncode == 2 and p.stdout.startswith("ABBRUCH: /var/empty") and aufrufe(a0) == []
+          and not os.path.exists(fallen_protokoll),
+          "K4 zu F2.0: mit ALPE_GET_NUR_TEMP und HOME=/var/empty bricht get.sh mit 2 ab, ruft nichts", p.stdout + p.stderr)
+
+    # --- K3: eine Wurzel mit Werkzeugen – erkannt als vorhanden (Dateien unter usr/bin, h5py als Ordner, Pakete in der
+    # Datenbank, auch über %PROVIDES% wie «pacman -Q» (K1), os-release nur unter usr/lib) -------------------------------
+    w_voll = os.path.join(tmp, "wurzel-arch-voll")
+    baeume.datei(w_voll, "usr/lib/os-release", 'NAME="CachyOS Linux"\nPRETTY_NAME="CachyOS Linux (usr/lib)"\nID=cachyos\n'
+                                               'ID_LIKE=arch\n')
+    for prog in ("git", "python3", "curl", "dms", "qs", "paru", "ffmpeg", "kitty", "fastfetch"):
+        baeume.datei(w_voll, "usr/bin/" + prog, "#!/bin/sh\nexit 0\n", 0o755)
+    os.makedirs(os.path.join(w_voll, "usr/lib/python3.12/site-packages/h5py"))
+    baeume.datei(w_voll, "var/lib/pacman/local/kwin-effects-better-blur-dx-1.0-1/desc",
+                 "%NAME%\nkwin-effects-better-blur-dx\n\n%VERSION%\n1.0-1\n")
+    baeume.datei(w_voll, "var/lib/pacman/local/kwin-effect-rounded-corners-git-0.11.0-1/desc",
+                 "%NAME%\nkwin-effect-rounded-corners-git\n\n%PROVIDES%\nkwin-effect-rounded-corners=0.11.0\n\n"
+                 "%CONFLICTS%\nkwin-effect-rounded-corners\n")
+    heim = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(heim)
+    a0 = stand_attrappen()
+    rc, aus = lauf(heim, "KDE", w_voll, "--check")
+    check(rc == 0 and "CachyOS Linux (usr/lib)" in aus and "git, python3, curl vorhanden" in aus and "DMS vorhanden" in aus
+          and "KWin-Effekte vorhanden" in aus and "empfohlen:" not in aus and "Zum Design gehören:" not in aus
+          and aufrufe(a0) == [] and not os.path.exists(fallen_protokoll),
+          "K3/K1 zu F2.0: Wurzel mit Werkzeugen – os-release aus usr/lib, Programme, h5py und die KWin-Effekte (einer nur "
+          "über %PROVIDES%) als vorhanden erkannt, keine Paketzeile, kein Aufruf", aus[-1500:])
+    # nur yay, ein Paket mit ähnlichem Namen ohne %PROVIDES% zählt nicht
+    w_yay = os.path.join(tmp, "wurzel-arch-yay")
+    shutil.copytree(w_voll, w_yay, symlinks=True)
+    os.remove(os.path.join(w_yay, "usr/bin/paru"))
+    baeume.datei(w_yay, "usr/bin/yay", "#!/bin/sh\nexit 0\n", 0o755)
+    shutil.rmtree(os.path.join(w_yay, "var/lib/pacman/local"))
+    baeume.datei(w_yay, "var/lib/pacman/local/kwin-effect-rounded-corners-extra-1-1/desc",
+                 "%NAME%\nkwin-effect-rounded-corners-extra\n\n%VERSION%\n1-1\n")
+    rc, aus = lauf(heim, "KDE", w_yay, "--check")
+    check(rc == 0 and "wird mit yay gebaut" in aus
+          and "würde: %s -S --needed kwin-effects-better-blur-dx kwin-effect-rounded-corners" % attrappen["ALPE_YAY"] in aus,
+          "K3/K1 zu F2.0: nur yay – die Effekte über $ALPE_YAY; ein Paket mit ähnlichem Namen ohne %PROVIDES% zählt nicht",
+          aus[-1200:])
+
+    # --- K2: ohne --check und ohne Terminal – genau diese Aufrufe über die Attrappen (die Vorgaben der Fragen gelten,
+    # wie bisher; F2.1 ändert das), keine Falle, geändert nur das Temp-HOME --------------------------------------------
+    sudo, pacman, dnf, rpm, git = (attrappen[v] for v in ("ALPE_SUDO", "ALPE_PACMAN", "ALPE_DNF", "ALPE_RPM", "ALPE_GIT"))
+    for art, desktop, w, extra, soll in (
+            ("arch", "KDE", w_arch, {}, [
+                "sudo %s -S --needed git python3 curl" % pacman,
+                "sudo %s -S --needed dux-shell matugen qt6-multimedia wtype" % pacman,
+                "sudo %s -S --needed python-h5py ffmpeg" % pacman,
+                "sudo %s -S --needed kitty fastfetch" % pacman,
+                "git clone --quiet --depth 1 https://github.com/alpe-shell/alpe.git {heim}/alpe"]),
+            ("fedora", "Hyprland", w_fedora, {"ATTRAPPE_RPM_RC": "1"}, [
+                "rpm -q git", "rpm -q python3", "rpm -q curl",
+                "sudo %s install -y git python3 curl" % dnf,
+                "rpm -q git", "rpm -q python3", "rpm -q curl"])):
+        heim = baeume.neues_heim(PRAEFIX + "heim-")
+        heime.append(heim)
+        a0 = stand_attrappen()
+        rc, aus = lauf(heim, desktop, w, extra=extra)
+        ist = aufrufe(a0)
+        soll = [s.replace("{heim}", heim) for s in soll]
+        check(ist[:len(soll)] == soll and (art == "fedora" or ist == soll)
+              and not os.path.exists(fallen_protokoll),
+              "K2 zu F2.0 (%s, %s): ohne --check und ohne Terminal genau diese Aufrufe über die Attrappen (%s), keine "
+              "Falle" % (art, desktop, "Pakete, git clone" if art == "arch" else "rpm -q, sudo dnf install; der "
+                                                                                     "DMS-Installer braucht ein Terminal"),
+              "rc %s\n%s\n%s" % (rc, "\n".join(ist), aus[-800:]))
 
     check(not os.path.exists(fallen_protokoll), "test_get.py: keine Falle",
           open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")

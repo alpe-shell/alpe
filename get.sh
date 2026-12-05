@@ -37,12 +37,21 @@ PARU="${ALPE_PARU:-paru}"
 YAY="${ALPE_YAY:-yay}"
 CURL="${ALPE_CURL:-curl}"
 if [ "${ALPE_GET_NUR_TEMP:-}" = 1 ]; then
-    temp_wurzel="$(cd "${TMPDIR:-/tmp}" 2>/dev/null && pwd -P)"
-    for pruef in "$HOME" "$WURZEL"; do
-        echt_pfad="$(cd "$pruef" 2>/dev/null && pwd -P)"
+    # HOME, die Wurzel, der Ordner der Einstellungen und das Ziel des Klons unter dem Temp-Ordner, nie im echten Home
+    # (Prüfung zu F2.0); Pfade aufgelöst, auch wenn es sie noch nicht gibt
+    temp_wurzel="$(realpath -m -- "${TMPDIR:-/tmp}" 2>/dev/null || true)"
+    echtes_heim="$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6 || true)"
+    [ -n "$echtes_heim" ] && echtes_heim="$(realpath -m -- "$echtes_heim" 2>/dev/null || true)"
+    for pruef in "${HOME:-}" "$WURZEL" "$CONFIG" "$DIR"; do
+        echt_pfad="$(realpath -m -- "${pruef:-/}" 2>/dev/null || true)"
         case "$echt_pfad/" in
             "$temp_wurzel"/?*) ;;
-            *) printf 'ABBRUCH: %s liegt nicht unter %s (ALPE_GET_NUR_TEMP)\n' "$pruef" "$temp_wurzel"; exit 2 ;;
+            *) printf 'ABBRUCH: %s liegt nicht unter %s (ALPE_GET_NUR_TEMP)\n' "${pruef:-(leer)}" "$temp_wurzel"; exit 2 ;;
+        esac
+        case "$echt_pfad/" in
+            "$echtes_heim"/*)
+                [ -n "$echtes_heim" ] && [ "$echtes_heim" != / ] \
+                    && { printf 'ABBRUCH: %s liegt im echten Home (ALPE_GET_NUR_TEMP)\n' "$pruef"; exit 2; } ;;
         esac
     done
 fi
@@ -146,7 +155,12 @@ installed_pkg() {   # in der Paketdatenbank (Arch: var/lib/pacman/local unter de
             for d in "$W"/var/lib/pacman/local/"$1"-*/desc; do
                 [ -f "$d" ] && [ "$(sed -n '/^%NAME%$/{n;p;q}' "$d")" = "$1" ] && return 0
             done
-            return 1 ;;
+            # wie «pacman -Q NAME»: auch ein Paket, das den Namen über %PROVIDES% liefert (NAME oder NAME=Fassung),
+            # etwa kwin-effect-rounded-corners-git (K1 der Prüfung zu F2.0) – ein Lauf von awk über alle Einträge
+            [ -d "$W/var/lib/pacman/local" ] || return 1
+            awk -v n="$1" '/^%PROVIDES%$/ { p = 1; next } /^%/ { p = 0 }
+                p && ($0 == n || index($0, n "=") == 1) { f = 1; exit } END { exit !f }' \
+                "$W"/var/lib/pacman/local/*/desc 2>/dev/null ;;
         fedora) "$RPM" -q "$1" >/dev/null 2>&1 ;;
         *) return 1 ;;
     esac
