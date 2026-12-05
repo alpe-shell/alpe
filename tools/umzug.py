@@ -1600,6 +1600,8 @@ def _dateien(ctx, nur):
         # Nr. 154 (3): einmal je Lauf, nicht je Plugin – im vollen Umzug steht sie in «Nächste Handgriffe» (F1.13 b), hier
         # nur bei «--nur-dateien», das keine Handgriffe hat
         print("    " + anleitung_zeile())
+    elif meldungen:
+        ANLEITUNG_OFFEN["offen"] = True       # CE1 zu F1.13a: endet der Lauf ohne Handgriffe, kommt sie am Ende
     # F1.4; seit Nr. 154 (2) auch «--nur-dateien», dort nur im Fall «nur alt» (erweitert Nr. 152 (8))
     wireplumber_aus(ctx, eintrag, nur)
     # Nr. 153 (9): Änderungszeiten der vermerkten Ordner innerhalb der Bäume …/alpe am Ende von Schritt 4 – der Rückweg
@@ -5129,6 +5131,19 @@ def umziehen(handgriffe=True):
         os.close(sperre)
 
 
+# CE1 zu F1.13a: Hat Schritt 4 in diesem Prozess Plugin-Meldungen ausgegeben («Anleitung unten»), steht die Anleitung
+# einmal am Ende – in «Nächste Handgriffe» oder, endet der Lauf ohne sie (Halt, Fehler, wartet, «--jetzt» mit rc ≠ 0),
+# über anleitung_nachtragen (Nr. 154 (3): einmal je Lauf)
+ANLEITUNG_OFFEN = {"offen": False}
+
+
+def anleitung_nachtragen(rc):
+    if ANLEITUNG_OFFEN["offen"]:
+        ANLEITUNG_OFFEN["offen"] = False
+        print(anleitung_zeile())
+    return rc
+
+
 def naechste_handgriffe(system, umgeschaltet=False):
     """F1.13 b) (Auftrag vom 06.12.2026, 1.5): der Schluss eines fertigen Umzugs, nummeriert – Neustart oder «--jetzt»
     (unter KDE mit dem Satz zu den Tasten von 1.0), fremde Plugins mit der Anleitung, wann «aufraeumen» dran ist, der
@@ -5147,6 +5162,7 @@ def naechste_handgriffe(system, umgeschaltet=False):
     if fremde:
         punkte.append("Fremde Plugins anpassen, sonst laden sie unter 1.1 nicht: %s. %s"
                       % (", ".join(sorted(fremde)), anleitung_zeile()))
+        ANLEITUNG_OFFEN["offen"] = False
     punkte.append("Wenn Alpe 1.1 läuft%s: zuerst «alpe umzug aufraeumen --check» (die Liste), dann «alpe umzug "
                   "aufraeumen» – entfernt den Bau und die umgezogenen Dateien von 1.0."
                   % ("" if umgeschaltet else " (nach dem Neustart)"))
@@ -5190,8 +5206,13 @@ def rueckweg_liste(desktop):
         zeilen.append("  Hyprland-Zeilen in hyprland.lua/hyprland.conf, den eingebundenen Dateien, hypridle.conf, "
                       "hyprlock.conf und environment.d (die Fassung vor dem Umzug liegt als *.vor-alpe-1.1 daneben)")
     if kde:
-        zeilen.append("  Befehle in eigenen Kürzeln (%s) und WindowClasses in kwinrc"
-                      % zeige(os.path.join(DATEN, "applications", "net.local.*.desktop")))
+        zeilen += [
+            "  Befehle in eigenen Kürzeln (%s) und WindowClasses in kwinrc"
+            % zeige(os.path.join(DATEN, "applications", "net.local.*.desktop")),
+            # CE3 zu F1.13a: Nr. 154 (7) B3, bis zum Entscheid (b)
+            "  Tasten, die Alpe 1.1 beim ersten Start für die Aktionen alpe-* gesetzt hat: zurück auf den Stand davor, "
+            "solange der Eintrag noch diese Tasten trägt (sonst bleibt er)",
+        ]
     zeilen += [
         "  Einbindungen von GTK, Terminals (kitty, Alacritty, foot, Ghostty, WezTerm), Discord-Programmen, Zed, Emacs, "
         "fcitx5 und eigenen matugen-Vorlagen",
@@ -5205,7 +5226,7 @@ def rueckweg_liste(desktop):
     ]
     if kde:
         zeilen.append("  Kürzel: Die Tasten von 1.0 greifen erst nach dem nächsten Neustart (kglobalaccel liest sie beim "
-                      "Start); seither vergebene andere Tasten der Aktionen alpe-* bleiben")
+                      "Start)")
     zeilen += [
         "Nicht zurückgesetzt:",
         "  seit dem Umzug geänderte Einstellungen und Session in %s und %s – 1.0 liest wieder %s und %s im Stand des "
@@ -5221,15 +5242,16 @@ def rueckweg_liste(desktop):
         "  Zeiten: zurückgeschriebene und aus dem Archiv zurückgeholte Dateien sind neu angelegt; Ordner ausserhalb von "
         "%s, %s, %s und %s behalten die Zeit des Umzugs" % (alpe_k, alpe_s, zeige(os.path.join(CACHE, "alpe")),
                                                             zeige(os.path.join(DATEN, "alpe"))),
-        # CC3 zu F1.11 (Plan 7.7, «Dienste»)
-        "  Dienste: eine seit dem Umzug geänderte %s und ein schon vor dem Umzug vorhandener Verweis auf alpe.service"
-        % zeige(KDE_CONF),
+        # CC3 zu F1.11 (Plan 7.7, «Dienste»); kde.conf nur unter KDE (CE3 zu F1.13a)
+        "  Dienste: %sein schon vor dem Umzug vorhandener Verweis auf alpe.service"
+        % ("eine seit dem Umzug geänderte %s und " % zeige(KDE_CONF) if kde else ""),
     ]
     if hypr:
         zeilen.append("  seit dem Umzug unter %s angelegte Kürzel und Anzeigeprofile; seither geänderte Kopien dort "
                       "(oben genannt)" % zeige(os.path.join(KONF, "hypr", "alpe")))
     if kde:
         zeilen += [
+            "  seit dem Umzug vergebene andere Tasten der Aktionen alpe-*",            # CE3 zu F1.13a
             "  was das Sperrpaket beim Einrichten selbst tat: ein zur Seite gelegtes fremdes Shell-Paket unter %s, die "
             "Marke lockstil-1.4.3" % zeige(os.path.join(DATEN, "alpe", "alte-shells")),
         ]
@@ -5384,16 +5406,16 @@ def main(argv=None):
             return 2
         rc = umziehen(handgriffe=False)
         if rc != 0:
-            return rc
+            return anleitung_nachtragen(rc)
         _ordner, protokoll = aktuelle_generation()
         if (protokoll or {}).get("schritte", {}).get("dienste", {}).get("status") != "fertig":
             print("alpe umzug --jetzt: Schritt «Dienste» ist nicht fertig – nichts umgeschaltet.")
-            return 1
+            return anleitung_nachtragen(1)
         rc = umschalten_jetzt()
         if rc == 0:                               # F1.13 b): auch nach «--jetzt» (umgeschaltet oder «N»)
             print("\n".join(naechste_handgriffe(_system({"protokoll": protokoll}),
                                                 umgeschaltet=bool(aktuelle_generation()[1].get("umgeschaltet")))))
-        return rc
+        return anleitung_nachtragen(rc)
     if args.nur_dateien:
         if args.check or args.zurueck:
             print("alpe umzug: --nur-dateien lässt sich nicht mit --check oder --zurueck verbinden – nichts geändert.")
@@ -5403,7 +5425,7 @@ def main(argv=None):
         return zuruecknehmen(args.check)
     if args.check:
         return probelauf()
-    return umziehen()
+    return anleitung_nachtragen(umziehen())
 
 
 if __name__ == "__main__":

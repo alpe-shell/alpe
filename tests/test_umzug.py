@@ -6007,10 +6007,16 @@ try:
           "zurückgesetzt»", str(nk) + "\n" + str(nh))
     zk, zh = block(liste_kde, NICHT), block(liste_hypr, NICHT)
     check(zk is not None and zh is not None
-          and all(any("kde.conf" in x and "Verweis auf alpe.service" in x for x in b) for b in (zk, zh))
+          and any("kde.conf" in x and "Verweis auf alpe.service" in x for x in zk)
+          and any("Verweis auf alpe.service" in x for x in zh) and not any("kde.conf" in x for x in liste_hypr)
           and not any(x.startswith("  Kürzel:") or "schaltet keine Unit um" in x for x in zk + zh),
-          "CC3: unter «Nicht zurückgesetzt» eine seit dem Umzug geänderte kde.conf und ein schon vorher vorhandener "
-          "Verweis auf alpe.service (7.7 «Dienste»); Kürzel und Dienste nicht mehr dort", str(zk))
+          "CC3, CE3: unter «Nicht zurückgesetzt» eine seit dem Umzug geänderte kde.conf (nur KDE) und ein schon vorher "
+          "vorhandener Verweis auf alpe.service (7.7 «Dienste»); Kürzel und Dienste nicht mehr dort", str(zk) + str(zh))
+    check(any("Aktionen alpe-*" in x and "solange der Eintrag noch diese Tasten trägt" in x for x in bk)
+          and any("andere Tasten der Aktionen alpe-*" in x for x in zk)
+          and not any("alpe-*" in x for x in nk) and not any("alpe-*" in x for x in liste_hypr),
+          "CE3 zu F1.13a: die von der Shell gesetzten Tasten (Nr. 154 (7) B3, Weg (b)) unter «Zurückgeschrieben», andere "
+          "seither vergebene Tasten unter «Nicht zurückgesetzt» – nur unter KDE", str(bk) + str(nk) + str(zk))
 
     # T7 zu F1.12: nach einem Rückweg nennt «--offen» den zurückgenommenen Umzug, nicht «noch nicht umgezogen»
     heim, sich = baum("kde")
@@ -6019,6 +6025,64 @@ try:
     check(hin.returncode == 0 and zr.returncode == 0
           and o_z == (0, "Alpe 1.0 ist eingerichtet; der letzte Umzug auf 1.1 ist zurückgenommen\n"),
           "F1.13 (T7 zu F1.12): nach einem Rückweg nennt «alpe umzug --offen» den zurückgenommenen Umzug", str(o_z))
+
+    def lose_zeilen(text, ende=("Umzug fertig", "Rückweg fertig")):
+        """CE2 zu F1.13a: Zeilen ohne Einrückung zwischen der ersten Schrittzeile und dem Schluss, die keine Schrittzeile
+        sind (eine Meldung über oder neben ihrer Schrittzeile)."""
+        zeilen = text.splitlines()
+        erste = next((i for i, x in enumerate(zeilen) if SCHRITTZEILE.match(x)), None)
+        schluss = next((i for i, x in enumerate(zeilen) if x.startswith(ende)), len(zeilen))
+        if erste is None:
+            return ["(keine Schrittzeile)"]
+        return [x for x in zeilen[erste:schluss] if x and not x[0].isspace() and not SCHRITTZEILE.match(x)
+                and not x.startswith("«alpe umzug aufraeumen»:")]
+
+    # CE2: a) auch im Rückweg – die Meldungen von «Dienste» stehen unter «Schritt 8 – Dienste: zurückgenommen»
+    z_zr = zr.stdout.splitlines()
+    i_d = next((i for i, x in enumerate(z_zr) if re.match(r"^Schritt \d+ – Dienste: zurückgenommen$", x)), None)
+    i_k = next((i for i, x in enumerate(z_zr) if "kde.conf entfernt (vom Umzug angelegt)" in x), None)
+    check(i_d is not None and i_k is not None and i_d < i_k and z_zr[i_k].startswith("    ")
+          and not SCHRITTZEILE.match(z_zr[i_d + 1]) and lose_zeilen(zr.stdout) == [],
+          "CE2 zu F1.13a: im Rückweg stehen die Meldungen eines Schritts eingerückt unter seiner Zeile «… zurückgenommen»",
+          "\n".join(z_zr[:20]) + "\nlose: %s" % lose_zeilen(zr.stdout)[:5])
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # CE2: angehaltener Rückweg – die Meldungen des angehaltenen Schritts stehen unter «… Rückweg angehalten – …»
+    heim, sich = baum("hyprland")
+    lauf(heim, "Hyprland")
+    tk = werkzeug_umzug(heim, "Hyprland", "def nein(*a, **k):\n    raise RuntimeError('Testfall: CE2')\n"
+                        "u._ersetze_bytes = nein\nrc = u.zuruecknehmen(False)\nprint(json.dumps([rc]))\n")
+    z_tk = tk.stdout.splitlines()
+    i_h = next((i for i, x in enumerate(z_tk) if re.match(r"^Schritt \d+ – [^:]+: Rückweg angehalten – ", x)), None)
+    check(i_h is not None and all(x.startswith("    ") or not x or x.startswith("[") for x in z_tk[i_h + 1:])
+          and lose_zeilen("\n".join(z_tk[:-1])) == [],                   # ohne die JSON-Zeile des Testaufrufs
+          "CE2 zu F1.13a: angehaltener Rückweg – die Meldungen des Schritts stehen eingerückt unter der Zeile «Rückweg "
+          "angehalten»", "\n".join(z_tk[-10:]) + tk.stderr[-300:])
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # CE2: Haltewege des Hinwegs – «wartet» (ohne Paket, Schritt 3) und «Fehler» (Probe des Sperrpakets, Schritt 5); CE1:
+    # hält der Lauf nach Schritt 4 an, steht die Anleitung trotzdem einmal am Ende (keine Handgriffe)
+    heim, sich = baum("kde")
+    w_ohne = os.path.join(tmp, "wurzel-f113-ohne-paket")
+    shutil.copytree(w_arch, w_ohne)
+    r_w = lauf(heim, "KDE", extra={"ALPE_UMZUG_WURZEL": w_ohne, "XDG_DATA_DIRS": os.path.join(w_ohne, "usr", "share")})
+    z_w = r_w.stdout.splitlines()
+    i_3 = next((i for i, x in enumerate(z_w) if re.match(r"^Schritt 3 – Paket: wartet", x)), None)
+    r_f = lauf(heim, "KDE", extra={"ATTRAPPE_KREADCONFIG6_AUSGABE": "", "ATTRAPPE_KSCREENLOCKER_GREET_AUSGABE": "falling back"})
+    z_f = r_f.stdout.splitlines()
+    i_5 = next((i for i, x in enumerate(z_f) if re.match(r"^Schritt 5 – [^:]+: Probe des Sperrpakets", x)), None)
+    i_probe = next((i for i, x in enumerate(z_f) if x.startswith("    Ausgabe von Probe «lockscreen.sh use alpe»")), None)
+    check(r_w.returncode == 4 and i_3 is not None and lose_zeilen(r_w.stdout) == []
+          and all(x.startswith("    ") or not x for x in z_w[i_3 + 1:])
+          and r_f.returncode == 1 and i_5 is not None and i_probe is not None and i_5 < i_probe
+          and lose_zeilen(r_f.stdout)[:-1] == [] and lose_zeilen(r_f.stdout)[-1:] == [z_f[-1]],
+          "CE2 zu F1.13a: Haltewege des Hinwegs – «wartet» (Schritt 3) und «Fehler» (Schritt 5): die Meldungen stehen "
+          "eingerückt unter der Schrittzeile", "\n".join(z_w[-6:]) + "\n---\n" + "\n".join(z_f[-12:]))
+    check(r_f.stdout.count("Anleitung zum Anpassen fremder Plugins: ") == 1
+          and z_f[-1].startswith("Anleitung zum Anpassen fremder Plugins: ") and "Nächste Handgriffe" not in r_f.stdout
+          and "(Anleitung unten)" in r_f.stdout,
+          "CE1 zu F1.13a: hält der Lauf nach Schritt 4 an (hier Schritt 5), steht die Anleitung einmal am Ende – keine "
+          "Handgriffe", "\n".join(z_f[-4:]))
     shutil.rmtree(heim, ignore_errors=True)
     check(not os.path.exists(fallen_protokoll), "F1.13a: keine Falle",
           open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")
