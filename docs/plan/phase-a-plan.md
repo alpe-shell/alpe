@@ -1701,13 +1701,14 @@ Terminal; ohne Terminal werden die Befehle nur gezeigt, der Lauf endet dann mit 
 laufende Sitzung (Umschalten, Kürzel über kglobalaccel, Design, das die Shell anhält); bis zum Entscheid über seine
 Bedeutung bleibt der Schalter erhalten (Frage B5 im Bericht). **Aufrufe:** `alpe` aus dem Paket mit festem Pfad
 `/usr/bin/alpe` (auf dem Weg ohne Paket `~/.local/bin/alpe`), nie über `PATH` – bei Nutzern von 1.0 liegt dort das
-`alpe` von 1.0 (0.8 Nr. 152 (5)); im Test über `ALPE_ALPE`. Im Test erreichen Netz (`curl` über `ALPE_CURL`, `git clone`
-über `ALPE_GIT`), Paketverwaltung (`ALPE_PACMAN`, `ALPE_PARU`, `ALPE_YAY`, `ALPE_MAKEPKG`, `ALPE_DNF`, `ALPE_RPM`),
-`ALPE_SUDO`, `ALPE_SYSTEMCTL`, `ALPE_MAKE` und `alpe` das Skript nur als Attrappen (neu sind `ALPE_YAY`, `ALPE_MAKEPKG`,
-`ALPE_CURL`, `ALPE_ALPE`); unter den echten Namen liegen Fallen vorne im PATH, für `tests/test_get.py` zusätzlich zu den
-Fallen des Umzugs `curl`, `wget`, `git`, `make`, `alpe`, `alpe-dienst`, `qs`, `quickshell`. Was installiert ist, liest
+`alpe` von 1.0 (0.8 Nr. 152 (5)); im Test unter der Temp-Wurzel (PA2 unten). Im Test erreichen Netz (`curl` über
+`ALPE_CURL`, `git clone` über `ALPE_GIT`), Paketverwaltung (`ALPE_PACMAN`, `ALPE_PARU`, `ALPE_YAY`, `ALPE_MAKEPKG`,
+`ALPE_DNF`, `ALPE_RPM`), `ALPE_SUDO`, `ALPE_SYSTEMCTL`, `ALPE_MAKE` und `alpe` das Skript nur als Attrappen (neu sind
+`ALPE_YAY`, `ALPE_MAKEPKG`, `ALPE_CURL`); unter den echten Namen liegen Fallen vorne im PATH (für `tests/test_get.py`
+neu: siehe PA2). Was installiert ist, liest
 `get.sh` nicht vom Rechner (`have`, `python3 -c 'import h5py'`), sondern unter der Wurzel `ALPE_GET_WURZEL` (Vorgabe
-`/`): `etc/os-release`, die Datenbank `var/lib/pacman/local` (wie `tools/umzug.py:4154`, ohne `pacman -Q`), unter
+`/`): `etc/os-release` (sonst `usr/lib/os-release`, wie `os_familie()` in `tools/umzug.py` und os-release(5)), die
+Datenbank `var/lib/pacman/local` (wie `_pacman_installiert()` in `tools/umzug.py`, ohne `pacman -Q`), unter
 Fedora `rpm -q` über `ALPE_RPM`, Programme als Dateien unter `usr/bin`, kora als `usr/share/icons/kora/index.theme`.
 `tools/umzug.py` bekommt die Wurzel weiter als `ALPE_UMZUG_WURZEL`. Das Terminal kommt über `ALPE_TTY` (Vorgabe
 `/dev/tty`) – auch als stdin für `alpe umzug` und die Paketbefehle (`tools/alpe` prüft `[ -t 0 ]`); der Test spielt es
@@ -1723,8 +1724,51 @@ Namensprüfung bekommt je Stück den nötigen Eintrag in `tools/namen-ausnahmen.
 | **F2.2** Alpe 1.0 erkannt | Entschieden wird allein über **`/usr/bin/alpe umzug --offen`** des installierten Pakets (7.1), also nach dem Paket. Vor dem Paket (Probelauf, «n») nur ein Hinweis «Alpe 1.0 erkannt – nach dem Paket steht der Umzug an», wenn `~/.config/dms/settings.json` oder ein Paket von 1.0 da ist (dieselbe Liste wie `PAKETE_10` in `tools/umzug.py`, Arch `dux-shell`, `dux-gop`, Fedora `dms`, `dms-cli`, `dgop`; Test vergleicht). Steht der Umzug an: **`alpe umzug`** statt Einrichten – an einem Terminal nach Rückfrage (stdin `ALPE_TTY`), ohne Terminal nur gezeigt; nach einem zurückgenommenen Umzug fragt der Umzug selbst nicht – `get.sh` nennt den Stand wie 0.8 Nr. 155 (1) und fragt. Kein `alpe einrichten`, kein Design über Einstellungen von 1.0 | 6.4 Punkt 2; 7.1; Nr. 152 (2) (der Umzug wird über `alpe umzug` ausgelöst, hier nach Rückfrage); Nr. 155 (1) | – (alles im Umzug, F1) | F2.1 | Baum von 1.0 (`tests/umzug_baeume.py`) mit Attrappe `alpe` (Rückgabe von `--offen` einstellbar): Probelauf nennt den Umzug, ruft ihn nicht; «j» ruft genau `alpe umzug` mit dem Terminal als stdin; ohne Terminal nichts, rc 1; Liste der Pakete gleich `PAKETE_10` |
 | **F2.3** Optionale Pakete | h5py, ffmpeg, kitty, fastfetch, KWin-Effekte wie heute, erkannt unter `ALPE_GET_WURZEL`; Merkliste `~/.config/alpe/pakete` (nur neu installierte, auch kora vom Weg ohne AUR-Helfer); dieselbe Regel für Paketbefehle | 6.4 Punkt 3 | Merkliste: nur anhängen, über Temp-Datei und Umbenennen; eine bestehende Liste bleibt als Präfix unverändert; Rückweg: `alpe entfernen --alles` zeigt die Liste | F2.1 | Merkliste nur nach «j» und nur mit neu installierten Paketen; Probelauf und «n» ohne Merkliste; Abbruch zwischen Paket und Eintrag: der nächste Lauf trägt nach, nie doppelt |
 | **F2.4** Einrichten, Umschalten, Design | `/usr/bin/alpe einrichten` – unter KDE nach Rückfrage, weil es Kürzel über kglobalaccel setzt (0.8 Nr. 151 (1)); dann nach Rückfrage unter KDE `alpe kde ein --jetzt`, unter Hyprland `alpe systemd enable` und eine vorhandene Startzeile der Shell (`exec-once` mit `dms run`/`alpe start`, Lua `hl.exec_cmd("dms run")` und ähnliche, wie `tools/entfernen.sh` sie erkennt) mit der Marke `# alpe-get: ` bzw. `-- alpe-get: ` auskommentiert, sonst liefen zwei Shells; Design wie heute (`alpe design apply`, Vorgabe «nein», wenn es `~/.config/alpe/settings.json` schon gibt); Schluss mit «ab- und wieder anmelden» (der Hinweis zu `~/.local/bin` im PATH entfällt, ausser bei `--aus-quelle`) | 6.4 Punkt 4, 5; Nr. 151 (1) | Datei mit der Startzeile: vorher `<datei>.vor-alpe-get` (exklusiv; gibt es sie schon, bleibt sie und es wird keine neue angelegt – die Marke allein erlaubt den Rückweg); Schreiben über Temp-Datei und Umbenennen, nur wenn die Datei seit dem Lesen unverändert ist; **Rückweg `get.sh --zurueck-start`**: Zeilen mit der Marke wieder einsetzen (nur sie; eine seither geänderte Datei bleibt sonst unberührt); `alpe entfernen` nennt Zeilen mit der Marke. `einrichten`, `kde ein`, `systemd enable`, `design apply` haben ihren eigenen Rückweg (`alpe kde aus`, `alpe systemd disable` über `alpe-dienst`, das Design über seine Sicherung `~/.config/alpe/design-sicherung/<Zeit>/` wie heute) | F2.1, F2.2 | Folge der Aufrufe je System (Attrappe `alpe`); Startzeile (conf und Lua) auskommentiert samt Sicherung nur nach «j»; vorhandene Sicherung bleibt bytegleich; Datei zwischen Lesen und Schreiben geändert: nichts geschrieben; erzwungene Abbrüche: fortgesetzt bzw. zurückgenommen, keine Temp-Reste; Rückweg stellt die Datei wie vorher her; Probelauf ändert nichts |
-| **F2.5** `bootstrap.sh` (`install.sh` bleibt) | **Bis zum Entscheid (geparkt, Frage B1) Weg (a):** `bootstrap.sh` wird ein schlanker Übergang (schreibt ausser mit `--undo` nichts, Hinweis auf Paket und `alpe einrichten` bzw. `alpe entwicklung ein`, Rückgabewert 1); **`bootstrap.sh --check`** zeigt bei anstehendem Umzug (`tools/umzug.py --offen` 0) den Probelauf `tools/umzug.py --check` und endet mit 0 (Befund 7 zu F1.13a), sonst den Hinweis und 0; `--build-backend` und `--force` entfallen mit Hinweis. **`--undo` bleibt vollständig** wie heute (Drop-in `dms.service.d/alpe.conf`, `hypr/alpe.conf` samt `source`-Zeile, eigener Dienst über `tools/backend.sh use system`), ohne Rückfrage (so ruft es `tools/entfernen.sh:247` auf), aber: hält an, solange ein Umzug offen ist (Sperre, Status «wartet» oder «läuft»), und bekommt `--undo --check`. `install.sh` bleibt, wie es ist (0.8 Nr. 155 (2): mit `ALPE_NO_RESTART` immer 1) | 7.1; Nr. 155 (2); Befund 7 zu F1.13a | `--undo`: wie heute; die `source`-Zeile neu über Temp-Datei und Umbenennen statt `sed -i`, Sicherung `hyprland.conf.vor-alpe` bleibt; Rückweg von `--undo` ist ein erneutes `bootstrap.sh` von 1.0 (nicht mehr vorgesehen – genannt) | F1; `tools/entfernen.sh`, `tests/test_entfernen.py` | `tests/test_bootstrap.py`: ohne und mit anstehendem Umzug, `--check` (rc 0, Probelauf) und ohne Umzug; `--undo` und `--undo --check` mit und ohne Umlenkung von 1.0; `--undo` bei offenem Umzug hält an und ändert nichts; `tests/test_entfernen.py` bleibt grün |
+| **F2.5** `bootstrap.sh` (`install.sh` bleibt) | **Bis zum Entscheid (geparkt, Frage B1) Weg (a):** `bootstrap.sh` wird ein schlanker Übergang (schreibt ausser mit `--undo` nichts, Hinweis auf Paket und `alpe einrichten` bzw. `alpe entwicklung ein`, Rückgabewert 1); **`bootstrap.sh --check`** zeigt bei anstehendem Umzug (`tools/umzug.py --offen` 0) den Probelauf `tools/umzug.py --check` und endet mit 0 (Befund 7 zu F1.13a), sonst den Hinweis und 0; `--build-backend` und `--force` entfallen mit Hinweis. **`--undo` bleibt vollständig** wie heute (Drop-in `dms.service.d/alpe.conf`, `hypr/alpe.conf` samt `source`-Zeile, eigener Dienst über `tools/backend.sh use system`), ohne Rückfrage (so ruft es `tools/entfernen.sh` beim Entfernen auf), aber: hält an, solange ein Umzug offen ist (Sperre, Status «wartet» oder «läuft»), und bekommt `--undo --check`. `install.sh` bleibt, wie es ist (0.8 Nr. 155 (2): mit `ALPE_NO_RESTART` immer 1) | 7.1; Nr. 155 (2); Befund 7 zu F1.13a | `--undo`: wie heute; die `source`-Zeile neu über Temp-Datei und Umbenennen statt `sed -i`, Sicherung `hyprland.conf.vor-alpe` bleibt; Rückweg von `--undo` ist ein erneutes `bootstrap.sh` von 1.0 (nicht mehr vorgesehen – genannt) | F1; `tools/entfernen.sh`, `tests/test_entfernen.py` | `tests/test_bootstrap.py`: ohne und mit anstehendem Umzug, `--check` (rc 0, Probelauf) und ohne Umzug; `--undo` und `--undo --check` mit und ohne Umlenkung von 1.0; `--undo` bei offenem Umzug hält an und ändert nichts; `tests/test_entfernen.py` bleibt grün |
 | **F2.6** `--aus-quelle` | Weg ohne Paket für Entwicklung: nur ohne Alpe 1.0 (sonst Hinweis auf den Umzug; `make install` bricht dort ohnehin an `ALT_ALPE` ab, 0.8 Nr. 152 (14)); Abhängigkeiten für den Bau (`go`, `make`, Quickshell, kora, breeze) nach Rückfrage wie F2.1; `~/alpe` nach Rückfrage geklont; `make build install PREFIX=$HOME/.local`; die Unit von `~/.local/lib/systemd/user/alpe.service` (nicht im Suchpfad von systemd) als Kopie mit Kopfzeile nach `~/.config/systemd/user/`; Hinweis auf die Nutzerkopie des Sperrpakets (0.8 Nr. 125 (3)) | 6.4 «Fallback» | Kopie der Unit mit Kopfzeile, exklusiv (eine fremde bleibt, Abbruch); Rückweg `get.sh --aus-quelle --zurueck`: entfernt nur die Kopie mit Kopfzeile, `make uninstall PREFIX=$HOME/.local` wird genannt; wichtig: diese Kopie verdeckt später die Unit des Pakets – `alpe doctor` nennt sie (Hinweis) | F2.1–F2.4 | nur Probelauf und Aufruffolge mit Attrappe `make` (`ALPE_MAKE`); kein `make install` ausserhalb eines Temp-Ordners; Unit-Kopie und Rückweg |
+
+**Nachträge aus der Abnahme von `a222179` (abgenommen mit Auflagen; sie gehen der Tabelle vor und stehen vor dem
+jeweiligen Stück fest):**
+- **PA2 (vor F2.0):** Jeder feste Programmpfad in `get.sh` wird aus `ALPE_GET_WURZEL` gebildet (`<Wurzel>/usr/bin/alpe`,
+  `<Wurzel>/usr/bin/alpe-dienst`; Vorgabe `/`), nie als Literal; `ALPE_ALPE` entfällt – im Test liegt unter der
+  Temp-Wurzel eine Attrappe. Mit dem Testhaken `ALPE_GET_NUR_TEMP=1` bricht `get.sh` ab, wenn `ALPE_GET_WURZEL` oder HOME
+  nicht unter einem Temp-Ordner liegt. Test: kein Aufruf ausserhalb der Temp-Wurzel (die Attrappen protokollieren jeden
+  Aufruf; Fallen für die Namen ohne Pfad). Einheitlich `alpe-dienst systemd enable` über `<Wurzel>/usr/bin/alpe-dienst`
+  (6.4 Punkt 4). Die Fallen des Umzugs enthalten `git` und `make` schon; neu für `tests/test_get.py`: `curl`, `wget`,
+  `alpe`, `alpe-dienst`, `qs`, `quickshell`. Eigenes Präfix der Temp-Ordner `alpe-test-get-` (die Selbstprobe zählt nur
+  diese); das Gerüst aus `tests/umzug_gemeinsam.py` wird dafür nicht übernommen, sondern nur Wächter, Fallen und
+  Attrappen aus `tests/umzug_baeume.py`.
+- **PA1 (vor F2.1):** `tools/umzug.py --paket` und `paket_installieren` in `tools/alpe` bleiben unverändert (F1). Der Test
+  vergleicht nur die Fedora-Befehle und die Zeile mit `paru` mit `--paket`; `--needed`, `yay` und der Weg ohne AUR-Helfer
+  gibt es nur in `get.sh`. «Installiert» heisst in `get.sh` «in der Paketdatenbank» (Arch `var/lib/pacman/local`,
+  Fedora `rpm -q`), in `paket_da()` des Umzugs «die Dateien des Pakets liegen da» – der Unterschied wird im Kommentar
+  genannt. Der Weg ohne AUR-Helfer baut mit dem PKGBUILD, das `sha256sums=('SKIP')` führt (offen nach 0.8 Nr. 126) –
+  `get.sh` nennt das vor der Rückfrage. Quelle des PKGBUILD über `ALPE_PKGBUILD_URL` (Vorgabe `main`) überschreibbar, für
+  die echten Tests vor dem Merge (in `docs/plan/echte-tests.md` aufnehmen).
+- **PA3 und Frage B7 (vor F2.2; bis zum Entscheid der vorsichtigere Weg (b)):** Erkennt `get.sh` **vor dem Paket** Alpe 1.0
+  (`~/.config/dms/settings.json`, ein Paket aus `PAKETE_10`, die Unit `dms.service` unter `~/.config/systemd/user`
+  eingeschaltet) **oder** einen XDG-Ordner ausserhalb von HOME (dieselbe Regel wie `xdg_ausserhalb()` in
+  `tools/umzug.py`), hält es an: Rückgabewert 1, kein Paket, nichts eingerichtet, Hinweis auf `alpe update` im Repository
+  von 1.0 (bzw. `bash ~/alpe/install.sh`) und für XDG den Satz aus Nr. 155 (7). Nach dem Paket (frischer Rechner) gilt
+  `alpe umzug --offen`: 0 – anhalten mit Hinweis auf `alpe umzug`; 1 – weiter; jeder andere Rückgabewert – anhalten,
+  nichts einrichten. Damit ruft `get.sh` bis zum Entscheid B7 `alpe umzug` nicht selbst auf; der Satz in 7.1 («und
+  `get.sh` …») gilt erst mit Weg (a) von B7.
+- **PA4 (vor F2.5):** `bootstrap.sh --undo` ruft in der Welt von 1.1 – Paket `alpe-shell` installiert oder eine Generation
+  des Umzugs vorhanden – weder `tools/backend.sh use system` (es legte `~/.local/bin/alpe` auf `/usr/bin/dms` an und
+  verdeckte `/usr/bin/alpe`, 0.8 Nr. 152 (5)) noch `systemctl` ohne Rückfrage (Neustart von `dms.service` hielte über
+  `Conflicts=` ein laufendes `alpe.service` an); es entfernt nur seine eigenen Dateien (Drop-in `dms.service.d/alpe.conf`,
+  `hypr/alpe.conf`, die `source`-Zeile), je mit Sicherung `<datei>.vor-undo` (exklusiv), über Temp-Datei und Umbenennen,
+  und nennt `systemctl --user daemon-reload`. Ohne Paket und ohne Umzug (reine Welt von 1.0) bleibt es wie heute.
+  `bootstrap.sh` und `tools/backend.sh` rufen `systemctl` über `ALPE_SYSTEMCTL`. `tools/entfernen.sh` wertet den
+  Rückgabewert von `bootstrap.sh --undo` aus: bei einem Halt entfernt es den Drop-in nicht selbst, sondern nennt den Stand
+  (kein halber Stand); Test in `tests/test_entfernen.py`.
+- **PA5 (vor F2.6):** Ein Ziel `uninstall` gibt es im `Makefile` nicht. `--aus-quelle` hält die Dateiliste von
+  `make install DESTDIR=… PREFIX=$HOME/.local` (ein Lauf in einen Temp-Ordner vorab) unter
+  `~/.local/share/alpe/aus-quelle-dateien` fest; der Rückweg `get.sh --aus-quelle --zurueck` entfernt genau diese
+  Dateien, soweit unverändert (sha256 aus der Liste), und die Kopie der Unit mit Kopfzeile. Test mit erzwungenem Abbruch
+  beim Anlegen der Unit-Kopie und im Rückweg.
+- **Zu F2.4:** `tools/entfernen.sh` erkennt heute nur `dms … run` und überspringt auskommentierte Zeilen; dass es Zeilen
+  mit der Marke `alpe-get:` nennt, ist eine Änderung an `tools/entfernen.sh` und gehört samt Test zu F2.4.
 
 `tools/backend.sh` bleibt «bis F2» (6.5); entfernt wird es erst nach dem Entscheid (Frage B2) und erst, wenn
 `bootstrap.sh --undo` dessen Rückweg (`use system`) selbst übernimmt. `alpe update` für den Weg ohne Paket (6.6: «Abbruch
@@ -2003,8 +2047,9 @@ Entwicklungsmodus, ein Umzug steht an) macht dasselbe nach `git pull --ff-only`;
 im Entwicklungsmodus».
 
 **Wer den Umzug auslöst (0.8 Nr. 152 (2)):** Den vollen Umzug lösen nur `alpe umzug` von Hand, der Übergang
-über `install.sh` und `alpe update` im Repository von 1.0 aus – und `get.sh`, das nach dem Paket an einem Terminal nach
-Rückfrage genau `alpe umzug` aufruft (6.4 Punkt 2, Stück F2.2). `alpe start` ruft nur `alpe umzug --nur-dateien`
+über `install.sh` und `alpe update` im Repository von 1.0 aus. `get.sh` hält bei erkanntem Alpe 1.0 vor dem Paket an
+und verweist auf `alpe update` (6.4, Nachtrag PA3, bis zum Entscheid über Frage B7 des Nachtlaufs vom 07.12.2026; mit
+Weg (a) riefe es nach dem Paket und nach Rückfrage selbst `alpe umzug` auf). `alpe start` ruft nur `alpe umzug --nur-dateien`
 («Sicherheitsnetz» in 7.2); `alpe einrichten`, `alpe kde ein` und `alpe doctor` nennen den Befehl `alpe umzug`,
 rufen ihn aber nicht auf (F1.12: über `alpe umzug --offen`; `alpe doctor` nennt dazu eine nur eingeschaltete Unit von
 1.0, unter Hyprland gewollt von `hyprland-session.target`). **`make install` mit `PREFIX` im Home (0.8 Nr. 152 (14)):**
