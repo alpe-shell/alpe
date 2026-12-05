@@ -35,11 +35,12 @@ def home(name):
     return h
 
 
-def run(h, *args, stdin=""):
+def run(h, *args, stdin="", **extra):
     env = dict(os.environ, HOME=h, XDG_CONFIG_HOME=os.path.join(h, ".config"), XDG_STATE_HOME=os.path.join(h, ".local", "state"),
                XDG_DATA_HOME=os.path.join(h, ".local", "share"), XDG_DATA_DIRS=os.path.join(h, "sys"),
                ALPE_SHELL_DIR=SHELL, ALPE_DESIGN_DIR=design, ALPE_KWRITECONFIG=os.path.join(STUB, "kwriteconfig6"),
-               ALPE_BUSCTL=os.path.join(STUB, "busctl"), ALPE_KWIN_VERSION="6.8.3", XDG_CURRENT_DESKTOP="KDE", ALPE_DESIGN_NO_SERVICE="1")
+               ALPE_BUSCTL=os.path.join(STUB, "busctl"), ALPE_KWIN_VERSION="6.8.3", XDG_CURRENT_DESKTOP="KDE", ALPE_DESIGN_NO_SERVICE="1",
+               **extra)
     return subprocess.run([sys.executable, TOOL] + list(args), env=env, input=stdin, capture_output=True, text=True)
 
 
@@ -225,6 +226,34 @@ out = run(e, "export", "--bilder", "fragen", stdin="n\nj\n")
 conf = open(os.path.join(design, "kde", "hyprlock.conf")).read()
 check("@DESIGN@/bilder/logo.png" in conf and "fremd" not in conf and conf.count("image {") == 1 and "blur_passes = 3" in conf and "label {" in conf,
       "eigene hyprlock-Vorlage: fremdes Bild samt Block weg, Hintergrund ohne Bild bleibt, eigenes umgeschrieben\n" + conf)
+# N6 (Auflage zu E4.8c-3/E4.17): apply wertet den Rückgabewert von «lockscreen.sh hyprlock» aus. Gelingt es, «gestaltet»;
+# kann lockscreen.sh die nötige Sicherung nicht anlegen (~/.local/state/alpe schreibgeschützt, E4.8c-3), endet es mit 1
+# und apply meldet «nicht gestaltet» statt «gestaltet». Ausgelöst über eine unlesbare Sicherung am alten Ort (Cache):
+# die Übernahme nach ~/.local/state/alpe scheitert (E4.8c-3), design.py selbst schreibt dort weiter. kreadconfig6 als
+# Attrappe über ALPE_KREADCONFIG (lockscreen.sh liest das bisherige Layout; leer = keines), nie das echte Programm.
+kread = os.path.join(tmp, "kreadconfig6-leer")
+write(kread, "#!/bin/sh\nexit 0\n")
+os.chmod(kread, 0o755)
+h_ok = home("sperre-ok")
+out = run(h_ok, "apply", "--ja", ALPE_KREADCONFIG=kread)
+check(out.returncode == 0 and "Sperrbildschirm gestaltet" in out.stdout and "nicht gestaltet" not in out.stdout,
+      "N6: lockscreen.sh hyprlock gelingt: «Sperrbildschirm gestaltet»\n" + out.stdout[-600:] + out.stderr[-400:])
+h_rot = home("sperre-rot")
+alt_ort = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(h_rot, ".cache"), "alpe", "layout.vorher.json")
+alt_da = os.path.lexists(alt_ort)
+if not alt_da:
+    write(alt_ort, "{}\n")
+    os.chmod(alt_ort, 0o000)
+try:
+    out = run(h_rot, "apply", "--ja", ALPE_KREADCONFIG=kread)
+finally:
+    if not alt_da:
+        os.chmod(alt_ort, 0o644)
+        os.remove(alt_ort)
+check("Sperrbildschirm nicht gestaltet (siehe Meldung oben)" in out.stdout and "Sperrbildschirm gestaltet" not in out.stdout
+      and "FEHLER" in out.stdout + out.stderr,
+      "N6: lockscreen.sh hyprlock endet mit 1 (keine Sicherung möglich): «nicht gestaltet», FEHLER-Zeile davor\n"
+      + out.stdout[-800:] + out.stderr[-400:])
 
 # ---------------------------------------------------------------- kitty und fastfetch
 f = home("autor3")
@@ -323,6 +352,154 @@ check(out.returncode == 0 and danach.get("cornerRadius") == 9 and {key: danach.g
       == {"matugenTemplateFirefox": True, "matugenTemplateNeovim": False, "matugenTemplateZenBrowser": "fehlt", "matugenTemplateZed": "fehlt"},
       "Einspielen mit bestehenden Einstellungen: die vier Vorlagen bleiben, wie sie waren (auch fehlende Schlüssel), der Rest kommt vom Design\n%s"
       % {key: danach.get(key, "fehlt") for key in vier})
+
+# ---------------------------------------------------------------- E4.12a: service() hält alpe.service an und startet es
+# Bisher lief jeder Fall mit ALPE_DESIGN_NO_SERVICE=1; hier service() allein, systemctl als Attrappe über ALPE_SYSTEMCTL
+# (schreibt jeden Aufruf in eine Liste, «is-active» antwortet nach ATTRAPPE_AKTIV), nie das echte systemctl.
+liste = os.path.join(tmp, "systemctl-aufrufe.txt")
+attrappe = os.path.join(tmp, "systemctl-attrappe")
+write(attrappe, '#!/bin/sh\necho "$*" >> "%s"\ncase "$*" in *is-active*) exit "${ATTRAPPE_AKTIV:-3}" ;; esac\nexit 0\n' % liste)
+os.chmod(attrappe, 0o755)
+# Falle unter dem echten Namen vorne im PATH: ein Aufruf am Weg über ALPE_SYSTEMCTL vorbei erreicht nie das echte
+# systemctl (so lief die Gegenprobe gegen den alten Stand ins Leere statt an den Benutzerdienst)
+fallen = os.path.join(tmp, "fallen")
+write(os.path.join(fallen, "systemctl"), '#!/bin/sh\necho "FALLE systemctl $*" >> "%s"\nexit 1\n' % liste)
+os.chmod(os.path.join(fallen, "systemctl"), 0o755)
+
+
+def service_lauf(aktion, **extra):
+    if os.path.exists(liste):
+        os.remove(liste)
+    h = os.path.join(tmp, "service-heim")
+    os.makedirs(h, exist_ok=True)
+    env = {k: v for k, v in os.environ.items() if k != "ALPE_DESIGN_NO_SERVICE"}
+    env.update(HOME=h, XDG_CONFIG_HOME=os.path.join(h, ".config"), ALPE_SYSTEMCTL=attrappe,
+               PATH=fallen + ":" + os.environ.get("PATH", ""), XDG_RUNTIME_DIR=os.path.join(h, "run"), **extra)
+    env.pop("DBUS_SESSION_BUS_ADDRESS", None)
+    code = ("import importlib.util, sys\nspec = importlib.util.spec_from_file_location('design', %r)\n"
+            "m = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(m)\nprint(m.service(%r))\n" % (TOOL, aktion))
+    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
+    aufrufe = open(liste, encoding="utf-8").read().splitlines() if os.path.exists(liste) else []
+    return out.stdout.strip(), aufrufe
+
+
+ergebnis, aufrufe = service_lauf("stop", ATTRAPPE_AKTIV="0")
+check(not [a for a in aufrufe if a.startswith("FALLE ")], "E4.12a: service() erreicht nie das echte systemctl\n%s" % aufrufe)
+check(ergebnis == "True" and aufrufe == ["--user is-active --quiet alpe.service", "--user stop alpe.service"],
+      "E4.12a: service('stop') hält ein laufendes alpe.service an (über ALPE_SYSTEMCTL)\n%s %s" % (ergebnis, aufrufe))
+ergebnis, aufrufe = service_lauf("stop")
+check(ergebnis == "False" and aufrufe == ["--user is-active --quiet alpe.service"],
+      "E4.12a: service('stop') ohne laufende Shell: nur die Abfrage, kein stop\n%s %s" % (ergebnis, aufrufe))
+ergebnis, aufrufe = service_lauf("start")
+check(ergebnis == "True" and aufrufe == ["--user start alpe.service"], "E4.12a: service('start') startet alpe.service\n%s" % aufrufe)
+ergebnis, aufrufe = service_lauf("stop", ATTRAPPE_AKTIV="0", ALPE_DESIGN_NO_SERVICE="1")
+check(ergebnis == "False" and aufrufe == [], "E4.12a: mit ALPE_DESIGN_NO_SERVICE kein Aufruf von systemctl\n%s" % aufrufe)
+quelle = open(TOOL, encoding="utf-8").read()
+rumpf = quelle.split("def service(", 1)[1].split("\ndef ", 1)[0]
+# alpe-namen-ausnahme: umzug-ende – Name der Unit von 1.0, der nicht mehr vorkommen darf
+check("dms.service" not in rumpf and "alpe.service" in rumpf, "E4.12a: service() kennt nur alpe.service")
+# alpe-namen-ausnahme: umzug-ende
+
+# ---------------------------------------------------------------- E4.12b: Symbolthema und Export nur im Repository
+def modul_lauf(code, h, **extra):
+    env = {k: v for k, v in os.environ.items() if k not in ("ALPE_DESIGN_DIR", "DBUS_SESSION_BUS_ADDRESS")}
+    env.update(HOME=h, XDG_CONFIG_HOME=os.path.join(h, ".config"), XDG_DATA_HOME=os.path.join(h, ".local", "share"),
+               XDG_DATA_DIRS=os.path.join(h, "sys"), PATH=fallen + ":" + os.environ.get("PATH", ""), **extra)
+    vorspann = ("import importlib.util, sys\nspec = importlib.util.spec_from_file_location('design', %r)\n"
+                "m = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(m)\n" % TOOL)
+    return subprocess.run([sys.executable, "-c", vorspann + code], env=env, capture_output=True, text=True)
+
+
+ih = home("symbole")
+quelle_sym = os.path.join(ih, "design")
+write(os.path.join(quelle_sym, "settings.json"), {"iconThemeDark": "kora", "iconTheme": "System Default"})
+out = modul_lauf("print(m.missing_icon_themes(%r))" % quelle_sym, ih)
+check(out.stdout.strip() == "['kora']", "E4.12b: kora fehlt – genannt\n%s %s" % (out.stdout, out.stderr[-300:]))
+write(os.path.join(ih, "sys", "icons", "kora", "index.theme"), "[Icon Theme]\nName=kora\nInherits=breeze,hicolor\n")
+out = modul_lauf("print(m.missing_icon_themes(%r))" % quelle_sym, ih)
+check(out.stdout.strip() == "['breeze']", "E4.12b: kora da, aber breeze (Inherits) fehlt – breeze genannt, hicolor nie\n%s" % out.stdout)
+write(os.path.join(ih, ".local", "share", "icons", "breeze", "index.theme"), "[Icon Theme]\nName=Breeze\n")
+out = modul_lauf("print(m.missing_icon_themes(%r))" % quelle_sym, ih)
+check(out.stdout.strip() == "[]", "E4.12b: kora und breeze da (auch unter XDG_DATA_HOME) – nichts genannt\n%s" % out.stdout)
+os.remove(os.path.join(ih, ".local", "share", "icons", "breeze", "index.theme"))
+out = modul_lauf("m.icon_theme_hints(%r)" % quelle_sym, ih)
+check("Symbolthema «breeze» ist hier nicht installiert" in out.stdout and "breeze-icon-theme (Fedora)" in out.stdout,
+      "E4.12b: Hinweis mit Paketname\n%s" % out.stdout)
+check("icon_theme_hints(source)" in quelle.split("\ndef apply(", 1)[1].split("\ndef ", 1)[0],
+      "E4.12b: apply gibt den Hinweis nach dem Einspielen")
+
+# Export nur im Repository: Kopie von design.py in einem Baum ohne .git, ohne ALPE_DESIGN_DIR – Abbruch, nichts geschrieben
+paket = os.path.join(tmp, "paket", "share", "alpe")
+os.makedirs(os.path.join(paket, "tools"))
+with open(TOOL, encoding="utf-8") as handle:
+    write(os.path.join(paket, "tools", "design.py"), handle.read())
+ph = home("paket-heim")
+# Auflage zu E4.12b: mit Einstellungen im Temp-HOME, damit beide Läufe bis zum Schreiben kämen (vorher brachen beide
+# an «Keine Einstellungen» ab, und der Test trennte nicht)
+write(os.path.join(ph, ".config", "alpe", "settings.json"), {"cornerRadius": 9})
+env = {k: v for k, v in os.environ.items() if k not in ("ALPE_DESIGN_DIR", "DBUS_SESSION_BUS_ADDRESS")}
+env.update(HOME=ph, XDG_CONFIG_HOME=os.path.join(ph, ".config"), XDG_STATE_HOME=os.path.join(ph, ".local", "state"),
+           XDG_DATA_HOME=os.path.join(ph, ".local", "share"), ALPE_SHELL_DIR=SHELL,
+           ALPE_KWRITECONFIG=os.path.join(STUB, "kwriteconfig6"), ALPE_BUSCTL=os.path.join(STUB, "busctl"),
+           ALPE_KWIN_VERSION="6.8.3", XDG_CURRENT_DESKTOP="KDE", ALPE_DESIGN_NO_SERVICE="1",
+           PATH=fallen + ":" + os.environ.get("PATH", ""))
+out = subprocess.run([sys.executable, os.path.join(paket, "tools", "design.py"), "export", "--bilder", "nein"],
+                     env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+check(out.returncode == 1 and "nur im Repository" in out.stdout and not os.path.exists(os.path.join(paket, "design")),
+      "E4.12b: export ausserhalb des Repositorys: Abbruch, rc 1, nichts geschrieben\n%s" % out.stdout)
+os.makedirs(os.path.join(paket, ".git"))
+out = subprocess.run([sys.executable, os.path.join(paket, "tools", "design.py"), "export", "--bilder", "nein"],
+                     env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+check(out.returncode == 0 and "nur im Repository" not in out.stdout
+      and os.path.isfile(os.path.join(paket, "design", "kde", "settings.json")),
+      "E4.12b: export im Repository (mit .git) schreibt design/kde\n%s %s" % (out.stdout[-300:], out.stderr[-300:]))
+
+# ---------------------------------------------------------------- E4.12d: apply nicht aus alpe.service heraus
+# /proc/self/cgroup als eigene Datei über ALPE_PROC_CGROUP; systemctl nur als Attrappe (Liste), Falle vorne im PATH
+cg = os.path.join(tmp, "cgroup")
+dh = home("dienst-heim")
+write(os.path.join(dh, ".config", "alpe", "settings.json"), {"cornerRadius": 18})
+env_d = {k: v for k, v in os.environ.items() if k not in ("ALPE_DESIGN_NO_SERVICE", "DBUS_SESSION_BUS_ADDRESS")}
+env_d.update(HOME=dh, XDG_CONFIG_HOME=os.path.join(dh, ".config"), XDG_STATE_HOME=os.path.join(dh, ".local", "state"),
+             XDG_DATA_HOME=os.path.join(dh, ".local", "share"), XDG_DATA_DIRS=os.path.join(dh, "sys"),
+             ALPE_SHELL_DIR=SHELL, ALPE_DESIGN_DIR=design, ALPE_KWRITECONFIG=os.path.join(STUB, "kwriteconfig6"),
+             ALPE_BUSCTL=os.path.join(STUB, "busctl"), ALPE_KWIN_VERSION="6.8.3", XDG_CURRENT_DESKTOP="Hyprland",
+             ALPE_SYSTEMCTL=attrappe, ALPE_PROC_CGROUP=cg, PATH=fallen + ":" + os.environ.get("PATH", ""),
+             XDG_RUNTIME_DIR=os.path.join(dh, "run"))
+vorher_d = open(os.path.join(dh, ".config", "alpe", "settings.json"), encoding="utf-8").read()
+for zeile in ("0::/user.slice/user-1000.slice/user@1000.service/app.slice/alpe.service\n",
+              "0::/user.slice/user-1000.slice/user@1000.service/app.slice/alpe.service/unter\n"):
+    write(cg, zeile)
+    if os.path.exists(liste):
+        os.remove(liste)
+    out = subprocess.run([sys.executable, TOOL, "apply", "--ja"], env=env_d, capture_output=True, text=True,
+                         stdin=subprocess.DEVNULL)
+    aufrufe = open(liste, encoding="utf-8").read().splitlines() if os.path.exists(liste) else []
+    check(out.returncode == 1 and "läuft in alpe.service" in out.stdout and aufrufe == []
+          and open(os.path.join(dh, ".config", "alpe", "settings.json"), encoding="utf-8").read() == vorher_d,
+          "E4.12d: apply in alpe.service (%s): Abbruch mit Meldung, rc 1, kein systemctl, nichts geschrieben\n%s %s"
+          % (zeile.strip().rsplit("/", 2)[-2:], out.stdout[-400:], aufrufe))
+# Ausserhalb (eigener Scope mit ähnlichem Namen, die Unit von 1.0, cgroup v1, keine Datei): kein Abbruch. Über die
+# Funktion selbst – ein ganzes apply ohne ALPE_DESIGN_NO_SERVICE stiesse unter KDE kuerzel.py an.
+for zeilen, soll in (("0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-kitty-alpe.service.scope\n", False),
+                     # alpe-namen-ausnahme: umzug-ende – Unit von 1.0 in den Testdaten
+                     ("0::/user.slice/user-1000.slice/user@1000.service/app.slice/dms.service\n", False),
+                     # alpe-namen-ausnahme: umzug-ende
+                     ("12:pids:/user.slice/user-1000.slice/user@1000.service/app.slice/alpe.service\n1:name=systemd:/\n", True),
+                     (None, False)):
+    if zeilen is None:
+        os.remove(cg)
+    else:
+        write(cg, zeilen)
+    out = modul_lauf("print(m.in_alpe_service())", dh, ALPE_PROC_CGROUP=cg)
+    check(out.stdout.strip() == str(soll), "E4.12d: in_alpe_service() = %s für %r\n%s" % (soll, zeilen, out.stderr[-300:]))
+# Mit ALPE_DESIGN_NO_SERVICE wird nichts angehalten – dann auch kein Abbruch
+write(cg, "0::/user.slice/user-1000.slice/user@1000.service/app.slice/alpe.service\n")
+out = subprocess.run([sys.executable, TOOL, "apply", "--ja"], env=dict(env_d, ALPE_DESIGN_NO_SERVICE="1"),
+                     capture_output=True, text=True, stdin=subprocess.DEVNULL)
+check("läuft in alpe.service" not in out.stdout, "E4.12d: mit ALPE_DESIGN_NO_SERVICE kein Abbruch\n%s" % out.stdout[-300:])
+check("in_alpe_service()" in open(TOOL, encoding="utf-8").read().split("\ndef apply(", 1)[1].split("\n    choices", 1)[0],
+      "E4.12d: apply prüft vor allem anderen")
 
 print("\nalle Prüfungen bestanden" if failures == 0 else f"\n{failures} FEHLER")
 sys.exit(1 if failures else 0)

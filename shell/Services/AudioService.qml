@@ -137,7 +137,8 @@ Singleton {
     }
 
     property var deviceAliases: ({})
-    property string wireplumberConfigPath: Paths.strip(StandardPaths.writableLocation(StandardPaths.ConfigLocation)) + "/wireplumber/wireplumber.conf.d/51-dms-audio-aliases.conf"
+    // F1.4 (Plan 0.8 Nr. 73): nur noch der neue Name; den alten von 1.0 benennt «alpe umzug» um (nie beide im Ordner)
+    property string wireplumberConfigPath: Paths.strip(StandardPaths.writableLocation(StandardPaths.ConfigLocation)) + "/wireplumber/wireplumber.conf.d/51-alpe-audio-aliases.conf"
     property bool wireplumberReloading: false
 
     property var sinkPorts: ({})

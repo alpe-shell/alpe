@@ -147,6 +147,11 @@ try:
           and not any(f.endswith(".py") for f in os.listdir(os.path.join(share, "shell", "translations"))),
           "Oberfläche und Plugins ohne Tests und ohne Übersetzungswerkzeuge")
     check(os.path.isfile(os.path.join(share, "design", "kde", "bilder", "jagged-peaks-wolkenzug.jpg")), "Design mit Standbild der Sperre")
+    # E4.11 (Plan 6.1; Frage 3 vom 27.11.2026, Option (a)): unter share/alpe/lockscreen nur die Vorlage, kein Doppelgänger
+    vorlage = os.path.join(share, "lockscreen", "hyprlock.conf")
+    check(os.listdir(os.path.join(share, "lockscreen")) == ["hyprlock.conf"]
+          and open(vorlage, "rb").read() == open(os.path.join(REPO, "lockscreen", "hyprlock.conf"), "rb").read(),
+          "E4.11: /usr/share/alpe/lockscreen enthält nur die Vorlage hyprlock.conf (kein org.alpe.desktop)")
     sperr = os.path.join(usr, "share", "plasma", "shells", "org.alpe.desktop")
     check(all(os.path.isfile(os.path.join(sperr, *p)) for p in (("metadata.json",), ("contents", "lockscreen", "LockScreen.qml"),
                                                                 ("contents", "lockscreen", "HyprlockView.qml"), ("contents", "lockscreen", "layout.js")))
@@ -164,14 +169,123 @@ try:
               and "#compdef alpe-dienst" in open(os.path.join(usr, "share", "zsh", "site-functions", "_alpe-dienst"), encoding="utf-8").read()
               and "complete -c alpe-dienst" in open(os.path.join(usr, "share", "fish", "vendor_completions.d", "alpe-dienst.fish"), encoding="utf-8").read(),
               "Vervollständigungen aus dem gebauten Dienst (bash, zsh, fish)")
-    # Mit anderem PREFIX zeigen Unit und Desktop-Datei auf den Baum unter PREFIX.
+    # E4.7 (Plan 0.8 Nr. 139 (2)): Sperrpaket mit Marke; eine Kopie ohne Marke (aus 1.0) unter PREFIX → Abbruch, bevor
+    # irgendetwas geschrieben ist; ALT_SPERRPAKET=ueberschreiben ersetzt sie; eine Kopie mit Marke wird überschrieben.
+    check(os.path.isfile(os.path.join(sperr, "alpe-sperrpaket")), "Sperrpaket mit der Marke alpe-sperrpaket installiert")
+    alt_wurzel = os.path.join(tmp, "wurzel-alt")
+    alt_sperr = os.path.join(alt_wurzel, "usr", "share", "plasma", "shells", "org.alpe.desktop")
+    os.makedirs(os.path.join(alt_sperr, "contents", "lockscreen"))
+    for name, inhalt in (("metadata.json", '{"KPlugin": {"Id": "org.alpe.desktop", "Version": "1.0"}}\n'),
+                         ("contents/lockscreen/Alt.qml", "// aus 1.0\n")):
+        with open(os.path.join(alt_sperr, name), "w", encoding="utf-8") as handle:
+            handle.write(inhalt)
+    out = make("install", "BUILD=" + bau, "DESTDIR=" + alt_wurzel, "PREFIX=/usr", env=env)
+    check(out.returncode != 0 and "Sperrpaket ohne die Marke" in out.stdout + out.stderr
+          and "ALT_SPERRPAKET=ueberschreiben" in out.stdout + out.stderr
+          and sorted(os.listdir(alt_wurzel)) == ["usr"] and sorted(os.listdir(os.path.join(alt_wurzel, "usr"))) == ["share"]
+          and os.path.isfile(os.path.join(alt_sperr, "contents", "lockscreen", "Alt.qml"))
+          and '"1.0"' in open(os.path.join(alt_sperr, "metadata.json"), encoding="utf-8").read(),
+          "Sperrpaket ohne Marke unter PREFIX: Abbruch mit Meldung, nichts installiert, die Kopie bleibt unverändert", out)
+    # E4.11 (Auflage zu E4.7): ALT_SPERRPAKET aus der Umgebung gilt nicht – nur auf der Befehlszeile
+    out = make("install", "BUILD=" + bau, "DESTDIR=" + alt_wurzel, "PREFIX=/usr", env=dict(env, ALT_SPERRPAKET="ueberschreiben"))
+    check(out.returncode != 0 and "aus der Umgebung gilt nicht" in out.stdout + out.stderr
+          and sorted(os.listdir(os.path.join(alt_wurzel, "usr"))) == ["share"]
+          and os.path.isfile(os.path.join(alt_sperr, "contents", "lockscreen", "Alt.qml")),
+          "E4.11: ALT_SPERRPAKET=ueberschreiben aus der Umgebung: Abbruch wie ohne, die Kopie bleibt", out)
+    # E4.11 (Auflage zu E4.7): scheitert ein Schritt vor dem Sperrpaket (hier: eine Datei, wo «install -d» den Ordner
+    # share/alpe/assets anlegen will), bleibt die alte Kopie ganz erhalten – gelöscht wird sie erst direkt vor dem
+    # Installieren des neuen Pakets
+    # die Kopie ohne Marke frisch anlegen (gegen einen alten Stand hat der Fall davor sie schon ersetzt)
+    shutil.rmtree(alt_sperr)
+    os.makedirs(os.path.join(alt_sperr, "contents", "lockscreen"))
+    for name, inhalt in (("metadata.json", '{"KPlugin": {"Id": "org.alpe.desktop", "Version": "1.0"}}\n'),
+                         ("contents/lockscreen/Alt.qml", "// aus 1.0\n")):
+        with open(os.path.join(alt_sperr, name), "w", encoding="utf-8") as handle:
+            handle.write(inhalt)
+    alt_dateien = sorted(os.path.relpath(os.path.join(d, f), alt_sperr) for d, _, fs in os.walk(alt_sperr) for f in fs)
+    hindernis = os.path.join(alt_wurzel, "usr", "share", "alpe", "assets")
+    os.makedirs(os.path.dirname(hindernis), exist_ok=True)
+    if os.path.isdir(hindernis):   # (nur gegen einen alten Stand, der vorher schon installierte)
+        shutil.rmtree(hindernis)
+    with open(hindernis, "w", encoding="utf-8") as handle:
+        handle.write("kein Ordner\n")
+    try:
+        out = make("install", "BUILD=" + bau, "DESTDIR=" + alt_wurzel, "PREFIX=/usr", "ALT_SPERRPAKET=ueberschreiben", env=env)
+    finally:
+        os.remove(hindernis)
+    check(out.returncode != 0
+          and sorted(os.path.relpath(os.path.join(d, f), alt_sperr) for d, _, fs in os.walk(alt_sperr) for f in fs) == alt_dateien
+          and '"1.0"' in open(os.path.join(alt_sperr, "metadata.json"), encoding="utf-8").read(),
+          "E4.11: ALT_SPERRPAKET=ueberschreiben, Abbruch vor dem Sperrpaket: die alte Kopie bleibt ganz", out)
+    out = make("install", "BUILD=" + bau, "DESTDIR=" + alt_wurzel, "PREFIX=/usr", "ALT_SPERRPAKET=ueberschreiben", env=env)
+    check(out.returncode == 0 and os.path.isfile(os.path.join(alt_sperr, "alpe-sperrpaket"))
+          and not os.path.exists(os.path.join(alt_sperr, "contents", "lockscreen", "Alt.qml"))
+          and '"Version": "%s"' % brand in open(os.path.join(alt_sperr, "metadata.json"), encoding="utf-8").read(),
+          "ALT_SPERRPAKET=ueberschreiben: die Kopie ohne Marke wird ersetzt (keine Datei aus 1.0 bleibt)", out)
+    out = make("install", "BUILD=" + bau, "DESTDIR=" + alt_wurzel, "PREFIX=/usr", env=env)
+    check(out.returncode == 0, "zweites make install über ein Sperrpaket mit Marke läuft ohne Schalter durch", out)
+    # N6 (Prüfer zu E4.9): über einer Entwicklungskopie (Marken alpe-sperrpaket und alpe-entwicklung) entpackt tar ohne
+    # Aufräumen; die Marke alpe-entwicklung darf danach nicht liegen bleiben (sonst löschte «alpe entwicklung aus» die
+    # Kopie vom Weg ohne Paket)
+    with open(os.path.join(alt_sperr, "alpe-entwicklung"), "w", encoding="utf-8") as handle:
+        handle.write("Alpe – Nutzerkopie von «alpe entwicklung ein» aus /srv/klon\n")
+    out = make("install", "BUILD=" + bau, "DESTDIR=" + alt_wurzel, "PREFIX=/usr", env=env)
+    check(out.returncode == 0 and not os.path.lexists(os.path.join(alt_sperr, "alpe-entwicklung"))
+          and os.path.isfile(os.path.join(alt_sperr, "alpe-sperrpaket")),
+          "N6: make install über einer Entwicklungskopie entfernt die liegengebliebene Marke alpe-entwicklung", out)
+
+    # F1.12 (Plan 0.8 Nr. 152 (14)): PREFIX im Home (hier ein Temp-HOME) – liegt unter PREFIX/bin ein alpe, das nicht von
+    # «make install» stammt (der Verweis von 1.0 ins Repository, eine eigene Datei), Abbruch vor jeder Datei; ALT_ALPE
+    # aus der Umgebung gilt nicht; ALT_ALPE=ueberschreiben auf der Befehlszeile ersetzt es; der eigene Verweis von «make
+    # install» geht ohne Schalter durch. PREFIX ausserhalb des Home (DESTDIR, PREFIX=/usr) ist nicht betroffen.
+    heim = os.path.join(tmp, "heim")
+    lokal = os.path.join(heim, ".local")
+    bin_alpe = os.path.join(lokal, "bin", "alpe")
+    os.makedirs(os.path.dirname(bin_alpe))
+    os.symlink(os.path.join(heim, "alpe", "tools", "alpe"), bin_alpe)
+    env_heim = dict(env, HOME=heim)
+    out = make("install", "BUILD=" + bau, "PREFIX=" + lokal, env=env_heim)
+    check(out.returncode != 0 and "stammt nicht von «make install»" in out.stdout + out.stderr
+          and "ALT_ALPE=ueberschreiben" in out.stdout + out.stderr
+          and sorted(os.listdir(lokal)) == ["bin"] and os.listdir(os.path.dirname(bin_alpe)) == ["alpe"]
+          and os.readlink(bin_alpe) == os.path.join(heim, "alpe", "tools", "alpe"),
+          "F1.12: make install mit PREFIX im Home und dem Verweis von 1.0 unter bin/alpe – Abbruch vor jeder Datei, der "
+          "Verweis bleibt", out)
+    out = make("install", "BUILD=" + bau, "PREFIX=" + lokal, env=dict(env_heim, ALT_ALPE="ueberschreiben"))
+    check(out.returncode != 0 and "ALT_ALPE aus der Umgebung gilt nicht" in out.stdout + out.stderr
+          and sorted(os.listdir(lokal)) == ["bin"],
+          "F1.12: ALT_ALPE=ueberschreiben aus der Umgebung – Abbruch wie ohne", out)
+    os.remove(bin_alpe)
+    with open(bin_alpe, "w", encoding="utf-8") as handle:
+        handle.write("#!/bin/sh\necho eigenes alpe\n")
+    out = make("install", "BUILD=" + bau, "PREFIX=" + lokal, env=env_heim)
+    check(out.returncode != 0 and "eigene Datei" in out.stdout + out.stderr and sorted(os.listdir(lokal)) == ["bin"]
+          and open(bin_alpe, encoding="utf-8").read() == "#!/bin/sh\necho eigenes alpe\n",
+          "F1.12: make install mit PREFIX im Home und einer eigenen Datei bin/alpe – Abbruch, die Datei bleibt", out)
+    out = make("install", "BUILD=" + bau, "PREFIX=" + lokal, "ALT_ALPE=ueberschreiben", env=env_heim)
+    check(out.returncode == 0 and os.readlink(bin_alpe) == "../share/alpe/tools/alpe"
+          and os.path.isfile(os.path.join(lokal, "share", "alpe", "tools", "alpe")),
+          "F1.12: ALT_ALPE=ueberschreiben auf der Befehlszeile – bin/alpe wird der Verweis von «make install»", out)
+    out = make("install", "BUILD=" + bau, "PREFIX=" + lokal, env=env_heim)
+    check(out.returncode == 0 and os.readlink(bin_alpe) == "../share/alpe/tools/alpe",
+          "F1.12: zweites make install über den eigenen Verweis läuft ohne Schalter durch", out)
+    fremd_wurzel = os.path.join(tmp, "wurzel-fremdes-alpe")
+    os.makedirs(os.path.join(fremd_wurzel, "usr", "bin"))
+    with open(os.path.join(fremd_wurzel, "usr", "bin", "alpe"), "w", encoding="utf-8") as handle:
+        handle.write("fremd\n")
+    out = make("install", "BUILD=" + bau, "DESTDIR=" + fremd_wurzel, "PREFIX=/usr", env=env_heim)
+    check(out.returncode == 0 and os.readlink(os.path.join(fremd_wurzel, "usr", "bin", "alpe")) == "../share/alpe/tools/alpe",
+          "F1.12: PREFIX ausserhalb des Home (Paketbau mit DESTDIR) – kein Abbruch", out)
+
+    # Mit anderem PREFIX zeigen die Unit und seit E4.3c (Plan 0.8 Nr. 150 (3)) auch die Shell-Desktop-Datei auf den Baum
+    # unter PREFIX (fester Pfad wie ExecStart); Notizblock und alpe-open rufen alpe-dienst aus dem PATH.
     anders = os.path.join(tmp, "wurzel-opt")
     out = make("install", "BUILD=" + bau, "DESTDIR=" + anders, "PREFIX=/opt/alpe", env=env)
     opt = os.path.join(anders, "opt", "alpe")
     check(out.returncode == 0
           and "ExecStart=/opt/alpe/bin/alpe start --session" in open(os.path.join(opt, "lib", "systemd", "user", "alpe.service"), encoding="utf-8").read()
-          and "Exec=alpe-dienst run -c /opt/alpe/share/alpe/shell" in open(os.path.join(opt, "share", "applications", appid + ".desktop"), encoding="utf-8").read(),
-          "PREFIX=/opt/alpe: ExecStart und Exec zeigen auf /opt/alpe", out)
+          and "\nExec=/opt/alpe/bin/alpe start\n" in open(os.path.join(opt, "share", "applications", appid + ".desktop"), encoding="utf-8").read(),
+          "PREFIX=/opt/alpe: ExecStart und Exec der Desktop-Datei zeigen auf /opt/alpe/bin/alpe start", out)
     check(all(os.path.isfile(os.path.join(usr, "share", "licenses", "alpe-shell", f)) for f in ("LICENSE", "NOTICE")),
           "/usr/share/licenses/alpe-shell/{LICENSE,NOTICE}")
     gpl_paket = os.path.join(usr, "share", "licenses", "alpe-shell", "GPL-3.0-only.txt")

@@ -1005,6 +1005,16 @@ func SupportsSmart() bool {
 	return err == nil && flags.isV42
 }
 
+// PreferSupport reports the installed matugen version and whether it takes --prefer (4.1 and later), which the
+// shipped design needs for its source mode (Plan 0.8 Nr. 144, 147 (5); used by «alpe-dienst doctor»).
+func PreferSupport() (version string, supported bool, err error) {
+	flags, err := detectMatugenVersion()
+	if err != nil {
+		return "", false, err
+	}
+	return flags.version, flags.supportsPrefer, nil
+}
+
 func redetectMatugenVersion(old matugenFlags) (matugenFlags, bool) {
 	matugenVersionMu.Lock()
 	defer matugenVersionMu.Unlock()

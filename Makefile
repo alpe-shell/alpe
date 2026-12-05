@@ -41,8 +41,8 @@ SHARE := $(DESTDIR)$(PREFIX)/share/alpe
 # Werkzeuge, die Nutzer brauchen – ausdrücklich, keine Wildcard (Plan 0.8 Nr. 109 (3)). Prüf- und
 # Entwicklungsskripte (test.sh, test-commit.sh, node-tests.py, namen-*, werte-*, neue-dateien-pruefen.sh,
 # release-pruefen.sh, standbild.py, build-basemap.py, radar-probe.py, backend.sh) kommen nicht ins Paket.
-TOOLS := alpe activate-plugins.py design.py entfernen.sh fastfetch.py hyprlock2qml.py kde-sitzung.sh \
-	kopfleiste.py kuerzel.py lockscreen.sh maclock.sh titelleisten.py
+TOOLS := alpe activate-plugins.py design.py einrichten.sh entfernen.sh fastfetch.py hyprlock2qml.py kde-sitzung.sh \
+	kopfleiste.py kuerzel.py lockscreen.sh maclock.sh titelleisten.py umzug.py
 
 # Was aus shell/ und plugins/ nicht ins Paket gehört: Tests und Testdaten (dieselbe Liste wie beim Einbetten,
 # core/shell-test-excludes.txt), Werkzeuge der Entwicklung, Zwischendateien.
@@ -53,6 +53,14 @@ EXCLUDES := --exclude-from=core/shell-test-excludes.txt --exclude=.qmlls.ini --e
 
 # Sperrpaket für den KDE-Sperrbildschirm, beim Bau zusammengesetzt (Plan 6.1, 0.8 Nr. 86)
 SPERR := $(BUILD_ABS)/plasma/org.alpe.desktop
+SPERR_MARKE := alpe-sperrpaket
+# Liegt unter PREFIX ein Sperrpaket ohne Marke, bricht «install» ab; ALT_SPERRPAKET=ueberschreiben ersetzt es (E4.7).
+# Nur von der Befehlszeile (E4.11, Auflage zu E4.7): eine liegengebliebene Umgebungsvariable löst das Ersetzen nie aus.
+ALT_SPERRPAKET_BEFEHL := $(if $(filter command line,$(origin ALT_SPERRPAKET)),$(ALT_SPERRPAKET))
+# F1.12 (Plan 0.8 Nr. 152 (14)): Liegt bei PREFIX im Home unter PREFIX/bin ein alpe, das nicht von «make install» stammt
+# (der Verweis von Alpe 1.0 ins Repository, eine eigene Datei), bricht «install» ab; ALT_ALPE=ueberschreiben (nur auf
+# der Befehlszeile, wie ALT_SPERRPAKET) ersetzt es. Von «make install» stammt nur der Verweis ../share/alpe/tools/alpe.
+ALT_ALPE_BEFEHL := $(if $(filter command line,$(origin ALT_ALPE)),$(ALT_ALPE))
 LOCKVIEW := shell/Modules/Lock/Alpe
 
 all: build
@@ -82,8 +90,9 @@ $(KOMPL)/alpe-dienst.fish:
 	$(MAKE) --no-print-directory vervollstaendigung
 
 # Das Paket aus lockscreen/org.alpe.desktop, dazu die Ansicht aus shell/Modules/Lock/Alpe (HyprlockView.qml,
-# layout.js und der ganze Ordner fonts) – dieselben Schritte wie «lockscreen.sh install» ins Home. Die Version in
-# metadata.json kommt aus Brand.qml wie die des Dienstes (Plan 0.8 Nr. 86; tests/test_version.py).
+# layout.js und der ganze Ordner fonts) – der einzige Weg zu einem Sperrpaket (seit E4.11 kopiert «lockscreen.sh
+# install» nichts mehr ins Home, Plan 0.8 Nr. 86 Variante A). Die Version in metadata.json kommt aus Brand.qml wie
+# die des Dienstes (Plan 0.8 Nr. 86; tests/test_version.py).
 sperrpaket:
 	@test -n "$(VERSION)" || { echo "Version aus $(BRAND_QML) nicht lesbar"; exit 1; }
 	rm -rf $(SPERR) $(SPERR).neu
@@ -93,6 +102,9 @@ sperrpaket:
 	cp -R $(LOCKVIEW)/fonts/. $(SPERR).neu/contents/lockscreen/fonts/
 	sed 's/"Version": *"[^"]*"/"Version": "$(VERSION)"/' lockscreen/org.alpe.desktop/metadata.json > $(SPERR).neu/metadata.json
 	@grep -q '"Version": "$(VERSION)"' $(SPERR).neu/metadata.json || { echo "Version in metadata.json nicht gesetzt"; exit 1; }
+	# Marke (E4.7, Plan 0.8 Nr. 139 (2)): eine eigene Datei, metadata.json bleibt, wie es ist. «install» erkennt daran
+	# ein Sperrpaket von 1.1; eine Kopie ohne Marke stammt aus «lockscreen.sh install» von 1.0 (oder von 1.1 vor E4.11).
+	printf 'Alpe %s – zusammengesetzt von «make sperrpaket» (Plan 0.8 Nr. 139 (2))\n' '$(VERSION)' > $(SPERR).neu/$(SPERR_MARKE)
 	# erst vollständig, dann an seinen Ort – ein abgebrochener Zusammenbau gilt für «install» nicht als fertig
 	mv $(SPERR).neu $(SPERR)
 	@echo "zusammengesetzt: $(BUILD)/plasma/org.alpe.desktop $(VERSION)"
@@ -100,10 +112,39 @@ sperrpaket:
 $(BUILD_ABS)/alpe-dienst:
 	$(MAKE) dienst
 
-$(SPERR)/metadata.json:
+$(SPERR)/$(SPERR_MARKE):
 	$(MAKE) sperrpaket
 
-install: $(BUILD_ABS)/alpe-dienst $(SPERR)/metadata.json $(KOMPL)/alpe-dienst.fish
+install: $(BUILD_ABS)/alpe-dienst $(SPERR)/$(SPERR_MARKE) $(KOMPL)/alpe-dienst.fish
+	@# E4.7 (Plan 0.8 Nr. 139 (2)): vor allem anderen – liegt unter PREFIX ein Sperrpaket ohne die Marke von «make
+	@# sperrpaket» (die Kopie aus 1.0, etwa ~/.local/share/plasma/shells beim Weg ohne Paket), Abbruch ohne eine Datei
+	@# zu schreiben; mit ALT_SPERRPAKET=ueberschreiben (nur auf der Befehlszeile) wird es ersetzt – gelöscht wird die alte
+	@# Kopie erst direkt vor dem Installieren des neuen Pakets (E4.11, Auflage zu E4.7: scheitert ein Schritt davor,
+	@# bleibt sie, und plasmashellrc zeigt nicht ins Leere). Ein Paketbau in ein leeres DESTDIR trifft keines an.
+	@ziel='$(DESTDIR)$(PREFIX)/share/plasma/shells/org.alpe.desktop'; \
+	if { [ -e "$$ziel" ] || [ -L "$$ziel" ]; } && [ ! -f "$$ziel/$(SPERR_MARKE)" ]; then \
+		if [ '$(ALT_SPERRPAKET_BEFEHL)' = ueberschreiben ]; then \
+			echo "das Sperrpaket ohne Marke unter $$ziel wird ersetzt (ALT_SPERRPAKET=ueberschreiben)"; \
+		else \
+			echo "Abbruch: unter $$ziel liegt ein Sperrpaket ohne die Marke von «make sperrpaket» (Kopie aus Alpe 1.0?)."; \
+			echo "Nichts installiert. Ersetzen mit: make install ALT_SPERRPAKET=ueberschreiben (auf der Befehlszeile)"; \
+			[ '$(origin ALT_SPERRPAKET)' = environment ] && echo "(ALT_SPERRPAKET aus der Umgebung gilt nicht)"; exit 1; \
+		fi; \
+	fi
+	@# F1.12 (Plan 0.8 Nr. 152 (14)): ebenso vor allem anderen – bin/alpe bei PREFIX im Home (siehe ALT_ALPE oben)
+	@ziel='$(DESTDIR)$(PREFIX)/bin/alpe'; \
+	case '$(PREFIX)/' in "$$HOME"/*) ;; *) ziel= ;; esac; \
+	if [ -n "$$HOME" ] && [ -n "$$ziel" ] && { [ -e "$$ziel" ] || [ -L "$$ziel" ]; } \
+		&& [ "$$(readlink "$$ziel" 2>/dev/null)" != ../share/alpe/tools/alpe ]; then \
+		if [ '$(ALT_ALPE_BEFEHL)' = ueberschreiben ]; then \
+			echo "$$ziel stammt nicht von «make install» und wird ersetzt (ALT_ALPE=ueberschreiben)"; \
+		else \
+			echo "Abbruch: $$ziel stammt nicht von «make install» ($$( [ -L "$$ziel" ] && echo "Verweis auf $$(readlink "$$ziel") – von Alpe 1.0?" || echo "eigene Datei"))."; \
+			echo "Nichts installiert. Zuerst «alpe umzug» (er nimmt den Verweis von 1.0 ins Archiv), oder ersetzen mit:"; \
+			echo "make install PREFIX=$(PREFIX) ALT_ALPE=ueberschreiben (auf der Befehlszeile)"; \
+			[ '$(origin ALT_ALPE)' = environment ] && echo "(ALT_ALPE aus der Umgebung gilt nicht)"; exit 1; \
+		fi; \
+	fi
 	install -Dm755 $(BUILD_ABS)/alpe-dienst $(DESTDIR)$(PREFIX)/bin/alpe-dienst
 	install -d $(SHARE)/shell $(SHARE)/plugins $(SHARE)/tools $(SHARE)/design $(SHARE)/lockscreen $(SHARE)/assets
 	# Logo für fastfetch: tools/fastfetch.py liest ../assets/fastfetch-logo.txt (Baum spiegelt das Repo, Plan 1)
@@ -111,20 +152,31 @@ install: $(BUILD_ABS)/alpe-dienst $(SPERR)/metadata.json $(KOMPL)/alpe-dienst.fi
 	tar -C shell $(EXCLUDES) -cf - . | tar -C $(SHARE)/shell --no-same-owner -xf -
 	tar -C plugins $(EXCLUDES) -cf - . | tar -C $(SHARE)/plugins --no-same-owner -xf -
 	tar -C design --exclude=__pycache__ -cf - . | tar -C $(SHARE)/design --no-same-owner -xf -
-	tar -C lockscreen -cf - . | tar -C $(SHARE)/lockscreen --no-same-owner -xf -
+	# E4.11 (Plan 6.1, Frage 3 vom 27.11.2026, Option (a)): unter share/alpe/lockscreen nur die neutrale Vorlage, die
+	# lockscreen.sh liest; das Sperrpaket selbst liegt einmal unter share/plasma/shells (kein Doppelgänger)
+	install -m644 lockscreen/hyprlock.conf $(SHARE)/lockscreen/hyprlock.conf
 	for t in $(TOOLS); do \
 		if [ -x tools/$$t ]; then install -m755 tools/$$t $(SHARE)/tools/$$t; else install -m644 tools/$$t $(SHARE)/tools/$$t; fi || exit 1; \
 	done
+	@ziel='$(DESTDIR)$(PREFIX)/share/plasma/shells/org.alpe.desktop'; \
+	if { [ -e "$$ziel" ] || [ -L "$$ziel" ]; } && [ ! -f "$$ziel/$(SPERR_MARKE)" ] && [ '$(ALT_SPERRPAKET_BEFEHL)' = ueberschreiben ]; then \
+		echo "rm -rf $$ziel (Sperrpaket ohne Marke, ALT_SPERRPAKET=ueberschreiben)"; rm -rf "$$ziel" || exit 1; \
+	fi
 	install -d $(DESTDIR)$(PREFIX)/share/plasma/shells/org.alpe.desktop
 	tar -C $(SPERR) -cf - . | tar -C $(DESTDIR)$(PREFIX)/share/plasma/shells/org.alpe.desktop --no-same-owner -xf -
+	# N6 (Prüfer zu E4.9): tar entpackt über eine Entwicklungskopie (PREFIX=~/.local); deren Marke alpe-entwicklung
+	# bliebe liegen, und ein späteres «alpe entwicklung aus» löschte die Kopie vom Weg ohne Paket
+	rm -f $(DESTDIR)$(PREFIX)/share/plasma/shells/org.alpe.desktop/alpe-entwicklung
 	install -d $(DESTDIR)$(PREFIX)/bin
 	ln -sfn ../share/alpe/tools/alpe $(DESTDIR)$(PREFIX)/bin/alpe
-	# Unit und Desktop-Dateien: Pfade auf PREFIX umgeschrieben (im Repository stehen sie für PREFIX=/usr)
+	# Unit und Desktop-Dateien: Pfade auf PREFIX umgeschrieben (im Repository stehen sie für PREFIX=/usr). Seit E4.3c
+	# (Plan 0.8 Nr. 150 (3)) startet die Shell-Desktop-Datei /usr/bin/alpe start mit festem Pfad wie ExecStart der Unit;
+	# Notizblock und alpe-open rufen alpe-dienst weiter aus dem PATH.
 	install -d $(DESTDIR)$(PREFIX)/lib/systemd/user $(DESTDIR)$(PREFIX)/share/applications
 	sed 's#/usr/bin/#$(PREFIX)/bin/#g' packaging/systemd/alpe.service > $(DESTDIR)$(PREFIX)/lib/systemd/user/alpe.service
 	chmod 644 $(DESTDIR)$(PREFIX)/lib/systemd/user/alpe.service
 	for d in io.github.alpe_shell.Alpe io.github.alpe_shell.Alpe.Notepad alpe-open; do \
-		sed 's#/usr/share/alpe/#$(PREFIX)/share/alpe/#g' packaging/desktop/$$d.desktop > $(DESTDIR)$(PREFIX)/share/applications/$$d.desktop \
+		sed -e 's#/usr/share/alpe/#$(PREFIX)/share/alpe/#g' -e 's#/usr/bin/#$(PREFIX)/bin/#g' packaging/desktop/$$d.desktop > $(DESTDIR)$(PREFIX)/share/applications/$$d.desktop \
 			&& chmod 644 $(DESTDIR)$(PREFIX)/share/applications/$$d.desktop || exit 1; \
 	done
 	# Symbol der App-ID: das Alpe-Zeichen (CC-BY-SA-4.0, Alpe-Projekt; NOTICE «Logo und Name», Plan 0.8 Nr. 142)
@@ -134,6 +186,8 @@ install: $(BUILD_ABS)/alpe-dienst $(SPERR)/metadata.json $(KOMPL)/alpe-dienst.fi
 	install -Dm644 $(KOMPL)/alpe-dienst.fish $(DESTDIR)$(PREFIX)/share/fish/vendor_completions.d/alpe-dienst.fish
 	install -Dm644 LICENSE $(DESTDIR)$(PREFIX)/share/licenses/alpe-shell/LICENSE
 	install -Dm644 NOTICE $(DESTDIR)$(PREFIX)/share/licenses/alpe-shell/NOTICE
+	# Anleitung für fremde Plugins als Doku (Plan 0.8 Nr. 154 (3)): der Umzug nennt diesen Pfad
+	install -Dm644 docs/plugins-anpassen.md $(DESTDIR)$(PREFIX)/share/doc/alpe-shell/plugins-anpassen.md
 	# Lizenztexte der Teile Dritter, die nicht unter MIT stehen (NOTICE): GPL-3.0 für go-udev im Dienst
 	install -Dm644 LICENSES/GPL-3.0-only.txt $(DESTDIR)$(PREFIX)/share/licenses/alpe-shell/GPL-3.0-only.txt
 	# FreeType License für golang/freetype im Dienst (Alpe wählt die FTL, NOTICE): die Originaldatei unverändert – aus

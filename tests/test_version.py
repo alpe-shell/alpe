@@ -62,6 +62,10 @@ try:
     quelle = json.load(open(os.path.join(HERE, "lockscreen", "org.alpe.desktop", "metadata.json"), encoding="utf-8"))
     quelle["KPlugin"]["Version"] = brand
     expect(meta, quelle, "metadata.json sonst unverändert aus lockscreen/org.alpe.desktop")
+    # E4.7 (Plan 0.8 Nr. 139 (2)): eigene Marke neben metadata.json, mit der Version aus Brand.qml
+    marke = os.path.join(paket, "alpe-sperrpaket")
+    expect(os.path.isfile(marke) and open(marke, encoding="utf-8").read().startswith("Alpe %s " % brand), True,
+           "Marke alpe-sperrpaket von «make sperrpaket» mit Version aus Brand.qml")
     ansicht = os.path.join(HERE, "shell", "Modules", "Lock", "Alpe")
     lock = os.path.join(paket, "contents", "lockscreen")
     for name in ("HyprlockView.qml", "layout.js"):

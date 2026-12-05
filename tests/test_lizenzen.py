@@ -10,7 +10,7 @@ go-qrcode/writer/standard einbindet; make dist und make install legen licenses/f
 yeqown/reedsolomon (MIT, am Ursprung belegt): NOTICE nennt Fassung, Lizenz mit Fundstelle und jede Datei, die
 go-qrcode/v2 einbindet. Klänge (1.4): NOTICE beschreibt genau die ausgelieferten Dateien unter shell/assets/sounds/.
 Zeichen Dritter und Code-Teile (1.5): NOTICE nennt genau die fremden SVG unter shell/assets/ (Flatpak CC BY 3.0,
-Snapcraft CC BY-SA 3.0; Hyprland seit dem 28.11.2026 ohne Zeichen, Symbol aus der Symbolschrift) und fzf.js, Hct.js, MaterialShapeData.js mit der Lizenz,
+Hyprland seit dem 28.11.2026 und Snapcraft seit dem Auftrag vom 29.11.2026 ohne Zeichen, je ein Symbol aus der Symbolschrift) und fzf.js, Hct.js, MaterialShapeData.js mit der Lizenz,
 die im Kopf der Datei steht.
 Logo und Zeichen von Alpe (Entscheid vom 28.11.2026, Plan 0.8 Nr. 142): NOTICE nennt CC BY-SA 4.0, «Alpe-Projekt», den
 Satz zu Name und Zeichen und jede Logo-Datei; die frühere eigene Kennung steht in keinem Lizenzfeld, in NOTICE, LICENSES/
@@ -182,7 +182,8 @@ if zeichen:
     check(fremd and fremd == genannt, "NOTICE nennt genau die Zeichen Dritter unter shell/assets/ (nur in NOTICE: %s; fehlt: %s)"
           % (sorted(genannt - fremd), sorted(fremd - genannt)))
     check("nur, um das jeweilige Programm oder" in zeichen.group(1), "NOTICE: Zeichen nur zur Bezeichnung")
-    # Simple Icons ist CC0, die Zeichen darin nicht (Nachbesserung zu 1.5): Flatpak CC BY 3.0, Snapcraft CC BY-SA 3.0.
+    # Simple Icons ist CC0, die Zeichen darin nicht (Nachbesserung zu 1.5): Flatpak CC BY 3.0. Snapcraft seit dem Auftrag
+    # vom 29.11.2026 (2.1) ohne Zeichen.
     eintraege = re.split(r"\n(?=  [\w/.-]+\.svg\s)", zeichen.group(1))
     def eintrag_zu(name):
         return next((e for e in eintraege if e.lstrip().startswith(name)), "")
@@ -192,8 +193,10 @@ if zeichen:
         return teil[1].split("(Simple Icons selbst", 1)[0] if len(teil) == 2 else ""
     check("(CC BY 3.0)" in lizenz_des_zeichens("package-sources/flatpak.svg") and "CC0" not in lizenz_des_zeichens("package-sources/flatpak.svg"),
           "NOTICE: flatpak.svg unter CC BY 3.0 (nicht CC0)")
-    check("(CC BY-SA 3.0)" in lizenz_des_zeichens("package-sources/snap.svg") and "CC0" not in lizenz_des_zeichens("package-sources/snap.svg"),
-          "NOTICE: snap.svg unter CC BY-SA 3.0 (nicht CC0)")
+    # Auftrag vom 29.11.2026, 2.1: Snapcraft neutral wie AppImage – Datei und Eintrag weg, Symbol aus der Symbolschrift
+    check(not os.path.exists(os.path.join(assets, "package-sources", "snap.svg")) and "snap.svg" not in zeichen.group(1)
+          and "für Snap ebenso das Symbol «package_2»" in " ".join(zeichen.group(1).split()),
+          "2.1: kein Zeichen von Snapcraft mehr (Datei und NOTICE-Eintrag weg), NOTICE nennt das Symbol «package_2»")
     # Entscheid vom 28.11.2026 (Plan 0.8 Nr. 143): Hyprland ohne fremdes Zeichen, Symbol aus der Symbolschrift
     check(not os.path.exists(os.path.join(assets, "hyprland.svg")) and "hyprland.svg" not in zeichen.group(1)
           and "«team_dashboard» aus derselben Schrift" in " ".join(zeichen.group(1).split()),
@@ -232,6 +235,32 @@ check(logo_namen and all(n in logo_text for n in logo_namen),
       "NOTICE, Logo: alle Dateien unter assets/logo/logo/ genannt (fehlt: %s)" % [n for n in logo_namen if n not in logo_text])
 for pfad in ("shell/Alpe/Widgets/LogoShape.js", "shell/assets/alpe-zeichen.svg", "shell/assets/alpe-zeichen-akzent.svg"):
     check(os.path.isfile(os.path.join(REPO, pfad)) and pfad in logo_text, "NOTICE, Logo: %s genannt" % pfad)
+# Auftrag vom 29.11.2026, 2.4: NOTICE vermerkt die Herkunft von packaging/fedora/quickshell.spec (abgeleitet von der
+# Fedora-Spec aus dist-git, MIT nach dem Fedora Project Contributor Agreement); der Kopf der Spec sagt dasselbe.
+qs_abschnitt = re.search(r"^Paketbeschreibung für Quickshell \(packaging/fedora/quickshell\.spec\)\n((?:  .*\n?)+)", notice, re.M)
+qs_text = " ".join(qs_abschnitt.group(1).split()) if qs_abschnitt else ""
+qs_kopf = " ".join(open(os.path.join(REPO, "packaging", "fedora", "quickshell.spec"), encoding="utf-8").read()[:1200].split())
+check(qs_abschnitt and "https://src.fedoraproject.org/rpms/quickshell" in qs_text and "Lizenz: MIT" in qs_text
+      and "Fedora Project Contributor Agreement" in qs_text and "Fedora Project Contributor Agreement" in qs_kopf
+      and "https://src.fedoraproject.org/rpms/quickshell" in qs_kopf,
+      "2.4: NOTICE vermerkt die Herkunft von quickshell.spec (dist-git, MIT nach dem Fedora Project Contributor Agreement)")
+# Auftrag vom 29.11.2026, 2.3: der Code des Logos (erzeugen.py, LogoShape.js) steht unter MIT wie der übrige Code; CC BY-SA
+# 4.0 gilt nur für die Bilddateien. In NOTICE stehen die beiden in der Zeile «Code:», nicht unter «Dateien:», und ihr Kopf
+# sagt dasselbe.
+zeilen_logo = {}
+if logo:
+    for teil in re.split(r"\n(?=  \w+:)", logo.group(1)):
+        k, _, rest = teil.strip().partition(":")
+        zeilen_logo[k] = " ".join(rest.split())
+code_zeile, dateien_zeile = zeilen_logo.get("Code", ""), zeilen_logo.get("Dateien", "")
+check("assets/logo/logo/erzeugen.py" in code_zeile and "shell/Alpe/Widgets/LogoShape.js" in code_zeile
+      and "unter MIT" in code_zeile and "CC BY-SA 4.0 gilt nur für die Bilddateien" in code_zeile
+      and "erzeugen.py" not in dateien_zeile and "LogoShape.js" not in dateien_zeile,
+      "2.3: NOTICE, Logo: erzeugen.py und LogoShape.js unter MIT (Zeile «Code:»), nicht unter den Dateien mit CC BY-SA 4.0")
+for pfad in ("assets/logo/logo/erzeugen.py", "shell/Alpe/Widgets/LogoShape.js"):
+    kopf = " ".join(open(os.path.join(REPO, pfad), encoding="utf-8").read()[:1500].split())
+    check("Lizenz: MIT wie der übrige Code von Alpe" in kopf and "CC BY-SA 4.0" in kopf,
+          "2.3: Kopf von %s nennt MIT für den Code und CC BY-SA 4.0 für die Bilddateien" % pfad)
 # Die alte Kennung steht nirgends mehr in Lizenzfeldern, NOTICE, LICENSES/ und den Tests
 orte = [os.path.join("packaging", "arch", "PKGBUILD"), os.path.join("packaging", "fedora", "alpe-shell.spec"), "NOTICE"]
 for ordner in ("LICENSES", "tests"):

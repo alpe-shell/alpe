@@ -5,6 +5,8 @@
 // Material-Vorlage «Alpe»), der Logo-Modus "alpe" (Widgets/LauncherLogo.qml) und die Dateien
 // assets/alpe-zeichen.svg und assets/alpe-zeichen-akzent.svg (tests/test_logoform.mjs prüft,
 // dass sie genau svg() entsprechen; neu schreiben mit ALPE_LOGO_SCHREIBEN=1).
+// Lizenz: MIT wie der übrige Code von Alpe; die daraus erzeugten Bilddateien stehen unter CC BY-SA 4.0 (NOTICE,
+// «Logo und Name»; Plan 0.8 Nr. 142).
 
 var viewBox = 512;
 

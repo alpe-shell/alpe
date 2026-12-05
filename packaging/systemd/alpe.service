@@ -1,6 +1,6 @@
 # Alpe – Benutzer-Unit der Shell (Plan 6.1; abgeleitet von dms.service des Ursprungs).
-# Eingeschaltet wird sie je Compositor: unter KDE «systemctl --user enable alpe.service», unter Hyprland
-# «alpe-dienst systemd enable» (hyprland-session.target). Nie zwei Shells gleichzeitig: Conflicts=dms.service.
+# Eingeschaltet wird sie je Compositor: unter KDE «alpe kde ein» (graphical-session.target, dazu der Drop-in kde.conf),
+# unter Hyprland «alpe-dienst systemd enable» (hyprland-session.target). Nie zwei Shells gleichzeitig: Conflicts=dms.service.
 [Unit]
 Description=Alpe
 PartOf=graphical-session.target
@@ -18,11 +18,16 @@ Type=notify
 NotifyAccess=main
 # MALLOC_ARENA_MAX=2 begrenzt die Speicher-Arenen der Shell; ALPE_SHELL_ARENA=1 sagt der Shell, dass die
 # Begrenzung nur für sie gilt – Programme, die man aus ihr startet, bekommen sie nicht (SessionService.qml).
-Environment=QS_DISABLE_CRASH_HANDLER=1 MALLOC_ARENA_MAX=2 ALPE_SHELL_ARENA=1
+# ALPE_DISABLE_HOT_RELOAD=1 (Plan 0.8 Nr. 101, 151 (2)): Eine Paketaktualisierung ersetzt /usr/share/alpe/shell, während
+# die Shell läuft – sie lädt den halb ersetzten Baum nicht nach, der neue Stand gilt erst nach «alpe restart». Der
+# Drop-in von «alpe entwicklung ein» schaltet Hot Reload wieder ein.
+Environment=QS_DISABLE_CRASH_HANDLER=1 MALLOC_ARENA_MAX=2 ALPE_SHELL_ARENA=1 ALPE_DISABLE_HOT_RELOAD=1
 ExecStart=/usr/bin/alpe start --session
 ExecReload=/bin/kill -USR1 $MAINPID
 LimitNOFILE=16384:infinity
 Restart=on-failure
+# «alpe start» endet mit 78 (EX_CONFIG), solange die Einstellungen von 1.0 nicht übernommen sind (E4.3): kein Neustart.
+RestartPreventExitStatus=78
 RestartForceExitStatus=TEMPFAIL
 SuccessExitStatus=TEMPFAIL
 RestartSec=1.23

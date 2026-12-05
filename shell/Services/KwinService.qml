@@ -272,6 +272,36 @@ Singleton {
         Quickshell.execDetached(["sh", "-c", sh, "sh", name, js]);
     }
 
+    // Alpe (Plan 7.2 Schritt 6 d, Stück F1.6b): nach dem Umzug von 1.0 setzt das Skript einmal die gemerkten Tasten auf
+    // die alpe-*-Aktionen – sobald die Brücke verbunden ist, diese also angemeldet sind. Es prüft selbst, ob die Shell als
+    // alpe.service läuft und das Protokoll den Schritt als fertig ohne Vermerk führt; sonst tut es nichts.
+    property bool _kuerzelGeprueft: false
+
+    function _kuerzelUebernehmen() {
+        if (_kuerzelGeprueft)
+            return;
+        _kuerzelGeprueft = true;
+        Proc.runCommand("alpe-kwin-kuerzel", ["python3", "-I", Quickshell.shellDir + "/scripts/alpe-kwin.py", "kuerzel-uebernehmen"], (output, exitCode) => {
+            let r = null;
+            try {
+                r = JSON.parse(output);
+            } catch (e) {
+                r = null;
+            }
+            if (r && r.skip && r.ok)
+                return;
+            if (!r || exitCode !== 0 || !r.ok) {
+                log.warn("Taking over the shortcuts of 1.0 failed:", r && r.skip ? r.skip : output);
+            } else {
+                log.info("Shortcuts of 1.0 taken over:", JSON.stringify(r));
+                // 0.8 Nr. 154 (7), B4 (b): einmal eine Mitteilung, nur wenn eine gemerkte Taste nicht gesetzt wurde – das
+                // Skript liefert den Text nur mit dem Vermerk, danach läuft die Übernahme nie wieder
+                if (r.mitteilung)
+                    ToastService.showWarning(r.mitteilung, (r.nicht_gesetzt || []).join("\n"));
+            }
+        }, 0, 20000);
+    }
+
     function reloadBridge() {
         if (!active)
             return;
@@ -366,6 +396,7 @@ Singleton {
         if (!connected) {
             connected = true;
             log.info("Bridge connected:", (state.windows || []).length, "windows,", (state.desktops || []).length, "desktops");
+            _kuerzelUebernehmen();
         }
         let layoutChanged = false;
 

@@ -123,7 +123,8 @@ liest er dagegen schon.
   mehr die einzige:** Auch der Weg ohne Paket (6.4, `make build install PREFIX=$HOME/.local`) legt eine Nutzerkopie
   unter `~/.local/share/plasma/shells/org.alpe.desktop` an; das wird hingenommen, `doctor` und `entfernen` behandeln
   sie wie die von `alpe entwicklung ein`. Liegt dort noch die Kopie aus 1.0, bricht `make install` seit Plan 0.8
-  Nr. 139 (2) ab, ausser mit Schalter (E4).
+  Nr. 139 (2) ab, ausser mit `ALT_SPERRPAKET=ueberschreiben` (ersetzt die Kopie ganz; umgesetzt in E4.7, erkannt am
+  Fehlen der Marke `alpe-sperrpaket` von `make sperrpaket`).
 
 Für A spricht: Paket-Aktualisierungen wirken sofort; kein Verdecken; der Sperrbildschirm kann
 nicht hinter der Shell zurückbleiben; `$HOME` wird vom Einrichten nur über `kwriteconfig6`

@@ -364,7 +364,8 @@ Punkte kommen zur Anleitung unten hinzu; sie betreffen Änderungen der Runde nac
     ```
 13. **Weitere Punkte aus dem Nachtlauf vom 26.11.2026** (Hinweise der Prüfungen zu 1.4, 1.7 und 1.8):
     `rpm -q sound-theme-freedesktop` (~~könnte die Shell die freedesktop-Klänge aus dem Paket nehmen?~~ seit Plan
-    0.8 Nr. 128 nimmt sie sie daraus – Paketname und `ls /usr/share/sounds/freedesktop/stereo/` am Mac bestätigen);
+    0.8 Nr. 128 nimmt sie sie daraus – ~~Paketname und `ls /usr/share/sounds/freedesktop/stereo/` am Mac bestätigen~~
+    Paketname am Mac am 26.11.2026 mit `rpm` bestätigt, ebenso `wireplumber` für `/usr/bin/wpexec`, Plan 0.8 Nr. 149 (8));
     `ls -l /etc/dms /usr/share/dms` und, falls vorhanden, `rpm -qf /etc/dms/cli-policy.json` (Rückfall der
     Richtlinie, Plan 0.8 Nr. 119 – gehört die Datei einem Paket von 1.0, vor dessen Entfernung bei F1 nach
     `/etc/alpe` kopieren; ob sie dort `%config(noreplace)` ist, zeigt `rpm -qc <Paket>`); `systemctl --user cat
@@ -905,7 +906,9 @@ bleibt: **nie die migrierte `session.json` (Version 8) oder `settings.json` (Ver
   einzige Startweg, und wer die Datei startet, umginge das Sicherheitsnetz `alpe umzug --nur-dateien`. Bei E4
   anpassen (Vorschlag der Gegenprüfung: `Exec=alpe start` – **entschieden am 25.11.2026, Plan 0.8 Nr. 125 (1)**,
   zusammen mit einer gemeinsamen Pfadauflösung für `alpe start` und `doctor`); `tests/test_paketdateien.py` legt den heutigen Wert fest
-  und wird dann rot – gewollt. Dazu `alpe doctor`: prüft weiter `dev.duxlabs.shell.desktop` im Home und empfiehlt
+  und wird dann rot – gewollt. **Umgesetzt im Nachtlauf vom 01.12.2026:** Pfadauflösung E4.2 (`alpe-dienst
+  shell-path`), `alpe start` E4.3, `Exec=alpe start` E4.3b; **seit E4.3c** (Nachtlauf vom 02.12.2026, Plan 0.8
+  Nr. 150 (3)) `Exec=/usr/bin/alpe start`, vom Makefile auf `PREFIX/bin/` umgeschrieben; der Test verlangt das. Dazu `alpe doctor`: prüft weiter `dev.duxlabs.shell.desktop` im Home und empfiehlt
   `install.sh` (nach dem Umzug eine falsche Warnung). Die Unit landet mit `PREFIX=$HOME/.local` unter
   `~/.local/lib/systemd/user`, das nicht im Suchpfad der Benutzer-Units liegt; 6.4 kopiert sie selbst nach
   `~/.config/systemd/user/`.
@@ -1480,7 +1483,9 @@ oder noch nicht vorhandene Cache-Dateien sind nicht aufgeführt). Ursache je Fal
       CC-BY-SA-3.0 (beide nach Simple Icons, das selbst CC0 ist), ~~Hyprland-Zeichen ARR nach der Markenrichtlinie
       von hyprwm (die Datei ist nicht die offizielle Vorlage)~~ **seit Plan 0.8 Nr. 143 (28.11.2026) entfernt,
       Symbol `team_dashboard`**; Herkunft von `appimage.svg` unbelegt. Geparkt.
-      Flatpak und Snapcraft: bleiben mit Nennung (entschieden mit Plan 0.8 Nr. 130).
+      Flatpak ~~und Snapcraft~~: bleibt mit Nennung (entschieden mit Plan 0.8 Nr. 130). **Snapcraft seit dem
+      Nachtlauf vom 03.12.2026 (Auftrag vom 29.11.2026, 2.1) neutral:** `snap.svg` entfernt, Symbol `package_2`;
+      `CC-BY-SA-3.0` steht seit dem Nachtlauf vom 04.12.2026 (1.1) nicht mehr im Lizenzfeld (Plan 6.2).
       **AppImage erledigt (Entscheid vom 26.11.2026, Plan 0.8 Nr. 129):** `appimage.svg` entfernt, der Starter zeigt
       das Symbol `deployed_code` aus der mitgelieferten Symbolschrift.
     - ~~`LicenseRef-Alpe-Logo`: Symbol und Zeichen von Alpe (Rechte beim Maintainer, `NOTICE`)~~ seit Plan 0.8
@@ -1533,7 +1538,7 @@ oder noch nicht vorhandene Cache-Dateien sind nicht aufgeführt). Ursache je Fal
     Mustersammlung – Herkunft nicht belegt, zu klären). `shell/assets/discord.svg`, `reddit.svg`
     (Markenzeichen Dritter; unbenutzt bzw. Rest, siehe «Werkzeuge»). `shell/assets/hyprland.svg`
     (Zeichen von Hyprland; seit Plan 0.8 Nr. 143 entfernt). `shell/assets/package-sources/appimage.svg` (seit Plan 0.8 Nr. 129 entfernt), `flatpak.svg`, `nix.svg`,
-    `snap.svg` (Zeichen der Paketformate). `shell/matugen/templates/fcitx5/highlight.svg`,
+    `snap.svg` (seit dem Nachtlauf vom 03.12.2026 entfernt) (Zeichen der Paketformate). `shell/matugen/templates/fcitx5/highlight.svg`,
     `panel.svg` (Teile des fcitx5-Themas). `core/internal/config/embedded/testpage.pdf`
     (Drucker-Testseite; **der PDF-Titel lautet noch «DankMaterialShell Test Page»** – die
     Namensprüfung sieht in die Binärdatei nicht hinein).
@@ -1791,7 +1796,7 @@ Punkte, die nur dort messbar sind:
    same bus name» stünde nicht sicher in `status`, darum zusätzlich `systemd-analyze --user verify
    /usr/lib/systemd/user/alpe.service` und `journalctl --user -b -g "same bus name"` (beide ohne Treffer); Umzug (7.2
    Nr. 7) und `alpe umzug --zurueck` durchspielen, danach jeweils nur eine Shell aktiv und Mitteilungen kommen an
-   (`notify-send test`). **Am Mac** dasselbe mit dem Paket von 1.0 dort (`dms-shell`; ob dessen Unit `BusName=` trägt,
+   (`notify-send test`). **Am Mac** dasselbe mit dem Paket von 1.0 dort (`dms`, Plan 0.8 Nr. 151 (8), 153; ob dessen Unit `BusName=` trägt,
    ist nicht nachgesehen – `systemctl --user cat dms.service`).
 2. **Nebenwirkung von Plan 0.8 Nr. 120 (gefolgert):** Ohne `BusName=` lädt `alpe.service` auch neben Units anderer
    Mitteilungsdienste (dunst, mako, swaync), die den Namen tragen. Besitzt beim Start ein anderer Prozess den Namen,
@@ -1888,4 +1893,5 @@ Punkte, die nur dort messbar sind:
   `*.debug=true`, stürzt beim Beenden ab; mit dieser Regel am Mac vier Läufe grün); `tools/test.sh` wertet im Schritt
   zusätzlich den Rückgabewert aus. Am PC nachgestellt mit einer eigenen `qtlogging.ini` über `QT_LOGGING_CONF`
   (`*.debug`, `js.debug`, `qml.debug` = false): ohne die Regel rot, mit `js.debug=true` allein ebenfalls rot (console.log
-  aus QML läuft unter «qml»), mit beiden grün. Test: `tests/test_kuerzel_last.py`.
+  aus QML läuft unter «qml»), mit beiden grün. Test: `tests/test_kuerzel_last.py`. **Am Mac bestätigt** (vier Läufe
+  mit Rückgabewert 0, `tools/test-commit.sh` grün; Plan 0.8 Nr. 149 (8)).

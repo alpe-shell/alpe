@@ -33,14 +33,14 @@ func TestPackageOwnerParsing(t *testing.T) {
 		wantName    string
 		wantVersion string
 	}{
-		{"pacman", `echo "/usr/bin/dms is owned by dms-shell-git 1.7.0+git4915-1"`, InstallPacman, "dms-shell-git", "1.7.0+git4915-1"},
-		{"rpm", `printf 'dms-git\t1.7.0-1.fc44'`, InstallRPM, "dms-git", "1.7.0-1.fc44"},
-		{"xbps-query", `echo "dms-1.7.0_1: /usr/bin/dms (regular file)"`, InstallXbps, "dms", "1.7.0_1"},
+		{"pacman", `echo "/usr/bin/alpe-dienst is owned by alpe-shell-git 1.7.0+git4915-1"`, InstallPacman, "alpe-shell-git", "1.7.0+git4915-1"},
+		{"rpm", `printf 'alpe-shell-git\t1.7.0-1.fc44'`, InstallRPM, "alpe-shell-git", "1.7.0-1.fc44"},
+		{"xbps-query", `echo "alpe-shell-1.7.0_1: /usr/bin/alpe-dienst (regular file)"`, InstallXbps, "alpe-shell", "1.7.0_1"},
 	} {
 		t.Run(tt.tool, func(t *testing.T) {
 			writeUpdateExecutable(t, dir, tt.tool, tt.body)
 			defer os.Remove(filepath.Join(dir, tt.tool))
-			method, name, version := packageOwner(context.Background(), "/usr/bin/dms")
+			method, name, version := packageOwner(context.Background(), "/usr/bin/alpe-dienst")
 			if method != tt.wantMethod || name != tt.wantName || version != tt.wantVersion {
 				t.Errorf("packageOwner = (%s, %s, %s), want (%s, %s, %s)", method, name, version, tt.wantMethod, tt.wantName, tt.wantVersion)
 			}
@@ -52,11 +52,11 @@ func TestPackageOwnerDpkg(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
 	writeUpdateExecutable(t, dir, "dpkg-query", `case "$1" in
--S) echo "dms: /usr/bin/dms" ;;
+-S) echo "alpe-shell: /usr/bin/alpe-dienst" ;;
 -W) echo "1.7.0-1" ;;
 esac`)
-	method, name, version := packageOwner(context.Background(), "/usr/bin/dms")
-	if method != InstallDpkg || name != "dms" || version != "1.7.0-1" {
+	method, name, version := packageOwner(context.Background(), "/usr/bin/alpe-dienst")
+	if method != InstallDpkg || name != "alpe-shell" || version != "1.7.0-1" {
 		t.Errorf("packageOwner = (%s, %s, %s)", method, name, version)
 	}
 }
@@ -68,10 +68,10 @@ func TestDetectChannel(t *testing.T) {
 		running string
 		want    Channel
 	}{
-		{"git package", ShellInfo{InstallMethod: InstallPacman, PackageName: "dms-shell-git"}, "1.7.0", ChannelGit},
-		{"git version", ShellInfo{InstallMethod: InstallRPM, PackageName: "dms"}, "0.0.git.4920.abc", ChannelGit},
-		{"stable package", ShellInfo{InstallMethod: InstallPacman, PackageName: "dms-shell-bin"}, "1.7.0", ChannelStable},
-		{"dev build", ShellInfo{InstallMethod: InstallPacman, PackageName: "dms-shell"}, "dev", ChannelUnknown},
+		{"git package", ShellInfo{InstallMethod: InstallPacman, PackageName: "alpe-shell-git"}, "1.7.0", ChannelGit},
+		{"git version", ShellInfo{InstallMethod: InstallRPM, PackageName: "alpe-shell"}, "0.0.git.4920.abc", ChannelGit},
+		{"stable package", ShellInfo{InstallMethod: InstallPacman, PackageName: "alpe-shell-bin"}, "1.7.0", ChannelStable},
+		{"dev build", ShellInfo{InstallMethod: InstallPacman, PackageName: "alpe-shell"}, "dev", ChannelUnknown},
 		{"unknown method", ShellInfo{InstallMethod: InstallUnknown}, "1.7.0", ChannelUnknown},
 	} {
 		if got := detectChannel(tt.info, tt.running); got != tt.want {
@@ -98,7 +98,9 @@ func TestFindShellPackageOnlyAlpeShell(t *testing.T) {
 	if len(shellPackageNames) != 1 || !shellPackageNames["alpe-shell"] {
 		t.Errorf("shellPackageNames = %v, want only alpe-shell", shellPackageNames)
 	}
+	// alpe-namen-ausnahme: umzug-ende – Pakete von 1.0, die nicht als Shell zählen dürfen (E4.18)
 	legacy := []Package{{Name: "dux-shell"}, {Name: "dux-shell-git"}, {Name: "dms"}, {Name: "dms-git"}, {Name: "firefox"}}
+	// alpe-namen-ausnahme: umzug-ende
 	if got := findShellPackage(legacy, ""); got != nil {
 		t.Errorf("a package of 1.0 counted as the shell: %v", got)
 	}

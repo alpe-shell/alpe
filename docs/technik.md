@@ -3,11 +3,51 @@
 Wie Alpe aufgebaut ist und wie die einzelnen Teile arbeiten. Für Installation und Überblick siehe das
 [README](../README.md).
 
+Hinweis zum Stand (Phase A von 1.1): Die Abschnitte «Aufbau in drei Schichten», «Ein weiterer Rechner», «Unterbau» und
+«Neue Version des Ursprungsprojekts» beschreiben noch den Weg von 1.0 (`~/alpe`, `bootstrap.sh`, `backend.sh`); sie werden
+mit dem neuen Installer (F2) und der Doku (G1) nachgeführt. Die Befehle `bash ~/alpe/tools/…` gelten für eine Kopie des
+Repositorys unter `~/alpe`; aus dem Paket heissen die Werkzeuge `/usr/share/alpe/tools/…` (oder `alpe …`).
+
 ## Befehl `alpe`
 
-`install.sh` legt `~/.local/bin/alpe` an. Eigene Befehle: `alpe version [--short]`, `alpe doctor`, `alpe ram`,
-`alpe fastfetch`, `alpe kopfleiste [schlank|weg|aus|status]`, `alpe titelleisten [status|aus|an]`, `alpe kde [status|ein|aus]`, `alpe design [status|export|apply]`, `alpe update [archiv]`, `alpe backup`, `alpe restore ARCHIV`, `alpe restart`, `alpe lock`, `alpe log`, `alpe test`. Alles andere geht unverändert an den
-Hintergrunddienst (`alpe ipc call …`, `alpe run` …).
+Seit 1.1 bringt das Paket `alpe-shell` den Befehl als `/usr/bin/alpe`; `install.sh` legt kein `~/.local/bin/alpe` mehr
+an (es ist nur noch der Übergang von 1.0, siehe «Umzug von 1.0 auf 1.1»). Eigene Befehle: `alpe version [--short]`,
+`alpe doctor`, `alpe ram`, `alpe fastfetch`, `alpe kopfleiste [schlank|weg|aus|status]`, `alpe titelleisten
+[status|aus|an]`, `alpe kde [status|ein|aus]`, `alpe design [status|export|apply]`, `alpe update`, `alpe umzug`,
+`alpe backup`, `alpe restore ARCHIV`, `alpe restart`, `alpe lock`, `alpe log`, `alpe test`. Alles andere geht
+unverändert an den Hintergrunddienst (`alpe ipc call …`, `alpe run` …).
+
+## Umzug von 1.0 auf 1.1
+
+`alpe umzug` (`tools/umzug.py`) zieht eine Einrichtung von Alpe 1.0 auf 1.1 um, in zehn Schritten: Prüfen, Sichern
+(Archiv und Protokoll unter `~/.config/alpe/umzug-1.1/`), Paket, Dateien, Sperrbildschirm und Standbild, Kürzel,
+Hyprland, Dienste, Einbindungen, Aufräumen. Jeder Schritt steht im Protokoll und setzt nach einem Abbruch fort; Sicherungen werden
+nie verändert. `alpe umzug --check` zeigt alles vorher, ohne etwas zu ändern. Der Lauf endet mit «Nächste Handgriffe»:
+Rechner neu starten (oder sofort an einem Terminal `alpe umzug --jetzt`), fremde Plugins nach
+[plugins-anpassen.md](plugins-anpassen.md) anpassen, nach dem Neustart `alpe umzug aufraeumen --check` und `alpe umzug
+aufraeumen` (entfernt den Bau und die umgezogenen Dateien von 1.0; `alpe doctor` erinnert daran, bis es gelaufen ist),
+zurück mit `alpe umzug --zurueck` (am Ende steht, was zurückgesetzt wird und was nicht).
+
+Den vollen Umzug lösen nur `alpe umzug` von Hand und der Weg aus, auf dem 1.0 aktualisierte: `alpe update` von 1.0
+holt mit `git pull` den neuen Stand und ruft `install.sh` auf; das gibt an `alpe update --ohne-pull` ab, das nach
+Rückfrage das Paket installiert und dann umzieht. `alpe start` ruft als Sicherheitsnetz nur `alpe umzug --nur-dateien`
+(Einstellungen von 1.0 übernehmen, wenn `~/.config/alpe/settings.json` fehlt; den Rest holt `alpe umzug` nach).
+`alpe einrichten`, `alpe kde ein` und `alpe doctor` nennen einen anstehenden Umzug nur. `alpe entfernen --alles` nennt die älteste `hyprland.lua` vor Alpe aus dem Protokoll des Umzugs
+und spielt sie nicht zurück.
+
+Hinweise zu 1.1 für umgezogene Rechner:
+
+- **Anmeldeklang:** Den Klang `desktop-login` liefert Alpe nicht mehr mit, und `sound-theme-freedesktop` hat ihn nicht.
+  Die Shell spielt ihn nur, wenn unter Einstellungen → Klänge als «Sound-Theme» ein Systemthema (nicht «Integriert»)
+  gewählt ist, das ihn hat, und dort der Schalter «Login» eingeschaltet ist (Vorgabe aus; er erscheint nur bei einem
+  solchen Thema); sonst bleibt es bei der Anmeldung still. Die übrigen Klänge kommen aus `sound-theme-freedesktop`
+  (Lautstärke, Mitteilungen) bzw. aus den mitgelieferten Klängen von Harmony 2 (etwa Netzteil an/ab).
+- **Standbild der Sperre:** Liegt im Ordner des eingespielten Designs (`$XDG_DATA_HOME/alpe/design/`, Vorgabe
+  `~/.local/share/alpe/design/`) dasselbe Video wie im Paket, kopiert der Umzug das mitgelieferte Standbild daneben,
+  falls es fehlt. Für ein eigenes Video gibt es kein mitgeliefertes Standbild – die Shell erzeugt es mit `ffmpeg`, ohne
+  `ffmpeg` bleibt die Sperre ohne Standbild. Der Umzug ruft `alpe design apply` nicht auf.
+- **`maclock.sh undo`** nimmt nur zurück, was `maclock.sh` von 1.1 umgestellt hat – nicht ein `apply` von 1.0 und nicht
+  die vom Umzug umgeschriebenen Dateien (`*.vor-alpe-1.1`); zurück zu 1.0 geht es mit `alpe umzug --zurueck`.
 
 ## Aufbau in drei Schichten
 
@@ -95,8 +135,11 @@ Schriften) zeichnet die Vorschau, die Sperre der Shell (Hyprland) und – beim E
 kopiert – den KDE-Sperrbildschirm. Gespeichert wird das Layout als JSON: unter KWin in `kscreenlockerrc`
 (`[Greeter][LnF][General] Layout`), sonst in den Einstellungen der Shell (`alpeLockLayout`).
 
-Ohne eigenes Layout gilt `~/.config/alpe/hyprlock.conf`, sonst die neutrale Vorlage `lockscreen/hyprlock.conf`, umgesetzt
-von `tools/hyprlock2qml.py`. Bilder darin erwartet die Vorlage unter `~/Pictures/Hyprlock/`.
+Ohne eigenes Layout gilt die neutrale Vorlage `lockscreen/hyprlock.conf` des Pakets, umgesetzt von
+`tools/hyprlock2qml.py`. Bilder darin erwartet die Vorlage unter `~/Pictures/Hyprlock/`. Eine eigene
+`~/.config/alpe/hyprlock.conf` (Alpe 1.0) liest der KDE-Sperrbildschirm seit 1.1 nicht mehr; `lockscreen.sh status`
+nennt sie, übernommen wird sie mit `lockscreen.sh hyprlock DATEI` (einmal auch vom Umzug, Plan 0.8 Nr. 86). Das Sperrpaket
+kommt mit dem Paket (`/usr/share/plasma/shells/org.alpe.desktop`); ins Home kopiert Alpe nichts mehr.
 
     bash ~/alpe/tools/lockscreen.sh hyprlock /pfad/hyprlock.conf   (KDE) hyprlock.conf als Layout übernehmen
     bash ~/alpe/tools/lockscreen.sh show                           (KDE) 15 s zur Ansicht
@@ -112,8 +155,10 @@ Monat steht als `LC_TIME=… date` im Text. Deckkraft von Bildern kennt hyprlock
 
 Wahlweise sperrt stattdessen die Shell selbst (Einstellungen → Sicherheit → Sperrbildschirm):
 `maclock.sh` ersetzt dafür in `~/.config/hypr` (`.conf` und `.lua`) Aufrufe von hyprlock durch
-`dms ipc call lock lock`, stellt `lock_cmd` von hypridle um und ersetzt das Sperren beim Start durch die
-Einstellung `lockAtStartup`. Ohne `apply` zeigt es nur; jede geänderte Datei bekommt eine Sicherung.
+`alpe-dienst ipc call lock lock`, stellt `lock_cmd` von hypridle um und ersetzt das Sperren beim Start durch die
+Einstellung `lockAtStartup`. Ohne `apply` zeigt es nur; jede geänderte Datei bekommt eine Sicherung (`*.vor-alpe`).
+`undo` spielt eine Datei nur zurück, wenn sie genau dem Ergebnis von `apply` aus der Sicherung gleicht, sonst nennt es
+sie; das Ergebnis von `maclock.sh` aus 1.0 (`dms ipc call lock lock`) erkennt es nicht – dort geht es nur von Hand.
 
 ## Fensterregeln: Fenster anklicken
 
@@ -285,7 +330,7 @@ mit Pfeilknopf. Stil «slab»: Stunden und Minuten übereinander in Alfa Slab On
 braucht nur QtQuick; fehlt Plasmas Tastaturmodul, entfällt nur der Hinweis zur Feststelltaste.
 
     bash ~/alpe/tools/lockscreen.sh status
-    bash ~/alpe/tools/lockscreen.sh install   # kopieren, 5 s im Testmodus laden, dann einschalten
+    bash ~/alpe/tools/lockscreen.sh install   # das Paket 5 s im Testmodus laden, dann einschalten (kopiert nichts)
     bash ~/alpe/tools/lockscreen.sh use kde   # zurück zu KDEs Design
     bash ~/alpe/tools/lockscreen.sh repair    # nur einen ungültigen Eintrag entfernen
 
@@ -325,7 +370,8 @@ Das sind:
     node tests/test_bridge.js       (KWin-Brücke in ~/dux-shell, braucht node)
     python3 tests/test_*.py         (Wetter, Radar mit h5py, Headset, Helligkeit, KWin-Helfer,
                                      hyprlock, Gerät, Fenster anklicken unter Hyprland …)
-    bash -n install.sh … tools/alpe (Syntax der Skripte)
+    bash -n DATEI                   (Syntax je Skript einzeln: get.sh, install.sh, bootstrap.sh, tools/*.sh,
+                                     tools/alpe, packaging/*/*.sh)
     entwicklung/pageharness/loadall.py
                                     (jede Alpe-Einstellungsseite muss laden; braucht PySide6,
                                      sonst übersprungen)

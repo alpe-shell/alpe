@@ -39,6 +39,8 @@ Column {
         const override = root.apps.get("launcherLogoColorOverride");
         return root.apps.get("launcherEnabled") && root.apps.get("launcherLogoMode") !== "apps" && override !== "" && override !== "primary" && override !== "surface";
     }
+    // Auftrag vom 29.11.2026, 2.2: Helligkeit und Kontrast nur bei den Modi «os» und «custom» (wie LauncherButtonOptions)
+    readonly property bool launcherLogoToneSliders: root.launcherLogoColorCustom && ["os", "custom"].includes(root.apps.get("launcherLogoMode"))
 
     width: parent?.width ?? 0
     spacing: Theme.spacingL
@@ -213,7 +215,7 @@ Column {
             resetStore: root.apps
             resetKeys: ["launcherLogoBrightness"]
             text: I18n.tr("Brightness")
-            visible: root.launcherLogoColorCustom
+            visible: root.launcherLogoToneSliders
             value: Math.round(root.apps.get("launcherLogoBrightness") * 100)
             minimum: 0
             maximum: 100
@@ -224,7 +226,7 @@ Column {
             resetStore: root.apps
             resetKeys: ["launcherLogoContrast"]
             text: I18n.tr("Contrast")
-            visible: root.launcherLogoColorCustom
+            visible: root.launcherLogoToneSliders
             value: Math.round(root.apps.get("launcherLogoContrast") * 100)
             minimum: 0
             maximum: 200

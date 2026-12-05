@@ -139,5 +139,35 @@ if job:
           "CI-Job: kora-icon-theme auf einen vollen Commit des AUR-Repositorys festgenagelt (checkout vor makepkg, Nr. 137)")
     check("python3 tests/test_makefile.py" not in text, "CI-Job ruft tests/test_makefile.py nicht auf (der Check in test_makefile.py verlangt genau einen Aufruf)")
 
+# Auftrag vom 29.11.2026, 2.4: check() setzt XDG_RUNTIME_DIR auf einen kurzen Ordner aus mktemp -d unter /tmp (0700) und
+# räumt ihn per trap weg, auch nach einem roten go test. Ausgeführt mit einer Attrappe «go» vorne im PATH (sie hält die
+# Umgebung fest und endet nach Wahl rot); _go_umgebung ist überschrieben, gebaut wird nichts.
+import tempfile  # noqa: E402
+
+lauf = tempfile.mkdtemp(prefix="alpe-test-pkgbuild-")
+try:
+    attrappe = os.path.join(lauf, "bin")
+    os.makedirs(attrappe)
+    with open(os.path.join(attrappe, "go"), "w", encoding="utf-8") as handle:
+        handle.write('#!/bin/sh\nprintf "%s\\n" "$XDG_RUNTIME_DIR" > "$ALPE_TEST_GO_PROTOKOLL"\n'
+                     'stat -c %a "$XDG_RUNTIME_DIR" >> "$ALPE_TEST_GO_PROTOKOLL"\nexit "${ALPE_TEST_GO_RC:-0}"\n')
+    os.chmod(os.path.join(attrappe, "go"), 0o755)
+    os.makedirs(os.path.join(lauf, "src", "alpe-shell-1.0", "core"))
+    skript = 'source "$1"; _go_umgebung() { :; }; srcdir="$2"; pkgname=alpe-shell; pkgver=1.0; cd "$2"; check'
+    for rc_soll in ("0", "1"):
+        protokoll = os.path.join(lauf, "go-%s.txt" % rc_soll)
+        aus = subprocess.run(["bash", "-c", skript, "check", PKGBUILD, os.path.join(lauf, "src")], capture_output=True,
+                             text=True, env={"PATH": attrappe + ":" + os.environ.get("PATH", ""), "HOME": lauf,
+                                             "ALPE_TEST_GO_PROTOKOLL": protokoll, "ALPE_TEST_GO_RC": rc_soll})
+        zeilen = open(protokoll, encoding="utf-8").read().split() if os.path.isfile(protokoll) else []
+        ordner = zeilen[0] if zeilen else ""
+        check(str(aus.returncode != 0).lower() == ("true" if rc_soll == "1" else "false")
+              and re.fullmatch(r"/tmp/alpe-check\.\w{6}", ordner) and len(zeilen) == 2 and zeilen[1] == "700"
+              and not os.path.exists(ordner),
+              "2.4: check() mit go rc %s: XDG_RUNTIME_DIR kurz unter /tmp (%s, %d Zeichen, 0700), danach weggeräumt"
+              % (rc_soll, ordner or "?", len(ordner)))
+finally:
+    shutil.rmtree(lauf, ignore_errors=True)
+
 print("\n%s" % ("alle Prüfungen bestanden" if not failures else "%d FEHLER" % failures))
 sys.exit(1 if failures else 0)

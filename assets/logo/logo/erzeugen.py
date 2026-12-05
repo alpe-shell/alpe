@@ -5,6 +5,9 @@ Alpenglühen über dem Nebelmeer. Schrift: Inter Display (SIL OFL), als Pfade.
     python3 assets/logo/erzeugen.py      braucht fontTools und Inter Display
 
 PNG daraus: rsvg-convert -w 512 alpe-avatar.svg -o alpe-avatar.png
+
+Lizenz: MIT wie der übrige Code von Alpe; die erzeugten Bilddateien stehen unter CC BY-SA 4.0 (NOTICE, «Logo und
+Name»; Plan 0.8 Nr. 142).
 """
 import math, os
 from fontTools.ttLib import TTFont

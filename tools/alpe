@@ -1,25 +1,39 @@
 #!/usr/bin/env bash
 # alpe – Befehl für Alpe. Eigene Befehle hier; alles andere geht an den Hintergrunddienst
-# (eigener Bau ~/.local/lib/alpe/alpe, sonst alpe-dienst aus dem Paket), etwa «alpe ipc call …».
+# (alpe-dienst aus dem Paket, im Entwicklungsmodus der eigene Bau), etwa «alpe ipc call …».
 #
 #   alpe version [--short]  Alpe, Shell-Stand, Hintergrunddienst (--short: eine Zeile, für fastfetch)
-#   alpe doctor             prüft die Einrichtung und nennt, was fehlt
+#   alpe doctor [dienst|pakete|sport] prüft die Einrichtung und nennt, was fehlt (dienst: nur Dienst, Version,
+#                           Alpe 1.0; pakete: nur Symbolthemen kora und breeze und ihre Herkunft; sport: nur das
+#                           Sport-Plugin, Nutzerkopie vor dem des Pakets)
 #   alpe ram                Speicher und Rechenzeit der Shell (RSS, PSS, privat)
 #   alpe fastfetch          fastfetch mit Alpe-Logo und Version (immer aktuell)
 #   alpe kopfleiste [MODUS] Proton VPN: Kopfleiste schlank|weg|aus|status
 #   alpe titelleisten [M]   KDE: Titelleisten aller Fenster status|aus|an (KWin-Regel)
 #   alpe kde [ein|aus]      KDE: Plasmas Oberfläche durch Alpe ersetzen bzw. zurück (status)
 #   alpe kuerzel [M]        KDE: Alpe-Kürzel status|vorgaben|zurueck (Meta+Q schliesst, Meta+M Systemmonitor)
-#   alpe update [ARCHIV]    neue Fassung einspielen: aus einem Archiv (alpe-zugerberg-*.tar.gz)
-#                           oder, ohne Angabe, «git pull» in ~/alpe; danach install.sh
+#   alpe update             neue Fassung: Paket (paru bzw. dnf), danach alpe einrichten; im Entwicklungsmodus
+#                           git pull und Neubau (Alpe wird dafür angehalten und wieder gestartet); im Repository von
+#                           Alpe 1.0: git pull, das Paket nach Rückfrage, dann alpe umzug
 #   alpe design [BEFEHL]    Aussehen festhalten oder einspielen: status|export|apply (tools/design.py)
 #   alpe backup             Einstellungen sichern (Shell, Sperrbildschirm, KWin, hyprlock …)
 #   alpe restore ARCHIV     gesicherte Einstellungen zurückspielen (fragt vorher)
+#   alpe start [ARGS]       Shell starten (so startet sie alpe.service; ARGS gehen an «alpe-dienst run»)
 #   alpe restart            Shell neu starten
 #   alpe lock               jetzt sperren (KDE oder Sperre der Shell)
 #   alpe log                Protokoll der Shell verfolgen
 #   alpe test               alle Prüfungen wie auf GitHub (nur im Repository, vor einem Push)
-#   alpe entfernen [--alles] Alpe entfernen (--alles: auch Einstellungen, Pakete und ~/alpe; --check)
+#   alpe entwicklung ein [PFAD] | aus
+#                           Entwicklungsmodus: Dienst aus dem Repository bauen, Oberfläche von dort (nach «alpe restart»)
+#   alpe einrichten [--check] Alpe für diesen Benutzer einrichten (Plugins, Sperrbildschirm …; schaltet nie um)
+#   alpe umzug [--check|--zurueck|--nur-dateien|--jetzt]
+#                           Umzug von Alpe 1.0 auf 1.1 (fortsetzbar; --check: nur zeigen; --zurueck: Rückweg;
+#                           --nur-dateien: nur die Einstellungen, von «alpe start» aufgerufen; --jetzt: danach sofort
+#                           umschalten, nur an einem Terminal und nach Rückfrage)
+#   alpe umzug aufraeumen [--check]
+#                           nach dem Neustart: Bau und umgezogene Dateien von 1.0 entfernen (nur an einem Terminal,
+#                           nach Rückfrage; --check: nur die Liste)
+#   alpe entfernen [--alles] Alpe entfernen (--alles: auch Einstellungen und ~/alpe; Pakete nur gezeigt; --check)
 #   alpe help               diese Übersicht
 set -uo pipefail
 
@@ -29,6 +43,15 @@ SHELL_DIR="${ALPE_SHELL_DIR:-$ALPE_DIR/shell}"
 SYSTEMCTL="${ALPE_SYSTEMCTL:-systemctl}"
 JOURNALCTL="${ALPE_JOURNALCTL:-journalctl}"
 LOGINCTL="${ALPE_LOGINCTL:-loginctl}"
+PGREP="${ALPE_PGREP:-pgrep}"
+PACMAN="${ALPE_PACMAN:-pacman}"
+RPM="${ALPE_RPM:-rpm}"
+DNF="${ALPE_DNF:-dnf}"
+MAKE="${ALPE_MAKE:-make}"
+GIT="${ALPE_GIT:-git}"
+PARU="${ALPE_PARU:-paru}"
+SUDO="${ALPE_SUDO:-sudo}"
+TIMEOUT="${ALPE_TIMEOUT:-timeout}"
 
 say() { printf '%s\n' "$*"; }
 ok() { printf '  \033[32m✓\033[0m %s\n' "$*"; }
@@ -91,7 +114,7 @@ cmd_ram() {
     done
     printf '%-40s %6d MB\n' "zusammen (PSS)" "$((total / 1024))"
     if [ -n "${arena:-}" ]; then say "Speicher-Arenen begrenzt (MALLOC_ARENA_MAX) – aktiv"
-    else say "Speicher-Arenen nicht begrenzt – nach install.sh und «alpe restart» aktiv"; fi
+    else say "Speicher-Arenen nicht begrenzt – MALLOC_ARENA_MAX setzt alpe.service; gilt nur, wenn die Shell über die Unit läuft (alpe doctor dienst)"; fi
 }
 
 # MacBook (Asahi) und andere Laptops: Ladegrenze und Zuklappen
@@ -114,6 +137,155 @@ cmd_device() {
     [ -n "$lid" ] && ok "Zuklappen: $lid (Alpe)" || say "  · Zuklappen: Vorgabe des Systems"
 }
 
+# E4.14a (Plan 6.6, 0.8 Nr. 125 (3)): Teil «Dienst» von doctor – alpe.service, Dienst und Oberfläche aus demselben Stand
+# (Pfad wie «alpe-dienst shell-path», E4.2), Hinweise auf Alpe 1.0 (laufende Unit, Paket), Entwicklungsmodus (Drop-in
+# alpe.service.d/entwicklung.conf, E4.9) und eine Nutzerkopie des Sperrpakets, die der aus dem Paket vorgeht.
+# Keine Prüfung mehr auf die Desktop-Datei von 1.0, keine Verweise auf backend.sh oder install.sh.
+doctor_dienst() {
+    local b v ui want state dropin dir sperr
+    local konf="${XDG_CONFIG_HOME:-$HOME/.config}" daten="${XDG_DATA_HOME:-$HOME/.local/share}"
+    say "Dienst"
+    state="$("$SYSTEMCTL" --user show -p ActiveState --value alpe.service 2>/dev/null)"
+    case "$state" in
+        active) ok "alpe.service läuft" ;;
+        "") warn "Zustand von alpe.service nicht lesbar (Benutzerbus?)" ;;
+        *)
+            # «alpe start» ruft «alpe-dienst -c PFAD run …» auf – Optionen zwischen Programm und «run» (Nachbesserung 1)
+            if "$PGREP" -u "$USER" -f 'alpe-dienst( [^ ]+)* run( |$)' >/dev/null 2>&1; then ok "Shell läuft (nicht als Dienst; alpe.service: $state)"
+            else bad "Shell läuft nicht (alpe.service: $state) – alpe restart"; fi ;;
+    esac
+    if "$SYSTEMCTL" --user is-enabled --quiet alpe.service 2>/dev/null; then ok "alpe.service startet mit der Sitzung"
+    else warn "alpe.service ist nicht eingeschaltet (KDE: alpe kde ein, Hyprland: alpe-dienst systemd enable)"; fi
+    # Alpe 1.0 (bis Umzug-Ende): Unit und Pakete von 1.0 nur abfragen (E4.18)
+    # alpe-namen-ausnahme: umzug-ende – Unit und Pakete von 1.0
+    "$SYSTEMCTL" --user is-active --quiet dms.service 2>/dev/null && warn "Alpe 1.0 läuft noch (dms.service) – zuerst alpe umzug"
+    # F1.12 (Plan 7.1, 0.8 Nr. 152 (2)): auch eine nur eingeschaltete Unit von 1.0 (unter Hyprland gewollt von
+    # hyprland-session.target) und ein Umzug, der ansteht – doctor nennt den Befehl, ruft ihn aber nicht auf
+    "$SYSTEMCTL" --user is-enabled --quiet dms.service 2>/dev/null \
+        && warn "Die Unit von Alpe 1.0 (dms.service) ist noch eingeschaltet – «alpe umzug» schaltet auf alpe.service um"
+    local umzug_grund rc_offen rc_auskunft
+    umzug_grund="$(python3 "$ALPE_DIR/tools/umzug.py" --offen 2>/dev/null)"
+    rc_offen=$?
+    [ "$rc_offen" = 0 ] && warn "$umzug_grund – alpe umzug"
+    # F1.13b (Plan-Zeile F1.13): nach einem fertigen Umzug an «alpe umzug aufraeumen» erinnern (nur lesend)
+    umzug_grund="$(python3 "$ALPE_DIR/tools/umzug.py" --auskunft aufraeumen 2>/dev/null)"
+    rc_auskunft=$?
+    [ "$rc_auskunft" = 0 ] && warn "$umzug_grund"
+    # CF3 zu F1.13b: ein unlesbarer Stand (etwa ein kaputtes Protokoll) wird einmal genannt, statt still zu bleiben
+    if [ "$rc_offen" -gt 1 ] || [ "$rc_auskunft" -gt 1 ]; then
+        warn "Stand des Umzugs nicht lesbar (alpe umzug --offen: $rc_offen, --auskunft: $rc_auskunft) – Protokoll unter ~/.config/alpe/umzug-1.1 ansehen"
+    fi
+    # Pakete von 1.0 wie Plan 7.2 Schritt 9: Arch dux-shell und dux-gop, Fedora dms, dms-cli, dgop (kein dms-shell, Plan
+    # 0.8 Nr. 153); nur abfragen, zum Entfernen erst zeigen lassen (Nachbesserung 1)
+    local alt_pakete=() p
+    if command -v "$PACMAN" >/dev/null 2>&1; then
+        for p in dux-shell dux-gop; do "$PACMAN" -Q "$p" >/dev/null 2>&1 && alt_pakete+=("$p"); done
+        [ "${#alt_pakete[@]}" -gt 0 ] && warn "Pakete von Alpe 1.0 noch installiert: ${alt_pakete[*]} – nach dem Umzug zuerst zeigen: pacman -Rs --print ${alt_pakete[*]}, dann selbst: sudo pacman -Rns ${alt_pakete[*]}"
+    elif command -v "$RPM" >/dev/null 2>&1; then
+        for p in dms dms-cli dgop; do "$RPM" -q "$p" >/dev/null 2>&1 && alt_pakete+=("$p"); done
+        [ "${#alt_pakete[@]}" -gt 0 ] && warn "Pakete von Alpe 1.0 noch installiert: ${alt_pakete[*]} – nach dem Umzug zuerst zeigen: dnf remove --assumeno ${alt_pakete[*]}, dann selbst: sudo dnf remove ${alt_pakete[*]}"
+    fi
+    # alpe-namen-ausnahme: umzug-ende
+    if b="$(backend)"; then
+        v="$("$b" version 2>/dev/null | head -1)"
+        ui="$("$b" shell-path 2>/dev/null)"
+        want="$(sed -n 's/.*property string version: "\([^"]*\)".*/\1/p' "$ui/Common/Brand.qml" 2>/dev/null | head -1)"
+        if [ -z "$ui" ]; then bad "keine Oberfläche gefunden (alpe-dienst shell-path)"
+        elif [ -n "$want" ] && [ "$v" = "alpe-dienst $want" ]; then ok "Dienst und Oberfläche passen: $v ($ui)"
+        else warn "Dienst: ${v:-?}, Oberfläche: ${want:-?} ($ui) – beide gehören zum selben Stand (alpe update)"; fi
+    else bad "kein Hintergrunddienst gefunden"; fi
+    dropin="$konf/systemd/user/alpe.service.d/entwicklung.conf"
+    if [ -f "$dropin" ]; then
+        dir="$(sed -n 's/.*ALPE_SHELL_DIR=\([^ "]*\).*/\1/p' "$dropin" | head -1)"
+        # fehlt die Oberfläche, meldet das die Prüfung darunter (Befund zu N4: kein ✓ neben dem ✗)
+        [ -n "$dir" ] && [ ! -f "$dir/shell.qml" ] || ok "Entwicklungsmodus: Oberfläche aus ${dir:-?} (zurück: alpe entwicklung aus)"
+    fi
+    # N4 (Plan 0.8 Nr. 151 (4)): ein Drop-in von alpe.service, dessen ALPE_DIENST oder ALPE_SHELL_DIR nicht existiert,
+    # liesse «alpe start» scheitern (etwa nach «alpe entfernen» oder einem gelöschten Repository)
+    local d var wert rat
+    for d in "$konf/systemd/user/alpe.service.d"/*.conf; do
+        [ -f "$d" ] || continue
+        # Hinweis je Drop-in: den eigenen nimmt «alpe entwicklung» zurück, einen fremden nicht (Befund zu N4)
+        if [ "${d##*/}" = entwicklung.conf ] && [ "$(head -1 "$d")" = "$ENTW_KOPF" ]; then
+            rat="alpe entwicklung ein PFAD oder alpe entwicklung aus"
+        else
+            rat="Drop-in anpassen oder entfernen, dann systemctl --user daemon-reload"
+        fi
+        for var in ALPE_DIENST ALPE_SHELL_DIR; do
+            wert="$(sed -n "s/^Environment=.*$var=\\([^ \"]*\\).*/\\1/p" "$d" | tail -1)"
+            [ -n "$wert" ] || continue
+            if [ "$var" = ALPE_DIENST ] && [ ! -x "$wert" ]; then
+                bad "Drop-in ${d/#"$HOME"/\~}: ALPE_DIENST=$wert fehlt – $rat"
+            elif [ "$var" = ALPE_SHELL_DIR ] && [ ! -f "$wert/shell.qml" ]; then
+                bad "Drop-in ${d/#"$HOME"/\~}: ALPE_SHELL_DIR=$wert fehlt – $rat"
+            fi
+        done
+    done
+    sperr="$daten/plasma/shells/org.alpe.desktop"
+    if [ -e "$sperr" ] || [ -L "$sperr" ]; then
+        if [ -f "$sperr/alpe-sperrpaket" ]; then
+            say "  · Nutzerkopie des Sperrpakets unter ${sperr/#"$HOME"/\~} (Weg ohne Paket oder Entwicklungsmodus) – sie geht der aus dem Paket vor"
+        else
+            warn "Nutzerkopie des Sperrpakets ohne Marke unter ${sperr/#"$HOME"/\~} – vermutlich aus Alpe 1.0; sie geht der aus dem Paket vor"
+        fi
+    fi
+}
+
+# E4.14b (Plan 0.8 Nr. 91, 99, 105; Entscheid (a) vom 28.11.2026 zu 3.1): Teil «Pakete» von doctor – die Symbolthemen
+# kora und breeze: da oder nicht (Hinweis), und woher. Arch: kora kommt aus dem AUR (pacman -Qm = fremd, erwartet).
+# Fedora: Herkunft über dnf5 (%{from_repo}); kora aus einem fremden COPR bleibt bei gleicher Priorität bestehen, wenn
+# sein Release höher zählt (Nr. 99) – das wird genannt. Nur Abfragen, nie Installieren.
+doctor_pakete() {
+    local p herkunft
+    say "Pakete"
+    if command -v "$PACMAN" >/dev/null 2>&1; then
+        for p in kora-icon-theme breeze-icons; do
+            if ! "$PACMAN" -Q "$p" >/dev/null 2>&1; then
+                # E4.17 (Prüfer zu E4.14b): kora kommt aus dem AUR, breeze-icons aus dem Repository
+                if [ "$p" = kora-icon-theme ]; then hilfe_befehl="paru -S $p"; else hilfe_befehl="sudo pacman -S $p"; fi
+                warn "$p fehlt – das Design zeigt dann andere Symbole (installieren: $hilfe_befehl)"
+            elif "$PACMAN" -Qm "$p" >/dev/null 2>&1; then
+                ok "$p (nicht aus einem Repository: AUR oder von Hand)"
+            else
+                ok "$p (aus einem Repository)"
+            fi
+        done
+    elif command -v "$RPM" >/dev/null 2>&1; then
+        for p in kora-icon-theme breeze-icon-theme; do
+            if ! "$RPM" -q "$p" >/dev/null 2>&1; then
+                # E4.17 (Prüfer zu E4.14b): kora kommt aus dem COPR alpe-shell/alpe, das eingeschaltet sein muss
+                if [ "$p" = kora-icon-theme ]; then
+                    warn "$p fehlt – das Design zeigt dann andere Symbole (installieren: sudo dnf copr enable alpe-shell/alpe, dann sudo dnf install $p)"
+                else
+                    warn "$p fehlt – das Design zeigt dann andere Symbole (installieren: sudo dnf install $p)"
+                fi
+                continue
+            fi
+            herkunft="$("$DNF" repoquery --installed --qf '%{from_repo}\n' "$p" 2>/dev/null | head -1)"
+            case "$p:$herkunft" in
+                # genau das eigene COPR (Auflage zu E4.14b: das Muster nahm auch …:alpe-shell:alpe-test an)
+                kora-icon-theme:copr:copr.fedorainfracloud.org:alpe-shell:alpe|breeze-icon-theme:*) ok "$p (aus ${herkunft:-unbekannt})" ;;
+                kora-icon-theme:*copr*) warn "$p aus einem fremden COPR ($herkunft) – nicht aus alpe-shell/alpe (Plan 0.8 Nr. 99)" ;;
+                *) ok "$p (aus ${herkunft:-unbekannt})" ;;
+            esac
+        done
+    fi
+}
+
+# Teil «Sport» von doctor (allein als «alpe doctor sport»): die Nutzerkopie zuerst (sie gälte), sonst das Plugin des
+# Pakets bzw. des Repositorys – nach dem Beiseitelegen der Nutzerkopie im Umzug liefert es das Paket, dann gibt es keine
+# Warnung «Sport-Plugin fehlt» mehr (Auftrag vom 05.12.2026, 0.2)
+doctor_sport() {
+    local sport out
+    sport="${XDG_CONFIG_HOME:-$HOME/.config}/alpe/plugins/alpeSport/sport"
+    [ -x "$sport" ] || sport="$ALPE_DIR/plugins/alpeSport/sport"
+    if [ -x "$sport" ]; then
+        if out="$("$TIMEOUT" 60 "$sport" selftest --text 2>&1)"; then ok "Sport: alle Quellen erreichbar ($sport)"
+        else warn "Sport: nicht alle Quellen erreichbar ($sport)"; fi
+        printf '%s\n' "$out" | sed 's/^/      /'
+    else warn "Sport-Plugin fehlt – alpe einrichten"; fi
+}
+
 cmd_doctor() {
     local v b missing
     say "Alpe $(alpe_version || echo '?') – Prüfung"
@@ -128,29 +300,16 @@ cmd_doctor() {
         bad "$SHELL_DIR/shell.qml fehlt – Alpe ist unvollständig"
     fi
     say ""
-    say "Dienst"
-    if systemctl --user is-active --quiet dms.service 2>/dev/null; then ok "dms.service läuft"
-    elif pgrep -u "$USER" -x quickshell >/dev/null || pgrep -u "$USER" -f 'alpe-dienst run|dms run' >/dev/null; then ok "Shell läuft (nicht als Dienst)"  # «dms run»: Alpe 1.0
-    else bad "Shell läuft nicht"; fi
-    if b="$(backend)"; then
-        v="$("$b" version 2>/dev/null | head -1)"
-        want="$(sed -n 's/.*property string version: "\([^"]*\)".*/\1/p' "$SHELL_DIR/Common/Brand.qml" 2>/dev/null | head -1)"
-        # «dms <Version>» meldet der Dienst aus dem Paket von Alpe 1.0.
-        case "$v" in "alpe-dienst $want"|"dms $want") ok "Hintergrunddienst passt: $v" ;; *) warn "Hintergrunddienst: $v (Oberfläche $want) – bash $ALPE_DIR/tools/backend.sh status" ;; esac
-    else bad "kein Hintergrunddienst gefunden"; fi
+    doctor_dienst
+    say ""
+    doctor_pakete
     say ""
     say "Werkzeuge"
     for t in python3 ffmpeg git; do have "$t" && ok "$t" || warn "$t fehlt"; done
     python3 -c 'import h5py' 2>/dev/null && ok "h5py (Radar)" || warn "h5py fehlt (Radar)"
-    sport="${XDG_CONFIG_HOME:-$HOME/.config}/alpe/plugins/alpeSport/sport"
-    if [ -x "$sport" ]; then
-        if out="$(timeout 60 "$sport" selftest --text 2>&1)"; then ok "Sport: alle Quellen erreichbar"
-        else warn "Sport: nicht alle Quellen erreichbar"; fi
-        printf '%s\n' "$out" | sed 's/^/      /'
-    else warn "Sport-Plugin fehlt – bash $ALPE_DIR/install.sh"; fi
+    doctor_sport
     # Alpe: Mitteilungen des Sport-Hintergrunddiensts
     have notify-send && ok "notify-send (Sport-Mitteilungen)" || ok "Sport-Mitteilungen über gdbus (notify-send fehlt, geht auch so)"
-    [ -e "${XDG_DATA_HOME:-$HOME/.local/share}/applications/dev.duxlabs.shell.desktop" ] && ok "Prozessname «Alpe»" || warn "Prozessanzeigen nennen die Shell «Dux Modular Shell» – bash $ALPE_DIR/install.sh"
     ff="${XDG_CONFIG_HOME:-$HOME/.config}/fastfetch"
     if [ -e "$ff/config.jsonc" ] || [ -e "$ff/config.json" ]; then
         grep -qs "alpe version --short" "$ff/config.jsonc" "$ff/config.json" && ok "fastfetch zeigt die Version selbst" || warn "fastfetch ohne Alpe-Zeile – alpe fastfetch"
@@ -218,76 +377,465 @@ for key, e in s.get("effects", {}).items():
     cmd_ram | sed 's/^/  /'
 }
 
-cmd_update() {
-    local archive="${1:-}"
-    if [ -n "$archive" ]; then
-        [ -f "$archive" ] || { say "Archiv nicht gefunden: $archive"; exit 1; }
-        say "== Archiv entpacken nach ~"
-        tar xzf "$archive" -C "$HOME" || exit 1
-    elif git -C "$ALPE_DIR" remote get-url origin >/dev/null 2>&1; then
-        say "== git pull in $ALPE_DIR"
-        git -C "$ALPE_DIR" pull --ff-only || exit 1
-    else
-        say "Kein Archiv angegeben und $ALPE_DIR hat keinen entfernten Ursprung (git remote add origin …)."
-        exit 1
-    fi
-    bash "$ALPE_DIR/install.sh"
+# E4.10 (Plan 6.6, 0.8 Nr. 101; Aufteilung vom 27.11.2026 Z. 625, Nachführung vom 28.11.2026 Z. 486): drei Wege, der
+# Archiv-Weg von 1.0 entfällt. Entwicklungsmodus (eigener Drop-in von «alpe entwicklung»): alpe.service anhalten (nie in
+# den laufenden Baum schreiben), git pull im Repository aus dem Drop-in, Neubau über «alpe entwicklung ein <Repo>», wieder
+# starten, wenn es lief – aus einem Terminal in alpe.service heraus Abbruch (wie «alpe design apply», E4.12d). Paket:
+# paru -S alpe-shell bzw. sudo dnf upgrade alpe-shell, dann «alpe einrichten»; neu gestartet wird nichts («alpe
+# restart», Plan 6.8). Weg ohne Paket (unter ~): Abbruch mit Meldung bis F2.
+in_alpe_service() {
+    local datei="${ALPE_PROC_CGROUP:-/proc/self/cgroup}" z t teile=()
+    [ -r "$datei" ] || return 1
+    while IFS= read -r z; do
+        IFS=/ read -ra teile <<<"${z#*:*:}"
+        for t in "${teile[@]}"; do [ "$t" = alpe.service ] && return 0; done
+    done <"$datei"
+    return 1
 }
 
-# Was eine Sicherung umfasst (relativ zu ~, nur was es gibt)
+update_entwicklung() {
+    local dir repo aktiv=0 rc=0
+    dir="$(sed -n 's/.*ALPE_SHELL_DIR=\([^ "]*\).*/\1/p' "$ENTW_DROPIN" | head -1)"
+    repo="${dir%/shell}"
+    entw_repo "$repo" || { say "Repository aus $ENTW_DROPIN nicht gefunden: ${repo:-?}"; exit 1; }
+    if in_alpe_service; then
+        say "Abbruch: «alpe update» läuft in alpe.service (etwa in einem Terminal aus dem Starter von Alpe) – das Anhalten"
+        say "der Shell beendete auch dieses Terminal. Bitte aus einem Terminal, das nicht aus Alpe kommt. Nichts geändert."
+        exit 1
+    fi
+    "$SYSTEMCTL" --user is-active --quiet alpe.service 2>/dev/null && aktiv=1
+    if [ "$aktiv" = 1 ]; then
+        say "== Alpe anhalten (der Baum $repo/shell ändert sich)"
+        "$SYSTEMCTL" --user stop alpe.service || { say "alpe.service liess sich nicht anhalten – nichts geändert"; exit 1; }
+    fi
+    say "== git pull in $repo"
+    if ! "$GIT" -C "$repo" pull --ff-only; then
+        say "git pull fehlgeschlagen – nichts gebaut"
+        rc=1
+    else
+        if ! ( ENTW_AUS_UPDATE=1 entwicklung_ein "$repo" ); then
+            # der Baum ist schon neu, der Dienst noch der alte (Auflage zu E4.10)
+            warn "Neubau fehlgeschlagen – die Oberfläche ist schon die neue, der Dienst noch der alte; Fehler beheben, dann alpe entwicklung ein $repo"
+            rc=1
+        fi
+    fi
+    if [ "$aktiv" = 1 ]; then
+        "$SYSTEMCTL" --user start alpe.service && ok "Alpe läuft wieder" || { warn "alpe.service startete nicht – alpe restart"; rc=1; }
+    fi
+    exit "$rc"
+}
+
+update_paket() {
+    if have "$PACMAN"; then
+        have "$PARU" || { say "paru fehlt – von Hand: paru -S alpe-shell (oder ein anderer AUR-Helfer), dann alpe einrichten"; exit 1; }
+        say "== paru -S alpe-shell"
+        "$PARU" -S alpe-shell || { say "Paket nicht aktualisiert – nichts weiter getan"; exit 1; }
+    elif have "$DNF"; then
+        say "== sudo dnf upgrade alpe-shell"
+        "$SUDO" "$DNF" upgrade alpe-shell || { say "Paket nicht aktualisiert – nichts weiter getan"; exit 1; }
+    else
+        say "Keine bekannte Paketverwaltung (pacman, dnf) – das Paket alpe-shell bitte von Hand aktualisieren."
+        exit 1
+    fi
+    say "== alpe einrichten"
+    bash "$ALPE_DIR/tools/einrichten.sh" || { say "«alpe einrichten» meldete einen Fehler (oben) – das Paket ist aktualisiert."; exit 1; }
+    # N3 (Plan 0.8 Nr. 151 (2)): alpe.service lädt den ersetzten Baum nicht selbst nach (ALPE_DISABLE_HOT_RELOAD=1)
+    say "Die laufende Shell lädt die neue Fassung nicht von selbst – danach: alpe restart"
+}
+
+# F1.12 (Plan 7.1; 0.8 Nr. 152 (11)): die Befehle aus «alpe umzug --paket», je Zeile, über die Attrappen-Variablen
+# ausführen. Nur paru und «sudo dnf»; alles andere nennt es zum Ausführen von Hand.
+paket_installieren() {
+    local z w=()
+    while IFS= read -r z; do
+        [ -n "$z" ] || continue
+        read -ra w <<<"$z"
+        case "${w[0]} ${w[1]:-}" in
+            "paru "*)
+                have "$PARU" || { say "paru fehlt – von Hand: $z (oder ein anderer AUR-Helfer)"; return 1; }
+                say "== $z"
+                "$PARU" "${w[@]:1}" || return 1 ;;
+            "sudo dnf")
+                say "== $z"
+                "$SUDO" "$DNF" "${w[@]:2}" || return 1 ;;
+            *) say "Von Hand: $z"; return 1 ;;
+        esac
+    done <<<"$1"
+}
+
+# F1.12 (Plan 7.1; 0.8 Nr. 152 (2), (11)): «alpe update» im Repository von 1.0 (kein Entwicklungsmodus, ein Umzug steht
+# an). Mit PULL=1 zuerst git pull, dann übernimmt install.sh des neuen Stands (es kommt mit --ohne-pull hierher zurück).
+# Dann das Paket – an einem Terminal nach Rückfrage, sonst nur gezeigt –, dann «alpe umzug» (hält ohne Paket bei
+# Schritt 3 an, «wartet auf Paket», fortsetzbar).
+update_von_10() {
+    local pull="$1" grund="$2" befehle rc antwort
+    if [ "$pull" = 1 ]; then
+        # F1.13 (T7 zu F1.12): den Grund nennt erst der Übergang aus dem neuen Stand – einmal, nicht dreimal
+        say "Ein Umzug von Alpe 1.0 auf 1.1 steht an – zuerst der neue Stand, dann der Übergang (install.sh)."
+        say "== git pull in $ALPE_DIR"
+        "$GIT" -C "$ALPE_DIR" pull --ff-only || { say "git pull fehlgeschlagen – nichts weiter getan"; exit 1; }
+        exec bash "$ALPE_DIR/install.sh"
+    fi
+    say "$grund – «alpe update» zieht um: Paket alpe-shell, dann «alpe umzug»."
+    befehle="$(python3 "$ALPE_DIR/tools/umzug.py" --paket)"
+    rc=$?
+    if [ "$rc" = 1 ]; then
+        say "== Paket alpe-shell fehlt"
+        while IFS= read -r antwort; do [ -n "$antwort" ] && say "   $antwort"; done <<<"$befehle"
+        if [ -t 0 ]; then
+            read -r -p "Jetzt installieren (sudo fragt nach dem Passwort)? [j/N] " antwort || antwort=""
+            case "$antwort" in
+                j|J|ja|Ja)
+                    paket_installieren "$befehle" || { say "Paket nicht installiert – nichts weiter getan."; exit 1; } ;;
+                *) say "Nicht installiert – «alpe umzug» hält bei Schritt 3 an, bis das Paket da ist." ;;
+            esac
+        else
+            say "Kein Terminal – nichts installiert; «alpe umzug» hält bei Schritt 3 an, bis das Paket da ist."
+        fi
+    elif [ "$rc" != 0 ]; then
+        say "«alpe umzug --paket» endete mit $rc – nichts weiter getan."
+        exit 1
+    fi
+    say "== alpe umzug"
+    exec python3 "$ALPE_DIR/tools/umzug.py"
+}
+
+# F1.12: steht ein Umzug an? 0 mit dem Grund in UMZUG_GRUND, sonst 1. Lässt sich der Stand nicht lesen («--offen» endet
+# mit 3, etwa bei einem unlesbaren Protokoll, oder ohne tools/umzug.py), wird das genannt und gilt als «steht nicht an»:
+# es löst nichts aus, und «alpe update» bleibt beim bisherigen Weg
+umzug_offen() {
+    local rc
+    UMZUG_GRUND="$(python3 "$ALPE_DIR/tools/umzug.py" --offen 2>/dev/null)"
+    rc=$?
+    [ "$rc" = 0 ] && return 0
+    if [ "$rc" != 1 ]; then
+        warn "Stand des Umzugs nicht lesbar («alpe umzug --offen» endete mit $rc${UMZUG_GRUND:+: $UMZUG_GRUND}) – kein Umzug ausgelöst"
+    fi
+    return 1
+}
+
+cmd_update() {
+    local pull=1
+    # F1.12: install.sh ruft «alpe update --ohne-pull» nach dem git pull von 1.0 auf (Plan 7.1)
+    if [ "${1:-}" = --ohne-pull ]; then pull=0; shift; fi
+    [ $# -eq 0 ] || { say "Aufruf: alpe update (ein Archiv nimmt «alpe update» seit 1.1 nicht mehr)"; exit 2; }
+    if [ "$pull" = 0 ]; then
+        if entw_repo "$ALPE_DIR" && umzug_offen; then update_von_10 0 "$UMZUG_GRUND"; fi
+        say "«alpe update --ohne-pull» gilt nur im Repository von Alpe 1.0, wenn ein Umzug ansteht (install.sh) – nichts getan."
+        exit 2
+    fi
+    if entw_unser; then update_entwicklung; fi
+    # E4.17 (Auflage zu E4.10): zuerst das Repository, dann der Weg ohne Paket (PREFIX unter ~, Plan 6.4), dann das Paket
+    if entw_repo "$ALPE_DIR"; then
+        if umzug_offen; then update_von_10 1 "$UMZUG_GRUND"; fi
+        say "$ALPE_DIR ist ein Repository, aber nicht im Entwicklungsmodus – «alpe entwicklung ein» verwenden oder das"
+        say "Paket alpe-shell installieren."
+        exit 1
+    fi
+    case "$ALPE_DIR" in
+    "$HOME"/*)
+        say "Weg ohne Paket ($ALPE_DIR): «alpe update» kommt dafür erst mit F2. Bis dahin im Repository: git pull,"
+        say "systemctl --user stop alpe.service, make build install PREFIX=~/.local, systemctl --user start alpe.service"
+        say "(make install schreibt in den Baum, aus dem die Shell läuft)."
+        exit 1 ;;
+    */share/alpe) update_paket ;;
+    *)
+        say "$ALPE_DIR ist weder ein installiertes Paket noch im Entwicklungsmodus – Paket alpe-shell installieren oder"
+        say "«alpe entwicklung ein» verwenden."
+        exit 1 ;;
+    esac
+}
+
+# Was eine Sicherung umfasst (relativ zu ~, nur was es gibt). E4.16 (Plan 6.6): dazu die Orte von 1.1
+# (~/.config/hypr/alpe, der Drop-in-Ordner von alpe.service, ~/.local/state/alpe/session.json); die von 1.0 bleiben bis
+# Umzug-Ende, sonst sicherte man vor dem Umzug die Einstellungen von 1.0 nicht.
+# alpe-namen-ausnahme: umzug-ende – Orte von 1.0 im Archiv (E4.18)
 BACKUP_PATHS=(
     .config/dms/settings.json .config/alpe .config/kscreenlockerrc .config/kwinrulesrc .config/kwinrc
     .config/kglobalshortcutsrc .config/kdeglobals .config/hypr/hyprlock.conf .config/hypr/hypridle.conf
     .config/hypr/dms .config/systemd/user/dms.service.d .local/state/DankMaterialShell/session.json
+    .config/hypr/alpe .config/systemd/user/alpe.service.d .local/state/alpe/session.json
 )
+# alpe-namen-ausnahme: umzug-ende
+# E4.16 (Auftrag vom 02.12.2026, 1.3): Die Sicherungsordner unter ~/.config/alpe sind selbst Sicherungen – sie kommen
+# nicht ins Archiv (restore entpackt ohnehin nie darüber, E4.8d) und bleiben, wo sie sind; backup nennt sie.
+BACKUP_SKIP=(.config/alpe/design-sicherung .config/alpe/umzug-1.1 .config/alpe/plugins.beiseite)
+# N1 (Plan 0.8 Nr. 151 (3)): Der Drop-in von «alpe entwicklung ein» gehört zum Entwicklungsmodus dieses Rechners (er
+# zeigt auf einen Bau unter ~/.local/lib/alpe, den kein Archiv enthält) – nicht ins Archiv, backup nennt ihn. Die
+# Sicherungen des Sperr-Layouts (layout.vorher*.json, E4.8c-2) kommen nirgends ins Archiv.
+ENTW_DROPIN_REL=.config/systemd/user/alpe.service.d/entwicklung.conf
+LAYOUT_SICHERUNG='layout.vorher*.json'
 
 cmd_backup() {
-    local out="${1:-$HOME/alpe-sicherung-$(date +%Y%m%d-%H%M%S).tar.gz}" present=() p
+    local out="${1:-$HOME/alpe-sicherung-$(date +%Y%m%d-%H%M%S).tar.gz}" present=() p excludes=() skipped=()
     for p in "${BACKUP_PATHS[@]}"; do [ -e "$HOME/$p" ] && present+=("$p"); done
     [ ${#present[@]} -gt 0 ] || { say "nichts zu sichern"; exit 1; }
-    tar czf "$out" -C "$HOME" "${present[@]}" || exit 1
+    for p in "${BACKUP_SKIP[@]}"; do
+        excludes+=("--exclude=$p")
+        { [ -e "$HOME/$p" ] || [ -L "$HOME/$p" ]; } && skipped+=("$p")
+    done
+    excludes+=("--exclude=$ENTW_DROPIN_REL")
+    # --anchored: genau diese Pfade unter ~/.config, nicht gleichnamige anderswo; die Layout-Sicherungen überall
+    tar czf "$out" -C "$HOME" --anchored "${excludes[@]}" --no-anchored "--exclude=$LAYOUT_SICHERUNG" "${present[@]}" || exit 1
     say "gesichert: $out"
     printf '  %s\n' "${present[@]}"
+    if [ ${#skipped[@]} -gt 0 ]; then
+        say "nicht eingepackt (selbst Sicherungen, sie bleiben, wo sie sind):"
+        printf '  ~/%s\n' "${skipped[@]}"
+    fi
+    if [ -e "$HOME/$ENTW_DROPIN_REL" ] || [ -L "$HOME/$ENTW_DROPIN_REL" ]; then
+        say "nicht eingepackt (Entwicklungsmodus dieses Rechners, «alpe entwicklung ein»):"
+        say "  ~/$ENTW_DROPIN_REL"
+    fi
+}
+
+# Sicherungen unter ~/.config/alpe (relativ zu ~): restore entpackt nie darüber, auch nicht neue Dateien hinein
+# (E4.8d, Plan 0.8 Nr. 57; design.py legt design-sicherung/ an, der Umzug umzug-1.1/). Abgleich wie «tar --exclude»
+# ohne Anker: der Pfad darf nach jedem «/» eines Namens beginnen (an Grenzen der Pfadteile, auch nach «./»).
+# E4.8d-2 (Plan 0.8 Nr. 149 (3)): dazu plugins.beiseite/ und überall die Namensmuster aus Plan 7.4 Schritt 6 – ein
+# Pfadteil, der so heisst, lässt den ganzen Eintrag aus (wie «tar --exclude», das auch führende Ordner trifft).
+# *.vor-alpe-* umfasst *.vor-alpe-1.1 und die Sicherungen von fastfetch.py mit Zeitstempel.
+# N1 (Plan 0.8 Nr. 151 (3)): dazu der Drop-in des Entwicklungsmodus (ein Archiv von vor N1 kann ihn enthalten) und die
+# Sicherungen des Sperr-Layouts layout.vorher*.json (E4.8c-2, wie SICHERUNGEN in entfernen.sh).
+RESTORE_SKIP=(.config/alpe/design-sicherung .config/alpe/umzug-1.1 .config/alpe/plugins.beiseite "$ENTW_DROPIN_REL")
+# Die Liste bleibt auch nach Umzug-Ende, denn Sicherungen von 1.0 liegen weiter auf den Rechnern (Plan 0.8 Nr. 57); die
+# Namen von 1.0 darin deckt ein Eintrag «dauerhaft» in tools/namen-ausnahmen.txt (N5, Plan 0.8 Nr. 151 (5)).
+RESTORE_SKIP_NAMEN=(.alpe-backups .dms-backups '*.vor-alpe' '*.vor-alpe-*' '*.vor-umzug' '*.bak' '*.dms-backup' '*.alpe-backup'
+    "$LAYOUT_SICHERUNG")
+
+restore_skipped() {
+    local name="$1" p teil teile=()
+    for p in "${RESTORE_SKIP[@]}"; do
+        case "/$name/" in */"$p"/*) return 0 ;; esac
+    done
+    IFS=/ read -ra teile <<<"$name"
+    for teil in "${teile[@]}"; do
+        for p in "${RESTORE_SKIP_NAMEN[@]}"; do
+            # shellcheck disable=SC2053
+            [[ $teil == $p ]] && return 0
+        done
+    done
+    return 1
 }
 
 cmd_restore() {
-    local archive="${1:-}" answer
+    local archive="${1:-}" answer name p shown=() skipped=() excludes=()
     [ -f "$archive" ] || { say "Aufruf: alpe restore ARCHIV"; exit 1; }
+    while IFS= read -r name; do
+        case "$name" in */) continue ;; esac
+        if restore_skipped "$name"; then skipped+=("$name"); else shown+=("$name"); fi
+    done < <(tar tzf "$archive")
     say "Enthält:"
-    tar tzf "$archive" | grep -v '/$' | sed 's/^/  ~\//'
+    for name in "${shown[@]}"; do say "  ~/${name#./}"; done
+    if [ ${#skipped[@]} -gt 0 ]; then
+        say "Bleibt unberührt (Sicherungen und der Entwicklungsmodus dieses Rechners werden nie überschrieben):"
+        for name in "${skipped[@]}"; do say "  ~/${name#./}"; done
+    fi
     say ""
     say "Vorher wird der jetzige Stand gesichert."
     read -r -p "Zurückspielen? [j/N] " answer
     case "$answer" in j|J|ja|Ja) ;; *) say "abgebrochen"; exit 0 ;; esac
     cmd_backup "$HOME/alpe-sicherung-vor-restore-$(date +%Y%m%d-%H%M%S).tar.gz" >/dev/null && say "jetziger Stand gesichert"
-    tar xzf "$archive" -C "$HOME" || exit 1
+    for p in "${RESTORE_SKIP[@]}" "${RESTORE_SKIP_NAMEN[@]}"; do excludes+=("--exclude=$p"); done
+    tar xzf "$archive" -C "$HOME" --no-anchored "${excludes[@]}" || exit 1
+    # N1 (Plan 0.8 Nr. 151 (3)): Drop-ins von alpe.service aus dem Archiv liest systemd erst nach daemon-reload
+    "$SYSTEMCTL" --user daemon-reload >/dev/null 2>&1 || warn "systemctl --user daemon-reload ging nicht – bitte von Hand"
     say "zurückgespielt. Shell neu starten: alpe restart (KWin-Einstellungen: ab- und anmelden)"
 }
 
+# E4.9 (Plan 6.5, 6.7, 0.8 Nr. 101; Aufteilung vom 27.11.2026, Nachbesserung 1, Zeile E4.9; Auftrag vom 02.12.2026,
+# 1.3): «alpe entwicklung ein [PFAD]» baut den Dienst aus einem Repository erst in einen neuen Ordner und schaltet dann
+# um (~/.local/lib/alpe/alpe-dienst; scheitert der Bau, bleibt der bisherige Stand). Der Drop-in entwicklung.conf setzt
+# nur Environment=ALPE_SHELL_DIR=<Repo>/shell ALPE_DIENST=<Bau> – ExecStart bleibt «alpe start» mit seinem Haken. Die
+# Pfade dürfen nur A–Z, a–z, 0–9 und ._/@+- enthalten (kein Leerzeichen, kein Anführungszeichen, kein «%» für systemd;
+# so liest sie auch «alpe doctor»). Unter KDE entsteht die Nutzerkopie des Sperrpakets nur über «make sperrpaket»
+# (Marke alpe-sperrpaket, dazu alpe-entwicklung); eine Kopie ohne diese Marken (aus 1.0 oder vom Weg ohne Paket) bleibt.
+# «aus» nimmt Drop-in, Bau und die eigene Nutzerkopie zurück. Neu gestartet wird nichts – das macht «alpe restart».
+ENTW_DROPIN="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/alpe.service.d/entwicklung.conf"
+ENTW_DIENST="$HOME/.local/lib/alpe/alpe-dienst"
+ENTW_SPERR="${XDG_DATA_HOME:-$HOME/.local/share}/plasma/shells/org.alpe.desktop"
+ENTW_KOPF="# Angelegt von «alpe entwicklung ein», entfernt von «alpe entwicklung aus» (Alpe, Plan 6.5)"
+
+entw_pfad_ok() { [[ $1 =~ ^/[A-Za-z0-9._/@+-]+$ ]]; }
+entw_repo() { [ -f "$1/core/go.mod" ] && [ -f "$1/shell/shell.qml" ] && [ -f "$1/Makefile" ]; }
+entw_unser() { [ -f "$ENTW_DROPIN" ] && [ "$(head -1 "$ENTW_DROPIN")" = "$ENTW_KOPF" ]; }
+
+entwicklung_sperrpaket() {
+    local repo="$1" sbau
+    if [ -L "$ENTW_SPERR" ]; then
+        warn "Sperrpaket: $ENTW_SPERR ist ein Verweis – nicht angefasst"; return 0
+    fi
+    if [ -e "$ENTW_SPERR" ] && [ ! -f "$ENTW_SPERR/alpe-entwicklung" ]; then
+        if [ -f "$ENTW_SPERR/alpe-sperrpaket" ]; then
+            warn "Sperrpaket: die Nutzerkopie vom Weg ohne Paket bleibt, wie sie ist (nicht ersetzt)"
+        else
+            warn "Sperrpaket: Nutzerkopie ohne Marke (wohl aus Alpe 1.0) – nicht ersetzt; der Umzug räumt sie ab"
+        fi
+        return 0
+    fi
+    sbau="$(mktemp -d "$(dirname "$ENTW_DIENST")/sperrpaket.XXXXXX")" || return 1
+    if "$MAKE" -C "$repo" --no-print-directory sperrpaket BUILD="$sbau" && [ -f "$sbau/plasma/org.alpe.desktop/alpe-sperrpaket" ]; then
+        if mkdir -p "$(dirname "$ENTW_SPERR")" && rm -rf "$ENTW_SPERR.neu" \
+            && cp -a "$sbau/plasma/org.alpe.desktop" "$ENTW_SPERR.neu" \
+            && printf 'Alpe – Nutzerkopie von «alpe entwicklung ein» aus %s\n' "$repo" >"$ENTW_SPERR.neu/alpe-entwicklung" \
+            && rm -rf "$ENTW_SPERR" && mv "$ENTW_SPERR.neu" "$ENTW_SPERR"; then
+            ok "Sperrpaket: Nutzerkopie $ENTW_SPERR (make sperrpaket)"
+        else
+            warn "Sperrpaket: Nutzerkopie nicht ersetzt"
+        fi
+    else
+        warn "make sperrpaket fehlgeschlagen – die Nutzerkopie bleibt, wie sie ist"
+    fi
+    rm -rf "$sbau"
+}
+
+entwicklung_ein() {
+    local repo="${1:-}" bau
+    if [ -z "$repo" ]; then
+        if entw_repo "$ALPE_DIR"; then repo="$ALPE_DIR"; elif entw_repo "$HOME/alpe"; then repo="$HOME/alpe"; fi
+    fi
+    [ -n "$repo" ] && repo="$(cd "$repo" 2>/dev/null && pwd -P)"
+    if [ -z "$repo" ] || ! entw_repo "$repo"; then
+        say "Kein Alpe-Repository gefunden (core/go.mod, shell/shell.qml, Makefile). Aufruf: alpe entwicklung ein PFAD"
+        exit 1
+    fi
+    if ! entw_pfad_ok "$repo/shell" || ! entw_pfad_ok "$ENTW_DIENST"; then
+        say "Pfad mit Leerzeichen oder Sonderzeichen ($repo bzw. $ENTW_DIENST) – erlaubt sind A–Z, a–z, 0–9 und ._/@+-. Nichts geändert."
+        exit 1
+    fi
+    if [ -e "$ENTW_DROPIN" ] && ! entw_unser; then
+        say "$ENTW_DROPIN stammt nicht von «alpe entwicklung» – nichts geändert."
+        exit 1
+    fi
+    have "$MAKE" || { say "make fehlt – nichts geändert."; exit 1; }
+    mkdir -p "$(dirname "$ENTW_DIENST")" || exit 1
+    # erst in einen neuen Ordner bauen; scheitert der Bau, bleibt der bisherige Stand (Dienst und Drop-in)
+    bau="$(mktemp -d "$(dirname "$ENTW_DIENST")/bau.XXXXXX")" || exit 1
+    say "baue den Dienst aus $repo/core …"
+    if ! "$MAKE" -C "$repo" --no-print-directory dienst BUILD="$bau" || [ ! -x "$bau/alpe-dienst" ]; then
+        rm -rf "$bau"
+        say "Bau fehlgeschlagen – nichts umgeschaltet, der bisherige Stand bleibt."
+        exit 1
+    fi
+    mv -f "$bau/alpe-dienst" "$ENTW_DIENST" || { rm -rf "$bau"; exit 1; }
+    rm -rf "$bau"
+    ok "Dienst: $ENTW_DIENST"
+    case "${XDG_CURRENT_DESKTOP:-}" in *KDE*|*kwin*|*KWIN*) entwicklung_sperrpaket "$repo" ;; esac
+    mkdir -p "$(dirname "$ENTW_DROPIN")" || exit 1
+    # N3 (Plan 0.8 Nr. 151 (2)): die Unit setzt ALPE_DISABLE_HOT_RELOAD=1, im Entwicklungsmodus gilt wieder Hot Reload
+    printf '%s\n[Service]\nEnvironment=ALPE_SHELL_DIR=%s ALPE_DIENST=%s\nEnvironment=ALPE_DISABLE_HOT_RELOAD=0\n' \
+        "$ENTW_KOPF" "$repo/shell" "$ENTW_DIENST" \
+        >"$ENTW_DROPIN.neu" && mv -f "$ENTW_DROPIN.neu" "$ENTW_DROPIN" || exit 1
+    "$SYSTEMCTL" --user daemon-reload >/dev/null 2>&1 || warn "systemctl --user daemon-reload ging nicht – bitte von Hand"
+    if [ -n "${ENTW_AUS_UPDATE:-}" ]; then
+        ok "Entwicklungsmodus: Oberfläche aus $repo/shell (zurück: alpe entwicklung aus)"
+    else
+        ok "Entwicklungsmodus: Oberfläche aus $repo/shell – wirksam nach «alpe restart» (zurück: alpe entwicklung aus)"
+    fi
+}
+
+entwicklung_aus() {
+    local neu_laden=0
+    if entw_unser; then
+        rm -f "$ENTW_DROPIN" && ok "Drop-in entfernt: $ENTW_DROPIN" && neu_laden=1
+        rmdir "$(dirname "$ENTW_DROPIN")" 2>/dev/null
+    elif [ -e "$ENTW_DROPIN" ]; then
+        warn "$ENTW_DROPIN stammt nicht von «alpe entwicklung» – bleibt"
+    fi
+    if [ -f "$ENTW_DIENST" ]; then
+        rm -f "$ENTW_DIENST" && ok "Bau entfernt: $ENTW_DIENST"
+        rmdir "$(dirname "$ENTW_DIENST")" 2>/dev/null
+    fi
+    if [ ! -L "$ENTW_SPERR" ] && [ -f "$ENTW_SPERR/alpe-entwicklung" ]; then
+        rm -rf "$ENTW_SPERR" && ok "Nutzerkopie des Sperrpakets entfernt – es gilt wieder das Paket"
+    fi
+    if [ "$neu_laden" = 1 ]; then
+        "$SYSTEMCTL" --user daemon-reload >/dev/null 2>&1 || warn "systemctl --user daemon-reload ging nicht – bitte von Hand"
+    fi
+    say "Entwicklungsmodus aus – wirksam nach «alpe restart»."
+}
+
 case "${1:-help}" in
+entwicklung)
+    case "${2:-}" in
+    ein) entwicklung_ein "${3:-}" ;;
+    aus) entwicklung_aus ;;
+    *) say "Aufruf: alpe entwicklung ein [PFAD] | aus"; exit 2 ;;
+    esac ;;
 version|--version|-v) shift; cmd_version "${1:-}" ;;
 fastfetch) shift; exec python3 "$ALPE_DIR/tools/fastfetch.py" "$@" ;;
 kopfleiste) shift; exec python3 "$ALPE_DIR/tools/kopfleiste.py" "$@" ;;
 titelleisten) shift; ALPE_SHELL_DIR="$SHELL_DIR" exec python3 "$ALPE_DIR/tools/titelleisten.py" "$@" ;;
-doctor) cmd_doctor ;;
+doctor) case "${2:-}" in dienst) doctor_dienst ;; pakete) doctor_pakete ;; sport) doctor_sport ;; *) cmd_doctor ;; esac ;;
 ram) cmd_ram ;;
-update) shift; cmd_update "${1:-}" ;;
+update) shift; cmd_update "$@" ;;
 backup) shift; cmd_backup "${1:-}" ;;
 restore) shift; cmd_restore "${1:-}" ;;
 kde) shift; exec bash "$ALPE_DIR/tools/kde-sitzung.sh" "$@" ;;
 kuerzel) shift; ALPE_SHELL_DIR="$SHELL_DIR" exec python3 "$ALPE_DIR/tools/kuerzel.py" "$@" ;;
 entfernen) shift; ALPE_SHELL_DIR="$SHELL_DIR" exec bash "$ALPE_DIR/tools/entfernen.sh" "$@" ;;
+einrichten) shift; ALPE_SHELL_DIR="$SHELL_DIR" exec bash "$ALPE_DIR/tools/einrichten.sh" "$@" ;;
+# F1.1 (Plan 7, 7.10): Umzug von 1.0 auf 1.1 – den vollen Umzug löst nur dieser Befehl aus (0.8 Nr. 152 (2))
+umzug) shift; exec python3 "$ALPE_DIR/tools/umzug.py" "$@" ;;
 design) shift; ALPE_SHELL_DIR="$SHELL_DIR" exec python3 "$ALPE_DIR/tools/design.py" "$@" ;;
+# E4.3 (Plan 6.6, 0.8 Nr. 100, 125 (1)): «alpe start» geht per exec in «alpe-dienst -c <Oberfläche> run ARGS» über –
+# gleiche PID, sonst passte NotifyAccess=main in alpe.service nicht. Den Pfad löst «alpe-dienst shell-path» auf wie doctor
+# (E4.2). Haken (Entscheid vom 28.11.2026, 3.1): Fehlt ~/.config/alpe/settings.json und gibt es die von 1.0, kommen erst
+# die Dateien von 1.0 herüber (alpe umzug --nur-dateien, F1); gibt es den Umzug noch nicht oder scheitert er: Abbruch mit
+# Rückgabewert 78 (EX_CONFIG) – alpe.service startet dann nicht neu (RestartPreventExitStatus=78). Ein Ordner
+# ~/.config/alpe mit «aus», plugins/ oder hyprlock.conf, aber ohne settings.json zählt nicht (Nr. 100).
+start)
+    shift
+    b="$(backend)" || { say "kein Hintergrunddienst gefunden"; exit 1; }
+    konf="${XDG_CONFIG_HOME:-$HOME/.config}"
+    # alpe-namen-ausnahme: umzug-ende – Einstellungen von 1.0
+    alt_einstellungen="$konf/dms/settings.json"
+    # alpe-namen-ausnahme: umzug-ende
+    if [ ! -f "$konf/alpe/settings.json" ] && [ -f "$alt_einstellungen" ]; then
+        if [ -f "$ALPE_DIR/tools/umzug.py" ]; then
+            # F1.3a (Plan 7.10): ohne Terminal (stdin leer), mit Zeitgrenze unter TimeoutStartSec=90s der Unit, KILL 5 s
+            # nach TERM, danach nochmals prüfen. Plan 0.8 Nr. 153 (10): Vorgabe 30 s, zulässig 1 bis 45 s (sonst 30 s),
+            # damit bis READY=1 genug für den Start der Shell bleibt
+            grenze="${ALPE_UMZUG_ZEITGRENZE:-30}"
+            [[ $grenze =~ ^[0-9]+$ ]] && [ "$grenze" -ge 1 ] && [ "$grenze" -le 45 ] || grenze=30
+            # die Ausgabe wird gezeigt und gelesen: Nr. 153 (8) – «Umzug schon erfolgt» ohne settings.json startet trotzdem
+            umzug_aus="$("$TIMEOUT" -k 5 "$grenze" python3 "$ALPE_DIR/tools/umzug.py" --nur-dateien </dev/null)"
+            umzug_rc=$?
+            [ -n "$umzug_aus" ] && printf '%s\n' "$umzug_aus"
+            if [ "$umzug_rc" = 124 ] || [ "$umzug_rc" = 137 ]; then
+                say "alpe start: Umzug der Einstellungen von 1.0 brauchte länger als $grenze s und wurde abgebrochen – alpe umzug"
+                exit 78
+            elif [ "$umzug_rc" != 0 ]; then
+                say "alpe start: Umzug der Einstellungen von 1.0 gescheitert (Meldung oben) – alpe umzug"
+                exit 78
+            fi
+            if [ ! -f "$konf/alpe/settings.json" ]; then
+                if [[ $umzug_aus == *"Umzug schon erfolgt – Alpe startet mit Werkseinstellungen"* ]]; then
+                    say "alpe start: Alpe startet mit Werkseinstellungen (Umzug schon erfolgt)"
+                else
+                    say "alpe start: ~/.config/alpe/settings.json fehlt nach dem Umzug der Einstellungen – alpe umzug"
+                    exit 78
+                fi
+            fi
+        else
+            say "alpe start: Die Einstellungen von Alpe 1.0 sind noch nicht übernommen – zuerst «alpe umzug». Alpe 1.1 startet bis dahin nicht."
+            exit 78
+        fi
+    fi
+    p="$("$b" shell-path)" && [ -n "$p" ] || { say "alpe start: keine Oberfläche gefunden (alpe-dienst shell-path)"; exit 1; }
+    exec "$b" -c "$p" run "$@" ;;
 # Plan 6.8: Den Neustart der Unit übernimmt allein «alpe restart»; ist die Unit «inactive», startet «alpe-dienst
 # restart» die eigene Instanz neu (der Dienst selbst ruft nie systemctl auf). E4.1b (Entscheid vom 28.11.2026): neu
 # gestartet wird jeder andere Zustand (auch «failed», «activating»). Läuft noch die Shell von 1.0 und alpe.service nicht,
 # bricht der Befehl ab – ein Start beendete über «Conflicts=» die alte Shell, und ohne Umzug startete keine neue.
 restart)
     state="$("$SYSTEMCTL" --user show -p ActiveState --value alpe.service 2>/dev/null)"
+    # alpe-namen-ausnahme: umzug-ende – Unit von 1.0 nur abfragen (Nr. 148 (2), E4.18)
     if [ "$state" != active ] && "$SYSTEMCTL" --user is-active --quiet dms.service 2>/dev/null; then
         say "Alpe 1.0 läuft noch, zuerst alpe umzug"
         exit 1
     fi
+    # alpe-namen-ausnahme: umzug-ende
     if [ -n "$state" ] && [ "$state" != inactive ]; then exec "$SYSTEMCTL" --user restart alpe.service; fi
     b="$(backend)" || { say "kein Hintergrunddienst gefunden"; exit 1; }
     exec "$b" restart ;;
@@ -303,7 +851,8 @@ test)
     say "alpe test: nur im Repository – die Prüfungen laufen in einem Klon von Alpe (bash tools/test.sh)."
     exit 1 ;;
 help|-h|--help)
-    sed -n '2,21p' "$(readlink -f "${BASH_SOURCE[0]}")" | sed 's/^# \{0,1\}//'
+    # der ganze Kopf bis zur ersten Zeile ohne «#», unabhängig von seiner Länge (Auflage der Prüfung zu E4.3)
+    sed -n '2,/^[^#]/{/^#/p}' "$(readlink -f "${BASH_SOURCE[0]}")" | sed 's/^# \{0,1\}//'
     if b="$(backend)"; then say ""; say "Übrige Befehle gehen an $b:"; "$b" --help 2>/dev/null | sed -n '/Available Commands/,/^$/p' | sed 's/^/  /'; fi ;;
 *)
     b="$(backend)" || { say "kein Hintergrunddienst gefunden"; exit 1; }

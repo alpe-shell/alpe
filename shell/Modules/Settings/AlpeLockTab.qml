@@ -160,7 +160,7 @@ Item {
 
     Process {
         running: true
-        command: ["sh", "-c", 'command -v kreadconfig6 >/dev/null 2>&1 || exit 0; printf "shell=%s\n" "$(kreadconfig6 --file plasmashellrc --group Shell --key ShellPackage)"; d="${XDG_DATA_HOME:-$HOME/.local/share}/plasma/shells/org.alpe.desktop"; [ -e "$d/contents/lockscreen/LockScreen.qml" ] && echo alpe=1 || echo alpe=0; printf "blur=%s\n" "$(kreadconfig6 --file kscreenlockerrc --group Greeter --group LnF --group General --key Blur)"; printf "dim=%s\n" "$(kreadconfig6 --file kscreenlockerrc --group Greeter --group LnF --group General --key Dim)"; printf "style=%s\n" "$(kreadconfig6 --file kscreenlockerrc --group Greeter --group LnF --group General --key Style)"']
+        command: ["sh", "-c", 'command -v kreadconfig6 >/dev/null 2>&1 || exit 0; printf "shell=%s\n" "$(kreadconfig6 --file plasmashellrc --group Shell --key ShellPackage)"; p="${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"; a=0; IFS=:; for d in $p; do [ -n "$d" ] && [ -e "$d/plasma/shells/org.alpe.desktop/contents/lockscreen/LockScreen.qml" ] && a=1; done; unset IFS; echo alpe=$a; printf "blur=%s\n" "$(kreadconfig6 --file kscreenlockerrc --group Greeter --group LnF --group General --key Blur)"; printf "dim=%s\n" "$(kreadconfig6 --file kscreenlockerrc --group Greeter --group LnF --group General --key Dim)"; printf "style=%s\n" "$(kreadconfig6 --file kscreenlockerrc --group Greeter --group LnF --group General --key Style)"']
         stdout: StdioCollector {
             onStreamFinished: {
                 for (const line of text.split("\n")) {
@@ -239,7 +239,7 @@ Item {
 
             SettingsToggleRow {
                 text: "Alpe-Design"
-                description: !root.alpeInstalled ? "Nicht installiert – «bash ~/alpe/install.sh» richtet es ein." : root.switching !== "" ? "Probe läuft: Der Sperrbildschirm erscheint kurz und schliesst sich nach der Wartezeit oder mit dem Passwort." : root.alpeActive ? "Uhr, Datum und Passwortfeld über dem weichgezeichneten Hintergrund." : "Aus: KDEs eigener Sperrbildschirm. Eingeschaltet wird erst nach einer Probe."
+                description: !root.alpeInstalled ? "Nicht installiert – das Design kommt mit dem Paket alpe-shell." : root.switching !== "" ? "Probe läuft: Der Sperrbildschirm erscheint kurz und schliesst sich nach der Wartezeit oder mit dem Passwort." : root.alpeActive ? "Uhr, Datum und Passwortfeld über dem weichgezeichneten Hintergrund." : "Aus: KDEs eigener Sperrbildschirm. Eingeschaltet wird erst nach einer Probe."
                 enabled: root.alpeInstalled && root.switching === ""
                 checked: root.alpeActive
                 onToggled: checked => root.useDesign(checked ? "alpe" : "kde")

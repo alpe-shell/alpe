@@ -92,19 +92,15 @@ Zeichen Dritter (shell/assets/), nur zur Bezeichnung
                                Namensnennung 3.0 (CC BY 3.0), © Flatpak Team,
                                https://flatpak.org/press. (Simple Icons selbst steht unter
                                CC0 1.0, das gilt aber nicht für jedes Zeichen darin.)
-  package-sources/snap.svg     Zeichen von Snapcraft (Canonical); Herkunftsabzeichen im Starter.
-                               Pfaddaten und Füllfarbe aus Simple Icons; Lizenz des Zeichens
-                               nach Simple Icons: Creative Commons Namensnennung – Weitergabe
-                               unter gleichen Bedingungen 3.0 (CC BY-SA 3.0), Quelle
-                               https://design.ubuntu.com/resources.
   package-sources/nix.svg      Nix-Schneeflocke; bytegleich mit logo/nix-snowflake-colours.svg
                                aus https://github.com/NixOS/nixos-artwork; entworfen von Simon
                                Frankau, überarbeitet von Tim Cuthbertson; CC BY 4.0
                                (https://creativecommons.org/licenses/by/4.0/).
   Für AppImage zeigt der Starter kein Zeichen, sondern das Symbol «deployed_code» aus Material
-  Symbols Rounded (siehe Schriften). Für Hyprland zeigen die Prozessliste und das Logo im Modus
-  «compositor» (Starter-Knopf in Leiste und Dock, Starter-Fläche und Punkt der Island) kein
-  Zeichen, sondern das Symbol «team_dashboard» aus derselben Schrift.
+  Symbols Rounded (siehe Schriften), für Snap ebenso das Symbol «package_2». Für Hyprland
+  zeigen die Prozessliste und das Logo im Modus «compositor» (Starter-Knopf in Leiste und Dock,
+  Starter-Fläche und Punkt der Island) kein Zeichen, sondern das Symbol «team_dashboard» aus
+  derselben Schrift.
 
 Go-Abhängigkeiten (core/go.mod) werden beim Bau eingebunden und behalten ihre Lizenzen.
 Deren Lizenztexte liegen im Quellarchiv unter core/vendor/<Modul>/ und im Paket unter
@@ -206,14 +202,16 @@ Standbild der Sperre (design/kde/bilder/jagged-peaks-wolkenzug.jpg)
 
 Logo und Name (assets/logo/logo/)
   Dateien:   alpe-zeichen, alpe-logo-hell, alpe-logo-dunkel, alpe-avatar, alpe-social (SVG und
-             PNG) samt erzeugen.py; dasselbe Zeichen in der Oberfläche
-             (shell/Alpe/Widgets/LogoShape.js und die daraus erzeugten Dateien
-             shell/assets/alpe-zeichen.svg, shell/assets/alpe-zeichen-akzent.svg); das Symbol der
-             App-ID (io.github.alpe_shell.Alpe.svg) ist assets/logo/logo/alpe-zeichen.svg
+             PNG); dasselbe Zeichen in der Oberfläche als Dateien shell/assets/alpe-zeichen.svg
+             und shell/assets/alpe-zeichen-akzent.svg; das Symbol der App-ID
+             (io.github.alpe_shell.Alpe.svg) ist assets/logo/logo/alpe-zeichen.svg
   Urheber:   Alpe-Projekt
   Lizenz:    Creative Commons Namensnennung - Weitergabe unter gleichen Bedingungen 4.0
              International (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/
              (Entscheid des Maintainers vom 28.11.2026; vorher eigene Bedingungen)
+  Code:      assets/logo/logo/erzeugen.py und shell/Alpe/Widgets/LogoShape.js, aus denen diese
+             Dateien entstehen, stehen unter MIT wie der übrige Code von Alpe (Entscheid des
+             Maintainers vom 29.11.2026); CC BY-SA 4.0 gilt nur für die Bilddateien
   Name:      Name und Zeichen kennzeichnen dieses Projekt; wer eine veränderte Fassung verbreitet,
              wird gebeten, sie nicht als Alpe auszugeben.
 
@@ -265,3 +263,9 @@ Plugin claudeCodeUsage (plugins/claudeCodeUsage/)
   Herkunft:  https://github.com/titeya/dms-claudecode, Version 1.3.6, angepasst für Alpe
              (Widget-Typen, plugin.json, README; Änderungen im Kopf der Dateien vermerkt)
   Lizenz:    MIT, Copyright (c) 2026 Nicolas Bellamy (plugins/claudeCodeUsage/LICENSE)
+
+Paketbeschreibung für Quickshell (packaging/fedora/quickshell.spec)
+  Herkunft:  abgeleitet von der Fedora-Spec aus dist-git, rpms/quickshell, Zweig f45,
+             https://src.fedoraproject.org/rpms/quickshell (Stand und Änderungen im Kopf der Datei)
+  Lizenz:    MIT – Beiträge zu Fedora ohne eigene Lizenzangabe stehen nach dem Fedora Project
+             Contributor Agreement unter MIT; die abgeleitete Spec ebenso

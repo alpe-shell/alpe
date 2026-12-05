@@ -39,7 +39,7 @@ func GitBuildCount(version string) int {
 	return 0
 }
 
-// "/usr/bin/dms (deleted)" after a package upgrade.
+// "/usr/bin/alpe-dienst (deleted)" after a package upgrade.
 func serviceBinaryPath() string {
 	path, err := os.Executable()
 	if err != nil {
@@ -116,7 +116,7 @@ func packageOwner(ctx context.Context, path string) (InstallMethod, string, stri
 
 	switch {
 	case commandExists("pacman"):
-		// "/usr/bin/dms is owned by dux-shell-git 2.0.0+git4915-1"
+		// "/usr/bin/alpe-dienst is owned by alpe-shell 1.1-1"
 		out := runOutput(ctx, "pacman", "-Qo", path)
 		fields := strings.Fields(out)
 		if len(fields) < 2 {
@@ -131,7 +131,7 @@ func packageOwner(ctx context.Context, path string) (InstallMethod, string, stri
 		}
 		return InstallRPM, name, version
 	case commandExists("dpkg-query"):
-		// "dms: /usr/bin/dms"
+		// "alpe-shell: /usr/bin/alpe-dienst"
 		out := runOutput(ctx, "dpkg-query", "-S", path)
 		name, _, ok := strings.Cut(out, ":")
 		if !ok || name == "" {
@@ -141,7 +141,7 @@ func packageOwner(ctx context.Context, path string) (InstallMethod, string, stri
 		version := strings.TrimSpace(runOutput(ctx, "dpkg-query", "-W", "-f=${Version}", name))
 		return InstallDpkg, name, version
 	case commandExists("xbps-query"):
-		// "dms-1.7_1: /usr/bin/dms (regular file)"
+		// "alpe-shell-1.1_1: /usr/bin/alpe-dienst (regular file)"
 		out := runOutput(ctx, "xbps-query", "-o", path)
 		pkgver, _, found := strings.Cut(out, ":")
 		name, version, ok := splitPkgver(pkgver)

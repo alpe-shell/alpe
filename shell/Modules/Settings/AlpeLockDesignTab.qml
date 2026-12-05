@@ -23,7 +23,9 @@ Item {
 
     readonly property string home: Quickshell.env("HOME")
     readonly property string lockDir: Quickshell.shellDir + "/Modules/Lock/Alpe"
-    readonly property string toolsDir: home + "/alpe/tools"
+    // E4.11 (Plan 6.7): die Werkzeuge aus dem installierten Baum neben der Oberfläche (/usr/share/alpe/tools, im
+    // Repository tools/), nicht aus ~/alpe
+    readonly property string toolsDir: Quickshell.shellDir + "/../tools"
     readonly property bool kde: CompositorService.isKwin
     // Alpe: Unter Hyprland mit hyprlock gestaltet die Seite die hyprlock.conf selbst.
     property bool hyprlockFound: false
@@ -262,7 +264,7 @@ Item {
                     root.selected = -1;
                     root.notice = "hyprlock.conf übernommen. «Rückgängig» holt das vorherige Layout zurück.";
                 } catch (e) {
-                    root.notice = "Die Datei liess sich nicht umsetzen (braucht ~/alpe/tools/hyprlock2qml.py und python3).";
+                    root.notice = "Die Datei liess sich nicht umsetzen (braucht tools/hyprlock2qml.py von Alpe und python3).";
                 }
             }
         }
@@ -491,7 +493,7 @@ Item {
 
             SettingsNoteRow {
                 visible: preview.status === Loader.Error
-                text: "Die Ansicht fehlt im Shell-Code (Modules/Lock/Alpe). «bash ~/alpe/install.sh» spielt sie ein."
+                text: "Die Ansicht fehlt im Shell-Code (Modules/Lock/Alpe) – sie kommt mit dem Paket alpe-shell."
             }
 
             SettingsRow {

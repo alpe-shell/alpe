@@ -9,16 +9,18 @@ Item {
     property string source: ""
     property int glyphSize: Theme.iconSizeSmall
     property bool badgeVisible: true
+    // Farbe der Symbole aus der Symbolschrift; Kacheln und Zeilen geben ihre Inhaltsfarbe weiter (Auftrag vom 29.11.2026, 2.1)
+    property color glyphColor: Theme.surfaceVariantText
 
     readonly property var sourceAsset: ({
             "flatpak": "../../assets/package-sources/flatpak.svg",
-            "snap": "../../assets/package-sources/snap.svg",
             "nix": "../../assets/package-sources/nix.svg"
         })
     // Alpe (Entscheid vom 26.11.2026): AppImage ohne fremdes Zeichen, neutrales Symbol aus der mitgelieferten
-    // Symbolschrift (Material Symbols Rounded)
+    // Symbolschrift (Material Symbols Rounded); seit dem Auftrag vom 29.11.2026 (2.1) ebenso Snap
     readonly property var sourceGlyph: ({
-            "appimage": "deployed_code"
+            "appimage": "deployed_code",
+            "snap": "package_2"
         })
 
     readonly property string assetPath: sourceAsset[source] || ""
@@ -33,7 +35,7 @@ Item {
         visible: root.glyphName.length > 0
         name: root.glyphName
         size: root.glyphSize
-        color: Theme.surfaceVariantText
+        color: root.glyphColor
     }
 
     IconImage {

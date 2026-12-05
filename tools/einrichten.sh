@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# alpe einrichten – Alpe für diesen Benutzer einrichten (nach dem Paket alpe-shell).
+#
+#   alpe einrichten [--check]   Plugins einschalten; unter KDE Sperrbildschirm und Titelleisten;
+#                               fastfetch und Proton VPN, wenn eingerichtet; Kürzel unter KDE einmal,
+#                               wenn die Shell läuft. Zeigt, ob alpe.service mit der Sitzung startet,
+#                               und nennt den Befehl zum Umschalten – es schaltet selbst nie um (kein
+#                               «alpe kde ein», kein «alpe systemd enable»). Kopiert nichts ins Home und
+#                               startet nichts neu; mehrfach ausführbar.
+#   --check                     nur zeigen, was getan würde
+#
+# Liegen die Einstellungen von Alpe 1.0 vor und fehlt ~/.config/alpe/settings.json, bricht es vor allem
+# anderen ab – derselbe Haken wie «alpe start» (sonst endete alpe.service mit 78 und es gäbe keine Shell).
+set -uo pipefail
+
+HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+SHELL_DIR="${ALPE_SHELL_DIR:-$HERE/shell}"
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
+SYSTEMCTL="${ALPE_SYSTEMCTL:-systemctl}"
+
+hilfe() { sed -n '2,/^[^#]/{/^#/p}' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+CHECK=0
+for arg in "$@"; do
+    case "$arg" in
+        --check) CHECK=1 ;;
+        *) hilfe; exit 2 ;;
+    esac
+done
+
+say() { printf '%s\n' "$*"; }
+schritt() { printf '\n== %s\n' "$*"; }
+kde() { case "${XDG_CURRENT_DESKTOP:-}" in *KDE*|*kwin*|*KWIN*) return 0 ;; esac; return 1; }
+
+# E4.13 (Auftrag vom 02.12.2026, 1.3): Haken wie «alpe start» (E4.3, Plan 0.8 Nr. 100) – vor enable oder start
+# alpe-namen-ausnahme: umzug-ende – Einstellungen von 1.0
+if [ ! -f "$CONFIG/alpe/settings.json" ] && [ -f "$CONFIG/dms/settings.json" ]; then
+    say "Die Einstellungen von Alpe 1.0 sind noch nicht übernommen – zuerst «alpe umzug». Nichts eingerichtet."
+    exit 1
+fi
+# alpe-namen-ausnahme: umzug-ende
+# F1.12 (Plan 7.1, 0.8 Nr. 152 (2)): steht ein Umzug an (etwa nach «alpe start», der nur die Einstellungen holt),
+# nennt «alpe einrichten» den Befehl – es ruft den Umzug nie selbst auf
+if umzug_grund="$(python3 "$HERE/tools/umzug.py" --offen 2>/dev/null)"; then
+    say "HINWEIS: $umzug_grund – «alpe umzug» (alpe einrichten ruft ihn nicht auf)."
+fi
+[ -f "$SHELL_DIR/shell.qml" ] || { say "FEHLER: $SHELL_DIR/shell.qml fehlt – ist das Paket alpe-shell vollständig?"; exit 1; }
+[ "$CHECK" = 1 ] && say "Probelauf – nichts wird verändert."
+
+schritt "Plugins einschalten"
+if [ "$CHECK" = 1 ]; then python3 "$HERE/tools/activate-plugins.py" --check; else python3 "$HERE/tools/activate-plugins.py"; fi
+
+if kde; then
+    schritt "Sperrbildschirm (KDE)"
+    if [ "$CHECK" = 1 ]; then
+        bash "$HERE/tools/lockscreen.sh" status | sed 's/^/   /'
+    else
+        # ohne Sperrpaket (rc 1) geht es weiter: der Sperrbildschirm bleibt der von KDE
+        ALPE_SHELL_DIR="$SHELL_DIR" bash "$HERE/tools/lockscreen.sh" install \
+            || say "   Sperrbildschirm übersprungen – es bleibt der von KDE (bash $HERE/tools/lockscreen.sh status)"
+    fi
+fi
+
+if [ -e "$CONFIG/fastfetch/config.jsonc" ] || [ -e "$CONFIG/fastfetch/config.json" ]; then
+    schritt "fastfetch"
+    if [ "$CHECK" = 1 ]; then python3 "$HERE/tools/fastfetch.py" --check; else python3 "$HERE/tools/fastfetch.py"; fi
+fi
+
+# Proton VPN mit schlanker Kopfleiste – einmalig; «alpe kopfleiste aus» bleibt aus
+marke="$CONFIG/alpe/kopfleiste-eingerichtet"
+if command -v protonvpn-app >/dev/null 2>&1 && [ ! -e "$marke" ]; then
+    schritt "Proton VPN"
+    if [ "$CHECK" = 1 ]; then say "   würde: Kopfleiste schlank (alpe kopfleiste)"
+    else python3 "$HERE/tools/kopfleiste.py" schlank | sed 's/^/   /' && mkdir -p "$(dirname "$marke")" && touch "$marke"; fi
+fi
+
+# Fenster ohne Titelleiste als KWin-Regel – einmalig; «alpe titelleisten an» bleibt an
+if kde; then
+    schritt "Titelleisten (KWin)"
+    marke="$CONFIG/alpe/titelleisten-eingerichtet-2"
+    if [ "$CHECK" = 1 ]; then
+        ALPE_SHELL_DIR="$SHELL_DIR" python3 "$HERE/tools/titelleisten.py" status | sed 's/^/   /'
+    else
+        python3 -I "$SHELL_DIR/scripts/alpe-kwin.py" migrate >/dev/null || say "   kwinrulesrc nicht ins Format von KWin 6.8 gebracht"
+        if [ ! -e "$marke" ]; then
+            ALPE_SHELL_DIR="$SHELL_DIR" python3 "$HERE/tools/titelleisten.py" aus | sed 's/^/   /' \
+                && mkdir -p "$(dirname "$marke")" && touch "$marke"
+        else
+            ALPE_SHELL_DIR="$SHELL_DIR" python3 "$HERE/tools/titelleisten.py" status | sed 's/^/   /'
+        fi
+    fi
+fi
+
+# N2 (Plan 0.8 Nr. 151 (1)): Die Sitzung schaltet «alpe einrichten» nie um – auch nicht über «alpe update». Es zeigt
+# nur den Zustand (lesende Abfragen) und nennt den Befehl; umgeschaltet wird mit «alpe kde ein» bzw. «alpe systemd
+# enable» oder von get.sh nach Rückfrage (F2).
+schritt "alpe.service"
+sitzung=0
+if kde; then
+    bash "$HERE/tools/kde-sitzung.sh" status | sed 's/^/   /'
+    if [ "$("$SYSTEMCTL" --user is-enabled plasma-plasmashell.service 2>/dev/null)" = masked ] \
+        && "$SYSTEMCTL" --user is-enabled --quiet alpe.service 2>/dev/null; then sitzung=1
+    else say "   Umschalten (nicht von «alpe einrichten»): alpe kde ein – sofort: alpe kde ein --jetzt"; fi
+else
+    if "$SYSTEMCTL" --user is-enabled --quiet alpe.service 2>/dev/null; then
+        sitzung=1
+        say "   alpe.service startet mit der Sitzung."
+    else
+        say "   alpe.service startet nicht mit der Sitzung. Einschalten (nicht von «alpe einrichten»): alpe systemd enable"
+    fi
+fi
+
+# N2 (Plan 0.8 Nr. 151 (1)): Meta+Q und Meta+M einmal, Marke erst nach Erfolg – eine spätere Umbelegung bleibt
+if kde; then
+    schritt "Kürzel (KDE)"
+    marke="$CONFIG/alpe/kuerzel-eingerichtet"
+    if [ -e "$marke" ]; then
+        say "   schon eingerichtet (neu setzen: alpe kuerzel vorgaben)"
+    elif [ "$CHECK" = 0 ] && "$SYSTEMCTL" --user is-active --quiet alpe.service 2>/dev/null; then
+        if ALPE_SHELL_DIR="$SHELL_DIR" python3 "$HERE/tools/kuerzel.py" vorgaben; then
+            mkdir -p "$(dirname "$marke")" && touch "$marke"
+        else
+            say "   Kürzel nicht gesetzt (Meldung oben) – beim nächsten «alpe einrichten» noch einmal"
+        fi
+    else
+        say "   Meta+Q und Meta+M setzt «alpe einrichten» einmal, sobald Alpe läuft (oder: alpe kuerzel vorgaben)"
+    fi
+fi
+
+schritt "Fertig"
+if [ "$sitzung" = 1 ]; then say "   Wirksam ab der nächsten Anmeldung."
+else say "   Eingerichtet – Alpe startet erst nach dem Umschalten (Befehl oben)."; fi

@@ -6,52 +6,141 @@
 #   bash tools/kde-sitzung.sh ein        ab der nächsten Anmeldung Alpe statt plasmashell
 #   bash tools/kde-sitzung.sh ein --jetzt  dazu sofort umschalten (ohne Abmelden)
 #   bash tools/kde-sitzung.sh aus        zurück zu Plasmas Oberfläche
+#   bash tools/kde-sitzung.sh aus --jetzt  dazu sofort umschalten
+#   bash tools/kde-sitzung.sh plasma-jetzt nur umschalten: Alpe anhalten, dann Plasma starten (für alpe entfernen)
 #
 # Technisch: plasma-plasmashell.service wird maskiert (Plasma startet seine Dienste über systemd)
-# und dms.service eingeschaltet (gehört zur grafischen Sitzung). «aus» nimmt beides zurück.
+# und alpe.service eingeschaltet (gehört zur grafischen Sitzung). «aus» nimmt beides zurück.
+# «ein» legt dazu den Drop-in alpe.service.d/kde.conf an (QT_QPA_PLATFORMTHEME=kde, nur unter KDE richtig),
+# «aus» entfernt ihn wieder.
 set -uo pipefail
+# Fremde Programme über Variablen (Tests setzen Attrappen ein; E4.12a, Muster tests/data/kwinstub)
 SYSTEMCTL="${ALPE_SYSTEMCTL:-systemctl}"
+KREADCONFIG="${ALPE_KREADCONFIG:-kreadconfig6}"
+SYSTEMD_RUN="${ALPE_SYSTEMD_RUN:-systemd-run}"
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
 say() { printf '%s\n' "$*"; }
 sc() { "$SYSTEMCTL" --user "$@"; }
 
 masked() { [ "$(sc is-enabled plasma-plasmashell.service 2>/dev/null)" = masked ]; }
-enabled() { sc is-enabled --quiet dms.service 2>/dev/null; }
+enabled() { sc is-enabled --quiet alpe.service 2>/dev/null; }
 systemd_boot() {
-    command -v kreadconfig6 >/dev/null 2>&1 || return 0
-    [ "$(kreadconfig6 --file startkderc --group General --key systemdBoot 2>/dev/null)" != false ]
+    command -v "$KREADCONFIG" >/dev/null 2>&1 || return 0
+    [ "$("$KREADCONFIG" --file startkderc --group General --key systemdBoot 2>/dev/null)" != false ]
+}
+# E4.12a (Plan 6.6, «Offen notiert» vom 30.11.): Alpe anhalten, erst danach plasmashell starten – nie beide zugleich
+# (Busnamen wie org.freedesktop.Notifications). Ein Terminal aus dem Starter von Alpe liegt in der Kontrollgruppe von
+# alpe.service und endet mit ihr, samt diesem Skript; darum laufen Anhalten und Start in einer kurzlebigen eigenen Unit
+# (systemd-run), die das überlebt. Die Unit von 1.0 hält sie mit an (bis Umzug-Ende).
+zu_plasma() {
+    local befehl
+    # alpe-namen-ausnahme: umzug-ende – die Unit von 1.0 mit anhalten (E4.18)
+    befehl="$(printf '%q ' "$SYSTEMCTL")--user stop alpe.service dms.service; exec $(printf '%q ' "$SYSTEMCTL")--user start plasma-plasmashell.service"
+    say "Alpe wird angehalten, danach startet Plasma (ein Terminal aus dem Starter von Alpe schliesst sich dabei)."
+    if command -v "$SYSTEMD_RUN" >/dev/null 2>&1; then
+        "$SYSTEMD_RUN" --user --no-block --collect --quiet --unit="alpe-zu-plasma-$$" /bin/sh -c "$befehl" \
+            || { say "Umschalten nicht gestartet – von Hand: systemctl --user stop alpe.service; systemctl --user start plasma-plasmashell.service"; return 1; }
+    else
+        sc stop alpe.service dms.service 2>/dev/null
+        sc start plasma-plasmashell.service && say "Plasma läuft jetzt."
+    fi
+    # alpe-namen-ausnahme: umzug-ende
+}
+# Haken wie bei «alpe start» (E4.3, Plan 0.8 Nr. 100): Ohne übernommene Einstellungen von 1.0 startet alpe.service nicht
+# (Rückgabewert 78) – dann gäbe es nach «ein» keine Oberfläche.
+# alpe-namen-ausnahme: umzug-ende – Einstellungen von 1.0
+ohne_umzug() { [ ! -f "$CONFIG/alpe/settings.json" ] && [ -f "$CONFIG/dms/settings.json" ]; }
+# alpe-namen-ausnahme: umzug-ende
+
+# E4.12c (Plan 2.2, 7.2 Schritt 7, 0.8 Nr. 150 (7)): Unter KDE braucht Alpe QT_QPA_PLATFORMTHEME=kde (KDE-Dialoge und
+# -Farben; 1.0 setzte es im Drop-in kwin.conf seiner Unit). Nicht im Paket, weil es unter Hyprland falsch wäre.
+# Eine kde.conf mit anderem Inhalt gehört nicht diesem Skript: sie wird weder überschrieben noch entfernt, nur genannt.
+DROPIN="$CONFIG/systemd/user/alpe.service.d/kde.conf"
+DROPIN_INHALT="# Angelegt von «alpe kde ein», entfernt von «alpe kde aus» (Alpe, Plan 2.2)
+[Service]
+Environment=QT_QPA_PLATFORMTHEME=kde"
+dropin_unser() { [ -f "$DROPIN" ] && [ "$(cat "$DROPIN")" = "$DROPIN_INHALT" ]; }
+dropin_anlegen() {
+    if dropin_unser; then return 0; fi
+    if [ -e "$DROPIN" ] || [ -L "$DROPIN" ]; then
+        say "bleibt: ${DROPIN/#"$HOME"/\~} mit eigenem Inhalt (QT_QPA_PLATFORMTHEME=kde bitte selbst prüfen)"
+        return 0
+    fi
+    mkdir -p "$(dirname "$DROPIN")" && printf '%s\n' "$DROPIN_INHALT" >"$DROPIN" || { say "Drop-in ${DROPIN/#"$HOME"/\~} nicht angelegt"; return 1; }
+    say "Drop-in angelegt: ${DROPIN/#"$HOME"/\~} (QT_QPA_PLATFORMTHEME=kde)"
+    sc daemon-reload >/dev/null 2>&1
+}
+dropin_entfernen() {
+    if dropin_unser; then
+        rm -f "$DROPIN" && say "Drop-in entfernt: ${DROPIN/#"$HOME"/\~}"
+        rmdir "$(dirname "$DROPIN")" 2>/dev/null
+        sc daemon-reload >/dev/null 2>&1
+    elif [ -e "$DROPIN" ] || [ -L "$DROPIN" ]; then
+        say "bleibt: ${DROPIN/#"$HOME"/\~} mit eigenem Inhalt – nicht von «alpe kde ein»"
+    fi
+    return 0
 }
 
 case "${1:-status}" in
 status)
-    if masked && enabled; then say "Alpe stellt die Oberfläche (plasmashell abgeschaltet, dms.service an)."
-    elif masked; then say "plasmashell ist abgeschaltet, dms.service aber nicht eingeschaltet – nach der Anmeldung fehlt die Oberfläche. Beheben: bash $0 ein"
-    elif enabled; then say "dms.service ist an, plasmashell aber auch – beide Oberflächen laufen. Beheben: bash $0 ein"
+    if masked && enabled; then say "Alpe stellt die Oberfläche (plasmashell abgeschaltet, alpe.service an)."
+    elif masked; then say "plasmashell ist abgeschaltet, alpe.service aber nicht eingeschaltet – nach der Anmeldung fehlt die Oberfläche. Beheben: bash $0 ein"
+    elif enabled; then say "alpe.service ist an, plasmashell aber auch – beide Oberflächen laufen. Beheben: bash $0 ein"
     else say "Plasma stellt die Oberfläche. Wechseln: bash $0 ein"; fi
+    # alpe-namen-ausnahme: umzug-ende – Unit von 1.0 nur abfragen
+    sc is-enabled --quiet dms.service 2>/dev/null && say "HINWEIS: Die Unit von Alpe 1.0 (dms.service) ist noch eingeschaltet – «bash $0 ein» schaltet sie ab."
+    # alpe-namen-ausnahme: umzug-ende
     systemd_boot || say "HINWEIS: Plasma startet nicht über systemd (startkderc systemdBoot=false) – das Abschalten von plasmashell wirkt so nicht."
     ;;
 ein)
-    sc cat dms.service >/dev/null 2>&1 || { say "dms.service fehlt – zuerst DMS installieren (get.sh macht das)."; exit 1; }
+    sc cat alpe.service >/dev/null 2>&1 || { say "alpe.service fehlt – zuerst das Paket alpe-shell installieren."; exit 1; }
     systemd_boot || { say "Plasma startet nicht über systemd (startkderc systemdBoot=false). Bitte zuerst einschalten:"
         say "   kwriteconfig6 --file startkderc --group General --key systemdBoot --delete"; exit 1; }
+    ohne_umzug && { say "Die Einstellungen von Alpe 1.0 sind noch nicht übernommen – zuerst «alpe umzug». Nichts umgeschaltet."; exit 1; }
+    # F1.12 (Plan 7.1, 0.8 Nr. 152 (2)): ein Umzug, der ansteht, wird genannt, aber nicht aufgerufen
+    if umzug_grund="$(python3 "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/umzug.py" --offen 2>/dev/null)"; then
+        say "HINWEIS: $umzug_grund – «alpe umzug» (alpe kde ein ruft ihn nicht auf)."
+    fi
     sc mask plasma-plasmashell.service >/dev/null 2>&1 && say "plasmashell abgeschaltet (maskiert)"
-    sc enable dms.service >/dev/null 2>&1 && say "dms.service eingeschaltet"
+    # Plan 6.2: «alpe kde ein» schaltet die Unit von 1.0 ab – nie zwei Shells (bis Umzug-Ende)
+    # alpe-namen-ausnahme: umzug-ende – Unit von 1.0 abschalten
+    if sc is-enabled --quiet dms.service 2>/dev/null; then
+        sc disable dms.service >/dev/null 2>&1 && say "dms.service (Alpe 1.0) ausgeschaltet"
+    fi
+    # alpe-namen-ausnahme: umzug-ende
+    # vor enable und start, damit schon der erste Start ihn hat (daemon-reload in dropin_anlegen)
+    dropin_anlegen
+    sc enable alpe.service >/dev/null 2>&1 && say "alpe.service eingeschaltet"
     if [ "${2:-}" = "--jetzt" ]; then
         sc stop plasma-plasmashell.service 2>/dev/null
-        sc start dms.service && say "Alpe läuft jetzt."
+        # Conflicts= in alpe.service hält eine laufende Shell von 1.0 dabei an
+        sc start alpe.service && say "Alpe läuft jetzt."
     else
         say "Wirksam ab der nächsten Anmeldung. Zurück: bash $0 aus"
     fi
     ;;
 aus)
     sc unmask plasma-plasmashell.service >/dev/null 2>&1 && say "plasmashell wieder zugelassen"
-    sc disable dms.service >/dev/null 2>&1 && say "dms.service ausgeschaltet"
+    sc disable alpe.service >/dev/null 2>&1 && say "alpe.service ausgeschaltet"
+    # Wie vor E4.12a: auch die Unit von 1.0 aus (eine mit 1.0 eingerichtete Sitzung) – sonst liefen ab der nächsten
+    # Anmeldung plasmashell und die Shell von 1.0 nebeneinander (Plan 6.2; bis Umzug-Ende)
+    # alpe-namen-ausnahme: umzug-ende – Unit von 1.0 abschalten
+    if sc is-enabled --quiet dms.service 2>/dev/null; then
+        sc disable dms.service >/dev/null 2>&1 && say "dms.service (Alpe 1.0) ausgeschaltet"
+    fi
+    # alpe-namen-ausnahme: umzug-ende
+    dropin_entfernen
     if [ "${2:-}" = "--jetzt" ]; then
-        sc stop dms.service 2>/dev/null
-        sc start plasma-plasmashell.service && say "Plasma läuft jetzt."
+        zu_plasma
     else
         say "Wirksam ab der nächsten Anmeldung."
     fi
     ;;
+plasma-jetzt)
+    # Bei maskiertem plasmashell gäbe es danach keine Oberfläche
+    masked && { say "plasmashell ist noch abgeschaltet – zuerst: bash $0 aus"; exit 1; }
+    zu_plasma ;;
 *)
-    sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+    # der ganze Kopf bis zur ersten Zeile ohne «#», unabhängig von seiner Länge
+    sed -n '2,/^[^#]/{/^#/p}' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

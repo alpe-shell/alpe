@@ -11,5 +11,5 @@ import sys
 shell = os.environ.get("ALPE_SHELL_DIR") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "shell")
 target = os.path.join(shell, "scripts", "alpe-hyprlock.py")
 if not os.path.exists(target):
-    sys.exit(f"{target} fehlt – zuerst den Shell-Code auf Alpe bringen (bash ~/alpe/install.sh)")
+    sys.exit(f"{target} fehlt – der Shell-Code kommt mit dem Paket alpe-shell")
 os.execv(sys.executable, [sys.executable, "-I", target] + sys.argv[1:])

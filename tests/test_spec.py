@@ -69,6 +69,32 @@ else:
 lizenz = tags("License")[0] if tags("License") else ""
 check(" OR " not in lizenz and "FTL" in lizenz.split(" AND ") and "GPL-3.0-only" in lizenz.split(" AND "),
       "License: FTL (gewählt, nicht FTL OR GPL-2.0-or-later) und GPL-3.0-only (0.8 Nr. 113, 114)")
+# Seit das Snapcraft-Zeichen entfernt ist (Nachtlauf vom 03.12.2026, 2.1), liefert Alpe nichts mehr unter CC BY-SA 3.0
+# aus; die Kennung fiel im Nachtlauf vom 04.12.2026 (1.1) aus beiden Feldern und aus Plan 6.2.
+check("CC-BY-SA-3.0" not in lizenz.split(" AND ") and "CC-BY-SA-4.0" in lizenz.split(" AND "),
+      "License: ohne CC-BY-SA-3.0 (kein Snapcraft-Zeichen mehr), mit CC-BY-SA-4.0 (Logo, Harmony 2)")
+liesmich = open(os.path.join(REPO, "packaging", "fedora", "LIESMICH.md"), encoding="utf-8").read()
+# Eingeschaltet wird mit «alpe systemd enable» bzw. «alpe kde ein»; «alpe einrichten» schaltet nie um (0.8 Nr. 151 (1))
+for name, inhalt in (("%description", abschnitt("description")), ("Kopf der Spec", text.split("\nName:")[0]),
+                     ("LIESMICH.md", liesmich)):
+    flach = " ".join(inhalt.replace("#", " ").split())
+    check(re.search(r"[Ee]ingeschaltet wird[^.;]*alpe einrichten", flach) is None,
+          "%s: «eingeschaltet wird» nicht mit «alpe einrichten» (schaltet seit N2 nie um)" % name)
+    # über Satzgrenzen hinweg (Auftrag vom 05.12.2026, 0.2): jede Nennung von «alpe einrichten» sagt in den nächsten
+    # Wörtern, dass es nie umschaltet – auch ein «Eingeschaltet wird Alpe. Dazu alpe einrichten.» fällt so auf. Eine
+    # Heuristik: «nie» oder «nicht» innerhalb von 60 Zeichen; eine Verneinung, die sich auf etwas anderes bezieht, käme durch
+    falsch = [flach[max(0, m.start() - 40):m.end() + 60] for m in re.finditer(r"alpe einrichten", flach)
+              if not re.search(r"\bnie\b|\bnicht\b", flach[m.end():m.end() + 60])]
+    check(not falsch, "%s: jede Nennung von «alpe einrichten» sagt gleich danach «nie» bzw. «nicht» (über Satzgrenzen "
+          "hinweg geprüft): %s" % (name, falsch))
+    check("alpe systemd enable" in flach and "alpe kde ein" in flach,
+          "%s: nennt «alpe systemd enable» und «alpe kde ein» zum Einschalten" % name)
+# Logo-Code unter MIT (Nachtlauf vom 03.12.2026, 2.3): Kommentar am Lizenzfeld und LIESMICH nennen es
+kopf_lizenz = text.split("\nLicense:")[0].rsplit("\n\n", 1)[-1]
+check("LogoShape.js" in kopf_lizenz and "MIT" in kopf_lizenz,
+      "Kommentar am License-Feld: Code des Logos (LogoShape.js) unter MIT")
+check(re.search(r"LogoShape\.js.{0,80}?unter MIT", " ".join(liesmich.split())) is not None,
+      "LIESMICH.md: Code des Logos (LogoShape.js) unter MIT")
 
 # Kein Conflicts, Obsoletes oder Provides (Plan 6.2, 6.3: die Pakete teilen keine Datei)
 for t in ("Conflicts", "Obsoletes", "Provides", "Epoch"):
@@ -195,6 +221,13 @@ check(re.search(r"^%global lizenzdir %\{_defaultlicensedir\}/%\{name\}$", ohne_k
 check(re.search(r"^%dir %\{lizenzdir\}$", dateien, re.M) is not None,
       "%dir %{lizenzdir} (der Lizenzordner gehört dem Paket; Nachtlauf vom 28.11.2026, 1.2)")
 check(re.search(r"^%doc\s", dateien, re.M) is not None, "%doc vorhanden")
+# Plan 0.8 Nr. 154 (3): die Anleitung für fremde Plugins als Doku im Paket – make install legt sie nach
+# share/doc/alpe-shell, %doc nennt sie (sonst wäre sie im Buildroot, aber in keinem %files – rpmbuild bricht ab)
+doc_zeilen = [z.split()[1:] for z in dateien.splitlines() if z.startswith("%doc ")]
+check(any("docs/plugins-anpassen.md" in z for z in doc_zeilen)
+      and "install -Dm644 docs/plugins-anpassen.md $(DESTDIR)$(PREFIX)/share/doc/alpe-shell/plugins-anpassen.md"
+      in open(os.path.join(REPO, "Makefile"), encoding="utf-8").read(),
+      "Nr. 154 (3): docs/plugins-anpassen.md in %doc der Spec und in make install (share/doc/alpe-shell)")
 erwartet = ["%{_bindir}/alpe-dienst", "%{_bindir}/alpe", "%{_datadir}/alpe/", "%{_datadir}/plasma/shells/org.alpe.desktop/",
             "%{_userunitdir}/alpe.service", "%{_datadir}/applications/io.github.alpe_shell.Alpe.desktop",
             "%{_datadir}/applications/io.github.alpe_shell.Alpe.Notepad.desktop", "%{_datadir}/applications/alpe-open.desktop",
@@ -220,6 +253,23 @@ check(len(skript_filter) == 13 and not falsch,
       "rpmlintrc: 13 Skripte einzeln gefiltert, je eine Datei ohne x-Recht mit Shebang im Repository (falsch: %s)" % falsch)
 check(not any(re.search(r"/\s*$|/\)|\.\*|\(\w+\|", f) for f in filter_ if f.startswith("non-executable-script")),
       "rpmlintrc: kein Filter für ganze Ordner oder mit Mustern")
+# Plan 0.8 Nr. 153 (4): umgekehrt – jedes Skript in TOOLS des Makefiles mit Shebang und ohne x-Recht hat seinen Filter
+# (sonst meldete rpmlint am Mac non-executable-script); tools/umzug.py hat 755 und braucht keinen
+makefile = open(os.path.join(REPO, "Makefile"), encoding="utf-8").read()
+m_tools = re.search(r"^TOOLS\s*:=\s*((?:.*\\\n)*.*)$", makefile, re.M)
+tools = m_tools.group(1).replace("\\\n", " ").split() if m_tools else []
+gefiltert = {f.replace("\\.", ".").split()[1] for f in skript_filter}
+ohne_filter = []
+for t in tools:
+    pfad = os.path.join(REPO, "tools", t)
+    if (os.path.isfile(pfad) and not os.stat(pfad).st_mode & 0o111 and open(pfad, "rb").read(2) == b"#!"
+            and "/usr/share/alpe/tools/%s" % t not in gefiltert):
+        ohne_filter.append(t)
+check(len(tools) >= 14 and "umzug.py" in tools and not ohne_filter,
+      "rpmlintrc: jedes Skript in TOOLS mit Shebang ohne x-Recht hat einen Filter (%d in TOOLS; ohne Filter: %s)"
+      % (len(tools), ohne_filter))
+umzug_modus = os.stat(os.path.join(REPO, "tools", "umzug.py")).st_mode & 0o777
+check(umzug_modus == 0o755, "tools/umzug.py hat 755 (Plan 0.8 Nr. 153 (4)), ist %s" % oct(umzug_modus))
 
 print("\n%s" % ("alle Prüfungen bestanden" if not failures else "%d FEHLER" % failures))
 sys.exit(1 if failures else 0)
