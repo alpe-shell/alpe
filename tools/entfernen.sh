@@ -369,9 +369,14 @@ if [ "$ALL" = 1 ]; then
     fi
     # F1.13b (Plan 0.8 Nr. 152 (10)): der Umzug hielt den Pfad der ältesten hyprland.lua vor Alpe im Protokoll fest
     # (unter den Sicherungen von 1.0) – nur nennen, nie zurückspielen; Sicherungen bleiben (Nr. 57)
-    if hl_10="$(python3 "$HERE/tools/umzug.py" --auskunft hyprland-sicherung 2>/dev/null)"; then
-        say "älteste hyprland.lua vor Alpe (Sicherung, laut Umzug): $hl_10 – zurückspielen von Hand: cp $hl_10 ~/.config/hypr/hyprland.lua"
-    fi
+    hl_10="$(python3 "$HERE/tools/umzug.py" --auskunft hyprland-sicherung 2>/dev/null)"
+    case "$?" in
+        0) say "älteste hyprland.lua vor Alpe (Sicherung, laut Umzug): $hl_10 – zurückspielen von Hand: cp $hl_10 ~/.config/hypr/hyprland.lua" ;;
+        3)  # CF3 zu F1.13b: Protokoll unlesbar – den Ordner nennen, nicht raten
+            # alpe-namen-ausnahme: umzug-ende – Sicherungsordner von 1.0
+            say "Protokoll des Umzugs nicht lesbar – die älteste hyprland.lua vor Alpe von Hand unter ~/.config/hypr/.dms-backups/ suchen" ;;
+            # alpe-namen-ausnahme: umzug-ende
+    esac
 else
     say "bleibt: ~/.config/alpe (Sicherungen), Einstellungen von DMS – ganz weg mit «alpe entfernen --alles»"
 fi

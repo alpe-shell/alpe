@@ -416,9 +416,16 @@ try:
     # nur lesend (der Ordner des Umzugs bleibt, wie er ist)
     umzug_ordner = os.path.join(heim, ".config", "alpe", "umzug-1.1")
     os.makedirs(umzug_ordner)
+    # ein abgeschlossener Umzug: Marke «fertig» und alle zehn Schritte fertig (sonst nennt die Auskunft den unfertigen
+    # Umzug bzw. den begonnenen Rückweg, CF2 zu F1.13b)
+    with open(os.path.join(umzug_ordner, "fertig"), "w", encoding="utf-8") as handle:
+        handle.write("2026-12-05T10:00:00\n")
+    alle_fertig = {s: {"status": "fertig"} for s in ("pruefen", "sichern", "paket", "dateien", "sperre", "kuerzel",
+                                                    "hyprland", "dienste", "einbindungen", "aufraeumen")}
     for ab, soll in (({}, True), ({"status": "fertig"}, False)):
         with open(os.path.join(umzug_ordner, "protokoll.json"), "w", encoding="utf-8") as handle:
-            json.dump({"status": "fertig", "boot_id": "anderer-start", "schritte": {}, "aufraeumen_befehl": ab}, handle)
+            json.dump({"status": "fertig", "boot_id": "anderer-start", "schritte": alle_fertig, "aufraeumen_befehl": ab},
+                      handle)
         vorher = sorted(os.listdir(umzug_ordner))
         aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active")
         check((("Der Umzug auf 1.1 ist fertig; der Bau und die umgezogenen Dateien von 1.0 liegen noch – jetzt: «alpe umzug "
@@ -426,6 +433,24 @@ try:
               and "noch nicht auf 1.1 umgezogen" not in aus.stdout and sorted(os.listdir(umzug_ordner)) == vorher,
               "F1.13b: doctor erinnert nach einem fertigen Umzug an «alpe umzug aufraeumen» – %s"
               % ("solange es nicht gelaufen ist" if soll else "nicht mehr, wenn es gelaufen ist"), aus.stdout)
+    # CF2 zu F1.13b: ein angehaltener Rückweg (ein Schritt schon zurückgenommen, Status noch «fertig») – doctor nennt den
+    # Rückweg, nicht «aufraeumen»
+    halt = dict(alle_fertig, einbindungen={"status": "zurueckgenommen"}, aufraeumen={"status": "zurueckgenommen"})
+    with open(os.path.join(umzug_ordner, "protokoll.json"), "w", encoding="utf-8") as handle:
+        json.dump({"status": "fertig", "boot_id": "anderer-start", "schritte": halt}, handle)
+    os.remove(os.path.join(umzug_ordner, "fertig"))
+    aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active")
+    check("Umzug auf 1.1: Rückweg begonnen – zuerst «alpe umzug --zurueck» zu Ende" in aus.stdout
+          and "aufraeumen --check" not in aus.stdout,
+          "CF2 zu F1.13b: nach einem angehaltenen Rückweg empfiehlt doctor nicht «aufraeumen», sondern den Rückweg",
+          aus.stdout)
+    # CF3 zu F1.13b: ein unlesbares Protokoll nennt doctor einmal, statt still zu bleiben
+    with open(os.path.join(umzug_ordner, "protokoll.json"), "w", encoding="utf-8") as handle:
+        handle.write("{kaputt\n")
+    aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active")
+    check(aus.stdout.count("Stand des Umzugs nicht lesbar (alpe umzug --offen: 3, --auskunft: 3)") == 1
+          and "aufraeumen --check" not in aus.stdout,
+          "CF3 zu F1.13b: doctor nennt einen unlesbaren Stand des Umzugs einmal", aus.stdout)
     shutil.rmtree(umzug_ordner)
     # alpe-namen-ausnahme: umzug-ende
     # «alpe doctor sport» (Auftrag vom 05.12.2026, 0.2): Nutzerkopie zuerst, sonst das Plugin des Pakets (hier eines

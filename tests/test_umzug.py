@@ -6048,36 +6048,59 @@ try:
     shutil.rmtree(heim, ignore_errors=True)
 
     # CE2: angehaltener Rückweg – die Meldungen des angehaltenen Schritts stehen unter «… Rückweg angehalten – …»
+    # CF1 zu I: _ersetze_bytes wirft erst beim zweiten Aufruf – der angehaltene Schritt hat vorher schon eine Meldung
+    # gesammelt («… Einbindung wie vor dem Umzug»), die unter seiner Zeile «Rückweg angehalten» stehen muss
     heim, sich = baum("hyprland")
     lauf(heim, "Hyprland")
-    tk = werkzeug_umzug(heim, "Hyprland", "def nein(*a, **k):\n    raise RuntimeError('Testfall: CE2')\n"
-                        "u._ersetze_bytes = nein\nrc = u.zuruecknehmen(False)\nprint(json.dumps([rc]))\n")
+    tk = werkzeug_umzug(heim, "Hyprland", "zaehler = [0]\nalt = u._ersetze_bytes\n"
+                        "def zweiter(*a, **k):\n    zaehler[0] += 1\n    if zaehler[0] >= 2:\n"
+                        "        raise RuntimeError('Testfall: CE2')\n    return alt(*a, **k)\n"
+                        "u._ersetze_bytes = zweiter\nrc = u.zuruecknehmen(False)\nprint(json.dumps([rc]))\n")
     z_tk = tk.stdout.splitlines()
     i_h = next((i for i, x in enumerate(z_tk) if re.match(r"^Schritt \d+ – [^:]+: Rückweg angehalten – ", x)), None)
-    check(i_h is not None and all(x.startswith("    ") or not x or x.startswith("[") for x in z_tk[i_h + 1:])
+    unter_h = [x for x in z_tk[i_h + 1:-1]] if i_h is not None else []
+    check(i_h is not None and len(unter_h) >= 1 and all(x.startswith("    ") for x in unter_h)
+          and any("wie vor dem Umzug" in x for x in unter_h)
           and lose_zeilen("\n".join(z_tk[:-1])) == [],                   # ohne die JSON-Zeile des Testaufrufs
-          "CE2 zu F1.13a: angehaltener Rückweg – die Meldungen des Schritts stehen eingerückt unter der Zeile «Rückweg "
-          "angehalten»", "\n".join(z_tk[-10:]) + tk.stderr[-300:])
+          "CE2/CF1: angehaltener Rückweg – die schon gesammelte Meldung des Schritts steht eingerückt unter der Zeile "
+          "«Rückweg angehalten»", "\n".join(z_tk[-10:]) + tk.stderr[-300:])
+    # CF2 zu F1.13b: nach einem angehaltenen Rückweg (Status bleibt «fertig») empfiehlt die Auskunft nicht «aufraeumen»
+    a_halt = lauf12(heim, UMZUG12 + ["--auskunft", "aufraeumen"], wurzel, desktop="Hyprland")
+    check(a_halt[0] == 0 and a_halt[1].startswith("Umzug auf 1.1: Rückweg begonnen – zuerst «alpe umzug --zurueck» zu Ende")
+          and "aufraeumen --check" not in a_halt[1],
+          "CF2 zu F1.13b: nach einem angehaltenen Rückweg nennt «--auskunft aufraeumen» den Rückweg, nicht «aufraeumen»",
+          str(a_halt))
     shutil.rmtree(heim, ignore_errors=True)
 
-    # CE2: Haltewege des Hinwegs – «wartet» (ohne Paket, Schritt 3) und «Fehler» (Probe des Sperrpakets, Schritt 5); CE1:
-    # hält der Lauf nach Schritt 4 an, steht die Anleitung trotzdem einmal am Ende (keine Handgriffe)
+    # CF1 zu I: Haltewege des Hinwegs je für sich – der Schritt «Paket» gibt zuerst eine Meldung aus und wartet bzw. scheitert
+    # dann; die Meldung steht unter der Schrittzeile
+    stoer = ("def gestoert(ctx):\n    print('    Meldung vor dem Halt (Testfall)')\n    raise %s\n"
+             "u.SCHRITTE = tuple((s[0], s[1], s[2], gestoert, s[4]) if s[0] == 'paket' else s for s in u.SCHRITTE)\n"
+             "rc = u.umziehen()\nprint(json.dumps([rc]))\n")
+    for art_halt, ausnahme, rc_soll, kopf in (
+            ("wartet", "u.SchrittWartet('wartet – Testfall CF1', 'Paket')", 4, "Schritt 3 – Paket: wartet – Testfall CF1"),
+            ("Fehler", "u.SchrittFehler('Testfall CF1')", 1, "Schritt 3 – Paket: Testfall CF1")):
+        heim, sich = baum("kde")
+        th = werkzeug_umzug(heim, "KDE", stoer % ausnahme)
+        z_th = th.stdout.splitlines()
+        i_k = z_th.index(kopf) if kopf in z_th else None
+        check(i_k is not None and z_th[i_k + 1] == "    Meldung vor dem Halt (Testfall)" and z_th[-1] == "[%d]" % rc_soll
+              and lose_zeilen("\n".join(z_th[:-1])) == [],
+              "CE2/CF1: Halteweg «%s» im Hinweg – die vorher gesammelte Meldung des Schritts steht eingerückt unter der "
+              "Schrittzeile" % art_halt, "\n".join(z_th[-6:]) + th.stderr[-300:])
+        shutil.rmtree(heim, ignore_errors=True)
+
+    # Halteweg «Fehler» am echten Fall (Probe des Sperrpakets, Schritt 5); CE1: hält der Lauf nach Schritt 4 an, steht die
+    # Anleitung trotzdem einmal am Ende (keine Handgriffe)
     heim, sich = baum("kde")
-    w_ohne = os.path.join(tmp, "wurzel-f113-ohne-paket")
-    shutil.copytree(w_arch, w_ohne)
-    r_w = lauf(heim, "KDE", extra={"ALPE_UMZUG_WURZEL": w_ohne, "XDG_DATA_DIRS": os.path.join(w_ohne, "usr", "share")})
-    z_w = r_w.stdout.splitlines()
-    i_3 = next((i for i, x in enumerate(z_w) if re.match(r"^Schritt 3 – Paket: wartet", x)), None)
     r_f = lauf(heim, "KDE", extra={"ATTRAPPE_KREADCONFIG6_AUSGABE": "", "ATTRAPPE_KSCREENLOCKER_GREET_AUSGABE": "falling back"})
     z_f = r_f.stdout.splitlines()
     i_5 = next((i for i, x in enumerate(z_f) if re.match(r"^Schritt 5 – [^:]+: Probe des Sperrpakets", x)), None)
     i_probe = next((i for i, x in enumerate(z_f) if x.startswith("    Ausgabe von Probe «lockscreen.sh use alpe»")), None)
-    check(r_w.returncode == 4 and i_3 is not None and lose_zeilen(r_w.stdout) == []
-          and all(x.startswith("    ") or not x for x in z_w[i_3 + 1:])
-          and r_f.returncode == 1 and i_5 is not None and i_probe is not None and i_5 < i_probe
-          and lose_zeilen(r_f.stdout)[:-1] == [] and lose_zeilen(r_f.stdout)[-1:] == [z_f[-1]],
-          "CE2 zu F1.13a: Haltewege des Hinwegs – «wartet» (Schritt 3) und «Fehler» (Schritt 5): die Meldungen stehen "
-          "eingerückt unter der Schrittzeile", "\n".join(z_w[-6:]) + "\n---\n" + "\n".join(z_f[-12:]))
+    check(r_f.returncode == 1 and i_5 is not None and i_probe is not None and i_5 < i_probe
+          and lose_zeilen(r_f.stdout)[:-1] == [],
+          "CE2 zu F1.13a: Halteweg «Fehler» in Schritt 5 (Probe nicht bestanden) – die Ausgabe der Probe steht eingerückt "
+          "unter der Schrittzeile", "\n".join(z_f[-12:]))
     check(r_f.stdout.count("Anleitung zum Anpassen fremder Plugins: ") == 1
           and z_f[-1].startswith("Anleitung zum Anpassen fremder Plugins: ") and "Nächste Handgriffe" not in r_f.stdout
           and "(Anleitung unten)" in r_f.stdout,

@@ -626,6 +626,14 @@ try:
               "~/.config/hypr/hyprland.lua" % (hl_rel, hl_rel) in aus.stdout and summe(hl_voll) == hl_summe,
           "F1.13b: «alpe entfernen --alles» nennt die älteste hyprland.lua vor Alpe aus dem Protokoll des Umzugs (Nr. 152 "
           "(10)) und spielt sie nicht zurück; ohne Protokoll keine Zeile", aus.stdout[-600:])
+    # CF3 zu F1.13b: Protokoll unlesbar – der Ordner der Sicherungen von 1.0 wird zum Nachsehen genannt
+    with open(proto, "w", encoding="utf-8") as handle:
+        handle.write("{kaputt\n")
+    aus_k, _a = entfernen("--alles", "--check")
+    check("Protokoll des Umzugs nicht lesbar – die älteste hyprland.lua vor Alpe von Hand unter ~/.config/hypr/.dms-backups/ "
+          "suchen" in aus_k.stdout and "laut Umzug" not in aus_k.stdout,
+          "CF3 zu F1.13b: «alpe entfernen --alles» mit unlesbarem Protokoll nennt den Ordner der Sicherungen von 1.0",
+          aus_k.stdout[-600:])
     if proto_vorher is None:
         os.remove(proto)
     else:

@@ -5035,10 +5035,15 @@ def auskunft(was):
     erinnert daran). «hyprland-sicherung»: Pfad der ältesten hyprland.lua unter ~/.config/hypr/.dms-backups aus dem
     Protokoll (Nr. 152 (10)), die älteste Generation zuerst, nur wenn die Datei noch da ist."""
     if was == "aufraeumen":
-        _ordner, protokoll = aktuelle_generation()
+        ordner, protokoll = aktuelle_generation()
         if protokoll is None or protokoll.get("status") != "fertig" or \
                 (protokoll.get("aufraeumen_befehl") or {}).get("status") == "fertig":
             return None
+        # CF2 zu F1.13b: ein angehaltener Rückweg lässt den Status auf «fertig» – dann nicht «aufraeumen» empfehlen (es
+        # lehnte ab), sondern sagen, was zu Ende zu bringen ist
+        grund = _befehl_nicht_bereit(ordner, protokoll)
+        if grund:
+            return "Umzug auf 1.1: %s" % grund
         wann = "nach dem Neustart des Rechners" if _gleicher_start(protokoll) else "jetzt"
         return ("Der Umzug auf 1.1 ist fertig; der Bau und die umgezogenen Dateien von 1.0 liegen noch – %s: «alpe umzug "
                 "aufraeumen --check», dann «alpe umzug aufraeumen»" % wann)
