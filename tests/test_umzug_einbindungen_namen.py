@@ -644,9 +644,12 @@ try:
           and "alpecolors" in (nach8[".konf/ghostty/config"] or "") and len(neu8) == 3
           and nach8[".emacs.el"] == "(load-theme 'alpe-emacs t)\n"
           and nach8[".config/kitty/kitty.conf"] == vorher8[".config/kitty/kitty.conf"]
-          and zr.returncode == 0 and zurueck8 == vorher8,
+          and zr.returncode == 0 and zurueck8 == vorher8
+          # K4 des Prüfers zu 0.2: auch die neuen Ausgabedateien unter ~/.konf sind nach dem Rückweg weg
+          and not any(os.path.lexists(os.path.join(heim, n)) for n in neu8),
           "Nr. 155 (8): XDG_CONFIG_HOME=~/.konf – kitty, GTK und Ghostty dort umgestellt, neue Ausgabedateien dort, "
-          "~/.config/kitty/kitty.conf bleibt, ~/.emacs.el (festes HOME) umgestellt, der Rückweg nimmt alles zurück",
+          "~/.config/kitty/kitty.conf bleibt, ~/.emacs.el (festes HOME) umgestellt, der Rückweg nimmt alles zurück (auch "
+          "die neuen Ausgabedateien)",
           pr.stdout[-1500:] + r.stdout[-800:] + zr.stdout[-600:] + str(nach8) + str(neu8) + str(zurueck8))
     shutil.rmtree(heim, ignore_errors=True)
     # Nr. 154 (10): eine Konfiguration unter dms/configs, die eine Vorlage in ~/dux-shell nennt – die Kopie entsteht, die

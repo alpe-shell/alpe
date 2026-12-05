@@ -170,18 +170,27 @@ doctor_dienst() {
     elif ! command -v python3 >/dev/null 2>&1; then
         warn "Stand des Umzugs nicht prüfbar: python3 fehlt"
     else
-        # stderr nur zum Erkennen eines Absturzes (Rückgabewert 1 mit Ausgabe, etwa ein Fehler beim Import): «--offen» und
-        # «--auskunft» geben bei 1 sonst nichts aus
-        umzug_grund="$(python3 "$ALPE_DIR/tools/umzug.py" --offen 2>&1)"
+        # stderr nur zum Erkennen eines Absturzes (Rückgabewert 1 mit «Traceback», etwa ein Fehler beim Import); Warnungen
+        # von Python sind aus (-W ignore) und zählen nicht als Absturz (K3 des Prüfers zu 0.2)
+        local xdg
+        umzug_grund="$(python3 -W ignore "$ALPE_DIR/tools/umzug.py" --offen 2>&1)"
         rc_offen=$?
-        [ "$rc_offen" = 0 ] && warn "$umzug_grund – alpe umzug"
-        [ "$rc_offen" = 1 ] && [ -n "$umzug_grund" ] && rc_offen=abgestuerzt
+        if [ "$rc_offen" = 0 ]; then
+            # K1 des Prüfers zu 0.2: hielte der Umzug wegen eines XDG-Ordners ausserhalb von HOME an, das sagen statt
+            # «alpe umzug» zu empfehlen
+            if xdg="$(python3 -W ignore "$ALPE_DIR/tools/umzug.py" --auskunft xdg 2>/dev/null)"; then
+                warn "$umzug_grund – aber: $xdg"
+            else
+                warn "$umzug_grund – alpe umzug"
+            fi
+        fi
+        [ "$rc_offen" = 1 ] && [[ "$umzug_grund" == *"Traceback (most recent call last)"* ]] && rc_offen=abgestuerzt
         # F1.13b (Plan-Zeile F1.13): nach einem fertigen Umzug an «alpe umzug aufraeumen» erinnern (nur lesend); CG1 zu J:
         # auch ein angehaltener Rückweg nach «aufraeumen» wird hier genannt
-        umzug_grund="$(python3 "$ALPE_DIR/tools/umzug.py" --auskunft aufraeumen 2>&1)"
+        umzug_grund="$(python3 -W ignore "$ALPE_DIR/tools/umzug.py" --auskunft aufraeumen 2>&1)"
         rc_auskunft=$?
         [ "$rc_auskunft" = 0 ] && warn "$umzug_grund"
-        [ "$rc_auskunft" = 1 ] && [ -n "$umzug_grund" ] && rc_auskunft=abgestuerzt
+        [ "$rc_auskunft" = 1 ] && [[ "$umzug_grund" == *"Traceback (most recent call last)"* ]] && rc_auskunft=abgestuerzt
         # CF3 zu F1.13b: ein unlesbarer Stand (etwa ein kaputtes Protokoll) wird einmal genannt, statt still zu bleiben
         case "$rc_offen:$rc_auskunft" in
             0:0|0:1|1:0|1:1) ;;
@@ -488,6 +497,14 @@ update_von_10() {
         say "== git pull in $ALPE_DIR"
         "$GIT" -C "$ALPE_DIR" pull --ff-only || { say "git pull fehlgeschlagen – nichts weiter getan"; exit 1; }
         exec bash "$ALPE_DIR/install.sh"
+    fi
+    # K1 des Prüfers zu 0.2 (Nr. 155 (7)): liegt ein XDG-Ordner ausserhalb von HOME, hielte der Umzug in Schritt 1 an –
+    # dann schon hier anhalten, vor der Rückfrage zum Paket: nichts wird geändert, auch kein Paket installiert
+    local xdg
+    if xdg="$(python3 -W ignore "$ALPE_DIR/tools/umzug.py" --auskunft xdg 2>/dev/null)"; then
+        say "$grund – aber: $xdg."
+        say "Nichts geändert (kein Paket, kein Umzug)."
+        exit 1
     fi
     # Nr. 155 (1): nach einem Rückweg (jüngste Generation zurückgenommen, 1.0 wieder eingerichtet) nicht ohne Frage erneut
     # umziehen – am Terminal fragen, ohne Terminal nur der Hinweis

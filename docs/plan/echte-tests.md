@@ -28,7 +28,9 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
    Tastatur → Kurzbefehle» folgen.
 5. `bootstrap.sh` nach `git pull` (H/CD1, Nr. 155 (2)): `ls -la ~/.config/systemd/user/dms.service.d/` und
    `systemctl --user status dms.service` festhalten, `bash ~/alpe/bootstrap.sh`, `echo $status` – erwartet 1, der
-   Hinweis, nichts geändert; danach dieselben zwei Befehle vergleichen.
+   Hinweis, nichts geändert; danach dieselben zwei Befehle vergleichen. **Danach den Snapshot vor Punkt 5
+   zurückspielen** – `git pull` bringt `~/alpe` auf den Stand von 1.1, und `~/.local/bin/alpe` von 1.0 zeigt auf
+   `~/alpe/tools/alpe`; Punkt 7 braucht `~/alpe` auf dem Stand von 1.0.
 
 **Paket und Umzug**
 
@@ -144,7 +146,8 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
    `hyprland.conf`, falls es sie gibt); nach dem Umzug dieselben Dateien nach `alpe start` durchsuchen.
 5. COPR-Dateien (F1.10a, gefolgert): `ls /etc/yum.repos.d`, `dnf repolist`, dann `alpe umzug --check` und den genannten
    Befehl `dnf repoquery --repo=…` ausführen.
-6. `bootstrap.sh` nach `git pull` (H/CD1, Nr. 155 (2)): wie KDE-VM Punkt 5.
+6. `bootstrap.sh` nach `git pull` (H/CD1, Nr. 155 (2)): wie KDE-VM Punkt 5; danach `~/alpe` wieder auf den Stand von
+   1.0 (`git -C ~/alpe checkout <Stand von 1.0>`), denn Punkt 9 braucht ihn.
 7. Neubau in mock mit `%doc … docs/plugins-anpassen.md` (Nr. 154 (3)): nach `packaging/fedora/LIESMICH.md`, dann
    `rpmlint -r packaging/fedora/alpe-shell.rpmlintrc` über Spec, SRPM und RPM; erwartet 0 Fehler.
 

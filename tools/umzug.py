@@ -1297,7 +1297,8 @@ def plugins_beiseite(ctx, eintrag):
             gruppen.setdefault(pid, []).append(name)
         for pid in sorted(gruppen):
             print("    Plugin %s: %s nach %s gelegt (es gilt das Plugin des Pakets)"
-                  % (pid, ", ".join("Kopie ~/.config/alpe/plugins/%s" % n for n in gruppen[pid]), zeige(ziel)))
+                  % (pid, ", ".join("Kopie %s" % zeige(os.path.join(KONF, "alpe", "plugins", n)) for n in gruppen[pid]),
+                     zeige(ziel)))
     return eintrag.get("plugin_meldungen", [])
 
 
@@ -1316,8 +1317,10 @@ def plugins_zurueck(eintrag):
                 if not os.path.lexists(os.path.join(neu, name)):
                     os.rename(os.path.join(aufbau, name), os.path.join(neu, name))
                 else:
-                    print("    Plugin-Ordner %s bleibt in %s: ~/.config/alpe/plugins/%s gibt es inzwischen"
-                          % (name, zeige(aufbau), name))
+                    # K4 des Prüfers zu 0.2: wie der Hinweg mit ID und Ordner
+                    ids_aufbau = dict(zip(plan.get("ordner", []), plan.get("ids", [])))
+                    print("    Plugin %s (Ordner %s) bleibt in %s: %s gibt es inzwischen"
+                          % (ids_aufbau.get(name, name), name, zeige(aufbau), zeige(os.path.join(neu, name))))
             if not os.listdir(aufbau):
                 os.rmdir(aufbau)
             plan["status"] = "zurueckgenommen"
@@ -5101,6 +5104,15 @@ def auskunft(was):
     «aufraeumen»: der jüngste Umzug ist fertig, «alpe umzug aufraeumen» noch nicht gelaufen (Plan-Zeile F1.13: doctor
     erinnert daran). «hyprland-sicherung»: Pfad der ältesten hyprland.lua unter ~/.config/hypr/.dms-backups aus dem
     Protokoll (Nr. 152 (10)), die älteste Generation zuerst, nur wenn die Datei noch da ist."""
+    if was == "xdg":
+        # K1 des Prüfers zu 0.2 (Nr. 155 (7)): liegt ein XDG-Basisordner ausserhalb von HOME, hält der volle Umzug in
+        # Schritt 1 an – der Übergang («alpe update», install.sh) und doctor fragen das vorher ab, damit nichts geändert
+        # wird (auch kein Paket installiert)
+        liste = xdg_ausserhalb()
+        if not liste:
+            return None
+        return ("%s ausserhalb von HOME – der Umzug hält in Schritt 1 an; diesen Aufbau bitte von Hand umziehen (der "
+                "Umzug kennt nur Ordner unter HOME)" % ", ".join("%s=%s" % (n, p) for n, p in liste))
     if was == "zurueckgenommen":
         # Nr. 155 (1): die jüngste Generation ist zurückgenommen und 1.0 wieder eingerichtet – der Übergang fragt dann
         # vor einem erneuten Umzug (am Terminal) bzw. nennt nur den Hinweis
@@ -5484,7 +5496,7 @@ def main(argv=None):
     teile.add_argument("--paket", action="store_true",
                        help="nur lesend: 0, wenn alpe-shell da ist; sonst 1 und die Befehle zum Installieren, je Zeile")
     # F1.13b: nur lesend, für «alpe doctor» und «alpe entfernen --alles»
-    teile.add_argument("--auskunft", choices=["aufraeumen", "hyprland-sicherung", "zurueckgenommen"],
+    teile.add_argument("--auskunft", choices=["aufraeumen", "hyprland-sicherung", "zurueckgenommen", "xdg"],
                        help="nur lesend: 0 und der Satz bzw. Pfad, wenn es etwas zu sagen gibt; sonst 1")
     args = teile.parse_args(argv)
     if args.auskunft:

@@ -545,6 +545,30 @@ try:
           + str((ok1, ok2, ok3)) + str(nach_rueckweg(st0, heim)))
     shutil.rmtree(heim, ignore_errors=True)
 
+    # K2 des Prüfers zu 0.2 (CG1 am echten Ablauf): Umzug, «aufraeumen» mit «j», dann der Rückweg an Stelle 1 abgebrochen
+    # (Marke fertig weg, «aufraeumen» noch «fertig») – «--auskunft aufraeumen» nennt den Rückweg, nicht «aufraeumen»;
+    # der fortgesetzte Rückweg stellt alles her
+    heim, sich = baum("kde")
+    st0 = baeume.stand(heim)
+    lauf(heim, "KDE")
+    rc_k2, aus_k2 = lauf_pty(heim, "j", "aufraeumen")
+    zk2 = lauf(heim, "KDE", "--zurueck", extra={"ALPE_UMZUG_ABBRUCH": "1"})
+    pk2 = juengstes(heim)
+    ak2 = lauf(heim, "KDE", "--auskunft", "aufraeumen")
+    zk2b = lauf(heim, "KDE", "--zurueck")
+    check(rc_k2 == 0 and "Aufgeräumt:" in aus_k2 and zk2.returncode == 99
+          and not os.path.lexists(os.path.join(heim, U, "fertig"))
+          and (pk2.get("aufraeumen_befehl") or {}).get("status") == "fertig"
+          and ak2.returncode == 0 and ak2.stdout.startswith("Umzug auf 1.1: ") and "Rückweg begonnen" in ak2.stdout
+          and "alpe umzug --zurueck" in ak2.stdout
+          and "aufraeumen --check" not in ak2.stdout
+          and zk2b.returncode == 0 and nach_rueckweg(st0, heim) == [],
+          "K2 zu 0.2 (CG1 am echten Ablauf): Rückweg nach «aufraeumen» an Stelle 1 abgebrochen – «--auskunft aufraeumen» "
+          "nennt den begonnenen Rückweg; fortgesetzt ist der Baum wie vorher",
+          aus_k2[-300:] + zk2.stdout[-300:] + str((pk2.get("aufraeumen_befehl") or {}).get("status")) + ak2.stdout
+          + zk2b.stdout[-400:] + str(nach_rueckweg(st0, heim)))
+    shutil.rmtree(heim, ignore_errors=True)
+
     # CB3 und F1 zu F1.10b: die Liste vergleicht schon heute mit dem Archiv – ein seit dem Sichern geänderter Eintrag steht
     # unter «Bleibt» mit Grund (auch vor der Rückfrage gleich); Kollisionen aus Schritt 4 bleiben mit Grund
     heim, sich = baum("kde")
@@ -1255,6 +1279,35 @@ try:
           "unverändert", "%s\n---\n%s\n---\n%s\nAufrufe: %s" % (o_kaputt, i_kaputt[1][-400:], u_kaputt[1][-500:],
                                                             stand12()[len(a12):]))
     shutil.rmtree(heim, ignore_errors=True)
+
+    # K1 des Prüfers zu 0.2 (Nr. 155 (7)): ein XDG-Ordner ausserhalb von HOME – «--auskunft xdg» nennt ihn; der Übergang
+    # (install.sh → alpe update) hält vor der Rückfrage zum Paket an (rc 1, kein Paketbefehl, nichts geändert); doctor
+    # empfiehlt dann nicht «alpe umzug», sondern nennt den Halt
+    heim, sich = baum("kde")
+    aussen = heim + "-aussen"
+    heime.append(aussen)
+    shutil.copytree(os.path.join(heim, ".local/state"), aussen, symlinks=True)
+    xdg1 = {"XDG_STATE_HOME": aussen}
+    st_h, st_a = baeume.stand(heim), baeume.stand(aussen)
+    a12 = stand12()
+    x_ohne = lauf12(heim, UMZUG12 + ["--auskunft", "xdg"], w_arch)
+    x_mit = lauf12(heim, UMZUG12 + ["--auskunft", "xdg"], w_arch, extra=xdg1)
+    i_xdg = lauf12(heim, INSTALL, w_arch, antwort="j", extra=xdg1)
+    a_xdg = aufrufe12(a12)                        # vor doctor (das fragt Pakete lesend über «pacman -Q» ab)
+    d_xdg = lauf12(heim, ALPE_BEFEHL + ["doctor"], w_arch, extra=xdg1)
+    d_umzug = [z for z in d_xdg[1].splitlines() if "umgezogen" in z or "ausserhalb von HOME" in z]
+    check(x_ohne == (1, "") and x_mit[0] == 0 and x_mit[1].startswith("XDG_STATE_HOME=%s ausserhalb von HOME" % aussen)
+          and i_xdg[0] == 1 and "– aber: XDG_STATE_HOME=" in i_xdg[1] and "Nichts geändert (kein Paket, kein Umzug)." in i_xdg[1]
+          and "[j/N]" not in i_xdg[1] and a_xdg == []
+          and any("– aber: XDG_STATE_HOME=" in z for z in d_umzug)
+          and not any(z.rstrip().endswith("– alpe umzug") for z in d_umzug)
+          and baeume.unterschiede(st_h, baeume.stand(heim)) == [] and baeume.unterschiede(st_a, baeume.stand(aussen)) == [],
+          "K1 zu 0.2: XDG_STATE_HOME ausserhalb von HOME – «--auskunft xdg» 0 mit dem Ordner (sonst 1 ohne Ausgabe); der "
+          "Übergang hält vor der Paket-Rückfrage an (rc 1, kein Paketbefehl); doctor nennt den Halt statt «alpe umzug»; "
+          "beide Bäume samt Zeiten unverändert",
+          str(x_ohne) + str(x_mit) + "\n---\n" + i_xdg[1][-600:] + "\n---\n" + str(d_umzug) + str(a_xdg))
+    shutil.rmtree(heim, ignore_errors=True)
+    shutil.rmtree(aussen, ignore_errors=True)
     check(not os.path.exists(fallen_protokoll),
           "F1.12: keine Falle – Paketverwaltung, sudo und git nur über die Attrappen (kein Netz)",
           open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")

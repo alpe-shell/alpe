@@ -44,8 +44,8 @@ Hinweise zu 1.1 für umgezogene Rechner:
 - **Anmeldeklang:** Den Klang `desktop-login` liefert Alpe nicht mehr mit, und `sound-theme-freedesktop` hat ihn nicht.
   Die Shell spielt ihn nur, wenn unter Einstellungen → Sounds der Schalter «Systemklänge» an ist (Vorgabe an), als
   «Sound-Theme» ein Systemthema (nicht «Integriert») gewählt ist, das ihn hat, und dort der Schalter «Login»
-  eingeschaltet ist (Vorgabe aus; er erscheint nur bei einem solchen Thema); sonst bleibt es bei der Anmeldung still. Die übrigen Klänge kommen aus `sound-theme-freedesktop`
-  (Lautstärke, Mitteilungen) bzw. aus den mitgelieferten Klängen von Harmony 2 (etwa Netzteil an/ab).
+  eingeschaltet ist (Vorgabe aus; er erscheint nur bei einem solchen Thema); sonst bleibt es bei der Anmeldung still.
+  Die übrigen Klänge kommen aus `sound-theme-freedesktop` (Lautstärke, Mitteilungen) bzw. aus den mitgelieferten Klängen von Harmony 2 (etwa Netzteil an/ab).
 - **Standbild der Sperre:** Liegt im Ordner des eingespielten Designs (`$XDG_DATA_HOME/alpe/design/`, Vorgabe
   `~/.local/share/alpe/design/`) dasselbe Video wie im Paket, kopiert der Umzug das mitgelieferte Standbild daneben,
   falls es fehlt. Für ein eigenes Video gibt es kein mitgeliefertes Standbild – die Shell erzeugt es mit `ffmpeg`, ohne
