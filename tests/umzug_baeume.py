@@ -425,10 +425,13 @@ def baue_hyprland(heim, mit_umzug_ordner=True):
     Mit mit_umzug_ordner=False ohne ~/.config/alpe/umzug-1.1 (erster Umzug)."""
     heim_pruefen(heim, "Aufbau des Hyprland-Baums")
     _gemeinsam(heim, "hyprland", mit_umzug_ordner)
-    # Start aus ~/dux-shell über den Drop-in von bootstrap.sh
+    # Start aus ~/dux-shell über den Drop-in von bootstrap.sh – Form wie bootstrap.sh von 1.0 ihn schreibt (Kommentar,
+    # «<Dienst> -c <UI> run --session»; F1.13 c)
     datei(heim, ".config/systemd/user/dms.service.d/alpe.conf",
-          "[Service]\nExecStart=\nExecStart=/usr/bin/dms run -c %s --session\n"
-          % os.path.join(heim, "dux-shell/quickshell"))
+          "# Alpe: die Shell aus %s starten. Zurueck: bash %s/bootstrap.sh --undo\n[Service]\nExecStart=\n"
+          "ExecStart=/usr/bin/dms -c %s run --session\n"
+          % (os.path.join(heim, "dux-shell/quickshell"), os.path.join(heim, "alpe"),
+             os.path.join(heim, "dux-shell/quickshell")))
     datei(heim, ".config/hypr/hyprland.lua",
           "-- Hyprland (Testbaum)\n"
           "require(\"dms.colors\")\nrequire(\"dms.layout\")\nrequire(\"dms.outputs\")\nrequire(\"dms.cursor\")\n"

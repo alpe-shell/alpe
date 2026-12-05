@@ -27,7 +27,8 @@ grund="$(python3 "$HERE/tools/umzug.py" --offen)"
 rc=$?
 case "$rc" in
     0)
-        say "$grund."
+        # den Grund nennt bei der Übergabe «alpe update --ohne-pull» (einmal; T7 zu F1.12)
+        [ -n "${ALPE_NO_RESTART:-}" ] || [ "${1:-}" = --check ] && say "$grund."
         if [ -n "${ALPE_NO_RESTART:-}" ]; then
             # CD1 zu F1.12: ALPE_NO_RESTART setzt nur bootstrap.sh von 1.0 – es stellt danach den Start auf den
             # Shell-Code im Repository um (Drop-in, Hyprland-Zeile, Neustart von dms.service) und drehte damit Teile des

@@ -62,10 +62,12 @@ sich der Stand nicht lesen lässt (etwa ein unlesbares Protokoll).
 Beide mit etwas anderem verbunden: 2.
 """
 import argparse
+import contextlib
 import fcntl
 import fnmatch
 import glob
 import hashlib
+import io
 import json
 import os
 import re
@@ -173,7 +175,48 @@ def abbruchstelle(wo):
     if ziel.isdigit() and int(ziel) == _abbruch_zaehler and testbetrieb():
         print("ABBRUCH (erzwungen) an Stelle %d: %s" % (_abbruch_zaehler, wo))
         sys.stdout.flush()
+        SchrittAusgabe.notfall()                       # F1.13 a): gesammelte Meldungen des Schritts nicht verlieren
         os._exit(99)
+
+
+class SchrittAusgabe:
+    """F1.13 a) (Auftrag vom 06.12.2026, 1.5): die Meldungen eines Schritts stehen unter seiner Schrittzeile. Während
+    der Schritt läuft, sammelt der Kontext seine Ausgabe; danach gibt der Aufrufer zuerst die Schrittzeile aus, dann
+    ausgeben() die Meldungen, eingerückt. Endet der Prozess mitten im Schritt (erzwungener Abbruch) oder mit einer
+    unerwarteten Ausnahme, gehen Schrittzeile und Meldungen vorher noch hinaus (notfall)."""
+    aktiv = None
+
+    def __init__(self, nr, titel, kopf=None):
+        self.kopf = kopf or "Schritt %d – %s:" % (nr, titel)
+        self.puffer = io.StringIO()
+        self._umleitung = None
+
+    def __enter__(self):
+        self._umleitung = contextlib.redirect_stdout(self.puffer)
+        self._umleitung.__enter__()
+        SchrittAusgabe.aktiv = self
+        return self
+
+    def __exit__(self, typ, wert, spur):
+        SchrittAusgabe.aktiv = None
+        self._umleitung.__exit__(typ, wert, spur)
+        if wert is not None and not isinstance(wert, (SchrittFehler, SchrittWartet, RuntimeError, OSError)):
+            print(self.kopf + " unerwarteter Fehler")
+            self.ausgeben()
+        return False
+
+    def ausgeben(self):
+        for zeile in self.puffer.getvalue().splitlines():
+            print(zeile if not zeile or zeile[0].isspace() else "    " + zeile)
+        self.puffer = io.StringIO()
+        sys.stdout.flush()
+
+    @classmethod
+    def notfall(cls):
+        a = cls.aktiv
+        if a is not None:
+            sys.__stdout__.write(a.kopf + " abgebrochen\n" + a.puffer.getvalue())
+            sys.__stdout__.flush()
 
 
 def schreibe_atomar(pfad, daten, rechte=None):
@@ -1123,20 +1166,52 @@ def plugin_befund():
         except (OSError, ValueError, AttributeError):
             pass
     meldungen = []
+    fremd_alt, fremd_neu = _fremde_plugin_ordner(alt, neu, ids_alt, ids_neu, eigene)
+    # F1.13 e): jede ID höchstens einmal je Liste; zwei Ordner mit derselben ID stehen in derselben Zeile
+    for pid in sorted(fremd_alt):
+        meldungen.append("%s (%s%s): lädt unter 1.1 nicht ohne Anpassung (Anleitung unten); es bleibt unter "
+                         "~/.config/dms/plugins" % (pid, ", ".join("~/.config/dms/plugins/%s" % n for n in fremd_alt[pid]),
+                                                    ", eingeschaltet" if pid in eingeschaltet else ""))
+    for pid in sorted(fremd_neu):
+        meldungen.append("%s (%s): trägt noch alte Namen (Dank*, D*, qs.DCommon, requires dms …) – lädt unter 1.1 nicht "
+                         "ohne Anpassung (Anleitung unten)"
+                         % (pid, ", ".join("~/.config/alpe/plugins/%s" % n for n in fremd_neu[pid])))
+    return beiseite, [ids_neu[n] for n in beiseite], meldungen, liegen
+
+
+def _fremde_plugin_ordner(alt, neu, ids_alt, ids_neu, eigene):
+    """Nur lesend: fremde Plugins, die unter 1.1 nicht ohne Anpassung laden – {ID: [Ordner]} unter ~/.config/dms/plugins
+    (ohne Gegenstück unter ~/.config/alpe/plugins) und unter ~/.config/alpe/plugins (mit alten Namen)."""
+    fremd_alt, fremd_neu = {}, {}
     for n in sorted(ids_alt):
         pid = ids_alt[n]
         if pid in eigene or not os.path.isdir(os.path.join(alt, n)):
             continue
         if pid not in ids_neu.values() and n not in ids_neu:
-            meldungen.append("%s (~/.config/dms/plugins/%s%s): lädt unter 1.1 nicht ohne Anpassung (Anleitung unten); "
-                             "es bleibt unter ~/.config/dms/plugins"
-                             % (pid, n, ", eingeschaltet" if pid in eingeschaltet else ""))
+            fremd_alt.setdefault(pid, []).append(n)
     for n in sorted(ids_neu):
         p = os.path.join(neu, n)
         if ids_neu[n] not in eigene and os.path.isdir(p) and _plugin_alt(p):
-            meldungen.append("%s (~/.config/alpe/plugins/%s): trägt noch alte Namen (Dank*, D*, qs.DCommon, requires "
-                             "dms …) – lädt unter 1.1 nicht ohne Anpassung (Anleitung unten)" % (ids_neu[n], n))
-    return beiseite, [ids_neu[n] for n in beiseite], meldungen, liegen
+            fremd_neu.setdefault(ids_neu[n], []).append(n)
+    return fremd_alt, fremd_neu
+
+
+def plugin_liste(paare):
+    """F1.13 e): Paare (ID, Ordner) als Liste, jede ID einmal – heisst der einzige Ordner wie die ID, nur die ID; sonst
+    «ID (Ordner a, b)»."""
+    ordner = {}
+    for pid, n in paare:
+        ordner.setdefault(pid, []).append(n)
+    return ", ".join(pid if o == [pid] else "%s (Ordner %s)" % (pid, ", ".join(o)) for pid, o in sorted(ordner.items()))
+
+
+def fremde_plugins():
+    """F1.13 b): IDs der fremden Plugins, die unter 1.1 nicht ohne Anpassung laden (für «Nächste Handgriffe»)."""
+    alt, neu = os.path.join(KONF, "dms", "plugins"), os.path.join(KONF, "alpe", "plugins")
+    ids_neu = {n: _plugin_id(os.path.join(neu, n)) for n in _plugin_ordner(neu)}
+    ids_alt = {n: _plugin_id(os.path.join(alt, n)) for n in _plugin_ordner(alt)}
+    fremd_alt, fremd_neu = _fremde_plugin_ordner(alt, neu, ids_alt, ids_neu, eigene_plugin_ids())
+    return set(fremd_alt) | set(fremd_neu)
 
 
 def beiseite_aufbau(name, fortsetzen):
@@ -1199,9 +1274,13 @@ def plugins_beiseite(ctx, eintrag):
             abbruchstelle("nach dem Umbenennen von plugins.beiseite/%s" % plan["zeit"])
         plan["status"] = "beiseite"
         schreibe_protokoll(ordner, protokoll)
+        # F1.13 e): jede ID einmal (zwei Ordner mit derselben ID in einer Zeile)
+        gruppen = {}
         for name, pid in zip(plan.get("ordner", plan["ids"]), plan["ids"]):
-            print("    Plugin %s: Kopie ~/.config/alpe/plugins/%s nach %s gelegt (es gilt das Plugin des Pakets)"
-                  % (pid, name, zeige(ziel)))
+            gruppen.setdefault(pid, []).append(name)
+        for pid in sorted(gruppen):
+            print("    Plugin %s: %s nach %s gelegt (es gilt das Plugin des Pakets)"
+                  % (pid, ", ".join("Kopie ~/.config/alpe/plugins/%s" % n for n in gruppen[pid]), zeige(ziel)))
     return eintrag.get("plugin_meldungen", [])
 
 
@@ -1428,10 +1507,10 @@ def dateien_probe(ctx):
     namen, ids, meldungen, liegen = plugin_befund()
     if namen:
         zeilen.append("Plugins: eigene Kopien unter ~/.config/alpe/plugins kommen nach plugins.beiseite/<Zeit>/: %s"
-                      % ", ".join(n if n == i else "%s (ID %s)" % (n, i) for n, i in zip(namen, ids)))
+                      % plugin_liste(zip(ids, namen)))
     if liegen:
         zeilen.append("Plugins: Kopien mitgelieferter Plugins unter ~/.config/dms/plugins bleiben liegen (IDs im "
-                      "Protokoll, für «alpe umzug aufraeumen»): %s" % ", ".join(e["id"] for e in liegen))
+                      "Protokoll, für «alpe umzug aufraeumen»): %s" % plugin_liste((e["id"], e["ordner"]) for e in liegen))
     zeilen.append("Plugins: fremde bleiben, wo sie sind; mitgelieferte kommen aus dem Paket")
     zeilen += ["Plugin " + m for m in meldungen]
     if meldungen:
@@ -1517,8 +1596,10 @@ def _dateien(ctx, nur):
     meldungen = plugins_beiseite(ctx, eintrag)
     for m in meldungen:
         print("    Plugin %s" % m)
-    if meldungen:
-        print("    " + anleitung_zeile())          # Nr. 154 (3): einmal je Lauf, nicht je Plugin
+    if meldungen and nur:
+        # Nr. 154 (3): einmal je Lauf, nicht je Plugin – im vollen Umzug steht sie in «Nächste Handgriffe» (F1.13 b), hier
+        # nur bei «--nur-dateien», das keine Handgriffe hat
+        print("    " + anleitung_zeile())
     # F1.4; seit Nr. 154 (2) auch «--nur-dateien», dort nur im Fall «nur alt» (erweitert Nr. 152 (8))
     wireplumber_aus(ctx, eintrag, nur)
     # Nr. 153 (9): Änderungszeiten der vermerkten Ordner innerhalb der Bäume …/alpe am Ende von Schritt 4 – der Rückweg
@@ -1774,8 +1855,7 @@ def sperre_aus(ctx):
             probe_log = _lies(os.path.join(leer, "cache", "alpe", "lock-probe.log")).splitlines()[-20:]
         finally:
             shutil.rmtree(leer, ignore_errors=True)
-        for zeile in aus.stdout.splitlines():
-            print("    " + zeile.strip())
+        _lockscreen_ausgabe("Probe «lockscreen.sh use alpe»", aus)
         plan["probe_log"] = probe_log
         if aus.returncode != 0:
             schreibe_protokoll(ordner, protokoll)
@@ -1811,8 +1891,7 @@ def sperre_aus(ctx):
         plan["lockscreen"] = {"status": "begonnen"}
         schreibe_protokoll(ordner, protokoll)
         aus = _lockscreen(["install"])
-        for zeile in aus.stdout.splitlines():
-            print("    " + zeile.strip())
+        _lockscreen_ausgabe("«lockscreen.sh install»", aus)
         if aus.returncode != 0:
             raise SchrittFehler("lockscreen.sh install endete mit %d – Sperrbildschirm nicht eingerichtet"
                                 % aus.returncode)
@@ -1835,6 +1914,15 @@ def sperre_aus(ctx):
             "shellpackage_vorher": plan["shellpackage_vorher"]}
 
 
+def _lockscreen_ausgabe(was, aus):
+    """F1.13 e): die Ausgabe von lockscreen.sh eingerückt unter einer eigenen Zeile."""
+    zeilen = [z.strip() for z in aus.stdout.splitlines() if z.strip()]
+    if zeilen:
+        print("    Ausgabe von %s (Rückgabewert %d):" % (was, aus.returncode))
+        for z in zeilen:
+            print("        " + z)
+
+
 def _lockscreen(argumente, umgebung=None):
     """tools/lockscreen.sh aus dem eigenen Baum (im Paket <PREFIX>/share/alpe/tools), ohne Terminal, mit Zeitgrenze.
     Zeitüberschreitung und Startfehler halten den Schritt an (SchrittFehler), statt abzustürzen."""
@@ -1854,7 +1942,9 @@ def _kde_setzen(datei, gruppen, schluessel, wert):
         befehl += ["--group", g]
     befehl += ["--key", schluessel] + (["--delete"] if wert is None else [wert])
     try:
-        return subprocess.run(befehl, stdin=subprocess.DEVNULL, timeout=30, check=False).returncode == 0
+        # stdout nach DEVNULL (F1.13 a): eine Ausgabe ginge an der gesammelten Ausgabe des Schritts vorbei; Fehler auf stderr
+        return subprocess.run(befehl, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, timeout=30,
+                              check=False).returncode == 0
     except (subprocess.TimeoutExpired, OSError):
         return False
 
@@ -3223,7 +3313,8 @@ def einbindungen_befund():
                                 % (rel(p), os.readlink(p), "; ".join("«%s» → «%s»" % (a.strip(), n.strip())
                                                                      for a, n in ersetzungen)))
                 continue
-            _einbindung_neue(ausgaben, neue, geplant_neu, hinweise)
+            # F1.13 d): der Hinweis auf eine fehlende Farbdatei nur, wenn eine umgeschriebene Zeile sie nennt
+            _einbindung_neue(ausgaben, neue, geplant_neu, hinweise, genannt=("\n".join(a for a, _n in ersetzungen), paare))
             dateien.append({"programm": programm, "datei": rel(p), "ersetzungen": ersetzungen, "status": "geplant"})
     _matugen_konfigs(neue, geplant_neu, hinweise)       # F1.9c
     return {"dateien": dateien, "neue": neue, "links": links, "hinweise": hinweise}
@@ -3236,7 +3327,19 @@ def _einbindung_inhalt(daten, inhalt):
     return daten
 
 
-def _einbindung_neue(ausgaben, neue, geplant_neu, hinweise):
+def _farbdatei_genannt(alt, text, paare):
+    """F1.13 d): Nennt der Text der alten Einbindungszeilen die Ausgabedatei ALT? Ihr Name in der Einbindung ist einer
+    der alten Namen der Paare, der die Datei bezeichnet: Dateiname, Stamm, «<Name>-theme» (Emacs) oder ihr Ordner
+    (fcitx5). Bezeichnet keiner sie (etwa Zed: Themenname statt Dateiname), gilt sie als genannt – der Hinweis bleibt."""
+    b = os.path.basename(alt)
+    stamm, ordner = os.path.splitext(b)[0], os.path.basename(os.path.dirname(alt))
+    namen = [a for a, _n in paare if isinstance(a, str) and (a in (b, stamm, ordner) or stamm == a + "-theme")]
+    return not namen or any(_token(a).search(text) for a in namen)
+
+
+def _einbindung_neue(ausgaben, neue, geplant_neu, hinweise, genannt=None):
+    """Neue Ausgabedateien als Kopie der alten planen. Fehlt eine alte Datei, ein Hinweis – mit GENANNT (Text der
+    umgeschriebenen Zeilen, Paare der Einbindung) nur, wenn die Einbindung die Datei nennt (F1.13 d)."""
     fehlend, da = [], set()
     for ausgabe in ausgaben:
         alt, neu = ausgabe[:2]
@@ -3263,6 +3366,8 @@ def _einbindung_neue(ausgaben, neue, geplant_neu, hinweise):
         else:
             fehlend.append((neu, alt))
     for neu, alt in fehlend:
+        if genannt is not None and not _farbdatei_genannt(alt, *genannt):
+            continue                                      # F1.13 d): die Einbindung nennt diese Datei nicht
         if os.path.basename(neu) not in da:               # zwei mögliche Orte (Emacs): nur nennen, wenn keiner trägt
             hinweise.append("~/%s fehlt, ~/%s auch – Alpe 1.1 schreibt sie beim nächsten Farbwechsel" % (neu, alt))
             da.add(os.path.basename(neu))
@@ -3484,6 +3589,14 @@ SYSTEMD = os.path.join(KONF, "systemd", "user")
 UNIT_PAKET = "/usr/lib/systemd/user/alpe.service"          # Ziel der neuen wants-Verweise (wie «systemctl enable»)
 KDE_CONF = os.path.join(SYSTEMD, "alpe.service.d", "kde.conf")
 EIGENER_BAU = re.compile(r"dux-shell|/alpe/shell|\.local/lib/alpe|/alpe/core")
+# F1.13 c) (Auftrag vom 06.12.2026, 1.5): was die Werkzeuge von 1.0 selbst in Drop-ins von dms.service schrieben (gelesen
+# aus ~/alpe von 1.0: install.sh «zz-alpe-name.conf», tools/backend.sh «use alpe» «zz-alpe-backend.conf», bootstrap.sh
+# «alpe.conf» mit «<Dienst> -c <…>/quickshell run --session»; der Shell-Code lag in ~/dux-shell/quickshell). Solche
+# Zeilen heissen «Startbefehl von 1.0, entfällt – 1.1 startet aus dem Paket», eine Zeile je Drop-in; ein leeres
+# «ExecStart=» zählt nur dazu, wenn im selben Drop-in ein solcher Startbefehl steht. Abweichende Zeilen bleiben einzeln
+# genannt (eigener Bau mit dem Hinweis auf «alpe entwicklung ein»).
+DROPIN_10_ZEILEN = ("Description=Alpe (Shell)", "Environment=MALLOC_ARENA_MAX=2 ALPE_SHELL_ARENA=1")
+DROPIN_10_START = re.compile(r"^ExecStart=\S+ -c \S+/quickshell run --session$")
 # Der vorsichtigere Hinweis (Prüfer zu F1.7, Frage B1, geparkt): nach dem Abmelden läuft der Dienst-Manager des Nutzers
 # womöglich weiter (UserStopDelaySec, weitere Sitzungen) und kennt die neuen Verweise ohne daemon-reload nicht
 HINWEIS_ANMELDEN = ("Wirksam ab dem nächsten Neustart des Rechners – oder sofort an einem Terminal mit «alpe umzug "
@@ -3543,19 +3656,22 @@ def dienste_befund():
         p = os.path.join(ordner, n)
         if not n.endswith(".conf") or ist_geschuetzt(p):
             continue
-        uebersetzt, genannt, bau = [], [], []
-        for zeile in _lies(p).splitlines():
-            z = zeile.strip()
+        uebersetzt, genannt, bau, von_10 = [], [], [], []
+        zeilen = [z.strip() for z in _lies(p).splitlines()]
+        start_10 = any(DROPIN_10_START.match(z) for z in zeilen)
+        for z in zeilen:
             if not z or z.startswith(("#", ";", "[")):
                 continue
             if z in ("Environment=QT_QPA_PLATFORMTHEME=kde", 'Environment="QT_QPA_PLATFORMTHEME=kde"'):
                 uebersetzt.append(z)
+            elif z in DROPIN_10_ZEILEN or DROPIN_10_START.match(z) or (z == "ExecStart=" and start_10):
+                von_10.append(z)            # F1.13 c): von install.sh, backend.sh oder bootstrap.sh von 1.0 geschrieben
             elif z.startswith("ExecStart=") and EIGENER_BAU.search(z):
                 bau.append(z)
             else:
                 genannt.append(z)
         dropins.append({"datei": rel(p), "uebersetzt": uebersetzt, "genannt": genannt, "eigener_bau": bau,
-                        "status": "geplant"})
+                        "von_10": von_10, "status": "geplant"})
     return wants, dropins
 
 
@@ -3642,6 +3758,8 @@ def _dropin_zeilen(d, kde_neu):
     """Was mit den Zeilen eines Drop-ins von 1.0 geschieht (Nr. 152 (6), (7), 153 (2)); jede nicht übernommene Zeile wird
     genannt – auch QT_QPA_PLATFORMTHEME=kde, wenn keine kde.conf neu entsteht (Hyprland, vorhandene kde.conf)."""
     aus = []
+    if d.get("von_10"):                                 # F1.13 c): eine Zeile je Drop-in
+        aus.append("Startbefehl von 1.0, entfällt – 1.1 startet aus dem Paket")
     for z in d["uebersetzt"]:
         aus.append(("übernommen in kde.conf: %s" if kde_neu else "nicht übernommen (nur genannt): %s") % z)
     aus += ["nicht übernommen (nur genannt): %s" % z for z in d["genannt"]]
@@ -4901,6 +5019,8 @@ def offen_grund():
                     nr, titel, status_text(e.get("status", "offen"), e.get("wartet_auf")))
         return "Der Umzug von Alpe 1.0 auf 1.1 ist nicht abgeschlossen (alle Schritte erledigt, die Marke fehlt)"
     if (protokoll is None or protokoll.get("status") == "zurueckgenommen") and befund()["erkannt"]:
+        if protokoll is not None:                 # F1.13 (T7 zu F1.12): nicht «noch nicht umgezogen» nach einem Rückweg
+            return "Alpe 1.0 ist eingerichtet; der letzte Umzug auf 1.1 ist zurückgenommen"
         return "Alpe 1.0 ist eingerichtet und noch nicht auf 1.1 umgezogen"
     return None
 
@@ -4930,7 +5050,8 @@ def generation_sicherstellen():
     return ordner, protokoll
 
 
-def umziehen():
+def umziehen(handgriffe=True):
+    """Der volle Umzug. HANDGRIFFE: am Ende «Nächste Handgriffe» (bei «--jetzt» gibt sie main nach dem Umschalten aus)."""
     ctx = {"befund": befund()}
     ordner, protokoll = aktuelle_generation()
     if not ctx["befund"]["erkannt"] and (ordner is None or protokoll.get("status") == "zurueckgenommen"):
@@ -4955,17 +5076,21 @@ def umziehen():
                 continue
             eintrag.update({"status": "begonnen", "begonnen": time.strftime("%Y-%m-%dT%H:%M:%S")})
             schreibe_protokoll(ordner, protokoll)
+            meldungen = SchrittAusgabe(nr, titel)       # F1.13 a): Meldungen unter der Schrittzeile
             try:
-                daten = aus(ctx)
+                with meldungen:
+                    daten = aus(ctx)
             except SchrittFehler as fehler:
                 eintrag.update({"status": "fehler", "meldung": str(fehler)})
                 schreibe_protokoll(ordner, protokoll)
                 print("Schritt %d – %s: %s" % (nr, titel, fehler))
+                meldungen.ausgeben()
                 return 1
             except SchrittWartet as warten:
                 eintrag.update({"status": "wartet", "wartet_auf": warten.worauf, "meldung": str(warten)})
                 schreibe_protokoll(ordner, protokoll)
                 print("Schritt %d – %s: %s" % (nr, titel, warten))
+                meldungen.ausgeben()
                 return 4
             except (RuntimeError, OSError) as fehler:
                 # Schutzliste (RuntimeError) oder Dateisystem (keine Rechte, Platte voll, kein Hardlink …): anhalten
@@ -4975,6 +5100,7 @@ def umziehen():
                 eintrag.update({"status": "fehler", "meldung": meldung})
                 schreibe_protokoll(ordner, protokoll)
                 print("Schritt %d – %s: %s" % (nr, titel, meldung))
+                meldungen.ausgeben()
                 return 1
             eintrag.update({"status": "fertig", "fertig": time.strftime("%Y-%m-%dT%H:%M:%S")})
             eintrag.pop("meldung", None)
@@ -4983,6 +5109,7 @@ def umziehen():
                 eintrag["daten"] = daten
             schreibe_protokoll(ordner, protokoll)
             print("Schritt %d – %s: fertig" % (nr, titel))
+            meldungen.ausgeben()
         # Plan 7.2 Schritt 10 (F1.10): alle Schritte fertig – Status und Marke «fertig» der Generation (ein Abbruch
         # dazwischen: der nächste Lauf findet alle Schritte erledigt und holt beides nach)
         if protokoll.get("status") != "fertig":
@@ -4995,11 +5122,36 @@ def umziehen():
         if not os.path.isfile(marke):
             schreibe_atomar(marke, ("%s\n" % protokoll["fertig"]).encode("utf-8"), EIGENE_RECHTE)
         print("Umzug fertig (Marke %s)." % zeige(marke))
-        print("Nach dem Neustart, wenn Alpe 1.1 läuft: «alpe umzug aufraeumen» entfernt den Bau und die umgezogenen "
-              "Dateien von 1.0 (zuerst die Liste: «alpe umzug aufraeumen --check»).")
+        if handgriffe:
+            print("\n".join(naechste_handgriffe(_system(ctx))))
         return 0
     finally:
         os.close(sperre)
+
+
+def naechste_handgriffe(system, umgeschaltet=False):
+    """F1.13 b) (Auftrag vom 06.12.2026, 1.5): der Schluss eines fertigen Umzugs, nummeriert – Neustart oder «--jetzt»
+    (unter KDE mit dem Satz zu den Tasten von 1.0), fremde Plugins mit der Anleitung, wann «aufraeumen» dran ist, der
+    Rückweg. Nach «--jetzt» (UMGESCHALTET) entfällt der Neustart."""
+    punkte = []
+    if umgeschaltet:
+        punkte.append("Alpe 1.1 läuft schon (umgeschaltet mit «--jetzt») – ein Neustart ist dafür nicht nötig.")
+    else:
+        punkt = ("Den Rechner neu starten – erst dann startet Alpe 1.1. Sofort umschalten geht an einem Terminal: "
+                 "«alpe umzug --jetzt».")
+        if system == "kde":
+            punkt += (" Bis dahin greifen die Tastenkürzel von Alpe 1.0 nicht (sie sind abgemeldet; Alpe 1.1 setzt sie "
+                      "beim ersten Start).")
+        punkte.append(punkt)
+    fremde = fremde_plugins()
+    if fremde:
+        punkte.append("Fremde Plugins anpassen, sonst laden sie unter 1.1 nicht: %s. %s"
+                      % (", ".join(sorted(fremde)), anleitung_zeile()))
+    punkte.append("Wenn Alpe 1.1 läuft%s: zuerst «alpe umzug aufraeumen --check» (die Liste), dann «alpe umzug "
+                  "aufraeumen» – entfernt den Bau und die umgezogenen Dateien von 1.0."
+                  % ("" if umgeschaltet else " (nach dem Neustart)"))
+    punkte.append("Zurück zu Alpe 1.0: «alpe umzug --zurueck» (zuerst ansehen: «alpe umzug --zurueck --check»).")
+    return ["", "Nächste Handgriffe:"] + ["  %d. %s" % (i, p) for i, p in enumerate(punkte, 1)]
 
 
 # Status, bei denen der Rückweg einen Schritt zurücknimmt (auch angefangene, angehaltene und wartende)
@@ -5031,6 +5183,30 @@ def rueckweg_liste(desktop):
         "Namen bleiben",
         "  Einträge mit dem Namen von Alpe 1.1 (KDE-Farbschema, qt5ct/qt6ct, Zed, Emacs, fcitx5) zeigen wieder auf die "
         "Namen von 1.0",
+        # CC3 zu F1.11 (Plan 7.7): was der Umzug selbst umgeschrieben hat, laut Protokoll
+        "Zurückgeschrieben, was der Umzug umgeschrieben hat (laut Protokoll):",
+    ]
+    if hypr:
+        zeilen.append("  Hyprland-Zeilen in hyprland.lua/hyprland.conf, den eingebundenen Dateien, hypridle.conf, "
+                      "hyprlock.conf und environment.d (die Fassung vor dem Umzug liegt als *.vor-alpe-1.1 daneben)")
+    if kde:
+        zeilen.append("  Befehle in eigenen Kürzeln (%s) und WindowClasses in kwinrc"
+                      % zeige(os.path.join(DATEN, "applications", "net.local.*.desktop")))
+    zeilen += [
+        "  Einbindungen von GTK, Terminals (kitty, Alacritty, foot, Ghostty, WezTerm), Discord-Programmen, Zed, Emacs, "
+        "fcitx5 und eigenen matugen-Vorlagen",
+        "  Standardprogramme in %s" % zeige(os.path.join(KONF, "mimeapps.list")),
+        "  Autostart: Abhängigkeiten anderer Units auf die Shell zeigen wieder auf dms.service (etwa After=)",
+        "  Verknüpfungen der Dienste: die vom Umzug angelegten Verweise auf alpe.service weg, die Verweise und Drop-ins "
+        "von dms.service zurück%s" % (", eine vom Umzug angelegte kde.conf weg" if kde else ""),
+        "  zur Seite gelegte Plugin-Kopien: zurück nach %s" % zeige(os.path.join(KONF, "alpe", "plugins")),
+        "Wirkt erst nach dem nächsten Neustart des Rechners:",
+        "  Dienste: Der Rückweg schaltet keine Unit um – bis dahin läuft weiter, was gerade läuft",
+    ]
+    if kde:
+        zeilen.append("  Kürzel: Die Tasten von 1.0 greifen erst nach dem nächsten Neustart (kglobalaccel liest sie beim "
+                      "Start); seither vergebene andere Tasten der Aktionen alpe-* bleiben")
+    zeilen += [
         "Nicht zurückgesetzt:",
         "  seit dem Umzug geänderte Einstellungen und Session in %s und %s – 1.0 liest wieder %s und %s im Stand des "
         "Umzugs" % (alpe_k, alpe_s, zeige(os.path.join(KONF, "dms")), zeige(os.path.join(STATE, "dms"))),
@@ -5045,15 +5221,15 @@ def rueckweg_liste(desktop):
         "  Zeiten: zurückgeschriebene und aus dem Archiv zurückgeholte Dateien sind neu angelegt; Ordner ausserhalb von "
         "%s, %s, %s und %s behalten die Zeit des Umzugs" % (alpe_k, alpe_s, zeige(os.path.join(CACHE, "alpe")),
                                                             zeige(os.path.join(DATEN, "alpe"))),
-        "  Dienste: Der Rückweg schaltet keine Unit um – wirksam nach dem nächsten Neustart des Rechners",
+        # CC3 zu F1.11 (Plan 7.7, «Dienste»)
+        "  Dienste: eine seit dem Umzug geänderte %s und ein schon vor dem Umzug vorhandener Verweis auf alpe.service"
+        % zeige(KDE_CONF),
     ]
     if hypr:
         zeilen.append("  seit dem Umzug unter %s angelegte Kürzel und Anzeigeprofile; seither geänderte Kopien dort "
                       "(oben genannt)" % zeige(os.path.join(KONF, "hypr", "alpe")))
     if kde:
         zeilen += [
-            "  Kürzel: Die Tasten von 1.0 greifen erst nach dem nächsten Neustart (kglobalaccel liest sie beim Start); "
-            "seither vergebene andere Tasten der Aktionen alpe-* bleiben",
             "  was das Sperrpaket beim Einrichten selbst tat: ein zur Seite gelegtes fremdes Shell-Paket unter %s, die "
             "Marke lockstil-1.4.3" % zeige(os.path.join(DATEN, "alpe", "alte-shells")),
         ]
@@ -5107,21 +5283,27 @@ def zuruecknehmen(nur_zeigen):
         ab = protokoll.get("aufraeumen_befehl") or {}
         if ab.get("status") in ("laeuft", "fertig"):
             # F1.10b: zuerst – die Schritte «Hyprland» und «Dateien» brauchen die Quellen und die Zeilen mit der Marke
+            meldungen = SchrittAusgabe(0, "", kopf="«alpe umzug aufraeumen»:")   # F1.13 a)
             try:
-                aufraeumen_befehl_zurueck(ctx)
+                with meldungen:
+                    aufraeumen_befehl_zurueck(ctx)
             except (SchrittFehler, RuntimeError, OSError) as fehler:
                 if isinstance(fehler, OSError):
                     fehler = "%s: %s" % (fehler.strerror or fehler, zeige(fehler.filename) if fehler.filename else "?")
                 schreibe_protokoll(ordner, protokoll)
                 print("«alpe umzug aufraeumen»: Rückweg angehalten – %s – Ursache beheben, dann nochmals «alpe umzug "
                       "--zurueck»" % fehler)
+                meldungen.ausgeben()
                 return 1
             ab["status"] = "zurueckgenommen"
             schreibe_protokoll(ordner, protokoll)
             print("«alpe umzug aufraeumen»: zurückgenommen")
+            meldungen.ausgeben()
         for nr, (name, titel, _probe, _aus, zurueck) in reversed(offen):
+            meldungen = SchrittAusgabe(nr, titel)          # F1.13 a): Meldungen unter der Schrittzeile, auch im Rückweg
             try:
-                zurueck(ctx)
+                with meldungen:
+                    zurueck(ctx)
             except (SchrittFehler, RuntimeError, OSError) as fehler:
                 # etwa eine Datei, die ein anderes Programm während des Rückwegs mehrfach änderte, die Schutzliste, ein
                 # Git-Baum von 1.0 oder das Dateisystem (K3 zu 0.2, wie im Hinweg): der Schritt bleibt, wie er ist
@@ -5132,10 +5314,12 @@ def zuruecknehmen(nur_zeigen):
                     fehler = "%s – Ursache beheben, dann nochmals «alpe umzug --zurueck»" % fehler
                 schreibe_protokoll(ordner, protokoll)
                 print("Schritt %d – %s: Rückweg angehalten – %s" % (nr, titel, fehler))
+                meldungen.ausgeben()
                 return 1
             protokoll["schritte"][name]["status"] = "zurueckgenommen"
             schreibe_protokoll(ordner, protokoll)
             print("Schritt %d – %s: zurückgenommen" % (nr, titel))
+            meldungen.ausgeben()
         protokoll["status"] = "zurueckgenommen"
         protokoll["zurueckgenommen"] = time.strftime("%Y-%m-%dT%H:%M:%S")
         schreibe_protokoll(ordner, protokoll)
@@ -5198,14 +5382,18 @@ def main(argv=None):
         if not sys.stdin.isatty():
             print("alpe umzug --jetzt: nur an einem Terminal (es fragt vor dem Umschalten) – nichts geändert.")
             return 2
-        rc = umziehen()
+        rc = umziehen(handgriffe=False)
         if rc != 0:
             return rc
         _ordner, protokoll = aktuelle_generation()
         if (protokoll or {}).get("schritte", {}).get("dienste", {}).get("status") != "fertig":
             print("alpe umzug --jetzt: Schritt «Dienste» ist nicht fertig – nichts umgeschaltet.")
             return 1
-        return umschalten_jetzt()
+        rc = umschalten_jetzt()
+        if rc == 0:                               # F1.13 b): auch nach «--jetzt» (umgeschaltet oder «N»)
+            print("\n".join(naechste_handgriffe(_system({"protokoll": protokoll}),
+                                                umgeschaltet=bool(aktuelle_generation()[1].get("umgeschaltet")))))
+        return rc
     if args.nur_dateien:
         if args.check or args.zurueck:
             print("alpe umzug: --nur-dateien lässt sich nicht mit --check oder --zurueck verbinden – nichts geändert.")

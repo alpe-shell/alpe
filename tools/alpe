@@ -459,12 +459,14 @@ paket_installieren() {
 # Schritt 3 an, «wartet auf Paket», fortsetzbar).
 update_von_10() {
     local pull="$1" grund="$2" befehle rc antwort
-    say "$grund – «alpe update» zieht um: Paket alpe-shell, dann «alpe umzug»."
     if [ "$pull" = 1 ]; then
+        # F1.13 (T7 zu F1.12): den Grund nennt erst der Übergang aus dem neuen Stand – einmal, nicht dreimal
+        say "Ein Umzug von Alpe 1.0 auf 1.1 steht an – zuerst der neue Stand, dann der Übergang (install.sh)."
         say "== git pull in $ALPE_DIR"
         "$GIT" -C "$ALPE_DIR" pull --ff-only || { say "git pull fehlgeschlagen – nichts weiter getan"; exit 1; }
         exec bash "$ALPE_DIR/install.sh"
     fi
+    say "$grund – «alpe update» zieht um: Paket alpe-shell, dann «alpe umzug»."
     befehle="$(python3 "$ALPE_DIR/tools/umzug.py" --paket)"
     rc=$?
     if [ "$rc" = 1 ]; then

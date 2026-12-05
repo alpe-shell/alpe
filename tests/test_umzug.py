@@ -1656,7 +1656,8 @@ try:
         st_fremd = baeume.stand(heim, fremde)
         st_alt_b = baeume.stand(heim, [PB + "/20261021-091500"])
         pr = lauf(heim, desktop, "--check")
-        check(pr.returncode == 0 and "plugins.beiseite/<Zeit>/: alpeSport, radar-alt (ID alpeRadar)" in pr.stdout
+        # F1.13 e): je ID einmal, sortiert nach ID; ein abweichender Ordnername steht dabei
+        check(pr.returncode == 0 and "plugins.beiseite/<Zeit>/: alpeRadar (Ordner radar-alt), alpeSport" in pr.stdout
               and "wetterFremd" in pr.stdout and "halbFremd" in pr.stdout
               and "~/.config/dms/plugins bleiben liegen" in pr.stdout and "alpeSport" in pr.stdout,
               "%s: Probelauf nennt die eigenen Plugin-Kopien (auch unter fremdem Ordnernamen, an der ID erkannt – C-a), "
@@ -4394,8 +4395,10 @@ try:
     wants_neu = os.path.join(heim, SD, "graphical-session.target.wants/alpe.service")
     check(pr.returncode == 0 and gleich_probe and "graphical-session.target.wants/dms.service" in pr.stdout
           and "nicht übernommen (nur genannt): Environment=QT_QPA_PLATFORMTHEME_QT6=kde" in pr.stdout
-          and "nicht übernommen (nur genannt): Environment=MALLOC_ARENA_MAX=2 ALPE_SHELL_ARENA=1" in pr.stdout
-          and "eigener Bau aus 1.0" in pr.stdout and "kde.conf wird angelegt" in pr.stdout
+          # F1.13 c): zz-alpe-name.conf (install.sh) und zz-alpe-backend.conf (backend.sh) von 1.0 – je eine Zeile
+          and pr.stdout.count("    Startbefehl von 1.0, entfällt – 1.1 startet aus dem Paket") == 2
+          and "MALLOC_ARENA_MAX" not in pr.stdout and "eigener Bau aus 1.0" not in pr.stdout
+          and "kde.conf wird angelegt" in pr.stdout
           and "plasma-plasmashell.service: maskiert" in pr.stdout
           and "ohne --jetzt kein «systemctl start», «stop» oder «daemon-reload»" in pr.stdout
           and "Wirksam ab dem nächsten Neustart des Rechners" in pr.stdout
@@ -4424,11 +4427,27 @@ try:
     heim, sich = baum("hyprland")
     r = lauf(heim, "Hyprland")
     wants_h = os.path.join(heim, SD, "hyprland-session.target.wants/alpe.service")
-    check(r.returncode == 0 and os.path.islink(wants_h) and "eigener Bau aus 1.0" in r.stdout and "dux-shell" in r.stdout
+    check(r.returncode == 0 and os.path.islink(wants_h)
+          # zz-alpe-name.conf (install.sh, in beiden Bäumen) und alpe.conf (bootstrap.sh) – je eine Zeile
+          and r.stdout.count("Startbefehl von 1.0, entfällt – 1.1 startet aus dem Paket") == 2
+          and "eigener Bau aus 1.0" not in r.stdout
           and not os.path.lexists(os.path.join(heim, SD, "alpe.service.d"))
           and dienste_plan(heim).get("kde_conf") is None,
-          "F1.7 (Hyprland): hyprland-session.target.wants/alpe.service, eigener Bau auf ~/dux-shell nur genannt, keine "
-          "kde.conf", r.stdout)
+          "F1.7 (Hyprland): hyprland-session.target.wants/alpe.service; der Drop-in von bootstrap.sh (Start aus "
+          "~/dux-shell/quickshell) heisst «Startbefehl von 1.0, entfällt» (F1.13 c), keine kde.conf", r.stdout)
+    # F1.13 c): eine Zeile, die von der Form der Werkzeuge von 1.0 abweicht (hier ein zusätzlicher Schalter), bleibt einzeln
+    # als eigener Bau genannt, mit dem Hinweis auf «alpe entwicklung ein»; dann keine Zeile «Startbefehl von 1.0»
+    heim, sich = baum("hyprland")
+    abw = "ExecStart=/usr/bin/dms -c %s run --session --verbose" % os.path.join(heim, "dux-shell/quickshell")
+    baeume.datei(heim, SD + "/dms.service.d/alpe.conf", "[Service]\nExecStart=\n%s\n" % abw)
+    pr = lauf(heim, "Hyprland", "--check")
+    i_conf = pr.stdout.find("Drop-in ~/%s/dms.service.d/alpe.conf" % SD)
+    unter_conf = pr.stdout[i_conf:].split("\n    Drop-in ", 1)[0] if i_conf >= 0 else ""
+    check(pr.returncode == 0 and "eigener Bau aus 1.0 (nur genannt; wer weiter entwickelt: «alpe entwicklung ein»): "
+          + abw in unter_conf and "Startbefehl von 1.0" not in unter_conf
+          and pr.stdout.count("Startbefehl von 1.0, entfällt – 1.1 startet aus dem Paket") == 1,
+          "F1.13 c): eine abweichende Startzeile im Drop-in heisst «eigener Bau» mit dem Hinweis auf «alpe entwicklung "
+          "ein»; dort keine Zeile «Startbefehl von 1.0» (die bleibt nur für zz-alpe-name.conf)", pr.stdout[-1500:])
 
     # Eine vorhandene kde.conf bleibt (genannt) und auch nach dem Rückweg; eine nach dem Umzug geänderte ebenso
     heim, sich = baum("kde")
@@ -4492,7 +4511,11 @@ try:
         rc, aus = lauf_pty(heim, antwort, "--jetzt")
         aufrufe = [a for a in attrappen_seit(vorher_a) if a.startswith("systemctl")]
         check(rc == rc_soll and "Jetzt umschalten?" in aus and aufrufe == erwartet
-              and juengstes(heim)["schritte"]["dienste"]["status"] == "fertig",
+              and juengstes(heim)["schritte"]["dienste"]["status"] == "fertig"
+              # F1.13 b): «Nächste Handgriffe» erst nach der Rückfrage, einmal; nach «j» ohne Neustart
+              and aus.count("Nächste Handgriffe:") == 1 and aus.index("Jetzt umschalten?") < aus.index("Nächste Handgriffe:")
+              and ("  1. Alpe 1.1 läuft schon (umgeschaltet mit «--jetzt»)" in aus if erwartet
+                   else "  1. Den Rechner neu starten" in aus),
               "F1.7: --jetzt am (Pseudo-)Terminal, Antwort «%s» – %s" % (
                   antwort, "nichts umgeschaltet" if not erwartet else "daemon-reload, dann nur start alpe.service (kein "
                                                                        "eigenes stop dms.service)"),
@@ -5741,6 +5764,7 @@ try:
           and "wartet auf Paket" in r1[1] and p1.get("schritte", {}).get("paket", {}).get("status") == "wartet"
           and r2[0] == 4 and "[j/N]" in r2[1] and "Nicht installiert" in r2[1] and a_n == []
           and r3[0] == 0 and "Der Umzug von Alpe 1.0 auf 1.1 ist nicht abgeschlossen (Schritt 3 – Paket: wartet auf Paket)" in r3[1]
+          and r3[1].count("Der Umzug von Alpe 1.0 auf 1.1 ist nicht abgeschlossen") == 1      # T7 zu F1.12: einmal
           and aufrufe12(a12) == ["paru -S alpe-shell"] and "Umzug fertig" in r3[1] and p3.get("status") == "fertig"
           and o3[0] == 1 and baeume.unterschiede(st_sich12, baeume.stand(heim, sich)) == [],
           "F1.12: Weg von 1.0 (git pull, dann install.sh) unter KDE/Arch – ohne Terminal und mit «n» nur der Befehl, "
@@ -5762,6 +5786,7 @@ try:
     check(r[0] == 4 and aufrufe12(a12) == ["git -C %s pull --ff-only" % REPO,
                                            "sudo %s copr enable alpe-shell/alpe" % dnf, "sudo %s install alpe-shell" % dnf]
           and "== git pull in %s" % REPO in r[1] and "== sudo dnf install alpe-shell" in r[1] and "wartet auf Paket" in r[1]
+          and r[1].count("Alpe 1.0 ist eingerichtet und noch nicht auf 1.1 umgezogen") == 1      # T7 zu F1.12: einmal
           and juengstes(heim).get("schritte", {}).get("paket", {}).get("status") == "wartet"
           and baeume.unterschiede(st_sich12, baeume.stand(heim, sich)) == [],
           "F1.12: «alpe update» im Repository von 1.0 (Hyprland/Fedora, «j») – git pull über ALPE_GIT, dann install.sh, "
@@ -5815,17 +5840,18 @@ try:
     # -v» ab). Der eigene Bau von 1.0 (~/.local/bin/dms → ~/.local/lib/alpe/alpe) meldet wie der echte seine Fassung – im
     # Testbaum liegt dort sonst kein lauffähiges Programm, und bootstrap.sh bräche schon an «dms version» ab
     # («set -euo pipefail»), bevor es install.sh erreicht.
-    werkzeug = os.path.join(tmp, "werkzeug-f112")
-    os.makedirs(werkzeug)
-    with open(os.path.join(werkzeug, "qs"), "w", encoding="utf-8") as handle:
+    # Ordner der Attrappe qs (nicht «werkzeug» – so heisst das geladene tools/umzug.py; F1.13a)
+    qs_ordner = os.path.join(tmp, "werkzeug-f112")
+    os.makedirs(qs_ordner)
+    with open(os.path.join(qs_ordner, "qs"), "w", encoding="utf-8") as handle:
         handle.write('#!/bin/sh\necho "qs $*" >>"%s"\nexit 1\n' % attr12_protokoll)
-    os.chmod(os.path.join(werkzeug, "qs"), 0o755)
+    os.chmod(os.path.join(qs_ordner, "qs"), 0o755)
     heim, sich = baum("kde")
     baeume.datei(heim, ".local/lib/alpe/alpe", "#!/bin/sh\necho 'alpe v1.0 (Attrappe des eigenen Baus)'\n", 0o755)
     st_heim = baeume.stand(heim)
     a12 = stand12()
     r_boot = lauf12(heim, ["bash", os.path.join(REPO, "bootstrap.sh")], wurzel,
-                    extra={"PATH": os.pathsep.join([fallen, werkzeug, "/usr/bin", "/bin"])})
+                    extra={"PATH": os.pathsep.join([fallen, qs_ordner, "/usr/bin", "/bin"])})
     check(r_boot[0] == 1 and "bootstrap.sh richtet Alpe 1.1 nicht ein" in r_boot[1] and "== Start der Shell" not in r_boot[1]
           and "nichts geändert" in r_boot[1] and stand12() == a12
           and baeume.unterschiede(st_heim, baeume.stand(heim)) == []
@@ -5858,6 +5884,143 @@ try:
     shutil.rmtree(heim, ignore_errors=True)
     check(not os.path.exists(fallen_protokoll),
           "F1.12: keine Falle – Paketverwaltung, sudo und git nur über die Attrappen (kein Netz)",
+          open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")
+
+    # ==== F1.13a: Ausgabe und Abschluss (Auftrag 1.5 a–e; CC3 zu F1.11; T7 zu F1.12) ==================================
+    SCHRITTZEILE = re.compile(r"^Schritt (\d+) – ([^:]+): ")
+    for art, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
+        heim, sich = baum(art)
+        # e): ein zweiter Ordner mit derselben fremden ID unter ~/.config/dms/plugins
+        baeume.datei(heim, ".config/dms/plugins/wetter-zwei/plugin.json", '{"id": "wetterFremd"}\n')
+        baeume.datei(heim, ".config/dms/plugins/wetter-zwei/Haupt.qml", "import QtQuick\nimport qs.DCommon\nItem {}\n")
+        pr = lauf(heim, desktop, "--check")
+        r = lauf(heim, desktop)
+        z = r.stdout.splitlines()
+        schritte = [i for i, zeile in enumerate(z) if SCHRITTZEILE.match(zeile)]
+        ende = next((i for i, zeile in enumerate(z) if zeile.startswith("Umzug fertig")), len(z))
+        # a): nach der ersten Schrittzeile bis «Umzug fertig» ist jede andere Zeile eingerückt (Meldung eines Schritts),
+        # und die Meldungen von «Dienste» stehen zwischen seiner Schrittzeile und der nächsten
+        lose = [zeile for i, zeile in enumerate(z[:ende]) if schritte and i > schritte[0] and i not in schritte
+                and zeile and not zeile[0].isspace()]
+        i_d = next((i for i in schritte if SCHRITTZEILE.match(z[i]).group(2) == "Dienste"), None)
+        i_drop = next((i for i, zeile in enumerate(z) if zeile.strip().startswith("Drop-in ~/")), None)
+        naechste = min([i for i in schritte if i_d is not None and i > i_d] + [ende])
+        check(r.returncode == 0 and len(schritte) == len(werkzeug.SCHRITTE) and lose == []
+              and i_d is not None and i_drop is not None and i_d < i_drop < naechste,
+              "F1.13 a) (%s): die Meldungen eines Schritts stehen eingerückt unter seiner Schrittzeile (etwa «Drop-in … "
+              "entfernt» unter «Dienste»)" % art,
+              "lose Zeilen: %s\nDienste %s, Drop-in %s, nächste %s" % (lose[:5], i_d, i_drop, naechste))
+        # b): der Lauf endet mit «Nächste Handgriffe», nummeriert
+        try:
+            hg = z[z.index("Nächste Handgriffe:") + 1:]
+        except ValueError:
+            hg = []
+        fremd = "halbFremd, knopfFremd, listeFremd, wetterFremd"
+        check(len(hg) == 4 and [h[:5] for h in hg] == ["  1. ", "  2. ", "  3. ", "  4. "]
+              and hg[0].startswith("  1. Den Rechner neu starten") and "«alpe umzug --jetzt»" in hg[0]
+              and (("Tastenkürzel von Alpe 1.0 nicht" in hg[0]) == (art == "kde"))
+              and hg[1].startswith("  2. Fremde Plugins anpassen, sonst laden sie unter 1.1 nicht: %s." % fremd)
+              and "Anleitung zum Anpassen fremder Plugins" in hg[1]
+              and "«alpe umzug aufraeumen --check»" in hg[2] and "(nach dem Neustart)" in hg[2]
+              and hg[3].startswith("  4. Zurück zu Alpe 1.0: «alpe umzug --zurueck»")
+              and "Weitere Schritte folgen" not in r.stdout,
+              "F1.13 b) (%s): «Nächste Handgriffe» am Ende – 1. Neustart oder --jetzt%s, 2. fremde Plugins mit der "
+              "Anleitung, 3. wann «aufraeumen» dran ist, 4. der Rückweg" % (
+                  art, " (mit dem Satz zu den Tasten von 1.0)" if art == "kde" else " (ohne Satz zu Tasten)"),
+              "\n".join(z[-8:]))
+        # e): jede Plugin-ID höchstens einmal je Liste, zwei Ordner derselben ID in einer Zeile
+        liegen = [zeile for zeile in pr.stdout.splitlines() if "bleiben liegen (IDs im Protokoll" in zeile]
+        check(len(liegen) == 1 and liegen[0].endswith("alpeMeteoSwiss, alpeRadar, alpeSport (Ordner alpeSport, sport-kopie), "
+                                                       "claudeCodeUsage")
+              and pr.stdout.count("Plugin wetterFremd (") == 1 and r.stdout.count("Plugin wetterFremd (") == 1
+              and "wetterFremd (~/.config/dms/plugins/wetter-zwei, ~/.config/dms/plugins/wetterFremd, eingeschaltet)"
+              in pr.stdout,
+              "F1.13 e) (%s): Plugin-Listen nennen jede ID einmal; zwei Ordner mit derselben ID stehen in derselben "
+              "Zeile" % art, "\n".join(liegen) + "\n" + "\n".join(x for x in pr.stdout.splitlines() if "wetter" in x))
+        if art == "kde":
+            i_ls = next((i for i, zeile in enumerate(z) if zeile.startswith("    Ausgabe von «lockscreen.sh install»")), None)
+            check(i_ls is not None and i_ls + 1 < len(z) and z[i_ls + 1].startswith("        "),
+                  "F1.13 e): die Ausgabe von lockscreen.sh steht eingerückt unter einer eigenen Zeile",
+                  "\n".join(z[max(0, (i_ls or 0) - 2):(i_ls or 0) + 6]))
+        shutil.rmtree(heim, ignore_errors=True)
+
+    # a): ein erzwungener Abbruch mitten in einem Schritt gibt dessen Zeile und die gesammelten Meldungen noch aus
+    heim, sich = baum("kde")
+    gefunden = None
+    ABGEBROCHEN = re.compile(r"^Schritt \d+ – [^:]+: abgebrochen$")
+    for stelle in range(1, 40):
+        ab = lauf(heim, "KDE", extra={"ALPE_UMZUG_ABBRUCH": str(stelle)})
+        zeilen = ab.stdout.splitlines()
+        i_ab = next((i for i, zeile in enumerate(zeilen) if zeile.startswith("ABBRUCH (erzwungen)")), None)
+        i_kopf = next((i for i, zeile in enumerate(zeilen) if ABGEBROCHEN.match(zeile)), None)
+        if ab.returncode == 99 and i_ab is not None and i_kopf is not None:
+            gefunden = (stelle, zeilen, i_kopf, i_ab)
+            break
+    check(gefunden is not None and gefunden[2] < gefunden[3] and gefunden[3] == len(gefunden[1]) - 1,
+          "F1.13 a): ein erzwungener Abbruch mitten in einem Schritt gibt die Schrittzeile («… abgebrochen») und die bis "
+          "dahin gesammelten Meldungen aus, zuletzt die Zeile ABBRUCH",
+          "\n".join(gefunden[1][-8:]) if gefunden else "kein Abbruch in einem Schritt gefunden")
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # d): Hinweis auf eine fehlende Farbdatei nur, wenn die Einbindung sie nennt – kitty.conf nennt nur dank-theme.conf,
+    # beide Farbdateien fehlen: nur alpe-theme.conf wird genannt, alpe-tabs.conf nicht
+    heim, sich = baum("hyprland")
+    baeume.datei(heim, ".config/kitty/kitty.conf", "include dank-theme.conf\n")
+    for n in ("dank-theme.conf", "dank-tabs.conf"):
+        os.remove(os.path.join(heim, ".config/kitty", n))
+    pr = lauf(heim, "Hyprland", "--check")
+    check(pr.returncode == 0 and "~/.config/kitty/alpe-theme.conf fehlt, ~/.config/kitty/dank-theme.conf auch" in pr.stdout
+          and "alpe-tabs.conf fehlt" not in pr.stdout
+          and "~/.config/gtk-4.0/alpe-colors.css fehlt, ~/.config/gtk-4.0/dank-colors.css auch" in pr.stdout,
+          "F1.13 d): Hinweis auf eine fehlende Farbdatei nur, wenn eine Einbindung sie nennt (kitty: dank-theme.conf ja, "
+          "dank-tabs.conf nein; GTK 4 weiter genannt)", "\n".join(x for x in pr.stdout.splitlines() if "fehlt" in x))
+    shutil.rmtree(heim, ignore_errors=True)
+
+    # CC3 zu F1.11: die Liste nach 7.7 – je Gruppe eine Prüfung
+    def block(liste, kopf):
+        """Die Zeilen unter der Überschrift KOPF bis zur nächsten Überschrift (Zeile ohne Einrückung)."""
+        try:
+            i = liste.index(kopf)
+        except ValueError:
+            return None
+        rest = liste[i + 1:]
+        return rest[:next((j for j, x in enumerate(rest) if not x.startswith(" ")), len(rest))]
+    UMGESCHRIEBEN = "Zurückgeschrieben, was der Umzug umgeschrieben hat (laut Protokoll):"
+    NEUSTART = "Wirkt erst nach dem nächsten Neustart des Rechners:"
+    NICHT = "Nicht zurückgesetzt:"
+    bk, bh = block(liste_kde, UMGESCHRIEBEN), block(liste_hypr, UMGESCHRIEBEN)
+    gemeinsam = ("Einbindungen von GTK, Terminals", "mimeapps.list", "Autostart:", "Verknüpfungen der Dienste:",
+                 "zur Seite gelegte Plugin-Kopien:")
+    check(bk is not None and bh is not None
+          and all(any(g in x for x in bk) and any(g in x for x in bh) for g in gemeinsam)
+          and any("net.local." in x for x in bk) and not any("net.local." in x for x in bh)
+          and any("Hyprland-Zeilen" in x for x in bh) and not any("Hyprland-Zeilen" in x for x in bk),
+          "CC3: Block «Zurückgeschrieben, was der Umzug umgeschrieben hat» – Hyprland-Zeilen (nur Hyprland), Kürzel "
+          "net.local.* (nur KDE), Einbindungen, mimeapps.list, Autostart, Verknüpfungen der Dienste, Plugin-Kopien",
+          str(bk) + "\n" + str(bh))
+    nk, nh = block(liste_kde, NEUSTART), block(liste_hypr, NEUSTART)
+    check(nk is not None and nh is not None and any(x.startswith("  Dienste:") for x in nk)
+          and any(x.startswith("  Dienste:") for x in nh) and any(x.startswith("  Kürzel:") for x in nk)
+          and not any(x.startswith("  Kürzel:") for x in nh)
+          and liste_kde.index(NEUSTART) < liste_kde.index(NICHT) and liste_hypr.index(NEUSTART) < liste_hypr.index(NICHT),
+          "CC3: Kürzel (nur KDE) und Dienste im eigenen Block «Wirkt erst nach dem nächsten Neustart», vor «Nicht "
+          "zurückgesetzt»", str(nk) + "\n" + str(nh))
+    zk, zh = block(liste_kde, NICHT), block(liste_hypr, NICHT)
+    check(zk is not None and zh is not None
+          and all(any("kde.conf" in x and "Verweis auf alpe.service" in x for x in b) for b in (zk, zh))
+          and not any(x.startswith("  Kürzel:") or "schaltet keine Unit um" in x for x in zk + zh),
+          "CC3: unter «Nicht zurückgesetzt» eine seit dem Umzug geänderte kde.conf und ein schon vorher vorhandener "
+          "Verweis auf alpe.service (7.7 «Dienste»); Kürzel und Dienste nicht mehr dort", str(zk))
+
+    # T7 zu F1.12: nach einem Rückweg nennt «--offen» den zurückgenommenen Umzug, nicht «noch nicht umgezogen»
+    heim, sich = baum("kde")
+    hin, zr = lauf(heim, "KDE"), lauf(heim, "KDE", "--zurueck")
+    o_z = lauf12(heim, UMZUG12 + ["--offen"], wurzel)
+    check(hin.returncode == 0 and zr.returncode == 0
+          and o_z == (0, "Alpe 1.0 ist eingerichtet; der letzte Umzug auf 1.1 ist zurückgenommen\n"),
+          "F1.13 (T7 zu F1.12): nach einem Rückweg nennt «alpe umzug --offen» den zurückgenommenen Umzug", str(o_z))
+    shutil.rmtree(heim, ignore_errors=True)
+    check(not os.path.exists(fallen_protokoll), "F1.13a: keine Falle",
           open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
