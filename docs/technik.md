@@ -20,8 +20,8 @@ unverändert an den Hintergrunddienst (`alpe ipc call …`, `alpe run` …).
 ## Umzug von 1.0 auf 1.1
 
 `alpe umzug` (`tools/umzug.py`) zieht eine Einrichtung von Alpe 1.0 auf 1.1 um, in zehn Schritten: Prüfen, Sichern
-(Archiv und Protokoll unter `~/.config/alpe/umzug-1.1/`), Paket, Dateien, Sperrbildschirm und Standbild, Kürzel, Hyprland,
-Dienste, Einbindungen, Aufräumen. Jeder Schritt steht im Protokoll und setzt nach einem Abbruch fort; Sicherungen werden
+(Archiv und Protokoll unter `~/.config/alpe/umzug-1.1/`), Paket, Dateien, Sperrbildschirm und Standbild, Kürzel,
+Hyprland, Dienste, Einbindungen, Aufräumen. Jeder Schritt steht im Protokoll und setzt nach einem Abbruch fort; Sicherungen werden
 nie verändert. `alpe umzug --check` zeigt alles vorher, ohne etwas zu ändern. Der Lauf endet mit «Nächste Handgriffe»:
 Rechner neu starten (oder sofort an einem Terminal `alpe umzug --jetzt`), fremde Plugins nach
 [plugins-anpassen.md](plugins-anpassen.md) anpassen, nach dem Neustart `alpe umzug aufraeumen --check` und `alpe umzug
@@ -31,20 +31,21 @@ zurück mit `alpe umzug --zurueck` (am Ende steht, was zurückgesetzt wird und w
 Den vollen Umzug lösen nur `alpe umzug` von Hand und der Weg aus, auf dem 1.0 aktualisierte: `alpe update` von 1.0
 holt mit `git pull` den neuen Stand und ruft `install.sh` auf; das gibt an `alpe update --ohne-pull` ab, das nach
 Rückfrage das Paket installiert und dann umzieht. `alpe start` ruft als Sicherheitsnetz nur `alpe umzug --nur-dateien`
-(Einstellungen von 1.0 übernehmen, wenn `~/.config/alpe/settings.json` fehlt; den Rest holt `alpe umzug` nach). `alpe einrichten`, `alpe kde ein` und `alpe doctor` nennen einen
-anstehenden Umzug nur. `alpe entfernen --alles` nennt die älteste `hyprland.lua` vor Alpe aus dem Protokoll des Umzugs
+(Einstellungen von 1.0 übernehmen, wenn `~/.config/alpe/settings.json` fehlt; den Rest holt `alpe umzug` nach).
+`alpe einrichten`, `alpe kde ein` und `alpe doctor` nennen einen anstehenden Umzug nur. `alpe entfernen --alles` nennt die älteste `hyprland.lua` vor Alpe aus dem Protokoll des Umzugs
 und spielt sie nicht zurück.
 
 Hinweise zu 1.1 für umgezogene Rechner:
 
 - **Anmeldeklang:** Den Klang `desktop-login` liefert Alpe nicht mehr mit, und `sound-theme-freedesktop` hat ihn nicht.
-  Die Shell spielt ihn nur, wenn «Systemklangthema verwenden» eingeschaltet und ein Systemthema gewählt ist, das ihn hat;
-  sonst bleibt es bei der Anmeldung still. Die übrigen Klänge kommen aus `sound-theme-freedesktop` (Lautstärke,
-  Mitteilungen) bzw. aus den mitgelieferten Klängen von Harmony 2 (etwa Netzteil an/ab).
+  Die Shell spielt ihn nur, wenn unter Einstellungen → Klänge als «Sound-Theme» ein Systemthema (nicht «Integriert»)
+  gewählt ist, das ihn hat, und dort der Schalter «Login» eingeschaltet ist (Vorgabe aus; er erscheint nur bei einem
+  solchen Thema); sonst bleibt es bei der Anmeldung still. Die übrigen Klänge kommen aus `sound-theme-freedesktop`
+  (Lautstärke, Mitteilungen) bzw. aus den mitgelieferten Klängen von Harmony 2 (etwa Netzteil an/ab).
 - **Standbild der Sperre:** Liegt im Ordner des eingespielten Designs (`$XDG_DATA_HOME/alpe/design/`, Vorgabe
-  `~/.local/share/alpe/design/`) dasselbe Video wie im Paket, kopiert der Umzug das mitgelieferte Standbild daneben, falls
-  es fehlt. Für ein eigenes Video gibt es kein mitgeliefertes Standbild – die Shell erzeugt es mit `ffmpeg`, ohne `ffmpeg`
-  bleibt die Sperre ohne Standbild. Der Umzug ruft `alpe design apply` nicht auf.
+  `~/.local/share/alpe/design/`) dasselbe Video wie im Paket, kopiert der Umzug das mitgelieferte Standbild daneben,
+  falls es fehlt. Für ein eigenes Video gibt es kein mitgeliefertes Standbild – die Shell erzeugt es mit `ffmpeg`, ohne
+  `ffmpeg` bleibt die Sperre ohne Standbild. Der Umzug ruft `alpe design apply` nicht auf.
 - **`maclock.sh undo`** nimmt nur zurück, was `maclock.sh` von 1.1 umgestellt hat – nicht ein `apply` von 1.0 und nicht
   die vom Umzug umgeschriebenen Dateien (`*.vor-alpe-1.1`); zurück zu 1.0 geht es mit `alpe umzug --zurueck`.
 
