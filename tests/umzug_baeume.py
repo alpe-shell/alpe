@@ -1,6 +1,7 @@
 """Alpe: Testbäume wie nach Alpe 1.0 für den Umzug (F1.0; Plan 7.5, 7.9, 7.10, 0.8 Nr. 152 (1)).
 
-Hilfsmodul für tests/test_umzug.py (kein eigener Test, darum ohne «test_» im Namen). Es baut in einem Temp-HOME je
+Hilfsmodul für die Tests des Umzugs, tests/test_umzug_*.py mit dem Gerüst tests/umzug_gemeinsam.py (kein eigener Test,
+darum ohne «test_» im Namen). Es baut in einem Temp-HOME je
 einen Baum wie nach 1.0 auf – KDE (PC) und Hyprland mit Lua (Mac) – nach der Bestandsliste in Plan 7.9, aus frei
 erfundenen Werten: Namen, Pfade, Orts-IDs und Rechnernamen sind ausgedacht, Adressen stammen nur aus RFC 7042
 (00:00:5E:00:53:xx) und RFC 5737 (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24). Nichts kommt vom echten System;
@@ -8,8 +9,8 @@ Pfade ins Home entstehen erst zur Laufzeit aus dem Temp-HOME.
 
 Dazu:
 - heim_pruefen(): bricht den ganzen Test ab (Rückgabewert 2), wenn ein HOME nicht unter einem Temp-Ordner liegt oder
-  das echte Home des Benutzers ist bzw. darin liegt (Auftrag vom 04.12.2026). tests/test_umzug.py prüft so als Erstes
-  sein eigenes HOME; neues_heim(), umgebung() und baue_*() prüfen zusätzlich jedes HOME, das sie anlegen oder weitergeben.
+  das echte Home des Benutzers ist bzw. darin liegt (Auftrag vom 04.12.2026). Jeder Teil tests/test_umzug_*.py prüft
+  als Erstes sein eigenes HOME (mit eigener Kopie des Wächters); neues_heim(), umgebung() und baue_*() prüfen zusätzlich jedes HOME, das sie anlegen oder weitergeben.
 - attrappen_anlegen(): Attrappen fremder Programme für die ALPE_*-Variablen (Muster tests/data/kwinstub): jeder Aufruf
   steht im Protokoll; Ausgabe und Rückgabewert über ATTRAPPE_<NAME>_AUSGABE und ATTRAPPE_<NAME>_RC.
 - SCHUTZ_NAMEN: die Namen der Schutzliste aus Plan 7.10, wie der Plan sie nennt – die Erwartung der Tests; die

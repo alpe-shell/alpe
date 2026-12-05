@@ -25,24 +25,57 @@ if command -v node >/dev/null; then run node --test tests/test_einstellungen.mjs
 step "Oberfläche: alle Node-Tests (bekannte Fehlschläge: tests/data/node-bekannte-fehlschlaege.txt)"
 if command -v node >/dev/null; then run python3 tools/node-tests.py; else echo "node fehlt – übersprungen"; fi
 
+# == Umzug: Teile starten ==
+# F1 (Auftrag vom 04.12.2026): Der Test des Umzugs bricht ab, wenn HOME nicht unter einem Temp-Ordner liegt. Seit dem
+# Nachtlauf vom 07.12.2026 (Teil 1) ist er in Teile nach Schritten aufgeteilt (tests/test_umzug_*.py, gemeinsames Gerüst in
+# tests/umzug_gemeinsam.py), die hier im Hintergrund nebeneinander starten, während die übrigen Tests laufen. Jeder Teil
+# hat einen eigenen Temp-Ordner: TMPDIR darin (Wurzel seiner Temp-HOMEs), HOME darunter, alle XDG-Ordner im HOME, ohne
+# Session-Bus und Display. Die Ausgabe kommt je Teil in eine Datei neben TMPDIR und erscheint unten in fester Reihenfolge.
+umzug_teile=()
+umzug_pids=()
+umzug_ordner=()
+umzug_stoppen() {
+    local p
+    for p in "${umzug_pids[@]}"; do kill "$p" 2>/dev/null; done
+    for p in "${umzug_ordner[@]}"; do rm -rf "$p"; done
+    exit 130
+}
+trap umzug_stoppen INT TERM
+for t in tests/test_umzug_*.py; do
+    [ -e "$t" ] || continue
+    o="$(mktemp -d)"
+    h="$o/tmp/heim"
+    mkdir -p "$h/.config" "$h/.local/share" "$h/.local/state" "$h/.cache" "$h/run"
+    chmod 700 "$h/run"
+    env -u DBUS_SESSION_BUS_ADDRESS -u WAYLAND_DISPLAY -u DISPLAY TMPDIR="$o/tmp" \
+        HOME="$h" XDG_CONFIG_HOME="$h/.config" XDG_DATA_HOME="$h/.local/share" XDG_STATE_HOME="$h/.local/state" \
+        XDG_CACHE_HOME="$h/.cache" XDG_RUNTIME_DIR="$h/run" python3 "$t" >"$o/ausgabe.txt" 2>&1 </dev/null &
+    umzug_pids+=("$!")
+    umzug_teile+=("$t")
+    umzug_ordner+=("$o")
+done
+# == Ende Umzug: Teile starten ==
+
 for t in tests/test_*.py; do
+    case "$t" in tests/test_umzug_*.py) continue ;; esac   # laufen nebenher (oben), Ausgabe unten
     step "$t"
-    if [ "$t" = tests/test_umzug.py ]; then
-        # F1 (Auftrag vom 04.12.2026): Der Test des Umzugs bricht ab, wenn HOME nicht unter einem Temp-Ordner liegt –
-        # darum eigenes HOME und alle XDG-Ordner in einem Temp-Ordner, ohne Session-Bus und Display (wie unten beim Dienst)
-        umzug_heim="$(mktemp -d)"
-        mkdir -p "$umzug_heim/.config" "$umzug_heim/.local/share" "$umzug_heim/.local/state" "$umzug_heim/.cache" \
-            "$umzug_heim/run"
-        chmod 700 "$umzug_heim/run"
-        run env -u DBUS_SESSION_BUS_ADDRESS -u WAYLAND_DISPLAY -u DISPLAY \
-            HOME="$umzug_heim" XDG_CONFIG_HOME="$umzug_heim/.config" XDG_DATA_HOME="$umzug_heim/.local/share" \
-            XDG_STATE_HOME="$umzug_heim/.local/state" XDG_CACHE_HOME="$umzug_heim/.cache" \
-            XDG_RUNTIME_DIR="$umzug_heim/run" python3 "$t"
-        rm -rf "$umzug_heim"
-        continue
-    fi
     run python3 "$t"
 done
+
+# == Umzug: Teile einsammeln ==
+for i in "${!umzug_teile[@]}"; do
+    step "${umzug_teile[$i]} (nebenher, eigenes Temp-HOME und TMPDIR)"
+    wait "${umzug_pids[$i]}"
+    rc=$?
+    cat "${umzug_ordner[$i]}/ausgabe.txt"
+    if [ "$rc" != 0 ]; then
+        fails=$((fails + 1))
+        printf '\033[31m✗ fehlgeschlagen:\033[0m python3 %s (Rückgabewert %s)\n' "${umzug_teile[$i]}" "$rc"
+    fi
+    rm -rf "${umzug_ordner[$i]}"
+done
+trap - INT TERM
+# == Ende Umzug: Teile einsammeln ==
 
 step "Namensprüfung (streng seit D7.8: jeder Fund ausserhalb der Ausnahmeliste ist ein Fehler; Plan 2.3.3)"
 run bash tools/namen-pruefen.sh --streng

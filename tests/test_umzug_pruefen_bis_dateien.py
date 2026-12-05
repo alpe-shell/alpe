@@ -1,0 +1,1522 @@
+#!/usr/bin/env python3
+"""Alpe: Umzug 1.0 → 1.1 (F1; Plan 7, 7.9, 7.10, 0.8 Nr. 152) – Testgerüst (F1.0), Schritte 1 bis 4: Prüfen, Sichern,
+Paket, Dateien und Plugins (F1.1 bis F1.3b, Auflagen 0.2 vom 05.12.2026). Teil von tests/test_umzug_*.py (vorher eine
+Datei tests/test_umzug.py; Gerüst und gemeinsame Helfer in tests/umzug_gemeinsam.py).
+
+    bash tools/test.sh                      (gibt dem Test ein eigenes Temp-HOME und eine eigene Temp-Wurzel)
+    env HOME="$(mktemp -d)" python3 tests/test_umzug_pruefen_bis_dateien.py
+
+Nie gegen das laufende System. Als Erstes, bevor irgendetwas angelegt wird, prüft der Test sein eigenes HOME: Liegt es
+nicht unter einem Temp-Ordner oder ist es das echte Home (bzw. liegt darin), bricht er mit Rückgabewert 2 ab (Auftrag
+vom 04.12.2026); tools/test.sh gibt ihm darum ein eigenes Temp-HOME. Jeder Baum entsteht zudem in einem eigenen
+Temp-HOME (tests/umzug_baeume.py, erfundene Werte), das beim Anlegen und Weitergeben erneut geprüft wird. Fremde
+Programme nur als Attrappen über ALPE_*-Variablen; vorne im PATH liegen Fallen unter den echten Namen (systemctl,
+busctl, kwriteconfig6, pacman, dnf, sudo …): Erreicht ein Aufruf eine Falle, ist der Test rot.
+
+F1.0 (Testgerüst): Beide Bäume entstehen ohne ein einziges fremdes Programm; sie enthalten, was Plan 7.9 und der
+Auftrag (2.3) verlangen; für jeden Namen der Schutzliste (Plan 7.10) liegt in jedem Baum mindestens eine Sicherung; der
+Vergleich der Stände erkennt jede Änderung an einer Sicherung (Inhalt, Änderungszeit, Inode, Rechte, weg, neu); die
+Attrappen halten jeden Aufruf fest. Probelauf, Abbruch und Rückweg (Auftrag 2.2) gibt es erst mit dem ersten Schritt.
+"""
+import os
+import pwd
+import shutil
+import sys
+import tempfile
+
+
+def _heim_ist_temp_oder_abbruch():
+    """Als Erstes (vor jedem Anlegen und jedem Import aus dem Repository): HOME des Testprozesses unter dem
+    Temp-Ordner, weder das echte Home noch darin – sonst Rückgabewert 2."""
+    temp = os.path.realpath(tempfile.gettempdir())
+    heim = os.path.realpath(os.environ.get("HOME", "") or "/")
+    try:
+        echt = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
+    except KeyError:
+        echt = ""
+    if (not heim.startswith(temp + os.sep)
+            or (echt and (heim == echt or heim.startswith(echt + os.sep) or echt.startswith(heim + os.sep)))):
+        print("ABBRUCH: HOME=%r liegt nicht unter einem Temp-Ordner (%s) – der Test des Umzugs läuft nur mit eigenem "
+              "Temp-HOME (bash tools/test.sh gibt ihm eines)" % (os.environ.get("HOME", ""), temp))
+        sys.exit(2)
+
+
+_heim_ist_temp_oder_abbruch()
+# Selbstprobe (in umzug_gemeinsam.aufbau): Der Test startet sich mit einem fremden HOME und erwartet den Abbruch oben.
+# Lässt der Wächter trotzdem durch, endet die Probe hier – nie ein zweiter Durchlauf, nie eine Kette von Selbstaufrufen.
+if os.environ.get("ALPE_UMZUG_SELBSTPROBE"):
+    print("WÄCHTER LIESS DURCH: HOME=%r" % os.environ.get("HOME", ""))
+    sys.exit(3)
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import umzug_gemeinsam as g  # noqa: E402
+
+baeume_sicherungen = {}
+try:
+    g.aufbau(__file__)
+    from umzug_gemeinsam import *  # noqa: E402, F401, F403 – Gerüst und Helfer, nach aufbau()
+
+    baeume_sicherungen = {}
+    for art, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
+        heim = baeume.neues_heim("alpe-test-umzug-%s-" % art)
+        env = baeume.umgebung(heim, desktop, pfad_vorne=[fallen])
+        aufbau = subprocess.run([sys.executable, "-I", "-c",
+                                 "import json, sys; sys.path.insert(0, %r); import umzug_baeume as b; "
+                                 "print(json.dumps(b.baue_%s(%r)))" % (HIER, art, heim)],
+                                capture_output=True, text=True, timeout=60, env=env)
+        check(aufbau.returncode == 0, "%s: Baum entsteht im Temp-HOME" % art, aufbau.stderr)
+        check(not os.path.exists(fallen_protokoll), "%s: Aufbau ohne ein fremdes Programm (keine Falle)" % art,
+              open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")
+        baeume_sicherungen[art] = (heim, json.loads(aufbau.stdout or "[]"))
+
+    kde, kde_sich = baeume_sicherungen["kde"]
+    hyp, hyp_sich = baeume_sicherungen["hyprland"]
+
+    def lies(heim, rel):
+        with open(os.path.join(heim, rel), encoding="utf-8") as handle:
+            return handle.read()
+
+    # --- Inhalt nach Plan 7.9 und Auftrag 2.3 --------------------------------------------------------------------
+    for art, heim in (("kde", kde), ("hyprland", hyp)):
+        check(os.path.isfile(os.path.join(heim, ".config/dms/settings.json"))
+              and not os.path.exists(os.path.join(heim, ".config/alpe/settings.json"))
+              and all(os.path.exists(os.path.join(heim, ".config/alpe", n)) for n in ("aus", "hyprlock.conf", "plugins")),
+              "%s: ~/.config/dms/settings.json da, ~/.config/alpe mit aus, plugins/, hyprlock.conf, ohne settings.json "
+              "(0.8 Nr. 100)" % art)
+        check(os.path.isdir(os.path.join(heim, "dux-shell")) and os.path.isdir(os.path.join(heim, "alpe")),
+              "%s: ~/dux-shell und ~/alpe (Repository von 1.0) da" % art)
+        check(os.path.islink(os.path.join(heim, ".local/bin/alpe"))
+              and os.readlink(os.path.join(heim, ".local/bin/alpe")) == os.path.join(heim, "alpe/tools/alpe"),
+              "%s: ~/.local/bin/alpe ist ein Verweis ins Repository von 1.0" % art)
+        check(os.path.islink(os.path.join(heim, ".local/state/DankMaterialShell")),
+              "%s: Verweis DankMaterialShell → dms unter ~/.local/state" % art)
+        for pid in ("alpeMeteoSwiss", "alpeRadar", "alpeSport", "claudeCodeUsage", "wetterFremd", ".repos"):
+            check(os.path.isdir(os.path.join(heim, ".config/dms/plugins", pid)),
+                  "%s: ~/.config/dms/plugins/%s" % (art, pid))
+    wants_kde = ".config/systemd/user/graphical-session.target.wants/dms.service"
+    wants_hyp = ".config/systemd/user/hyprland-session.target.wants/dms.service"
+    check(os.path.islink(os.path.join(kde, wants_kde)) and not os.path.lexists(os.path.join(kde, wants_hyp)),
+          "kde: dms.service gewollt von graphical-session.target")
+    check(os.path.islink(os.path.join(hyp, wants_hyp)) and not os.path.lexists(os.path.join(hyp, wants_kde)),
+          "hyprland: dms.service gewollt von hyprland-session.target")
+    thema = lies(kde, ".config/systemd/user/dms.service.d/thema.conf")
+    check(thema.count("Environment=") == 2 and "QT_QPA_PLATFORMTHEME=kde" in thema and "_QT6=" in thema,
+          "kde: fremder Drop-in an der Unit von 1.0 mit zwei Variablen (QT_QPA_PLATFORMTHEME und eine mit _QT6)")
+    name_conf = lies(kde, ".config/systemd/user/dms.service.d/zz-alpe-name.conf")
+    check("Description=Alpe (Shell)" in name_conf and "MALLOC_ARENA_MAX=2 ALPE_SHELL_ARENA=1" in name_conf
+          and " -c " + os.path.join(kde, "dux-shell/quickshell") + " run"
+          in lies(kde, ".config/systemd/user/dms.service.d/zz-alpe-backend.conf"),
+          "kde: Drop-ins von install.sh und backend.sh mit dem Inhalt von 1.0 (Name, Arenen; eigener Bau mit -c)")
+    regeln = lies(kde, ".config/kwinrulesrc")
+    check("Order=" in regeln and "decorationpolicy=none" in regeln and "rules=" not in regeln
+          and "noborder" not in regeln, "kde: kwinrulesrc im Format von KWin 6.8 (Order, decorationpolicy)")
+    sperr = os.path.join(kde, ".local/share/plasma/shells/org.alpe.desktop")
+    check(os.path.isdir(sperr) and not os.path.exists(os.path.join(sperr, "alpe-sperrpaket")),
+          "kde: Nutzerkopie des Sperrpakets ohne Marke alpe-sperrpaket")
+    kuerzel = lies(kde, ".config/kglobalshortcutsrc")
+    check("\ndms-" in kuerzel and "\nalpe-" in kuerzel and "Meta+Space" in kuerzel,
+          "kde: Kürzel von 1.0 (dms-*) neben schon vorhandenen von 1.1 (alpe-*)")
+    check(os.path.islink(os.path.join(kde, ".config/systemd/user/plasma-plasmashell.service")),
+          "kde: plasma-plasmashell.service maskiert (Verweis)")
+    check("dms ipc call lock lock" in lies(hyp, ".config/hypr/dms/binds.lua"),
+          "hyprland: binds.lua mit dem Sperrbefehl von 1.0 (dms ipc call lock lock)")
+    dms_backups = os.path.join(hyp, ".config/hypr/.dms-backups")
+    zeiten = sorted(os.listdir(dms_backups))
+    check(zeiten and all(len(z) == 19 and z[4] == "-" and z[10] == "_" for z in zeiten)
+          and os.path.isfile(os.path.join(dms_backups, zeiten[0], "hyprland.lua"))
+          and "vor Alpe" in lies(hyp, ".config/hypr/.dms-backups/%s/hyprland.lua" % zeiten[0])
+          and any(os.path.isfile(os.path.join(dms_backups, z, "dms/binds.lua")) for z in zeiten),
+          "hyprland: .dms-backups im Aufbau von 1.0 (<Zeit>/hyprland.lua, <Zeit>/dms/binds.lua), die älteste "
+          "hyprland.lua ist die von vor Alpe")
+    check(os.path.isfile(os.path.join(hyp, ".config/hypr/alpe.conf"))
+          and os.path.isfile(os.path.join(hyp, ".config/hypr/hyprland.conf.vor-alpe")),
+          "hyprland: hypr/alpe.conf und hyprland.conf.vor-alpe (bootstrap.sh ohne systemd-Start)")
+    for art, heim in (("kde", kde), ("hyprland", hyp)):
+        check(os.path.isfile(os.path.join(heim, ".config/systemd/user/app-beispielnotiz@autostart.service.d/alpe-autostart.conf"))
+              and "{{dank16." in lies(heim, ".config/matugen/templates/eigene.conf")
+              and all(os.path.isdir(os.path.join(heim, d)) for d in (".local/state/dms/pam", ".local/state/dms/wellbeing",
+                                                                       ".cache/dms/lyrics")),
+              "%s: Autostart-Drop-in (After=dms.service), matugen-Vorlage mit dank16, pam/, wellbeing/, lyrics/" % art)
+    # Nr. 153 (3): die Kennungen, die dms-bridge.js von 1.0 wirklich anmeldet; kein dms-cmd-* (KWin-Skripte) und kein
+    # dms-lock; dazu der eigene Fall «unbekannte Aktion»
+    kennungen_10 = ("dms-launcher", "dms-clipboard", "dms-processlist", "dms-settings", "dms-notifications",
+                    "dms-control-center", "dms-dash", "dms-powermenu", "dms-notepad", "alpe-grip-begin", "alpe-grip-end")
+    check(all("\n%s=" % k in kuerzel for k in kennungen_10) and "dms-cmd-" not in kuerzel and "dms-lock" not in kuerzel
+          and "\ndms-unbekannt=" in kuerzel and "[net.local.dms-screenshot.desktop]" in kuerzel,
+          "kde: Kürzel mit den Kennungen von 1.0 (dms-bridge.js), Fall «unbekannte Aktion», Befehlskürzel net.local.* mit "
+          "dms-Befehl; kein dms-cmd-*, kein dms-lock (Nr. 153 (3))")
+    check(os.path.isfile(os.path.join(hyp, ".config/hypr/hyprlock.conf.vor-alpe")),
+          "hyprland: hyprlock.conf.vor-alpe")
+    check('require("dms.binds")' in lies(hyp, ".config/hypr/hyprland.lua"),
+          "hyprland: hyprland.lua bindet hypr/dms/*.lua mit require ein (Lua)")
+    check("ExecStart=" in lies(hyp, ".config/systemd/user/dms.service.d/alpe.conf")
+          and os.path.join(hyp, "dux-shell/quickshell") in lies(hyp, ".config/systemd/user/dms.service.d/alpe.conf"),
+          "hyprland: Start aus ~/dux-shell/quickshell über den Drop-in von bootstrap.sh")
+
+    # Baum für den ersten Umzug: ohne ~/.config/alpe/umzug-1.1
+    erst = baeume.neues_heim("alpe-test-umzug-erst-")
+    try:
+        erst_sich = baeume.baue_kde(erst, mit_umzug_ordner=False)
+        check(not os.path.lexists(os.path.join(erst, ".config/alpe/umzug-1.1"))
+              and not any(s.startswith(".config/alpe/umzug-1.1") for s in erst_sich)
+              and os.path.isdir(os.path.join(erst, ".config/alpe/plugins.beiseite")),
+              "kde ohne umzug-1.1 (erster Umzug): Ordner fehlt, die übrigen Sicherungen bleiben")
+    finally:
+        shutil.rmtree(erst, ignore_errors=True)
+
+    # Stand des ganzen Baums (für den Probelauf ab F1.1): zweimal gelesen gleich, erfasst Dateien, Ordner, Verweise
+    ganz = baeume.stand(kde)
+    check(baeume.unterschiede(ganz, baeume.stand(kde)) == [] and len(ganz) > 100
+          and ganz[".local/bin/alpe"][0] == "verweis" and ganz[".config/dms"][0] == "ordner"
+          and ganz[".config/dms/settings.json"][0] == "datei",
+          "Stand des ganzen Baums: zweimal gleich, %d Einträge (Dateien, Ordner, Verweise)" % len(ganz))
+
+    # --- Sicherungen: jeder Name der Schutzliste kommt vor --------------------------------------------------------
+    for art, heim, liste in (("kde", kde, kde_sich), ("hyprland", hyp, hyp_sich)):
+        check(liste and all(os.path.lexists(os.path.join(heim, rel)) for rel in liste),
+              "%s: alle %d genannten Sicherungen liegen im Baum" % (art, len(liste)))
+        fehlend = [n for n in baeume.SCHUTZ_NAMEN if not any(passt(rel, n) for rel in liste)]
+        check(not fehlend, "%s: für jeden der %d Namen der Schutzliste mindestens eine Sicherung"
+              % (art, len(baeume.SCHUTZ_NAMEN)), fehlend)
+        fremd = [rel for rel in liste if not any(passt(rel, n) for n in baeume.SCHUTZ_NAMEN)]
+        check(not fremd, "%s: jede Sicherung trägt einen Namen der Schutzliste" % art, fremd)
+
+    # --- Vergleich der Stände erkennt jede Änderung an einer Sicherung -------------------------------------------
+    vorher = baeume.stand(kde, kde_sich)
+    check(baeume.unterschiede(vorher, baeume.stand(kde, kde_sich)) == [],
+          "Vergleich: unveränderter Baum → keine Unterschiede")
+    check(all(eintrag[3] == baeume.ALT_NS for rel, eintrag in vorher.items() if eintrag[0] != "fehlt"),
+          "Vergleich: alle Sicherungen tragen die feste alte Änderungszeit (eine spätere Änderung fällt auf)")
+
+    def probe_aenderung(name, tun, erwartet, rel):
+        """Nach TUN muss der Vergleich genau bei REL die Meldung ERWARTET zeigen (der Ordner darüber ändert dabei
+        womöglich seine Änderungszeit mit – auch das ist eine Änderung an einer Sicherung)."""
+        global vorher
+        tun()
+        diff = baeume.unterschiede(vorher, baeume.stand(kde, kde_sich))
+        check(any(d.startswith(erwartet) and d.endswith(": " + rel) for d in diff), "Vergleich erkennt: %s" % name, diff)
+        vorher = baeume.stand(kde, kde_sich)
+
+    bak_rel = ".config/dms/settings.json.bak"
+    bak = os.path.join(kde, bak_rel)
+
+    def anhaengen():
+        with open(bak, "a", encoding="utf-8") as handle:
+            handle.write(" ")
+    probe_aenderung("geänderten Inhalt", anhaengen, "geändert (Inhalt, Änderungszeit)", bak_rel)
+    probe_aenderung("blosses touch (Änderungszeit)", lambda: os.utime(bak, ns=(baeume.ALT_NS, baeume.ALT_NS + 1)),
+                    "geändert (Änderungszeit)", bak_rel)
+
+    def ersetzen():
+        kopie = bak + ".kopie"
+        shutil.copy2(bak, kopie)
+        os.replace(kopie, bak)
+    probe_aenderung("Ersetzen durch eine gleiche Datei (neuer Inode)", ersetzen, "geändert (Inode)", bak_rel)
+    probe_aenderung("geänderte Rechte", lambda: os.chmod(bak, 0o600), "geändert (Rechte)", bak_rel)
+
+    def neu_anlegen():
+        with open(os.path.join(kde, ".config/alpe/design-sicherung/neu.json"), "w", encoding="utf-8"):
+            pass
+    probe_aenderung("neue Datei in einem Sicherungsordner", neu_anlegen, "neu",
+                    ".config/alpe/design-sicherung/neu.json")
+    probe_aenderung("gelöschte Sicherung", lambda: os.remove(os.path.join(kde, ".local/bin/alpe.vorher")), "weg",
+                    ".local/bin/alpe.vorher")
+    zeile_rel = ".config/hypr/.dms-backups/2026-10-01_10-00-00/hyprland.lua"
+    zeile = os.path.join(kde, zeile_rel)
+    probe_aenderung("Verweis statt Datei", lambda: (os.remove(zeile), os.symlink("/dev/null", zeile)), "geändert (Art",
+                    zeile_rel)
+
+    # ==== F1.1: Grundgerüst tools/umzug.py (Schritt 1 «Prüfen», Protokoll, Sperre, Fortsetzen, Generationen) ======
+    import fcntl
+    import importlib.util
+
+    # Teil 1 (Nachtlauf vom 07.12.2026): UMZUG, das Werkzeug als Modul, die Paketwurzel und die Helfer baum, lauf,
+    # ohne_eigene, protokoll, juengstes, umzug_unterschiede, nach_rueckweg, gen_ordner, alle_reste, dateien_reste,
+    # atomar_belegt stehen im Wortlaut in tests/umzug_gemeinsam.py (aufbau() bzw. Modulebene)
+
+    # Schutzliste: eine Stelle im Werkzeug, gleich der Erwartung aus Plan 7.10
+    check(tuple(werkzeug.SCHUTZ_NAMEN) == tuple(baeume.SCHUTZ_NAMEN),
+          "Schutzliste im Werkzeug gleich der Liste aus Plan 7.10 (%d Namen)" % len(werkzeug.SCHUTZ_NAMEN),
+          sorted(set(werkzeug.SCHUTZ_NAMEN) ^ set(baeume.SCHUTZ_NAMEN)))
+    alle_sich = sorted(set(kde_sich) | set(hyp_sich))
+    check(all(werkzeug.ist_geschuetzt(s) and werkzeug.ist_geschuetzt(s + "/innen/datei") for s in alle_sich),
+          "Schutzliste: jede Sicherung beider Bäume und alles darunter gilt als geschützt (%d)" % len(alle_sich),
+          [s for s in alle_sich if not werkzeug.ist_geschuetzt(s)])
+    frei_von_schutz = (".config/dms/settings.json", ".config/alpe/aus", ".local/bin/alpe", ".config/hypr/dms/binds.lua",
+                       ".config/hypr/hyprlock.conf", ".config/kitty/kitty.conf", ".local/state/dms/session.json")
+    check(not any(werkzeug.ist_geschuetzt(s) for s in frei_von_schutz),
+          "Schutzliste: gewöhnliche Dateien von 1.0 sind nicht geschützt",
+          [s for s in frei_von_schutz if werkzeug.ist_geschuetzt(s)])
+
+    # Ohne Einrichtung von 1.0: nichts zu tun, nichts geschrieben
+    leer = baeume.neues_heim("alpe-test-umzug-f11-leer-")
+    heime.append(leer)
+    st0 = baeume.stand(leer)
+    r1, r2 = lauf(leer, "KDE", "--check"), lauf(leer, "KDE")
+    check(r1.returncode == 0 and r2.returncode == 0 and "Keine Einrichtung von Alpe 1.0" in r1.stdout + r2.stdout
+          and baeume.unterschiede(st0, baeume.stand(leer)) == [],
+          "ohne 1.0: Probelauf und Umzug melden «nichts umzuziehen», Rückgabewert 0, nichts geschrieben", r1.stdout + r2.stdout)
+
+    # Probelauf und Schritt 1 auf beiden Bäumen; der Probelauf lässt den ganzen Baum unverändert (auch mtime)
+    for art, desktop, name in (("kde", "KDE", "KDE Plasma mit KWin"), ("hyprland", "Hyprland", "Hyprland")):
+        heim, sich = baum(art)
+        st0 = baeume.stand(heim)
+        pr = lauf(heim, desktop, "--check")
+        check(pr.returncode == 0 and "System: %s" % name in pr.stdout and "Schritt 1 – Prüfen: offen" in pr.stdout
+              and "Drop-ins an der Unit von 1.0" in pr.stdout and "Paket alpe-shell: installiert" in pr.stdout
+              and baeume.unterschiede(st0, baeume.stand(heim)) == [],
+              "%s: Probelauf zeigt System, Funde, Paket, Schritte und ändert nichts (ganzer Baum, auch mtime)" % art,
+              pr.stdout + pr.stderr + str(baeume.unterschiede(st0, baeume.stand(heim))))
+        ohne_desktop = lauf(heim, "", "--check")
+        check("System: %s" % name in ohne_desktop.stdout,
+              "%s: ohne XDG_CURRENT_DESKTOP erkennt der Umzug das System am wants-Verweis von dms.service" % art)
+        ru = lauf(heim, desktop)
+        st1 = baeume.stand(heim)
+        p = protokoll(heim) if ru.returncode == 0 else {}
+        check(ru.returncode == 0 and "Schritt 1 – Prüfen: fertig" in ru.stdout
+              and p.get("schritte", {}).get("pruefen", {}).get("status") == "fertig"
+              and p["schritte"]["pruefen"]["daten"]["system"] == art and p.get("status") == "fertig"
+              and "Umzug fertig (Marke ~/.config/alpe/umzug-1.1/fertig)." in ru.stdout,
+              "%s: Schritt 1 läuft, Protokoll ~/.config/alpe/umzug-1.1/protokoll.json mit «fertig»; nach dem letzten "
+              "Schritt Status und Marke «fertig» (F1.10)" % art,
+              ru.stdout + ru.stderr)
+        check(umzug_unterschiede(st0, st1, heim) == [],
+              "%s: nach dem Umzug ist der Baum unverändert bis auf die eigenen Dateien unter umzug-1.1/ und die Kopien "
+              "von Schritt 4 (Sicherungen samt notiz-des-nutzers.txt bytegleich, gleicher Inode, gleiche mtime)" % art,
+              umzug_unterschiede(st0, st1, heim))
+        check(sorted(os.listdir(os.path.join(heim, ".config/alpe/umzug-1.1")))
+              == ["fertig", "notiz-des-nutzers.txt", "protokoll.json", "sicherung.tar.gz", "sperre"]
+              and oct(os.stat(os.path.join(heim, ".config/alpe/umzug-1.1/fertig")).st_mode & 0o777) == "0o600",
+              "%s: unter umzug-1.1/ nur eigene Dateien (protokoll.json, sicherung.tar.gz, sperre, die Marke fertig mit "
+              "0600) neben dem Bestehenden, "
+              "keine Temp-Reste" % art,
+              os.listdir(os.path.join(heim, ".config/alpe/umzug-1.1")))
+        pr2 = lauf(heim, desktop, "--check")
+        nochmal = lauf(heim, desktop)
+        check(pr2.returncode == 0 and "Schritt 1 – Prüfen: fertig" in pr2.stdout and nochmal.returncode == 0
+              and "schon erledigt" in nochmal.stdout and baeume.unterschiede(st1, baeume.stand(heim)) == [],
+              "%s: Probelauf und zweiter Lauf nach dem Umzug ändern nichts (fertiger Schritt läuft nicht noch einmal)" % art,
+              nochmal.stdout + str(baeume.unterschiede(st1, baeume.stand(heim))))
+
+    # Probelauf beim ersten Umzug (kein umzug-1.1/): legt auch den Ordner nicht an
+    for art, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
+        heim, sich = baum(art, mit_umzug_ordner=False)
+        st0 = baeume.stand(heim)
+        pr = lauf(heim, desktop, "--check")
+        check(pr.returncode == 0 and not os.path.lexists(os.path.join(heim, ".config/alpe/umzug-1.1"))
+              and baeume.unterschiede(st0, baeume.stand(heim)) == [],
+              "%s, erster Umzug: Probelauf ändert nichts, legt umzug-1.1/ nicht an" % art,
+              baeume.unterschiede(st0, baeume.stand(heim)))
+
+    # Platz zu knapp: Schritt 1 hält an (Status im Protokoll), der nächste Aufruf setzt fort
+    heim, sich = baum("kde")
+    knapp = lauf(heim, "KDE", extra={"ALPE_UMZUG_FREI": "1000"})
+    check(knapp.returncode == 1 and "zu wenig Platz" in knapp.stdout
+          and protokoll(heim)["schritte"]["pruefen"]["status"] == "fehler",
+          "zu wenig Platz: Rückgabewert 1, Schritt 1 im Protokoll «angehalten»", knapp.stdout)
+    weiter = lauf(heim, "KDE")
+    check(weiter.returncode == 0 and protokoll(heim)["schritte"]["pruefen"]["status"] == "fertig"
+          and "meldung" not in protokoll(heim)["schritte"]["pruefen"],
+          "danach setzt «alpe umzug» fort und Schritt 1 wird fertig", weiter.stdout)
+
+    # Sperre: genau eine (umzug-1.1/sperre); hält ein anderer Lauf sie, bricht der zweite ab, der Probelauf meldet es
+    sperre = os.open(os.path.join(heim, ".config/alpe/umzug-1.1/sperre"), os.O_RDWR)
+    fcntl.flock(sperre, fcntl.LOCK_EX)
+    try:
+        st1 = baeume.stand(heim)
+        gesperrt = lauf(heim, "KDE")
+        pr = lauf(heim, "KDE", "--check")
+        zr = lauf(heim, "KDE", "--zurueck")
+        check(gesperrt.returncode == 75 and "anderer Umzug läuft" in gesperrt.stdout and zr.returncode == 75
+              and pr.returncode == 0 and "Ein Umzug läuft gerade" in pr.stdout
+              and baeume.unterschiede(st1, baeume.stand(heim)) == [],
+              "Sperre gehalten: Umzug und Rückweg brechen mit 75 ab, der Probelauf meldet den Lauf; nichts geändert",
+              gesperrt.stdout + pr.stdout + zr.stdout)
+    finally:
+        os.close(sperre)
+
+    # Abbruch an jeder Stelle des Hinwegs (erster Umzug, mit und ohne umzug-1.1/): der nächste Aufruf setzt fort, ohne
+    # Temp-Reste, Sicherungen unverändert; vor dem Umbenennen liegt die neue Fassung nur als Temp-Datei vor
+    stellen = 0
+    # P4 zu F1.8b: über alle Schritte am Hyprland-Baum (auch «Hyprland» und «Dienste»), mit Vergleich der Sicherungen
+    for n in range(1, 800):
+        heim, sich = baum("hyprland", mit_umzug_ordner=(n % 2 == 0))
+        st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+        ab = lauf(heim, "Hyprland", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode == 0:
+            break
+        stellen += 1
+        atomar = atomar_belegt(heim, ab)
+        archiv = os.path.join(heim, U, "sicherung.tar.gz")
+        ganz_oder_nicht = not os.path.exists(archiv) or werkzeug.archiv_lesbar(archiv) is not None
+        fort = lauf(heim, "Hyprland")
+        reste = alle_reste(heim) + dateien_reste(heim)
+        p_fort = protokoll(heim)["schritte"]
+        check(ab.returncode == 99 and atomar and ganz_oder_nicht and fort.returncode == 0
+              and all(p_fort.get(s, {}).get("status") == "fertig" for s in ("pruefen", "sichern", "paket", "dateien"))
+              and werkzeug.archiv_lesbar(archiv) == p_fort["sichern"]["daten"]["eintraege"]
+              and not reste and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == []
+              and umzug_unterschiede(st0, baeume.stand(heim), heim) == [],
+              "Hinweg, Abbruch an Stelle %d (%s): atomar, der nächste Aufruf setzt fort und endet wie ohne Abbruch, keine "
+              "Temp-Reste, Sicherungen unverändert" % (n, ab.stdout.strip().splitlines()[-1] if ab.stdout.strip() else "?"),
+              ab.stdout + fort.stdout + str(reste) + str(umzug_unterschiede(st0, baeume.stand(heim), heim)))
+    else:
+        check(False, "Hinweg: die Abbruchschleife endete ohne einen Lauf ohne Abbruch (Bereich zu klein)")
+    check(stellen >= 100, "Abbruchstellen im Hinweg (alle Schritte, Hyprland-Baum) erzwungen: %d" % stellen)
+
+    # Testhaken nur im Testbetrieb: ohne ALPE_UMZUG_NUR_TEMP wirken ALPE_UMZUG_ABBRUCH und ALPE_UMZUG_FREI nicht
+    heim, sich = baum("kde")
+    ohne = lauf(heim, "KDE", extra={"ALPE_UMZUG_NUR_TEMP": "", "ALPE_UMZUG_ABBRUCH": "1", "ALPE_UMZUG_FREI": "1000"})
+    check(ohne.returncode == 0 and "ABBRUCH" not in ohne.stdout and "zu wenig Platz" not in ohne.stdout,
+          "Testhaken ABBRUCH und FREI ohne ALPE_UMZUG_NUR_TEMP wirkungslos (ein echter Umzug läuft durch)", ohne.stdout)
+
+    # Rückweg und Generationen (Nr. 152 (12)) auf beiden Bäumen: Rückweg nimmt Schritt 1 zurück, ein neuer Umzug legt
+    # eine zweite Generation an, die erste bleibt unverändert; die Sperre bleibt die eine unter umzug-1.1/
+    for art, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
+        heim, sich = baum(art)
+        st0 = baeume.stand(heim)
+        lauf(heim, desktop)
+        st1 = baeume.stand(heim)
+        zc = lauf(heim, desktop, "--zurueck", "--check")
+        check(zc.returncode == 0 and "würde zurückgenommen" in zc.stdout
+              and baeume.unterschiede(st1, baeume.stand(heim)) == [],
+              "%s: Rückweg mit --check zeigt nur, ändert nichts" % art, zc.stdout)
+        zr = lauf(heim, desktop, "--zurueck")
+        p1 = protokoll(heim)
+        check(zr.returncode == 0 and p1["status"] == "zurueckgenommen"
+              and p1["schritte"]["pruefen"]["status"] == "zurueckgenommen" and nach_rueckweg(st0, heim) == [],
+              "%s: Rückweg nimmt die Schritte zurück, Baum wie vorher bis auf die eigenen Dateien des Umzugs und die "
+              "Layout-Sicherung (Plan 7.7)" % art, zr.stdout + str(nach_rueckweg(st0, heim)))
+        st_zurueck = baeume.stand(heim)
+        noch = lauf(heim, desktop, "--zurueck")
+        check(noch.returncode == 0 and "schon zurückgenommen" in noch.stdout
+              and baeume.unterschiede(st_zurueck, baeume.stand(heim)) == [],
+              "%s: zweiter Rückweg ohne neuen Umzug: «schon zurückgenommen», Rückgabewert 0, nichts geändert" % art,
+              noch.stdout)
+        erste = baeume.stand(heim, [U + "/protokoll.json"])
+        zweit = lauf(heim, desktop)
+        gens = gen_ordner(heim)
+        check(zweit.returncode == 0 and "Neue Generation" in zweit.stdout and len(gens) == 1
+              and protokoll(heim, gens[0] if gens else "")["schritte"]["pruefen"]["status"] == "fertig"
+              and baeume.unterschiede(erste, baeume.stand(heim, [U + "/protokoll.json"])) == []
+              and not any(os.path.exists(os.path.join(heim, U, g, "sperre")) for g in gens) and not alle_reste(heim),
+              "%s: neuer Umzug nach dem Rückweg: zweite Generation umzug-1.1/<Zeitstempel>/, die erste unverändert, "
+              "eine Sperre" % art, zweit.stdout + str(gens))
+        zr2 = lauf(heim, desktop, "--zurueck")
+        dritt = lauf(heim, desktop)
+        gens2 = gen_ordner(heim)
+        check(zr2.returncode == 0 and gens and protokoll(heim, gens[0])["status"] == "zurueckgenommen"
+              and dritt.returncode == 0 and len(gens2) == 2
+              and baeume.unterschiede(erste, baeume.stand(heim, [U + "/protokoll.json"])) == [],
+              "%s: zweiter Rückweg nimmt die jüngste Generation zurück, ein dritter Umzug legt eine dritte an" % art, gens2)
+
+    # Abbruch an jeder Stelle des Rückwegs: der nächste «--zurueck» setzt fort; danach geht ein neuer Umzug
+    stellen = 0
+    for n in range(1, 150):
+        heim, sich = baum("kde")
+        st0 = baeume.stand(heim)
+        lauf(heim, "KDE")
+        ab = lauf(heim, "KDE", "--zurueck", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode == 0:
+            break
+        stellen += 1
+        atomar = atomar_belegt(heim, ab)
+        fort = lauf(heim, "KDE", "--zurueck")
+        check(ab.returncode == 99 and atomar and fort.returncode == 0 and protokoll(heim)["status"] == "zurueckgenommen"
+              and not alle_reste(heim) and not dateien_reste(heim) and nach_rueckweg(st0, heim) == [],
+              "Rückweg, Abbruch an Stelle %d (%s): atomar, der nächste Rückweg setzt fort, keine Temp-Reste, Baum wie "
+              "vorher" % (n, ab.stdout.strip().splitlines()[-1] if ab.stdout.strip() else "?"), ab.stdout + fort.stdout)
+    else:
+        check(False, "Rückweg: die Abbruchschleife endete ohne einen Lauf ohne Abbruch (Bereich zu klein)")
+    check(stellen >= 4, "Abbruchstellen im Rückweg erzwungen: %d" % stellen)
+
+    # Abbruch an jeder Stelle beim Anlegen einer weiteren Generation (bis «nach dem Umbenennen der neuen Generation»;
+    # die Stellen danach sind die des Hinwegs oben): nie ein halber Generationsordner, der nächste Aufruf legt genau eine
+    # weitere an, die erste bleibt unverändert
+    stellen = 0
+    for n in range(1, 150):
+        heim, sich = baum("hyprland")
+        lauf(heim, "Hyprland")
+        lauf(heim, "Hyprland", "--zurueck")
+        erste = baeume.stand(heim, [U + "/protokoll.json"])
+        ab = lauf(heim, "Hyprland", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode == 0:
+            break
+        stellen += 1
+        halb = [g for g in os.listdir(os.path.join(heim, U)) if g[:1].isdigit() and not os.path.isfile(
+            os.path.join(heim, U, g, "protokoll.json"))]
+        fort = lauf(heim, "Hyprland")
+        gens = gen_ordner(heim)
+        check(ab.returncode == 99 and not halb and fort.returncode == 0 and len(gens) == 1
+              and protokoll(heim, gens[0])["schritte"]["pruefen"]["status"] == "fertig" and not alle_reste(heim)
+              and baeume.unterschiede(erste, baeume.stand(heim, [U + "/protokoll.json"])) == [],
+              "neue Generation, Abbruch an Stelle %d (%s): kein halber Ordner, genau eine neue Generation, keine "
+              "Reste, die erste unverändert" % (n, ab.stdout.strip().splitlines()[-1] if ab.stdout.strip() else "?"),
+              ab.stdout + fort.stdout + str(halb) + str(gens))
+        if "nach dem Umbenennen der neuen Generation" in ab.stdout:
+            break
+    else:
+        check(False, "neue Generation: die Abbruchschleife erreichte das Umbenennen der Generation nicht")
+    check(stellen >= 4, "Abbruchstellen beim Anlegen einer weiteren Generation erzwungen: %d" % stellen)
+
+    # Ganzer erster Umzug ohne umzug-1.1/: der Baum bleibt gleich bis auf die eigenen Dateien und den neuen Ordner
+    for art, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
+        heim, sich = baum(art, mit_umzug_ordner=False)
+        st0 = baeume.stand(heim)
+        r = lauf(heim, desktop)
+        diff = umzug_unterschiede(st0, baeume.stand(heim), heim)
+        check(r.returncode == 0 and diff == [],
+              "%s, erster Umzug: nur umzug-1.1/ und die Kopien von Schritt 4 neu (dazu die mtime der Ordner, in die sie "
+              "kamen), sonst nichts" % art, diff)
+
+    leer_st = baeume.stand(leer)
+    leer_zr = lauf(leer, "KDE", "--zurueck")
+    check(leer_zr.returncode == 1 and "Kein Umzug zum Zurücknehmen" in leer_zr.stdout
+          and baeume.unterschiede(leer_st, baeume.stand(leer)) == [],
+          "Rückweg ohne Umzug: Rückgabewert 1, nichts geändert", leer_zr.stdout)
+
+    # Ausnahmen der Schutzliste (Plan 7.10): der einzige Weg in eine Sicherung; schreibe_atomar verweigert Sicherungen
+    heim, sich = baum("kde")
+    st_sich = baeume.stand(heim, sich)
+    code = ("import importlib.util, json, os, sys\n"
+            "s = importlib.util.spec_from_file_location('u', %r); u = importlib.util.module_from_spec(s); "
+            "s.loader.exec_module(u)\n"
+            "aus = {}\n"
+            "try:\n    u.schreibe_atomar(os.path.join(u.HOME, '.config/dms/settings.json.bak'), b'x')\n"
+            "    aus['bak'] = 'geschrieben'\nexcept RuntimeError as e:\n    aus['bak'] = 'verweigert'\n"
+            "try:\n    u.schreibe_atomar(os.path.join(u.HOME, '.config/alpe/plugins.beiseite/x.json'), b'x')\n"
+            "    aus['beiseite_datei'] = 'geschrieben'\nexcept RuntimeError:\n    aus['beiseite_datei'] = 'verweigert'\n"
+            "aus['neu'] = u.neuer_ordner_beiseite('20261129-200000')\n"
+            "try:\n    u.neuer_ordner_beiseite('20261021-091500'); aus['bestehend'] = 'benutzt'\n"
+            "except FileExistsError:\n    aus['bestehend'] = 'verweigert'\n"
+            "k = os.path.join(u.HOME, '.config/kitty/kitty.conf')\n"
+            "aus['vor_alpe_11'] = u.sicherung_anlegen(k, k + '.vor-alpe-1.1')\n"
+            "aus['vor_alpe_11_nochmal'] = u.sicherung_anlegen(k, k + '.vor-alpe-1.1')\n"
+            "aus['vor_umzug_da'] = u.sicherung_anlegen(k, k + '.vor-umzug')\n"
+            "try:\n    u.sicherung_anlegen(k, k + '.bak'); aus['bak_anlegen'] = 'angelegt'\n"
+            "except RuntimeError:\n    aus['bak_anlegen'] = 'verweigert'\n"
+            "d = os.path.join(u.HOME, '.config/hypr/.dms-backups/2026-10-01_10-00-00/hyprland.lua')\n"
+            "try:\n    u.sicherung_anlegen(d, d + '.vor-umzug'); aus['in_sicherung'] = 'angelegt'\n"
+            "except RuntimeError:\n    aus['in_sicherung'] = 'verweigert'\n"
+            "print(json.dumps(aus))\n" % UMZUG)
+    env = baeume.umgebung(heim, "KDE", pfad_vorne=[fallen], extra={"ALPE_UMZUG_NUR_TEMP": "1"})
+    aus_r = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=60, env=env,
+                           stdin=subprocess.DEVNULL)
+    try:
+        aus = json.loads(aus_r.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        aus = {}
+    kitty = os.path.join(heim, ".config/kitty/kitty.conf")
+    check(aus.get("bak") == "verweigert" and aus.get("beiseite_datei") == "verweigert"
+          and aus.get("bak_anlegen") == "verweigert" and aus.get("in_sicherung") == "verweigert",
+          "schreibe_atomar verweigert eine Sicherung (settings.json.bak) und Dateien direkt unter plugins.beiseite/; "
+          "sicherung_anlegen nur für *.vor-alpe-1.1/*.vor-umzug und nie in einem geschützten Ordner (.dms-backups/)",
+          aus_r.stdout + aus_r.stderr)
+    check(aus.get("neu") == os.path.join(heim, ".config/alpe/plugins.beiseite/20261129-200000")
+          and os.path.isdir(aus.get("neu", "")) and aus.get("bestehend") == "verweigert",
+          "neuer_ordner_beiseite legt nur einen neuen Unterordner an, einen bestehenden nie", aus_r.stdout)
+    check(aus.get("vor_alpe_11") is True and aus.get("vor_alpe_11_nochmal") is False and aus.get("vor_umzug_da") is False
+          and open(kitty + ".vor-alpe-1.1", "rb").read() == open(kitty, "rb").read()
+          and not [n for n in os.listdir(os.path.dirname(kitty)) if n.endswith(".neu")],
+          "sicherung_anlegen: *.vor-alpe-1.1 nur, wenn es sie nicht gibt (zweiter Aufruf und bestehende *.vor-umzug: "
+          "nichts), ohne Temp-Reste", aus_r.stdout)
+    nachher = baeume.stand(heim, sich)
+    beiseite = ".config/alpe/plugins.beiseite"
+    diff = [d for d in baeume.unterschiede(st_sich, nachher)
+            if d not in ("geändert (Änderungszeit): " + beiseite, "neu: " + beiseite + "/20261129-200000")]
+    check(diff == [], "dabei alle Sicherungen unverändert (plugins.beiseite/ nur um den neuen Unterordner reicher)", diff)
+
+    # Noch nicht verfügbare Teile, Wächter im Werkzeug, Aufruf über «alpe umzug», Makefile
+    heim, sich = baum("kde")
+    st0 = baeume.stand(heim)
+    af, afc, afz = (lauf(heim, "KDE", "aufraeumen"), lauf(heim, "KDE", "aufraeumen", "--check"),
+                    lauf(heim, "KDE", "aufraeumen", "--zurueck"))
+    jt = lauf(heim, "KDE", "--jetzt")
+    check(af.returncode == 1 and afc.returncode == 1 and "kein fertiger Umzug" in af.stdout + afc.stdout
+          and afz.returncode == 2 and jt.returncode == 2 and "nur an einem Terminal" in jt.stdout
+          and not os.path.lexists(os.path.join(heim, U, "protokoll.json"))
+          and baeume.unterschiede(st0, baeume.stand(heim)) == [],
+          "aufraeumen (F1.10b) ohne fertigen Umzug: Rückgabewert 1, auch mit --check; mit --zurueck: 2; --jetzt ohne "
+          "Terminal: Rückgabewert 2 (F1.7); nichts geändert", af.stdout + afc.stdout + afz.stdout + jt.stdout)
+    nur_temp = subprocess.run([sys.executable, "-I", UMZUG, "--check"], capture_output=True, text=True, timeout=30,
+                              stdin=subprocess.DEVNULL, env={"HOME": "/var/empty", "ALPE_UMZUG_NUR_TEMP": "1",
+                                                             "PATH": fallen + os.pathsep + "/usr/bin:/bin"})
+    check(nur_temp.returncode == 2 and "ABBRUCH" in nur_temp.stdout,
+          "Werkzeug mit ALPE_UMZUG_NUR_TEMP und HOME ausserhalb des Temp-Ordners: Abbruch (Rückgabewert 2)", nur_temp.stdout)
+    # Teil 1 (Nachtlauf vom 07.12.2026): beide Läufe mit demselben freien Platz (ALPE_UMZUG_FREI, nur im Testbetrieb) –
+    # die Ausgabe nennt ihn, und neben anderen Läufen auf derselben Platte änderte er sich zwischen den zwei Aufrufen
+    frei = {"ALPE_UMZUG_FREI": str(10 ** 12)}
+    ueber = lauf(heim, "KDE", "--check", ueber_alpe=True, extra=frei)
+    check(ueber.returncode == 0 and ueber.stdout == lauf(heim, "KDE", "--check", extra=frei).stdout,
+          "«alpe umzug --check» ruft tools/umzug.py auf", ueber.stdout + ueber.stderr)
+    with open(os.path.join(REPO, "Makefile"), encoding="utf-8") as handle:
+        make = handle.read()
+    check("umzug.py" in make.split("TOOLS :=", 1)[1].split("\n\n", 1)[0],
+          "Makefile: tools/umzug.py in TOOLS (kommt ins Paket, Nr. 150 (8))")
+    with open(os.path.join(REPO, "tools", "alpe"), encoding="utf-8") as handle:
+        check("#   alpe umzug" in handle.read(), "tools/alpe: «alpe umzug» in der Hilfe")
+
+    # ==== F1.2: Schritt 2 «Sichern» (Plan 7.2 Schritt 2, 7.10) =====================================================
+    import hashlib
+    import tarfile
+    import time
+
+    def mitglieder(archiv):
+        with tarfile.open(archiv, "r:gz") as tar:
+            return {m.name: m for m in tar.getmembers()}
+
+    gemeinsam_im_archiv = [
+        ".config/dms/settings.json", ".config/dms/plugin_settings.json", ".config/dms/plugins/wetterFremd/plugin.json",
+        ".config/dms/plugins/.repos/beispiel-repo/README", ".local/state/dms/session.json",
+        ".local/state/DankMaterialShell", ".cache/dms/clipboard/verlauf.db", ".cache/dms/notification_history.json",
+        ".config/alpe/aus", ".config/alpe/hyprlock.conf", ".config/alpe/plugins/notizFremd/plugin.json",
+        ".config/systemd/user/dms.service.d/zz-alpe-name.conf",
+        ".config/systemd/user/app-beispielnotiz@autostart.service.d/alpe-autostart.conf",
+        ".config/kitty/kitty.conf", ".config/kitty/dank-theme.conf", ".config/mimeapps.list", ".config/gtk-3.0/gtk.css",
+        ".config/gtk-3.0/dank-colors.css", ".config/gtk-4.0/gtk.css", ".config/matugen/templates/eigene.conf",
+        ".config/wireplumber/wireplumber.conf.d/51-dms-audio-aliases.conf",
+        ".local/share/color-schemes/DankMatugen.colors", ".local/share/applications/dev.duxlabs.shell.desktop",
+        ".local/bin/alpe", ".local/bin/dms", ".local/lib/alpe/alpe", ".local/lib/alpe/alpe.prev",
+        # C1 (Prüfer zu F1.2): alle Ausgabedateien unter den alten Namen (altnamen.go) samt Einbindungen (7.6)
+        ".config/alacritty/alacritty.toml", ".config/alacritty/dank-theme.toml", ".config/ghostty/config",
+        ".config/ghostty/themes/dankcolors", ".config/zed/settings.json", ".config/zed/themes/dank-zed-theme.json",
+        ".config/emacs/init.el", ".config/emacs/themes/dank-emacs-theme.el", ".local/share/fcitx5/themes/dms/theme.conf",
+        ".cache/wal/dank-pywalfox.json"]
+    nur_im_archiv = {
+        "kde": [".config/systemd/user/graphical-session.target.wants/dms.service",
+                ".config/systemd/user/dms.service.d/thema.conf", ".config/systemd/user/dms.service.d/zz-alpe-backend.conf",
+                ".config/kglobalshortcutsrc", ".config/kwinrc", ".config/kwinrulesrc", ".config/kscreenlockerrc",
+                ".config/plasmashellrc", ".config/kdeglobals", ".local/share/plasma/shells/org.alpe.desktop/metadata.json",
+                ".local/share/applications/net.local.dms-screenshot.desktop"],
+        "hyprland": [".config/systemd/user/hyprland-session.target.wants/dms.service",
+                     ".config/systemd/user/dms.service.d/alpe.conf", ".config/hypr/hyprland.lua",
+                     ".config/hypr/dms/binds.lua", ".config/hypr/dms/windowrules.lua", ".config/hypr/hypridle.conf",
+                     ".config/hypr/hyprlock.conf", ".config/hypr/alpe.conf", ".config/environment.d/alpe-ebenen.conf"]}
+    for art, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
+        heim, sich = baum(art)
+        bild = ".config/hypr/bilder/berg.png"
+        baeume.datei(heim, bild, b"\x89PNG\r\n\x1a\nBild im hypr-Ordner (Testbaum)")
+        st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+        pr = lauf(heim, desktop, "--check")
+        check(pr.returncode == 0 and "Schritt 2 – Sichern: offen" in pr.stdout and "Sicherungen kommen nicht hinein" in pr.stdout
+              and baeume.unterschiede(st0, baeume.stand(heim)) == [],
+              "%s: Probelauf nennt Schritt 2 mit Zahl der Einträge und ändert nichts" % art, pr.stdout)
+        r = lauf(heim, desktop)
+        archiv = os.path.join(heim, U, "sicherung.tar.gz")
+        m = mitglieder(archiv) if os.path.isfile(archiv) else {}
+        fehlen = [n for n in gemeinsam_im_archiv + nur_im_archiv[art] if n not in m]
+        check(r.returncode == 0 and "Schritt 2 – Sichern: fertig" in r.stdout and not fehlen,
+              "%s: Archiv umzug-1.1/sicherung.tar.gz mit der Liste aus Plan 7.2 Schritt 2 und 7.10 (%d Einträge)"
+              % (art, len(m)), r.stdout + str(fehlen))
+        geschuetzt = [n for n in m if any(passt(n, s) for s in baeume.SCHUTZ_NAMEN)]
+        check(not geschuetzt and bild not in m and not any(n.startswith(".config/alpe/umzug-1.1") for n in m),
+              "%s: keine Sicherung im Archiv (Schutzliste samt umzug-1.1/, design-sicherung/, plugins.beiseite/, *.bak …), "
+              "keine Bilder aus hypr/" % art, geschuetzt)
+        verweise = [n for n in (".local/bin/alpe", ".local/state/DankMaterialShell", nur_im_archiv[art][0]) if n in m]
+        check(len(verweise) == 3 and all(m[n].issym() for n in verweise)
+              and m[".local/bin/alpe"].linkname == os.path.join(heim, "alpe/tools/alpe"),
+              "%s: Verweise als Verweise im Archiv (~/.local/bin/alpe, DankMaterialShell, wants)" % art)
+        # verglichen mit dem Stand vor dem Umzug (seit F1.4 trägt die WirePlumber-Datei den neuen Namen, seit F1.10a
+        # entfernt Schritt 10 den Bau unter ~/.local/lib/alpe)
+        with tarfile.open(archiv, "r:gz") as tar:
+            gleich = all(n in m and hashlib.sha256(tar.extractfile(m[n]).read()).hexdigest() == st0[n][1]
+                         and m[n].mtime == baeume.ALT_NS // 10**9 and m[n].mode == st0[n][4] & 0o7777
+                         for n in (".config/dms/settings.json", ".local/lib/alpe/alpe",
+                                   ".config/wireplumber/wireplumber.conf.d/51-dms-audio-aliases.conf"))
+        p = protokoll(heim)["schritte"]["sichern"]
+        check(gleich and p["status"] == "fertig" and p["daten"]["eintraege"] == len(m)
+              and p["daten"]["sha256"] == baeume._eintrag(archiv)[1] and p["daten"]["archiv"] == "sicherung.tar.gz",
+              "%s: Inhalt, Rechte und Änderungszeit im Archiv wie im Baum; Protokoll mit Zahl und sha256" % art, p)
+        check(baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == []
+              and umzug_unterschiede(st0, baeume.stand(heim), heim) == [],
+              "%s: Schritt 2 ändert nichts ausser den eigenen Dateien; Sicherungen bytegleich, Inode, mtime" % art)
+        st_archiv = baeume.stand(heim, [U + "/sicherung.tar.gz"])
+        nochmal = lauf(heim, desktop)
+        check(nochmal.returncode == 0 and baeume.unterschiede(st_archiv, baeume.stand(heim, [U + "/sicherung.tar.gz"])) == [],
+              "%s: zweiter Lauf legt kein zweites Archiv an und ändert das erste nicht" % art, nochmal.stdout)
+        # Schritt «begonnen», Archiv aber schon vollständig (Abbruch direkt nach dem Umbenennen): bleibt, wie es ist
+        pfad = os.path.join(heim, U, "protokoll.json")
+        p_alle = protokoll(heim)
+        p_alle["schritte"]["sichern"]["status"] = "begonnen"
+        with open(pfad, "w", encoding="utf-8") as handle:
+            json.dump(p_alle, handle)
+        wieder = lauf(heim, desktop)
+        check(wieder.returncode == 0 and "liegt schon vor" in wieder.stdout
+              and protokoll(heim)["schritte"]["sichern"]["status"] == "fertig"
+              and baeume.unterschiede(st_archiv, baeume.stand(heim, [U + "/sicherung.tar.gz"])) == [],
+              "%s: Schritt «begonnen» mit vollständigem Archiv: das Archiv bleibt, der Schritt wird fertig" % art,
+              wieder.stdout)
+        zr = lauf(heim, desktop, "--zurueck")
+        check(zr.returncode == 0 and baeume.unterschiede(st_archiv, baeume.stand(heim, [U + "/sicherung.tar.gz"])) == []
+              and nach_rueckweg(st0, heim) == [],
+              "%s: Rückweg von Schritt 2: das Archiv bleibt liegen (Plan 7.7), der Baum wie vorher" % art, zr.stdout)
+
+    # aus_archiv: spielt Einträge zurück (Datei, Verweis) mit Rechten und mtime, nie über eine Sicherung
+    heim, sich = baum("kde")
+    zurueck_namen = [".config/dms/settings.json", ".config/kitty/kitty.conf", ".local/bin/alpe"]
+    vorher_z = baeume.stand(heim, zurueck_namen)          # vor dem Umzug: seit F1.9a schreibt er kitty.conf um
+    lauf(heim, "KDE")
+    archiv = os.path.join(heim, U, "sicherung.tar.gz")
+    for n in zurueck_namen:
+        if os.path.lexists(os.path.join(heim, n)):         # ~/.local/bin/alpe entfernt seit F1.10a schon Schritt 10
+            os.remove(os.path.join(heim, n))
+    code = ("import importlib.util, json, sys\n"
+            "s = importlib.util.spec_from_file_location('u', %r); u = importlib.util.module_from_spec(s); "
+            "s.loader.exec_module(u)\n"
+            "print(json.dumps(u.aus_archiv(%r, %r)))\n"
+            % (UMZUG, archiv, zurueck_namen + [".config/dms/settings.json.bak", ".config/alpe/umzug-1.1/sperre"]))
+    env = baeume.umgebung(heim, "KDE", pfad_vorne=[fallen], extra={"ALPE_UMZUG_NUR_TEMP": "1"})
+    ar = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=60, env=env,
+                        stdin=subprocess.DEVNULL)
+    try:
+        zur, ueb = json.loads(ar.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        zur, ueb = [], []
+    nachher_z = baeume.stand(heim, zurueck_namen)
+    gleich_ausser_inode = all(vorher_z[n][0] == nachher_z[n][0] and vorher_z[n][1] == nachher_z[n][1]
+                              and vorher_z[n][3] == nachher_z[n][3] and vorher_z[n][4] == nachher_z[n][4]
+                              for n in zurueck_namen)
+    check(zur == zurueck_namen and sorted(ueb) == [".config/alpe/umzug-1.1/sperre", ".config/dms/settings.json.bak"]
+          and gleich_ausser_inode,
+          "aus_archiv: Datei und Verweis zurück (Inhalt, Ziel, Rechte, mtime wie vorher), Sicherungen nie", ar.stdout + ar.stderr)
+
+    # Neulesen unter der Sperre (Befund 2 zu F1.1): ein Rückweg, der auf die Sperre wartet, liest das Protokoll danach neu
+    heim, sich = baum("hyprland")
+    lauf(heim, "Hyprland")
+    sperre = os.open(os.path.join(heim, U, "sperre"), os.O_RDWR)
+    fcntl.flock(sperre, fcntl.LOCK_EX)
+    zusatz = dict(attrappen)
+    zusatz.update({"ALPE_UMZUG_NUR_TEMP": "1", "ALPE_UMZUG_WURZEL": wurzel})
+    env = baeume.umgebung(heim, "Hyprland", pfad_vorne=[fallen], extra=zusatz)
+    wartend = subprocess.Popen([sys.executable, "-I", UMZUG, "--zurueck"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               text=True, env=env, stdin=subprocess.DEVNULL)
+    try:
+        # deterministisch (C4 zu F1.2): erst weiter, wenn das Kind meldet, dass es auf die Sperre wartet – es hat das
+        # Protokoll also schon einmal gelesen; die Änderung kommt danach und muss trotzdem erhalten bleiben
+        erste_zeile = wartend.stdout.readline()
+        p_alle = protokoll(heim)
+        p_alle["marke_des_tests"] = "unter der Sperre geschrieben"
+        with open(os.path.join(heim, U, "protokoll.json"), "w", encoding="utf-8") as handle:
+            json.dump(p_alle, handle)
+    finally:
+        os.close(sperre)
+    aus_w, fehler_w = wartend.communicate(timeout=60)
+    check("warte" in erste_zeile and wartend.returncode == 0
+          and protokoll(heim).get("marke_des_tests") == "unter der Sperre geschrieben"
+          and protokoll(heim)["status"] == "zurueckgenommen",
+          "Rückweg wartet auf die Sperre und liest das Protokoll danach neu (die Änderung bleibt erhalten)",
+          erste_zeile + aus_w + fehler_w)
+
+    # ==== F1.2b: Schritt 3 «Paket» (Plan 7.2 Schritt 3, 0.8 Nr. 152 (11)) ==========================================
+    def wurzel_ohne_paket(name, os_release):
+        w = os.path.join(tmp, name)
+        baeume.datei(w, "etc/os-release", os_release)
+        return w
+
+    w_arch = wurzel_ohne_paket("wurzel-arch", 'NAME="CachyOS Linux"\nID=cachyos\nID_LIKE="arch"\n')
+    w_fedora = wurzel_ohne_paket("wurzel-fedora", 'NAME="Fedora Linux Asahi Remix"\nID=fedora\n')
+    for art, desktop, w, befehle in (("kde", "KDE", w_arch, ["paru -S alpe-shell"]),
+                                    ("hyprland", "Hyprland", w_fedora,
+                                     ["sudo dnf copr enable alpe-shell/alpe", "sudo dnf install alpe-shell"])):
+        heim, sich = baum(art)
+        st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+        pr = lauf(heim, desktop, "--check", extra={"ALPE_UMZUG_WURZEL": w})
+        check(pr.returncode == 0 and "Schritt 3 – Paket: offen" in pr.stdout and all(b in pr.stdout for b in befehle)
+              and baeume.unterschiede(st0, baeume.stand(heim)) == [],
+              "%s ohne Paket: Probelauf nennt den Befehl (%s), ändert nichts" % (art, "; ".join(befehle)), pr.stdout)
+        r = lauf(heim, desktop, extra={"ALPE_UMZUG_WURZEL": w})
+        p = protokoll(heim)["schritte"]
+        check(r.returncode == 4 and "wartet auf Paket" in r.stdout and all(b in r.stdout for b in befehle)
+              and p["paket"]["status"] == "wartet" and p["pruefen"]["status"] == "fertig"
+              and p["sichern"]["status"] == "fertig",
+              "%s ohne Paket: Schritt 3 zeigt den Befehl und hält an (Rückgabewert 4, Status «wartet»), Schritte 1–2 fertig"
+              % art, r.stdout)
+        st_archiv = baeume.stand(heim, [U + "/sicherung.tar.gz"])
+        nochmal = lauf(heim, desktop, extra={"ALPE_UMZUG_WURZEL": w})
+        pr2 = lauf(heim, desktop, "--check", extra={"ALPE_UMZUG_WURZEL": w})
+        check(nochmal.returncode == 4 and "schon erledigt" in nochmal.stdout and "Schritt 3 – Paket: wartet auf Paket" in pr2.stdout
+              and baeume.unterschiede(st_archiv, baeume.stand(heim, [U + "/sicherung.tar.gz"])) == [],
+              "%s: weiter ohne Paket – wieder angehalten, Schritte 1–2 laufen nicht noch einmal, Probelauf zeigt «wartet»" % art,
+              nochmal.stdout + pr2.stdout)
+        for d in werkzeug.PAKET_DATEIEN:                       # das Paket ist jetzt «installiert»
+            baeume.datei(w, d, "Attrappe des Pakets\n")
+        weiter = lauf(heim, desktop, extra={"ALPE_UMZUG_WURZEL": w})
+        p = protokoll(heim)["schritte"]["paket"]
+        check(weiter.returncode == 0 and "Schritt 3 – Paket: fertig" in weiter.stdout and p["status"] == "fertig"
+              and "meldung" not in p and p["daten"]["paket"] is True,
+              "%s: nach dem Installieren setzt «alpe umzug» bei Schritt 3 fort und wird fertig" % art, weiter.stdout)
+        check(baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == []
+              and umzug_unterschiede(st0, baeume.stand(heim), heim) == [],
+              "%s: Schritt 3 ändert nichts am Baum (nur das Protokoll), Sicherungen unverändert" % art)
+        for d in werkzeug.PAKET_DATEIEN:
+            os.remove(os.path.join(w, d))
+    # Abbruch an jeder Stelle des Wegs «wartet auf Paket»: der nächste Aufruf wartet wieder, ohne Reste
+    stellen = 0
+    for n in range(1, 150):
+        heim, sich = baum("kde")
+        st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+        ab = lauf(heim, "KDE", extra={"ALPE_UMZUG_WURZEL": w_arch, "ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode == 4:
+            break
+        stellen += 1
+        atomar = atomar_belegt(heim, ab)
+        archiv = os.path.join(heim, U, "sicherung.tar.gz")
+        ganz_oder_nicht = not os.path.exists(archiv) or werkzeug.archiv_lesbar(archiv) is not None
+        fort = lauf(heim, "KDE", extra={"ALPE_UMZUG_WURZEL": w_arch})
+        check(ab.returncode == 99 and atomar and ganz_oder_nicht and fort.returncode == 4
+              and protokoll(heim)["schritte"]["paket"]["status"] == "wartet" and not alle_reste(heim)
+              and "dateien" not in protokoll(heim)["schritte"]
+              and werkzeug.archiv_lesbar(archiv) == protokoll(heim)["schritte"]["sichern"]["daten"]["eintraege"]
+              and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == []
+              and umzug_unterschiede(st0, baeume.stand(heim), heim) == [],
+              "«wartet», Abbruch an Stelle %d (%s): der nächste Aufruf hält wieder bei Schritt 3, Archiv ganz, Sicherungen "
+              "unverändert, Schritt 4 läuft nicht, keine Reste"
+              % (n, ab.stdout.strip().splitlines()[-1] if ab.stdout.strip() else "?"), ab.stdout + fort.stdout)
+    else:
+        check(False, "«wartet»: die Abbruchschleife endete ohne einen Lauf ohne Abbruch (Bereich zu klein)")
+    check(stellen >= 4, "Abbruchstellen im Weg «wartet auf Paket» erzwungen: %d" % stellen)
+
+    # os-release nach os-release(5): /etc/os-release, sonst /usr/lib/os-release; ID oder ID_LIKE; "…" und '…'
+    faelle = (("asahi", {"etc/os-release": 'ID=fedora-asahi-remix\nID_LIKE="fedora"\n'}, "dnf"),
+              ("asahi-ohne-like", {"etc/os-release": "ID=fedora-asahi-remix\n"}, "dnf"),
+              ("fedora", {"etc/os-release": "ID=fedora\n"}, "dnf"),
+              ("fedora-einfach", {"etc/os-release": "ID='fedora'\n"}, "dnf"),
+              ("cachyos-ohne-like", {"etc/os-release": "ID=cachyos\n"}, "paru"),
+              ("nur-usr-lib", {"usr/lib/os-release": "ID=arch\n"}, "paru"),
+              ("keine", {}, "allgemein"))
+    ergebnisse = {}
+    for name, dateien, _erwartet in faelle:
+        w = os.path.join(tmp, "wurzel-os-" + name)
+        os.makedirs(w, exist_ok=True)
+        for d, inhalt in dateien.items():
+            baeume.datei(w, d, inhalt)
+        heim_os = baeume.neues_heim("alpe-test-umzug-os-")
+        heime.append(heim_os)
+        env = baeume.umgebung(heim_os, "KDE", pfad_vorne=[fallen],
+                              extra={"ALPE_UMZUG_NUR_TEMP": "1", "ALPE_UMZUG_WURZEL": w})
+        r = subprocess.run([sys.executable, "-I", "-c",
+                            "import importlib.util, json; s = importlib.util.spec_from_file_location('u', %r); "
+                            "u = importlib.util.module_from_spec(s); s.loader.exec_module(u); "
+                            "print(json.dumps(u.paket_befehle()))" % UMZUG],
+                           capture_output=True, text=True, timeout=60, env=env, stdin=subprocess.DEVNULL)
+        try:
+            befehle = json.loads(r.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            befehle = []
+        ergebnisse[name] = ("dnf" if befehle[-1:] == ["sudo dnf install alpe-shell"] else
+                            "paru" if befehle == ["paru -S alpe-shell"] else
+                            "allgemein" if len(befehle) == 1 and "über die Paketverwaltung" in befehle[0] else "?")
+    check(all(ergebnisse[n] == e for n, _d, e in faelle),
+          "os-release: Fedora Asahi Remix (ID_LIKE=fedora), fedora, '…', CachyOS ohne ID_LIKE, nur /usr/lib/os-release, "
+          "keine Datei → richtiger Befehl bzw. allgemeiner Text", ergebnisse)
+
+    # Rückweg aus «wartet auf Paket»
+    heim, sich = baum("kde")
+    st0 = baeume.stand(heim)
+    lauf(heim, "KDE", extra={"ALPE_UMZUG_WURZEL": w_arch})
+    zr = lauf(heim, "KDE", "--zurueck", extra={"ALPE_UMZUG_WURZEL": w_arch})
+    check(zr.returncode == 0 and "Schritt 3 – Paket: zurückgenommen" in zr.stdout and protokoll(heim)["status"] == "zurueckgenommen"
+          and baeume.unterschiede(ohne_eigene(st0), ohne_eigene(baeume.stand(heim))) == [],
+          "Rückweg aus «wartet auf Paket»: alle Schritte zurückgenommen, Baum wie vorher", zr.stdout)
+
+    # ==== F1.3a: Schritt 4 «Dateien» und «--nur-dateien» (Plan 7.2 Schritt 4, «Sicherheitsnetz»; Nr. 152 (8)) =======
+    def gleich_kopiert(heim, q, z):
+        a, b = os.path.join(heim, q), os.path.join(heim, z)
+        return (os.path.isfile(b) and open(a, "rb").read() == open(b, "rb").read()
+                and os.stat(a).st_mtime_ns == os.stat(b).st_mtime_ns
+                and os.stat(a).st_mode & 0o7777 == os.stat(b).st_mode & 0o7777)
+
+    kopiert = [(".config/dms/settings.json", ".config/alpe/settings.json"),
+               (".config/dms/plugins.lock.json", ".config/alpe/plugins.lock.json"),
+               (".config/dms/firefox.css", ".config/alpe/firefox.css"),
+               (".local/state/dms/session.json", ".local/state/alpe/session.json"),
+               (".local/state/dms/wellbeing/tage.json", ".local/state/alpe/wellbeing/tage.json"),
+               (".local/state/dms/plugins/wetterFremd/zustand.json", ".local/state/alpe/plugins/wetterFremd/zustand.json"),
+               (".cache/dms/clipboard/verlauf.db", ".cache/alpe/clipboard/verlauf.db"),
+               (".cache/dms/notification_history.json", ".cache/alpe/notification_history.json"),
+               (".cache/alpe/layout.vorher.json", LAYOUT_NEU)]
+    for art, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
+        heim, sich = baum(art)
+        # eine Datei von 1.1 gibt es schon (Kollision): sie bleibt, die von 1.0 bleibt in ~/.config/dms und im Archiv
+        baeume.datei(heim, ".config/alpe/plugin_settings.json", '{"eigene": "Fassung von 1.1"}\n')
+        st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+        st_alt = baeume.stand(heim, [".config/dms", ".local/state/dms", ".cache/dms", ".cache/alpe/layout.vorher.json"])
+        pr = lauf(heim, desktop, "--check")
+        check(pr.returncode == 0 and "Schritt 4 – Dateien: offen" in pr.stdout and "gibt es dort schon" in pr.stdout
+              and baeume.unterschiede(st0, baeume.stand(heim)) == [],
+              "%s: Probelauf nennt Schritt 4 mit Zahl und Kollision und ändert nichts" % art, pr.stdout)
+        r = lauf(heim, desktop)
+        p = protokoll(heim)["schritte"].get("dateien", {})
+        check(r.returncode == 0 and "Schritt 4 – Dateien: fertig" in r.stdout and p.get("status") == "fertig"
+              and all(gleich_kopiert(heim, q, z) for q, z in kopiert),
+              "%s: Schritt 4 kopiert ~/.config/dms, ~/.local/state/dms, Zwischenablage, Mitteilungen und einmal die "
+              "Layout-Sicherung (Inhalt, Rechte, mtime wie die Quelle)" % art,
+              r.stdout + str([z for q, z in kopiert if not gleich_kopiert(heim, q, z)]))
+        check(open(os.path.join(heim, ".config/alpe/plugin_settings.json")).read() == '{"eigene": "Fassung von 1.1"}\n'
+              and p.get("kollisionen") == [{"ziel": ".config/alpe/plugin_settings.json", "quelle": ".config/dms/plugin_settings.json"}]
+              and "Kollision" in r.stdout,
+              "%s: Kollision – die Datei von 1.1 bleibt, Eintrag im Protokoll, Meldung" % art, p.get("kollisionen"))
+        check(not os.path.lexists(os.path.join(heim, ".config/alpe/settings.json.bak"))
+              and not os.path.lexists(os.path.join(heim, ".config/alpe/plugins/wetterFremd"))
+              and not os.path.lexists(os.path.join(heim, ".config/alpe/plugins/alpeRadar")),
+              "%s: keine Datei mit Sicherungsnamen (settings.json.bak) kopiert, plugins/ nicht (F1.3b)" % art)
+        check(baeume.unterschiede(st_alt, baeume.stand(heim, [".config/dms", ".local/state/dms", ".cache/dms",
+                                                              ".cache/alpe/layout.vorher.json"])) == []
+              and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == []
+              and umzug_unterschiede(st0, baeume.stand(heim), heim) == [] and not dateien_reste(heim),
+              "%s: Quellen von 1.0 und alle Sicherungen unverändert; sonst nur die Kopien laut Protokoll" % art,
+              umzug_unterschiede(st0, baeume.stand(heim), heim))
+        st1 = baeume.stand(heim)
+        nochmal = lauf(heim, desktop)
+        check(nochmal.returncode == 0 and baeume.unterschiede(st1, baeume.stand(heim)) == [],
+              "%s: zweiter Lauf ändert nichts" % art, nochmal.stdout)
+        # Rückweg: die Kopien weg (eine nach dem Umzug geänderte bleibt), die Layout-Sicherung bleibt, Ordner wie vorher
+        geaendert = os.path.join(heim, ".config/alpe/firefox.css")
+        with open(geaendert, "a", encoding="utf-8") as handle:
+            handle.write("/* nach dem Umzug geändert */\n")
+        zr = lauf(heim, desktop, "--zurueck")
+        rest = [u for u in nach_rueckweg(st0, heim) if not u.endswith(": .config/alpe/firefox.css")]
+        check(zr.returncode == 0 and "nach dem Umzug geändert, bleibt" in zr.stdout and os.path.isfile(geaendert)
+              and os.path.isfile(os.path.join(heim, LAYOUT_NEU)) and rest == [],
+              "%s: Rückweg entfernt die unveränderten Kopien und neuen Ordner, setzt die Ordnerzeiten zurück; eine "
+              "geänderte Kopie und die Layout-Sicherung bleiben" % art, zr.stdout + str(rest))
+
+    # «--nur-dateien» (aus «alpe start», ohne Terminal): nur settings.json, plugin_settings.json, session.json
+    for art, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
+        heim, sich = baum(art, mit_umzug_ordner=(art == "kde"))
+        st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+        beginn = time.monotonic()
+        nd = lauf(heim, desktop, "--nur-dateien")
+        dauer = time.monotonic() - beginn
+        p = juengstes(heim)["schritte"]
+        neu = sorted(e["ziel"] for e in p.get("dateien", {}).get("dateien", []))
+        check(nd.returncode == 0 and dauer < 10 and p.get("dateien", {}).get("status") == "nur_dateien"
+              and neu == [".config/alpe/plugin_settings.json", ".config/alpe/settings.json", ".local/state/alpe/session.json"]
+              and "sichern" not in p and "pruefen" not in p
+              and all(gleich_kopiert(heim, q, z) for q, z in kopiert[:1] + kopiert[3:4]),
+              "%s: --nur-dateien kopiert nur settings.json, plugin_settings.json, session.json (Status «nur Dateien», "
+              "%.1f s, ohne Terminal)" % (art, dauer), nd.stdout + str(neu))
+        check(baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == []
+              and umzug_unterschiede(st0, baeume.stand(heim), heim) == [],
+              "%s: --nur-dateien ändert sonst nichts, Sicherungen unverändert" % art, umzug_unterschiede(st0, baeume.stand(heim), heim))
+        st1 = baeume.stand(heim)
+        nd2 = lauf(heim, desktop, "--nur-dateien")
+        check(nd2.returncode == 0 and "schon da" in nd2.stdout and baeume.unterschiede(st1, baeume.stand(heim)) == [],
+              "%s: zweites --nur-dateien: settings.json ist da – nichts zu tun, nichts geändert" % art, nd2.stdout)
+        voll = lauf(heim, desktop)
+        p = juengstes(heim)["schritte"].get("dateien", {})
+        check(voll.returncode == 0 and p.get("status") == "fertig" and p.get("kollisionen") == []
+              and all(gleich_kopiert(heim, q, z) for q, z in kopiert),
+              "%s: der volle Umzug holt danach den Rest nach (die drei Dateien sind keine Kollision)" % art, voll.stdout)
+    leer_nd = lauf(leer, "KDE", "--nur-dateien")
+    check(leer_nd.returncode == 0 and "keine Einstellungen von Alpe 1.0" in leer_nd.stdout,
+          "--nur-dateien ohne 1.0: Rückgabewert 0, nichts zu tun", leer_nd.stdout)
+
+    # --nur-dateien und die Sperre: wartet, solange ein Umzug sie hält; danach mit settings.json rc 0, ohne rc 1
+    heim, sich = baum("hyprland")
+    os.makedirs(os.path.join(heim, U), exist_ok=True)
+    sperre = os.open(os.path.join(heim, U, "sperre"), os.O_RDWR | os.O_CREAT)
+    fcntl.flock(sperre, fcntl.LOCK_EX)
+    zusatz = dict(attrappen)
+    zusatz.update({"ALPE_UMZUG_NUR_TEMP": "1", "ALPE_UMZUG_WURZEL": wurzel})
+    env = baeume.umgebung(heim, "Hyprland", pfad_vorne=[fallen], extra=zusatz)
+    try:
+        lang = subprocess.run([sys.executable, "-I", UMZUG, "--nur-dateien"], capture_output=True, text=True, timeout=60,
+                              env=env, stdin=subprocess.DEVNULL)
+        wartend = subprocess.Popen([sys.executable, "-I", UMZUG, "--nur-dateien"], stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, text=True, env=env, stdin=subprocess.DEVNULL)
+        zeile = wartend.stdout.readline()
+    finally:
+        os.close(sperre)
+    aus_w, fehler_w = wartend.communicate(timeout=60)
+    check(lang.returncode == 1 and "länger als 5 s" in lang.stdout
+          and "warte" in zeile and wartend.returncode == 0 and os.path.isfile(os.path.join(heim, ".config/alpe/settings.json")),
+          "--nur-dateien: hält ein Umzug die Sperre länger als 5 s, Rückgabewert 1 ohne settings.json; sonst wartet es "
+          "und übernimmt danach (Rückgabewert 0)", lang.stdout + zeile + aus_w + fehler_w)
+
+    # Abbruch an jeder Stelle von --nur-dateien: der nächste Aufruf setzt fort, ohne Reste
+    stellen = 0
+    for n in range(1, 150):
+        heim, sich = baum("kde")
+        ab = lauf(heim, "KDE", "--nur-dateien", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode == 0:
+            break
+        stellen += 1
+        fort = lauf(heim, "KDE", "--nur-dateien")
+        check(ab.returncode == 99 and fort.returncode == 0 and not dateien_reste(heim) and not alle_reste(heim)
+              and gleich_kopiert(heim, *kopiert[0])
+              and juengstes(heim)["schritte"].get("dateien", {}).get("status") == "nur_dateien",
+              "--nur-dateien, Abbruch an Stelle %d (%s): der nächste Aufruf übernimmt, keine Reste"
+              % (n, ab.stdout.strip().splitlines()[-1] if ab.stdout.strip() else "?"), ab.stdout + fort.stdout)
+    else:
+        check(False, "--nur-dateien: die Abbruchschleife endete ohne einen Lauf ohne Abbruch")
+    check(stellen >= 3, "Abbruchstellen in --nur-dateien erzwungen: %d" % stellen)
+
+    # C3 (Prüfer zu F1.2): eine unlesbare Datei hält Schritt 2 an, ohne halbes Archiv; behoben läuft es weiter
+    heim, sich = baum("kde")
+    unlesbar = os.path.join(heim, ".config/kitty/dank-tabs.conf")
+    os.chmod(unlesbar, 0)
+    try:
+        r = lauf(heim, "KDE")
+    finally:
+        os.chmod(unlesbar, 0o644)
+    reste = alle_reste(heim)
+    check(r.returncode == 1 and "Archiv nicht angelegt" in r.stdout and not reste
+          and not os.path.exists(os.path.join(heim, U, "sicherung.tar.gz"))
+          and protokoll(heim)["schritte"]["sichern"]["status"] == "fehler",
+          "C3: unlesbare Datei → Schritt 2 angehalten (Rückgabewert 1, Meldung), keine Temp-Datei, kein Archiv", r.stdout + str(reste))
+    weiter = lauf(heim, "KDE")
+    check(weiter.returncode == 0 and protokoll(heim)["schritte"]["sichern"]["status"] == "fertig",
+          "C3: danach setzt «alpe umzug» fort", weiter.stdout)
+
+    # C2 (Prüfer zu F1.2): aus_archiv spielt nie über eine Sicherung zurück – auch nicht über einen Verweis in eine
+    # Sicherung – und räumt eigene Temp-Reste ab
+    heim, sich = baum("kde")
+    eigenes = os.path.join(tmp, "eigenes-archiv.tar.gz")
+    quelle_inhalt = os.path.join(tmp, "inhalt.txt")
+    with open(quelle_inhalt, "w", encoding="utf-8") as handle:
+        handle.write("aus dem Archiv\n")
+    with tarfile.open(eigenes, "w:gz") as tar:
+        for name in (".config/dms/settings.json.bak", ".config/verweis-in-sicherung/neu.txt", ".config/kitty/kitty.conf"):
+            tar.add(quelle_inhalt, arcname=name)
+    os.symlink(os.path.join(heim, ".config/alpe/design-sicherung"), os.path.join(heim, ".config/verweis-in-sicherung"))
+    rest_alt = os.path.join(heim, ".config/kitty/kitty.conf.4242.neu")
+    with open(rest_alt, "w", encoding="utf-8") as handle:
+        handle.write("Rest eines Abbruchs\n")
+    st_sich = baeume.stand(heim, sich)
+    code = ("import importlib.util, json\ns = importlib.util.spec_from_file_location('u', %r); "
+            "u = importlib.util.module_from_spec(s); s.loader.exec_module(u)\n"
+            "print(json.dumps(u.aus_archiv(%r, [%r, %r, %r])))\n"
+            % (UMZUG, eigenes, ".config/dms/settings.json.bak", ".config/verweis-in-sicherung/neu.txt",
+               ".config/kitty/kitty.conf"))
+    env = baeume.umgebung(heim, "KDE", pfad_vorne=[fallen], extra={"ALPE_UMZUG_NUR_TEMP": "1"})
+    ar = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=60, env=env,
+                        stdin=subprocess.DEVNULL)
+    try:
+        zur, ueb = json.loads(ar.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        zur, ueb = [], []
+    check(zur == [".config/kitty/kitty.conf"]
+          and sorted(ueb) == [".config/dms/settings.json.bak", ".config/verweis-in-sicherung/neu.txt"]
+          and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [] and not os.path.exists(rest_alt)
+          and open(os.path.join(heim, ".config/kitty/kitty.conf")).read() == "aus dem Archiv\n",
+          "C2: aus_archiv überspringt einen geschützten Namen und einen Verweis in eine Sicherung (Sicherungen bytegleich), "
+          "räumt den eigenen Temp-Rest ab und spielt das Übrige zurück", ar.stdout + ar.stderr)
+
+    # Alle alten Ausgabenamen aus core/internal/matugen/altnamen.go kommen ins Archiv, sobald es sie gibt (C1, Befund 3)
+    with open(os.path.join(REPO, "core/internal/matugen/altnamen.go"), encoding="utf-8") as handle:
+        alt_go = handle.read()
+    import re
+    basen = {"baseConfig": [".config"], "baseData": [".local/share"], "baseCache": [".cache"],
+             "baseEmacs": [".emacs.d", ".config/emacs"]}
+    alte = [(b, o) for b, o in re.findall(r'\{base: (base\w+), old: "([^"]+)"', alt_go)]
+    heim = baeume.neues_heim("alpe-test-umzug-altnamen-")
+    heime.append(heim)
+    baeume.baue_kde(heim)
+    erwartet_alt = []
+    for b, o in alte:
+        for basis in basen.get(b, []):
+            pfad = basis + "/" + o
+            if not os.path.lexists(os.path.join(heim, pfad)):
+                baeume.datei(heim, pfad, "alte Ausgabedatei (Testbaum)\n")
+            erwartet_alt.append(pfad)
+    code = ("import importlib.util, json\ns = importlib.util.spec_from_file_location('u', %r); "
+            "u = importlib.util.module_from_spec(s); s.loader.exec_module(u)\n"
+            "print(json.dumps([u.rel(p) for p in u.archiv_eintraege()]))\n" % UMZUG)
+    env = baeume.umgebung(heim, "KDE", pfad_vorne=[fallen], extra={"ALPE_UMZUG_NUR_TEMP": "1"})
+    ae = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=60, env=env,
+                        stdin=subprocess.DEVNULL)
+    try:
+        im_archiv = set(json.loads(ae.stdout.strip().splitlines()[-1]))
+    except (ValueError, IndexError):
+        im_archiv = set()
+    fehlen = [p for p in erwartet_alt if p not in im_archiv]
+    check(len(alte) >= 20 and set(b for b, _o in alte) <= set(basen) and not fehlen,
+          "C1: alle %d alten Ausgabenamen aus altnamen.go (an jedem Ort ihrer Basis) kommen ins Archiv" % len(alte), fehlen)
+
+    # ==== F1.3a, Nachbesserung 1 ====================================================================================
+    # M1: --nur-dateien mit --check oder --zurueck → Rückgabewert 2, nichts geändert
+    heim, sich = baum("kde")
+    st0 = baeume.stand(heim)
+    k1, k2 = lauf(heim, "KDE", "--check", "--nur-dateien"), lauf(heim, "KDE", "--zurueck", "--nur-dateien")
+    check(k1.returncode == 2 and k2.returncode == 2 and baeume.unterschiede(st0, baeume.stand(heim)) == [],
+          "M1: --nur-dateien mit --check bzw. --zurueck: Rückgabewert 2, nichts geändert", k1.stdout + k2.stdout)
+    # Verweise: Datei-Verweis als Verweis kopiert, Ordner-Verweis nur genannt; Rückweg nimmt den Verweis zurück
+    r = lauf(heim, "KDE")
+    ziel_v = os.path.join(heim, ".config/alpe/thema-verweis.css")
+    check(r.returncode == 0 and os.path.islink(ziel_v) and os.readlink(ziel_v) == "/usr/share/beispiel-themen/hell.css"
+          and not os.path.lexists(os.path.join(heim, ".config/alpe/themen"))
+          and "Verweis auf einen Ordner, nicht kopiert: ~/.config/dms/themen" in r.stdout,
+          "G2/G5: Datei-Verweis als Verweis kopiert, Ordner-Verweis nicht kopiert und genannt", r.stdout)
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(zr.returncode == 0 and not os.path.lexists(ziel_v) and nach_rueckweg(st0, heim) == [],
+          "G2: Rückweg nimmt auch den kopierten Verweis zurück", zr.stdout + str(nach_rueckweg(st0, heim)))
+
+    # M2: Schritt 4 fertig, settings.json danach gelöscht → --nur-dateien übernimmt nichts; seit Nr. 153 (8) rc 0 mit
+    # der Meldung «Umzug schon erfolgt» (vorher rc 1, F5 geparkt)
+    heim, sich = baum("hyprland")
+    lauf(heim, "Hyprland")
+    os.remove(os.path.join(heim, ".config/alpe/settings.json"))
+    st1 = baeume.stand(heim)
+    nd = lauf(heim, "Hyprland", "--nur-dateien")
+    check(nd.returncode == 0 and "Umzug schon erfolgt – Alpe startet mit Werkseinstellungen" in nd.stdout
+          and "übernommen (" not in nd.stdout
+          and not os.path.exists(os.path.join(heim, ".config/alpe/settings.json"))
+          and baeume.unterschiede(st1, baeume.stand(heim)) == [],
+          "M2: Schritt 4 fertig, settings.json gelöscht: --nur-dateien übernimmt nichts, meldet «Umzug schon erfolgt», "
+          "Rückgabewert 0 (Nr. 153 (8))", nd.stdout)
+
+    # M3: ein angefangener voller Schritt 4 – --nur-dateien kopiert nur die drei Dateien, der Status bleibt «begonnen»
+    for n in range(1, 150):
+        heim, sich = baum("kde")
+        ab = lauf(heim, "KDE", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if "vor dem Anlegen von .changelog-1.0" in ab.stdout or ab.returncode == 0:
+            break
+    nd = lauf(heim, "KDE", "--nur-dateien")
+    p = juengstes(heim)["schritte"].get("dateien", {})
+    neu = sorted(e["ziel"] for e in p.get("dateien", []) if e.get("status") == "neu")
+    check(ab.returncode == 99 and nd.returncode == 0 and p.get("status") == "begonnen"
+          and neu == [".config/alpe/plugin_settings.json", ".config/alpe/settings.json", ".local/state/alpe/session.json"]
+          and not os.path.exists(os.path.join(heim, ".config/alpe/firefox.css")),
+          "M3: --nur-dateien setzt einen angefangenen vollen Schritt 4 nur für die drei Dateien fort, Status bleibt "
+          "«begonnen»", ab.stdout + nd.stdout + str(neu))
+    voll = lauf(heim, "KDE")
+    check(voll.returncode == 0 and juengstes(heim)["schritte"]["dateien"]["status"] == "fertig"
+          and gleich_kopiert(heim, ".config/dms/firefox.css", ".config/alpe/firefox.css"),
+          "M3: der volle Umzug setzt danach fort und wird fertig", voll.stdout)
+
+    # M5: eine Sicherung in der Zwischenablage wird nicht kopiert; ein Dateisystemfehler hält Schritt 4 an, ohne Traceback
+    heim, sich = baum("kde")
+    baeume.datei(heim, ".cache/dms/clipboard/verlauf.db.bak", b"alte Sicherung der Zwischenablage")
+    st_bak = baeume.stand(heim, [".cache/dms/clipboard/verlauf.db.bak"])
+    state_alpe = os.path.join(heim, ".local/state/alpe")
+    os.chmod(state_alpe, 0o555)
+    try:
+        r1 = lauf(heim, "KDE")
+    finally:
+        os.chmod(state_alpe, 0o755)
+    r2 = lauf(heim, "KDE")
+    check(r1.returncode == 1 and "Traceback" not in r1.stderr and "Ursache beheben" in r1.stdout
+          and r2.returncode == 0 and juengstes(heim)["schritte"]["dateien"]["status"] == "fertig"
+          and not os.path.lexists(os.path.join(heim, ".cache/alpe/clipboard/verlauf.db.bak"))
+          and baeume.unterschiede(st_bak, baeume.stand(heim, [".cache/dms/clipboard/verlauf.db.bak"])) == [],
+          "M5: keine Rechte im Zielordner → Schritt 4 angehalten (Rückgabewert 1, Meldung, kein Traceback), danach "
+          "fortgesetzt; die Sicherung verlauf.db.bak in der Zwischenablage nicht kopiert", r1.stdout + r1.stderr + r2.stdout)
+
+    # Rückweg nach einem reinen --nur-dateien, auch mit Abbruch; danach eine neue Generation über --nur-dateien
+    stellen = 0
+    for n in range(1, 150):
+        heim, sich = baum("hyprland")
+        st0 = baeume.stand(heim)
+        lauf(heim, "Hyprland", "--nur-dateien")
+        ab = lauf(heim, "Hyprland", "--zurueck", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if ab.returncode == 0:
+            break
+        stellen += 1
+        fort = lauf(heim, "Hyprland", "--zurueck")
+        check(ab.returncode == 99 and fort.returncode == 0 and nach_rueckweg(st0, heim) == [] and not dateien_reste(heim),
+              "Rückweg nach --nur-dateien, Abbruch an Stelle %d: der nächste Rückweg setzt fort, Baum wie vorher" % n,
+              ab.stdout + fort.stdout + str(nach_rueckweg(st0, heim)))
+    else:
+        check(False, "Rückweg nach --nur-dateien: die Abbruchschleife endete nicht")
+    check(stellen >= 2 and nach_rueckweg(st0, heim) == [],
+          "Rückweg nach --nur-dateien: %d Abbruchstellen, ohne Abbruch Baum wie vorher" % stellen)
+    erste = baeume.stand(heim, [U + "/protokoll.json"])
+    nd = lauf(heim, "Hyprland", "--nur-dateien")
+    gens = gen_ordner(heim)
+    check(nd.returncode == 0 and len(gens) == 1 and juengstes(heim)["schritte"]["dateien"]["status"] == "nur_dateien"
+          and baeume.unterschiede(erste, baeume.stand(heim, [U + "/protokoll.json"])) == [],
+          "--nur-dateien nach einem Rückweg legt eine neue Generation an, die erste bleibt unverändert", nd.stdout + str(gens))
+
+    # G1: aus_archiv folgt bei einem Ordner-Eintrag keinem Verweis (Rechte einer Sicherung bleiben)
+    heim, sich = baum("kde")
+    eigenes = os.path.join(tmp, "eigenes-archiv-2.tar.gz")
+    with tarfile.open(eigenes, "w:gz") as tar:
+        info = tarfile.TarInfo(".config/verweis-ordner")
+        info.type, info.mode = tarfile.DIRTYPE, 0o700
+        tar.addfile(info)
+    os.symlink(os.path.join(heim, ".config/alpe/design-sicherung"), os.path.join(heim, ".config/verweis-ordner"))
+    st_sich = baeume.stand(heim, sich)
+    code = ("import importlib.util, json\ns = importlib.util.spec_from_file_location('u', %r); "
+            "u = importlib.util.module_from_spec(s); s.loader.exec_module(u)\n"
+            "print(json.dumps(u.aus_archiv(%r, ['.config/verweis-ordner'])))\n" % (UMZUG, eigenes))
+    env = baeume.umgebung(heim, "KDE", pfad_vorne=[fallen], extra={"ALPE_UMZUG_NUR_TEMP": "1"})
+    ar = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=60, env=env,
+                        stdin=subprocess.DEVNULL)
+    check(ar.stdout.strip().endswith('[[], [".config/verweis-ordner"]]')
+          and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+          "G1: Ordner-Eintrag über einem Verweis in eine Sicherung übersprungen, Rechte der Sicherung unverändert",
+          ar.stdout + ar.stderr)
+
+    # G2: aus_archiv – Abbruch an jeder Stelle, danach geht es; eine beim Packen verschwundene Datei wird genannt
+    stellen = 0
+    for n in range(1, 50):
+        heim, sich = baum("kde")
+        lauf(heim, "KDE")
+        archiv = os.path.join(heim, U, "sicherung.tar.gz")
+        namen = [".config/dms/firefox.css", ".config/kitty/kitty.conf"]
+        for nm in namen:
+            os.remove(os.path.join(heim, nm))
+        code = ("import importlib.util, json\ns = importlib.util.spec_from_file_location('u', %r); "
+                "u = importlib.util.module_from_spec(s); s.loader.exec_module(u)\n"
+                "print(json.dumps(u.aus_archiv(%r, %r)))\n" % (UMZUG, archiv, namen))
+        env_a = baeume.umgebung(heim, "KDE", pfad_vorne=[fallen], extra={"ALPE_UMZUG_NUR_TEMP": "1", "ALPE_UMZUG_ABBRUCH": str(n)})
+        ab = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=60, env=env_a,
+                            stdin=subprocess.DEVNULL)
+        if ab.returncode == 0:
+            break
+        stellen += 1
+        env_b = baeume.umgebung(heim, "KDE", pfad_vorne=[fallen], extra={"ALPE_UMZUG_NUR_TEMP": "1"})
+        fort = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=60, env=env_b,
+                              stdin=subprocess.DEVNULL)
+        reste = [x for nm in namen for x in os.listdir(os.path.dirname(os.path.join(heim, nm))) if x.endswith(".neu")]
+        check(ab.returncode == 99 and fort.returncode == 0 and all(os.path.isfile(os.path.join(heim, nm)) for nm in namen)
+              and not reste, "G2: aus_archiv, Abbruch an Stelle %d: der nächste Aufruf spielt zurück, keine Temp-Reste" % n,
+              ab.stdout + fort.stdout + fort.stderr + str(reste))
+    else:
+        check(False, "G2: aus_archiv – Abbruchschleife endete nicht")
+    check(stellen >= 4, "G2: Abbruchstellen in aus_archiv erzwungen: %d" % stellen)
+    heim, sich = baum("kde")
+    code = ("import importlib.util, json, os\ns = importlib.util.spec_from_file_location('u', %r); "
+            "u = importlib.util.module_from_spec(s); s.loader.exec_module(u)\n"
+            "echt = u.archiv_eintraege\nu.archiv_eintraege = lambda: echt() + [os.path.join(u.HOME, '.config/dms/weg.json')]\n"
+            "os.makedirs(u.UMZUG, exist_ok=True)\nprint(json.dumps(u.archiv_packen(os.path.join(u.UMZUG, 'probe.tar.gz'))))\n"
+            % UMZUG)
+    env = baeume.umgebung(heim, "KDE", pfad_vorne=[fallen], extra={"ALPE_UMZUG_NUR_TEMP": "1"})
+    vp = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=60, env=env,
+                        stdin=subprocess.DEVNULL)
+    try:
+        n_ein, weg = json.loads(vp.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        n_ein, weg = 0, []
+    check(weg == [".config/dms/weg.json"] and n_ein > 50, "C3/G2: eine beim Packen verschwundene Datei wird übersprungen "
+          "und genannt, das Archiv entsteht trotzdem", vp.stdout + vp.stderr)
+
+    # G6: Probelauf nach einem Abbruch in Schritt 4 zählt die schon kopierten Dateien nicht als Kollision
+    for n in range(1, 150):
+        heim, sich = baum("hyprland")
+        ab = lauf(heim, "Hyprland", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if "vor dem Anlegen von settings.json" in ab.stdout or ab.returncode == 0:
+            break
+    pr = lauf(heim, "Hyprland", "--check")
+    check(ab.returncode == 99 and pr.returncode == 0 and "gibt es dort schon" not in pr.stdout,
+          "G6: Probelauf nach einem Abbruch in Schritt 4 meldet keine Kollision für die schon kopierten Dateien", pr.stdout)
+
+    # ==== F1.3b: Plugins (Plan 7.2 Schritt 4, Nr. 32, 69; N3 zu F1.1) ================================================
+    PB = ".config/alpe/plugins.beiseite"
+    for art, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
+        heim, sich = baum(art)
+        st0 = baeume.stand(heim)
+        st_dms = baeume.stand(heim, [".config/dms/plugins"])
+        kopien = ("alpeSport", "radar-alt")                    # zwei Nutzerkopien, eine unter fremdem Ordnernamen
+        st_kopie = {n: baeume.stand(heim, [".config/alpe/plugins/" + n]) for n in kopien}
+        fremde = [".config/alpe/plugins/" + n for n in ("notizFremd", "halbFremd", "listeFremd", "knopfFremd")]
+        st_fremd = baeume.stand(heim, fremde)
+        st_alt_b = baeume.stand(heim, [PB + "/20261021-091500"])
+        pr = lauf(heim, desktop, "--check")
+        # F1.13 e): je ID einmal, sortiert nach ID; ein abweichender Ordnername steht dabei
+        check(pr.returncode == 0 and "plugins.beiseite/<Zeit>/: alpeRadar (Ordner radar-alt), alpeSport" in pr.stdout
+              and "wetterFremd" in pr.stdout and "halbFremd" in pr.stdout
+              and "~/.config/dms/plugins bleiben liegen" in pr.stdout and "alpeSport" in pr.stdout,
+              "%s: Probelauf nennt die eigenen Plugin-Kopien (auch unter fremdem Ordnernamen, an der ID erkannt – C-a), "
+              "die liegenbleibenden unter ~/.config/dms/plugins und die Plugins, die unter 1.1 nicht laden" % art, pr.stdout)
+        r = lauf(heim, desktop)
+        d4 = juengstes(heim)["schritte"].get("dateien", {})
+        plan = d4.get("plugins_beiseite", {})
+
+        def gleich_ohne_inode(vorher, nachher, inode_gleich):
+            a = [vorher[k] for k in sorted(vorher)]
+            b = [nachher[k] for k in sorted(nachher)]
+            return len(a) == len(b) and all(x[:2] + x[3:] == y[:2] + y[3:] and (x[2] == y[2]) == inode_gleich
+                                            for x, y in zip(a, b))
+        verschoben = {n: baeume.stand(heim, [PB + "/%s/%s" % (plan.get("zeit", "?"), n)]) for n in kopien}
+        check(r.returncode == 0 and plan.get("status") == "beiseite" and plan.get("ids") == ["alpeSport", "alpeRadar"]
+              and plan.get("ordner") == list(kopien)
+              and not any(os.path.lexists(os.path.join(heim, ".config/alpe/plugins", n)) for n in kopien)
+              and all(gleich_ohne_inode(st_kopie[n], verschoben[n], True) for n in kopien),
+              "%s: beide Nutzerkopien mitgelieferter Plugins (alpeSport, radar-alt mit ID alpeRadar) gehen nach "
+              "plugins.beiseite/<Zeit>/ (verschoben: gleicher Inhalt, gleiche Inodes und Zeiten)" % art, r.stdout + str(plan))
+        check(d4.get("plugins_dms_liegen") == [{"id": "alpeMeteoSwiss", "ordner": "alpeMeteoSwiss"},
+                                              {"id": "alpeRadar", "ordner": "alpeRadar"},
+                                              {"id": "alpeSport", "ordner": "alpeSport"},
+                                              {"id": "claudeCodeUsage", "ordner": "claudeCodeUsage"},
+                                              {"id": "alpeSport", "ordner": "sport-kopie"}],
+              "%s: Nr. 153 (7) – die Kopien mitgelieferter Plugins unter ~/.config/dms/plugins bleiben, ihre IDs und "
+              "Ordner stehen im Protokoll (auch sport-kopie, an der ID erkannt)" % art, d4.get("plugins_dms_liegen"))
+        check(baeume.unterschiede(st_dms, baeume.stand(heim, [".config/dms/plugins"])) == []
+              and baeume.unterschiede(st_fremd, baeume.stand(heim, fremde)) == []
+              and baeume.unterschiede(st_alt_b, baeume.stand(heim, [PB + "/20261021-091500"])) == []
+              and not any(os.path.lexists(os.path.join(heim, ".config/alpe/plugins", n))
+                          for n in ("alpeRadar", "alpeMeteoSwiss", "claudeCodeUsage", "wetterFremd", "sport-kopie")),
+              "%s: ~/.config/dms/plugins unberührt, fremde und angepasste Plugins bleiben, der bestehende Unterordner "
+              "von plugins.beiseite bytegleich, nichts aus ~/.config/dms/plugins kopiert" % art)
+        meld = d4.get("plugin_meldungen", [])
+        check(any(m.startswith("wetterFremd") and "eingeschaltet" in m and "nicht ohne Anpassung" in m for m in meld)
+              and any(m.startswith("halbFremd") and "alte Namen" in m for m in meld)
+              and any(m.startswith("listeFremd") and "alte Namen" in m for m in meld)
+              and any(m.startswith("knopfFremd") and "alte Namen" in m for m in meld)
+              and not any(m.startswith(("notizFremd", "alpe", "claude", "sport-kopie")) for m in meld)
+              and not any("plugins-anpassen.md" in m for m in meld)
+              and r.stdout.count("Anleitung zum Anpassen fremder Plugins: ") == 1
+              and "Anleitung zum Anpassen fremder Plugins: %s (im Repository) – im Netz: "
+                  "https://github.com/alpe-shell/alpe/blob/v%s/docs/plugins-anpassen.md" % (
+                      os.path.join(REPO, "docs", "plugins-anpassen.md"), BRAND_FASSUNG) in r.stdout
+              and "Plugin wetterFremd" in r.stdout,
+              "%s: Meldungen – fremdes Plugin ohne Fassung für 1.1 (eingeschaltet), angepasste Fassungen mit alten "
+              "Namen (qs.DCommon; «requires» mit \"dms\" in der Array-Form; D*-Typ ohne Import – C-b); die Anleitung "
+              "einmal je Lauf mit dem lokalen Pfad und der Adresse auf den Tag der Fassung (Nr. 154 (3)); keine "
+              "Meldung für sauber angepasste (auch mit DropArea) und für mitgelieferte" % art, r.stdout[-2000:])
+        st_neu_b = baeume.stand(heim, [PB + "/" + plan.get("zeit", "?")])
+        zr = lauf(heim, desktop, "--zurueck")
+        zurueck = {n: baeume.stand(heim, [".config/alpe/plugins/" + n]) for n in kopien}
+        check(zr.returncode == 0 and all(gleich_ohne_inode(st_kopie[n], zurueck[n], False) for n in kopien)
+              and baeume.unterschiede(st_neu_b, baeume.stand(heim, [PB + "/" + plan.get("zeit", "?")])) == []
+              and nach_rueckweg(st0, heim) == [],
+              "%s: Rückweg kopiert beide Plugins zurück (Inhalt, Rechte, Zeiten; neue Inodes), plugins.beiseite/<Zeit>/ "
+              "bleibt bytegleich, die Zeit von ~/.config/alpe/plugins ist wieder die alte; sonst wie vorher" % art,
+              zr.stdout + str(nach_rueckweg(st0, heim)))
+
+    # --nur-dateien legt die eigene Plugin-Kopie ebenfalls beiseite (Nr. 152 (8): «und die Plugins»)
+    heim, sich = baum("kde")
+    nd = lauf(heim, "KDE", "--nur-dateien")
+    plan = juengstes(heim)["schritte"].get("dateien", {}).get("plugins_beiseite", {})
+    check(nd.returncode == 0 and plan.get("status") == "beiseite"
+          and not os.path.lexists(os.path.join(heim, ".config/alpe/plugins/alpeSport")),
+          "--nur-dateien legt die Nutzerkopie des mitgelieferten Plugins beiseite", nd.stdout + str(plan))
+
+    # Abbruch beim Beiseitelegen, dann Rückweg: das Plugin kommt aus dem Aufbau-Ordner zurück, der Aufbau-Ordner geht
+    for n in range(1, 150):
+        heim, sich = baum("hyprland")
+        st0 = baeume.stand(heim)
+        ab = lauf(heim, "Hyprland", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        if "nach dem Beiseitelegen von alpeSport" in ab.stdout or ab.returncode == 0:
+            break
+    aufbau = [x for x in os.listdir(os.path.join(heim, PB)) if x.endswith(".neu")]
+    zr = lauf(heim, "Hyprland", "--zurueck")
+    check(ab.returncode == 99 and len(aufbau) == 1 and zr.returncode == 0
+          and os.path.isdir(os.path.join(heim, ".config/alpe/plugins/alpeSport"))
+          and not [x for x in os.listdir(os.path.join(heim, PB)) if x.endswith(".neu")]
+          and nach_rueckweg(st0, heim) == [],
+          "Abbruch mitten im Beiseitelegen, dann Rückweg: Plugin zurück, Aufbau-Ordner weg, Baum wie vorher",
+          ab.stdout + zr.stdout + str(aufbau) + str(nach_rueckweg(st0, heim)))
+
+    # ==== 0.2 des Nachtlaufs vom 05.12.2026: Auflagen C-c, C-f zu F1.3b, Entscheide Nr. 153 (5), (6), (8), (9) ======
+    # Teil 1 (Nachtlauf vom 07.12.2026): werkzeug_code und werkzeug_umzug stehen im Wortlaut in tests/umzug_gemeinsam.py
+
+    # C-c: der Aufbau-Ordner unter plugins.beiseite/ nur über beiseite_aufbau, exklusiv
+    heim, sich = baum("kde")
+    st_b = baeume.stand(heim, [PB + "/20261021-091500"])
+    cc = werkzeug_code(heim, "a = u.beiseite_aufbau('.20261130-120000.42.neu', False)\nprint('angelegt', a)\n"
+                             "try:\n    u.beiseite_aufbau('.20261130-120000.42.neu', False)\n    print('ZWEITES MAL')\n"
+                             "except FileExistsError:\n    print('exklusiv')\n"
+                             "print('fortsetzen', u.beiseite_aufbau('.20261130-120000.42.neu', True) == a)\n"
+                             "for falsch in ('20261021-091500', '../x.1.neu', '.x.neu'):\n"
+                             "    try:\n        u.beiseite_aufbau(falsch, True)\n        print('NICHT ABGELEHNT', falsch)\n"
+                             "    except ValueError:\n        pass\n")
+    check(cc.returncode == 0 and "exklusiv" in cc.stdout and "fortsetzen True" in cc.stdout
+          and "ZWEITES" not in cc.stdout and "NICHT ABGELEHNT" not in cc.stdout
+          and baeume.unterschiede(st_b, baeume.stand(heim, [PB + "/20261021-091500"])) == [],
+          "C-c: beiseite_aufbau legt den Aufbau-Ordner exklusiv an (ein zweites Mal: FileExistsError), nimmt einen "
+          "vorhandenen nur zum Fortsetzen, lehnt fremde Namen ab; der bestehende Unterordner bleibt bytegleich",
+          cc.stdout + cc.stderr)
+
+    # C-f: Rückweg, wenn ~/.config/alpe/plugins inzwischen fehlt, und wenn ein Plugin dort inzwischen wieder liegt
+    heim, sich = baum("kde")
+    lauf(heim, "KDE")
+    shutil.rmtree(os.path.join(heim, ".config/alpe/plugins"))
+    zr = lauf(heim, "KDE", "--zurueck")
+    check(zr.returncode == 0 and os.path.isfile(os.path.join(heim, ".config/alpe/plugins/alpeSport/plugin.json"))
+          and os.path.isfile(os.path.join(heim, ".config/alpe/plugins/radar-alt/plugin.json"))
+          # Durchsicht des Maintainers (Nr. 155): der Rückweg nennt ein Plugin wie der Hinweg mit ID und Ordner
+          and re.search(r"Plugin alpeRadar: Kopie ~/\.config/alpe/plugins\.beiseite/[^ ]+/radar-alt zurückkopiert nach "
+                        r"~/\.config/alpe/plugins/radar-alt", zr.stdout) is not None,
+          "C-f: Rückweg ohne ~/.config/alpe/plugins legt den Ordner an und kopiert beide Plugins zurück; die Meldung nennt "
+          "ID und Ordner wie der Hinweg (alpeRadar, radar-alt)", zr.stdout + zr.stderr)
+    heim, sich = baum("hyprland")
+    lauf(heim, "Hyprland")
+    baeume.datei(heim, ".config/alpe/plugins/alpeSport/plugin.json", '{"id": "alpeSport", "von": "1.1"}\n')
+    zr = lauf(heim, "Hyprland", "--zurueck")
+    check(zr.returncode == 0 and "Plugin alpeSport: Kopie ~/.config/alpe/plugins.beiseite/" in zr.stdout
+          and "/alpeSport nicht zurückkopiert – ~/.config/alpe/plugins/alpeSport gibt es inzwischen (bleibt)" in zr.stdout
+          and '"von": "1.1"' in open(os.path.join(heim, ".config/alpe/plugins/alpeSport/plugin.json"), encoding="utf-8").read()
+          and os.path.isdir(os.path.join(heim, ".config/alpe/plugins/radar-alt")),
+          "C-f: Rückweg nennt ein übersprungenes Plugin (es gibt es inzwischen), lässt es stehen, kopiert das andere zurück",
+          zr.stdout)
+
+    # Nr. 153 (6): Rechte – Archiv, Protokoll und Sperre 0600, eigene Ordner 0700, auch mit Umask 000
+    heim, sich = baum("kde", mit_umzug_ordner=False)
+    r = lauf(heim, "KDE", umask=0)
+    lauf(heim, "KDE", "--zurueck", umask=0)
+    r2 = lauf(heim, "KDE", umask=0)
+    gens = gen_ordner(heim)
+
+    def modus(rel_pfad):
+        try:
+            return oct(os.stat(os.path.join(heim, rel_pfad)).st_mode & 0o777)
+        except OSError:
+            return None
+    rechte = {p: modus(p) for p in (U, U + "/protokoll.json", U + "/sicherung.tar.gz", U + "/sperre")}
+    if gens:
+        rechte.update({p: modus(p) for p in (U + "/" + gens[-1], U + "/%s/protokoll.json" % gens[-1],
+                                             U + "/%s/sicherung.tar.gz" % gens[-1])})
+    check(r.returncode == 0 and r2.returncode == 0 and len(gens) == 1 and rechte[U] == "0o700"
+          and all(v == ("0o700" if not k.endswith((".json", ".gz", "sperre")) else "0o600") for k, v in rechte.items()),
+          "Nr. 153 (6): mit Umask 000 – umzug-1.1 und die zweite Generation 0700, Protokolle, Archive und Sperre 0600",
+          rechte)
+
+    # Nr. 153 (5), Dateien: Verweis auf eine Datei → Inhalt des Ziels zusätzlich unter eigenem Präfix ins Archiv, ausser
+    # das Ziel liegt in einer Sicherung
+    heim, sich = baum("kde")
+    baeume.datei(heim, "dotfiles/farben.json", '{"akzent": "blau"}\n')
+    baeume.verweis(heim, ".config/dms/verweis-farben.json", "../../dotfiles/farben.json")
+    baeume.verweis(heim, ".config/dms/verweis-sicherung.json", "settings.json.bak")
+    st_sich = baeume.stand(heim, sich)
+    r = lauf(heim, "KDE")
+    with tarfile.open(os.path.join(heim, U, "sicherung.tar.gz"), "r:gz") as tar:
+        namen = {m.name: m for m in tar.getmembers()}
+        farbe = (tar.extractfile(namen[".alpe-umzug-verweisziele/.config/dms/verweis-farben.json"]).read()
+                 if ".alpe-umzug-verweisziele/.config/dms/verweis-farben.json" in namen else b"")
+    check(r.returncode == 0 and namen.get(".config/dms/verweis-farben.json") is not None
+          and namen[".config/dms/verweis-farben.json"].issym() and farbe == b'{"akzent": "blau"}\n'
+          and ".alpe-umzug-verweisziele/.config/dms/verweis-sicherung.json" not in namen
+          and not any(n.startswith(".alpe-umzug-verweisziele/") and "thema-verweis" in n for n in namen)
+          and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+          "Nr. 153 (5): Verweis auf eine Datei – im Archiv der Verweis und der Inhalt des Ziels unter "
+          ".alpe-umzug-verweisziele/; kein Inhalt für ein Ziel in einer Sicherung oder ein fehlendes Ziel",
+          sorted(n for n in namen if n.startswith(".alpe-umzug")))
+
+    # Nr. 153 (5), Ordner: ~/.local/state/alpe ist ein Verweis → Schritt 1 nennt ihn, Schritt 4 hält mit «wartet»,
+    # nichts wird hindurch geschrieben; nach dem Auflösen setzt «alpe umzug» fort
+    heim, sich = baum("hyprland")
+    os.rename(os.path.join(heim, ".local/state/alpe"), os.path.join(heim, "dotfiles-zustand"))
+    baeume.verweis(heim, ".local/state/alpe", "../../dotfiles-zustand")
+    st_ziel = baeume.stand(heim, ["dotfiles-zustand"])
+    pr = lauf(heim, "Hyprland", "--check")
+    r = lauf(heim, "Hyprland")
+    d4 = juengstes(heim)["schritte"].get("dateien", {})
+    pr2 = lauf(heim, "Hyprland", "--check")
+    check(pr.returncode == 0 and "Ordner als Verweis: ~/.local/state/alpe" in pr.stdout and "hält an" in pr.stdout
+          and r.returncode == 4 and d4.get("status") == "wartet" and d4.get("wartet_auf") == "Verweis"
+          and "~/.local/state/alpe ist ein Verweis" in r.stdout and "Verweis auflösen" in r.stdout
+          and not d4.get("dateien") and baeume.unterschiede(st_ziel, baeume.stand(heim, ["dotfiles-zustand"])) == []
+          and "wartet auf das Auflösen eines Ordner-Verweises" in pr2.stdout,
+          "Nr. 153 (5): Ordner-Verweis auf dem Weg von Schritt 4 – Schritt 1 nennt ihn, Schritt 4 hält mit «wartet» "
+          "(Ordner und Ausweg in der Meldung), nichts hindurch geschrieben, Probelauf zeigt den Status",
+          pr.stdout + r.stdout + pr2.stdout)
+    nd = lauf(heim, "Hyprland", "--nur-dateien")
+    check(nd.returncode == 1 and "ist ein Verweis" in nd.stdout
+          and baeume.unterschiede(st_ziel, baeume.stand(heim, ["dotfiles-zustand"])) == [],
+          "Nr. 153 (5): --nur-dateien hält ebenso an (rc 1), nichts hindurch geschrieben", nd.stdout)
+    os.remove(os.path.join(heim, ".local/state/alpe"))
+    os.rename(os.path.join(heim, "dotfiles-zustand"), os.path.join(heim, ".local/state/alpe"))
+    r = lauf(heim, "Hyprland")
+    check(r.returncode == 0 and juengstes(heim)["schritte"]["dateien"]["status"] == "fertig"
+          and os.path.isfile(os.path.join(heim, ".local/state/alpe/session.json")),
+          "Nr. 153 (5): nach dem Auflösen des Verweises setzt «alpe umzug» fort, Schritt 4 fertig", r.stdout)
+
+    # Nr. 153 (5): umzug-1.1 selbst hinter einem Ordner-Verweis (~/.config/alpe) → nichts geschrieben, rc 4
+    heim, sich = baum("kde")
+    os.rename(os.path.join(heim, ".config/alpe"), os.path.join(heim, "dotfiles-alpe"))
+    baeume.verweis(heim, ".config/alpe", "../dotfiles-alpe")
+    st_ganz = baeume.stand(heim)
+    pr = lauf(heim, "KDE", "--check")
+    r = lauf(heim, "KDE")
+    nd = lauf(heim, "KDE", "--nur-dateien")
+    check(pr.returncode == 0 and "hielte sofort an" in pr.stdout
+          and r.returncode == 4 and "nichts geschrieben" in r.stdout and "~/.config/alpe ist ein Verweis" in r.stdout
+          and nd.returncode == 1 and "Verweis auflösen" in nd.stdout and baeume.unterschiede(st_ganz, baeume.stand(heim)) == [],
+          "Nr. 153 (5): liegt umzug-1.1 hinter einem Ordner-Verweis, zeigt der Probelauf den Halt, und weder der Umzug "
+          "(rc 4) noch --nur-dateien (rc 1, Ordner und Ausweg in der Meldung) schreiben etwas – der ganze Baum bleibt "
+          "gleich (sha256, Inode, mtime, auch im Ziel des Verweises)", pr.stdout + r.stdout + nd.stdout)
+    # Nr. 154 (1): Basisordner (~/.config, ~/.local/state …) als Verweis zählen nicht – Schritt 1 nennt sie, nichts hält
+    # an; Hin- und Rückweg laufen durch (bis zum Entscheid hielt ~/.config als Verweis den ganzen Umzug an)
+    for basis, art in ((".config", "kde"), (".local/state", "hyprland")):
+        heim, sich = baum(art)
+        ziel = "dotfiles-" + basis.replace("/", "-").lstrip(".")
+        os.rename(os.path.join(heim, basis), os.path.join(heim, ziel))
+        baeume.verweis(heim, basis, os.path.join("../" * basis.count("/"), ziel))
+        desktop = "KDE" if art == "kde" else "Hyprland"
+        pr = lauf(heim, desktop, "--check")
+        r = lauf(heim, desktop)
+        zr = lauf(heim, desktop, "--zurueck")
+        check(pr.returncode == 0 and "Basisordner als Verweis: ~/%s" % basis in pr.stdout and "hält an" not in pr.stdout
+              and "hielte sofort an" not in pr.stdout and r.returncode == 0 and zr.returncode == 0
+              and all(s.get("status") == "zurueckgenommen" for s in juengstes(heim)["schritte"].values())
+              and os.path.islink(os.path.join(heim, basis)),
+              "Nr. 154 (1): ~/%s als Verweis ist ein Basisordner – Schritt 1 nennt ihn, nichts hält an, Hin- und Rückweg "
+              "laufen durch (rc 0), der Verweis bleibt" % basis, pr.stdout[-1500:] + r.stdout[-800:] + zr.stdout[-800:])
+
+    # Prüfer zu 0.1, Frage 2: Halt nur, wenn wirklich geschrieben werden müsste – nach einem Umzug ist ~/.config/alpe
+    # ein Verweis geworden: mit settings.json startet Alpe; ohne (Fall Nr. 153 (8)) ebenfalls; der Rückweg hält an
+    heim, sich = baum("hyprland")
+    lauf(heim, "Hyprland")
+    os.rename(os.path.join(heim, ".config/alpe"), os.path.join(heim, "dotfiles-alpe"))
+    baeume.verweis(heim, ".config/alpe", "../dotfiles-alpe")
+    st_ganz = baeume.stand(heim)
+    nd1 = lauf(heim, "Hyprland", "--nur-dateien")
+    zr = lauf(heim, "Hyprland", "--zurueck")
+    zc = lauf(heim, "Hyprland", "--zurueck", "--check")
+    gleich1 = baeume.unterschiede(st_ganz, baeume.stand(heim)) == []
+    if os.path.exists(os.path.join(heim, "dotfiles-alpe/settings.json")):      # robust für Gegenproben
+        os.remove(os.path.join(heim, "dotfiles-alpe/settings.json"))
+    st_ganz = baeume.stand(heim)
+    nd2 = lauf(heim, "Hyprland", "--nur-dateien")
+    check(nd1.returncode == 0 and zr.returncode == 4 and "Rückweg angehalten, nichts geschrieben" in zr.stdout
+          and zc.returncode == 0 and "hielte an" in zc.stdout and gleich1
+          and nd2.returncode == 0 and "Umzug schon erfolgt" in nd2.stdout
+          and baeume.unterschiede(st_ganz, baeume.stand(heim)) == [],
+          "Prüfer zu 0.1, Frage 2: ~/.config/alpe nach dem Umzug ein Verweis – --nur-dateien mit settings.json rc 0, "
+          "ohne (Nr. 153 (8)) rc 0 «Umzug schon erfolgt»; der Rückweg hält an (rc 4), der Probelauf zeigt es; nichts "
+          "geschrieben", nd1.stdout + zr.stdout + zc.stdout + nd2.stdout)
+
+    # K1 zu 0.2: auch der Rückweg schreibt nie durch einen Ordner-Verweis – ~/.local/state/alpe bzw.
+    # ~/.config/alpe/plugins ist nach dem Umzug ein Verweis geworden: Probelauf zeigt den Halt, Rückweg rc 4, nichts geändert
+    for verweis_rel in (".local/state/alpe", ".config/alpe/plugins"):
+        heim, sich = baum("kde")
+        lauf(heim, "KDE")
+        ziel_rel = "dotfiles-k1"
+        os.rename(os.path.join(heim, verweis_rel), os.path.join(heim, ziel_rel))
+        baeume.verweis(heim, verweis_rel, os.path.join(heim, ziel_rel))
+        st_ganz = baeume.stand(heim)
+        zc = lauf(heim, "KDE", "--zurueck", "--check")
+        zr = lauf(heim, "KDE", "--zurueck")
+        check(zc.returncode == 0 and "hielte an" in zc.stdout and "~/%s ist ein Verweis" % verweis_rel in zc.stdout
+              and zr.returncode == 4 and "Rückweg angehalten, nichts geschrieben" in zr.stdout
+              and juengstes(heim).get("status") != "zurueckgenommen"
+              and baeume.unterschiede(st_ganz, baeume.stand(heim)) == [],
+              "K1: ~/%s nach dem Umzug ein Ordner-Verweis – der Probelauf des Rückwegs zeigt den Halt, der Rückweg endet mit "
+              "4 und ändert nichts (auch nicht im Ziel des Verweises)" % verweis_rel, zc.stdout + zr.stdout)
+    # Befund 4 zu 0.2: ein Ordner-Verweis ohne Ziel zählt ebenso (Status «wartet», nicht «fehler»)
+    heim, sich = baum("hyprland")
+    shutil.rmtree(os.path.join(heim, ".local/state/alpe"))
+    baeume.verweis(heim, ".local/state/alpe", "../gibt-es-nicht")
+    r = lauf(heim, "Hyprland")
+    d4 = juengstes(heim)["schritte"].get("dateien", {})
+    check(r.returncode == 4 and d4.get("status") == "wartet" and d4.get("wartet_auf") == "Verweis"
+          and os.path.islink(os.path.join(heim, ".local/state/alpe")) and not os.path.exists(os.path.join(heim, "gibt-es-nicht")),
+          "Befund 4 zu 0.2: ~/.local/state/alpe als Verweis ohne Ziel – Schritt 4 wartet, nichts angelegt", r.stdout)
+
+    # K3 zu 0.2: beim ersten Lauf (Plan nicht aus dem Protokoll) legt plugins_beiseite den Aufbau-Ordner exklusiv an –
+    # liegt einer mit demselben Namen schon da, wird er nicht benutzt (FileExistsError), nichts verschoben
+    heim, sich = baum("kde")
+    aufbau_rel = PB + "/.20261130-120000.4242.neu"
+    os.makedirs(os.path.join(heim, aufbau_rel))
+    k3 = werkzeug_code(heim, "u.time.strftime = lambda f: '20261130-120000'\nos.getpid = lambda: 4242\n"
+                             "u.eigener_ordner(u.UMZUG)\n"
+                             "try:\n    u.plugins_beiseite({'protokoll': {'schritte': {}}, 'ordner': u.UMZUG}, {})\n"
+                             "    print('BENUTZT')\nexcept FileExistsError:\n    print('exklusiv')\n")
+    check(k3.returncode == 0 and "exklusiv" in k3.stdout and "BENUTZT" not in k3.stdout
+          and os.listdir(os.path.join(heim, aufbau_rel)) == []
+          and os.path.isdir(os.path.join(heim, ".config/alpe/plugins/alpeSport")),
+          "K3: erster Lauf mit schon vorhandenem Aufbau-Ordner – exklusiv abgelehnt, nichts hineingelegt", k3.stdout + k3.stderr)
+    g.keine_fremden_aufrufe(__file__)
+    g.keine_falle(__file__)
+finally:
+    g.aufraeumen()
+    for art in ("kde", "hyprland"):
+        try:
+            shutil.rmtree(baeume_sicherungen[art][0], ignore_errors=True)
+        except (NameError, KeyError):
+            pass
+
+g.schluss()

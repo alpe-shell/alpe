@@ -9,7 +9,13 @@ von HOME festgehalten. Der Test schneidet den Schritt aus tools/test.sh heraus u
 go aus (kein echter Go-Lauf, nichts im echten HOME): Die Attrappe hält fest, mit welchen Argumenten, in welchem Ordner
 und mit welcher Umgebung «go test» lief. Dazu: mit ALPE_SKIP_GO übersprungen, der Temp-Ordner wird aufgeräumt, ein
 Fehlschlag von go test zählt als Fehlschlag des Laufs.
+
+Dazu der Test des Umzugs in Teilen (Nachtlauf vom 07.12.2026, Teil 1): tools/test.sh startet tests/test_umzug_*.py im
+Hintergrund nebeneinander, jeden mit eigenem TMPDIR, HOME darunter und allen XDG-Ordnern im HOME, ohne Session-Bus und
+Display, und sammelt sie nach den übrigen Tests in fester Reihenfolge ein. Der Test schneidet die beiden Blöcke heraus
+und führt sie mit zwei Attrappen-Teilen aus, die aufeinander warten (laufen sie nacheinander, bemerken sie es).
 """
+import json
 import os
 import re
 import shutil
@@ -137,6 +143,95 @@ try:
     aus = lauf(ALPE_SKIP_GO="1")
     check("FAILS=0" in aus.stdout and "ALPE_SKIP_GO gesetzt – übersprungen" in aus.stdout and not os.path.exists(log),
           "mit ALPE_SKIP_GO übersprungen", aus.stdout + aus.stderr)
+
+    # ==== Umzug in Teilen (Nachtlauf vom 07.12.2026, Teil 1) =========================================================
+    starten = re.search(r"^# == Umzug: Teile starten ==\n.*?^# == Ende Umzug: Teile starten ==\n", text, re.M | re.S)
+    einsammeln = re.search(r"^# == Umzug: Teile einsammeln ==\n.*?^# == Ende Umzug: Teile einsammeln ==\n", text,
+                           re.M | re.S)
+    schleife = re.search(r"^for t in tests/test_\*\.py; do\n(.*?)^done\n", text, re.M | re.S)
+    check(starten is not None and einsammeln is not None and schleife is not None
+          and text.index(starten.group(0)) < text.index(schleife.group(0)) < text.index(einsammeln.group(0))
+          and re.search(r"^\s*case \"\$t\" in tests/test_umzug_\*\.py\) continue ;; esac", schleife.group(1), re.M)
+          and "tests/test_umzug.py" not in text,
+          "tools/test.sh: Teile des Umzugs vor den übrigen Python-Tests gestartet, danach eingesammelt; die Schleife "
+          "überspringt sie; keine Sonderbehandlung von tests/test_umzug.py mehr")
+    # Attrappen-Teile: halten Umgebung, Rechte von XDG_RUNTIME_DIR und tempfile.gettempdir() fest, legen eine Marke an
+    # und warten bis zu 30 s auf die Marke des anderen Teils; Rückgabewert aus UMZUG_ATTRAPPE_RC_<Name>
+    TEIL = r'''import json, os, sys, tempfile, time
+name = os.path.basename(__file__)[len("test_umzug_"):-3]
+marken = os.environ["UMZUG_ATTRAPPE_MARKEN"]
+open(os.path.join(marken, name), "w").close()
+anderer = {"a": "b", "b": "a"}[name]
+t0 = time.time()
+while not os.path.exists(os.path.join(marken, anderer)) and time.time() - t0 < 30:
+    time.sleep(0.05)
+daten = dict(os.environ)
+daten["_gettempdir"] = tempfile.gettempdir()
+daten["_run_rechte"] = oct(os.stat(os.environ.get("XDG_RUNTIME_DIR", "/nirgends")).st_mode & 0o777)
+daten["_nebeneinander"] = os.path.exists(os.path.join(marken, anderer))
+daten["_stdin_tty"] = sys.stdin.isatty()
+json.dump(daten, open(os.path.join(marken, name + ".json"), "w"))
+print("Ausgabe von Teil %s" % name)
+sys.exit(int(os.environ.get("UMZUG_ATTRAPPE_RC_" + name, "0")))
+'''
+    if starten and einsammeln:
+        alpe2 = os.path.join(tmp, "alpe-umzug")
+        os.makedirs(os.path.join(alpe2, "tests"))
+        for n in ("a", "b"):
+            with open(os.path.join(alpe2, "tests", "test_umzug_%s.py" % n), "w", encoding="utf-8") as handle:
+                handle.write(TEIL)
+        teil_datei = os.path.join(tmp, "umzug-schritt.sh")
+        with open(teil_datei, "w", encoding="utf-8") as handle:
+            handle.write('cd "$ALPE_DIR"\n' + starten.group(0) + 'echo "MITTE"\n' + einsammeln.group(0))
+        marken = os.path.join(tmp, "marken")
+        mk2 = os.path.join(tmp, "mktemp-umzug")
+
+        def lauf_umzug(**extra):
+            for o in (marken, mk2):
+                shutil.rmtree(o, ignore_errors=True)
+                os.makedirs(o)
+            return subprocess.run(["bash", "-c", HARNESS, "harness", alpe2, teil_datei], capture_output=True, text=True,
+                                  env=dict(basis, TMPDIR=mk2, UMZUG_ATTRAPPE_MARKEN=marken, **extra), timeout=120)
+
+        aus = lauf_umzug()
+        daten = {}
+        for n in ("a", "b"):
+            try:
+                daten[n] = json.load(open(os.path.join(marken, n + ".json"), encoding="utf-8"))
+            except (OSError, ValueError):
+                daten[n] = {}
+        check(aus.returncode == 0 and "FAILS=0" in aus.stdout and all(daten[n].get("_nebeneinander") for n in "ab"),
+              "Umzug in Teilen: beide Teile laufen nebeneinander (jeder sieht die Marke des anderen), Lauf grün",
+              aus.stdout + aus.stderr + str({n: daten[n].get("_nebeneinander") for n in "ab"}))
+        ok_umgebung = True
+        for n in "ab":
+            d = daten[n]
+            heim, tmpd = d.get("HOME", ""), d.get("TMPDIR", "")
+            ok_umgebung = ok_umgebung and (
+                tmpd.startswith(mk2 + "/") and heim.startswith(tmpd + "/") and d.get("_gettempdir") == tmpd
+                and all(d.get(k) == heim + v for k, v in (("XDG_CONFIG_HOME", "/.config"), ("XDG_DATA_HOME", "/.local/share"),
+                                                         ("XDG_STATE_HOME", "/.local/state"), ("XDG_CACHE_HOME", "/.cache"),
+                                                         ("XDG_RUNTIME_DIR", "/run")))
+                and d.get("_run_rechte") == "0o700"
+                and not {"DBUS_SESSION_BUS_ADDRESS", "WAYLAND_DISPLAY", "DISPLAY"} & set(d) and not d.get("_stdin_tty"))
+        check(ok_umgebung and daten["a"].get("TMPDIR") != daten["b"].get("TMPDIR"),
+              "Umzug in Teilen: je Teil eigenes TMPDIR (verschieden, unter dem Temp-Ordner des Aufrufers), HOME darunter, "
+              "alle XDG-Ordner im HOME (run mit 700), ohne Session-Bus, Display und Terminal",
+              {n: {k: daten[n].get(k) for k in ("HOME", "TMPDIR", "_gettempdir", "XDG_RUNTIME_DIR", "_run_rechte")}
+               for n in "ab"})
+        z = aus.stdout
+        i_mitte = z.find("MITTE")
+        i_a, i_b = z.find("== tests/test_umzug_a.py"), z.find("== tests/test_umzug_b.py")
+        check(0 <= i_mitte < i_a < z.find("Ausgabe von Teil a") < i_b < z.find("Ausgabe von Teil b")
+              and z.count("Ausgabe von Teil") == 2 and os.listdir(mk2) == [] and os.listdir(echtes_heim) == [],
+              "Umzug in Teilen: Ausgabe erst beim Einsammeln, je Teil unter seinem Schritt in fester Reihenfolge; die "
+              "Temp-Ordner sind danach weg, im HOME des Aufrufers entsteht nichts", z + str(os.listdir(mk2)))
+        aus = lauf_umzug(UMZUG_ATTRAPPE_RC_a="3")
+        check("FAILS=1" in aus.stdout and "python3 tests/test_umzug_a.py (Rückgabewert 3)" in aus.stdout
+              and "test_umzug_b.py (Rückgabewert" not in aus.stdout and "Ausgabe von Teil b" in aus.stdout
+              and os.listdir(mk2) == [],
+              "Umzug in Teilen: ein roter Teil zählt als Fehlschlag (mit Rückgabewert), der andere wird weiter eingesammelt; "
+              "aufgeräumt", aus.stdout + aus.stderr)
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

@@ -84,7 +84,8 @@ tests/test_design.py	"dms_"|dank_dash|dankbar_dot	Umzug-Ende	Test: alte Kennunge
 tests/test_bridge.js	dms	Umzug-Ende	Test: keine alte Zeichenkette im Brückenskript
 tools/umzug.py	*	Umzug-Ende	Umzug von 1.0 auf 1.1 (F1, Plan 7): liest Dateien, Units, Kürzel und Befehle unter den Namen von 1.0
 tests/umzug_baeume.py	*	Umzug-Ende	Testbäume wie nach 1.0 für den Umzug (F1.0): Dateien, Units, Kürzel und Befehle unter den Namen von 1.0 (Plan 7.9)
-tests/test_umzug.py	*	Umzug-Ende	Test des Umzugs von 1.0 (F1): prüft Dateien und Befehle unter den Namen von 1.0
+tests/test_umzug_*.py	*	Umzug-Ende	Test des Umzugs von 1.0 (F1), in Teilen nach Schritten: prüft Dateien und Befehle unter den Namen von 1.0
+tests/umzug_gemeinsam.py	*	Umzug-Ende	Gerüst und gemeinsame Helfer der Tests des Umzugs von 1.0 (F1): Dateien und Befehle unter den Namen von 1.0
 
 tests/test_ladepruefung.py	"dank"|dankLogo	Umzug-Ende	Test: Session aus 1.0 mit der Vorlage und Form des Ursprungs als Ausgangslage
 entwicklung/ladepruefung/ladepruefung.py	"dank"|dankLogo	Umzug-Ende	Probe: Session aus 1.0 zieht auf die Vorlage «Alpe» um (0.8 Nr. 41, 45)
