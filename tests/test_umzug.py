@@ -1789,13 +1789,18 @@ try:
     shutil.rmtree(os.path.join(heim, ".config/alpe/plugins"))
     zr = lauf(heim, "KDE", "--zurueck")
     check(zr.returncode == 0 and os.path.isfile(os.path.join(heim, ".config/alpe/plugins/alpeSport/plugin.json"))
-          and os.path.isfile(os.path.join(heim, ".config/alpe/plugins/radar-alt/plugin.json")),
-          "C-f: Rückweg ohne ~/.config/alpe/plugins legt den Ordner an und kopiert beide Plugins zurück", zr.stdout + zr.stderr)
+          and os.path.isfile(os.path.join(heim, ".config/alpe/plugins/radar-alt/plugin.json"))
+          # Durchsicht des Maintainers (Nr. 155): der Rückweg nennt ein Plugin wie der Hinweg mit ID und Ordner
+          and re.search(r"Plugin alpeRadar: Kopie ~/\.config/alpe/plugins\.beiseite/[^ ]+/radar-alt zurückkopiert nach "
+                        r"~/\.config/alpe/plugins/radar-alt", zr.stdout) is not None,
+          "C-f: Rückweg ohne ~/.config/alpe/plugins legt den Ordner an und kopiert beide Plugins zurück; die Meldung nennt "
+          "ID und Ordner wie der Hinweg (alpeRadar, radar-alt)", zr.stdout + zr.stderr)
     heim, sich = baum("hyprland")
     lauf(heim, "Hyprland")
     baeume.datei(heim, ".config/alpe/plugins/alpeSport/plugin.json", '{"id": "alpeSport", "von": "1.1"}\n')
     zr = lauf(heim, "Hyprland", "--zurueck")
-    check(zr.returncode == 0 and "Plugin alpeSport nicht zurückkopiert" in zr.stdout and "gibt es inzwischen" in zr.stdout
+    check(zr.returncode == 0 and "Plugin alpeSport: Kopie ~/.config/alpe/plugins.beiseite/" in zr.stdout
+          and "/alpeSport nicht zurückkopiert – ~/.config/alpe/plugins/alpeSport gibt es inzwischen (bleibt)" in zr.stdout
           and '"von": "1.1"' in open(os.path.join(heim, ".config/alpe/plugins/alpeSport/plugin.json"), encoding="utf-8").read()
           and os.path.isdir(os.path.join(heim, ".config/alpe/plugins/radar-alt")),
           "C-f: Rückweg nennt ein übersprungenes Plugin (es gibt es inzwischen), lässt es stehen, kopiert das andere zurück",
@@ -4170,6 +4175,34 @@ try:
           "durch und schreibt durch ihn", pr.stdout[-1200:] + r.stdout[-600:])
     shutil.rmtree(heim, ignore_errors=True)
 
+    # Nr. 155 (7): ein XDG-Ordner ausserhalb von HOME (hier XDG_STATE_HOME neben dem Temp-HOME) – der Probelauf nennt den
+    # Halt, der volle Umzug hält in Schritt 1 an (rc 1) und ändert nichts, auch kein Protokoll; «--nur-dateien» bleibt
+    for name7 in ("XDG_STATE_HOME", "XDG_CONFIG_HOME"):
+        heim, sich = baum("kde")
+        aussen = heim + "-aussen"
+        shutil.copytree(os.path.join(heim, ".local/state" if name7 == "XDG_STATE_HOME" else ".config"), aussen,
+                        symlinks=True)
+        xdg = {name7: aussen}
+        st0 = baeume.stand(heim)
+        st0a = baeume.stand(aussen)
+        pr = lauf(heim, "KDE", "--check", extra=xdg)
+        r = lauf(heim, "KDE", extra=xdg)
+        st1 = baeume.stand(heim)
+        st1a = baeume.stand(aussen)
+        # vor «--nur-dateien» (das legt zu Recht ein Protokoll an): der volle Umzug hat keines geschrieben
+        ohne_protokoll = not os.path.lexists(os.path.join(aussen if name7 == "XDG_CONFIG_HOME" else os.path.join(heim, ".config"),
+                                                         "alpe", "umzug-1.1", "protokoll.json"))
+        nd = lauf(heim, "KDE", "--nur-dateien", extra=xdg)
+        check(pr.returncode == 0 and ("hält an (Rückgabewert 1): %s=%s ausserhalb von HOME" % (name7, aussen)) in pr.stdout
+              and r.returncode == 1 and "Schritt 1 – Prüfen: angehalten – %s=%s ausserhalb von HOME" % (name7, aussen) in r.stdout
+              and "von Hand umziehen" in r.stdout and st1 == st0 and st1a == st0a and ohne_protokoll
+              and nd.returncode == 0 and "Einstellungen übernommen" in nd.stdout,
+              "Nr. 155 (7): %s ausserhalb von HOME – Probelauf nennt den Halt, der volle Umzug hält in Schritt 1 an (rc 1) "
+              "und ändert nichts (HOME und der äussere Ordner gleich, kein Protokoll); --nur-dateien hält nicht an" % name7,
+              pr.stdout[-1000:] + r.stdout[-600:] + nd.stdout[-400:] + str(r.returncode))
+        shutil.rmtree(heim, ignore_errors=True)
+        shutil.rmtree(aussen, ignore_errors=True)
+
     # R4 und Nachtrag: ~/.emacs.el wird umgestellt; jede Datei, die der Schritt umschreiben kann (einbindung_pfade),
     # liegt unverändert im Archiv – auch ~/.emacs.el, eine Unit unter systemd/user und eine matugen-Vorlage ausserhalb
     # von ~/.config/matugen (archiv_quellen nimmt dieselbe Auswahl wie der Schritt)
@@ -4329,6 +4362,35 @@ try:
           "C2 zu F1.9c: XDG_CONFIG_HOME=~/.konf – config.toml, dms/configs und ihre Vorlagen von dort, die Kopie unter "
           "~/.konf/matugen/alpe/configs; der Rückweg nimmt alles zurück", pr.stdout[-1500:] + r.stdout[-800:])
     shutil.rmtree(heim, ignore_errors=True)
+    # Nr. 155 (8): alle «.config/»-Muster von EINBINDUNGEN relativ zu XDG_CONFIG_HOME (hier ~/.konf, ein echter Ordner):
+    # kitty, GTK und Ghostty unter ~/.konf werden umgestellt, die neuen Ausgabedateien entstehen dort; eine gleichnamige
+    # Datei unter ~/.config (nicht gelesen) bleibt; ~/.emacs.el (festes HOME) wird weiter umgestellt; der Rückweg nimmt
+    # alles zurück
+    heim, sich = baum("hyprland")
+    os.rename(os.path.join(heim, ".config"), os.path.join(heim, ".konf"))
+    baeume.datei(heim, ".config/kitty/kitty.conf", "include dank-theme.conf\n")
+    baeume.datei(heim, ".emacs.el", "(load-theme 'dank-emacs t)\n")
+    xdg = {"XDG_CONFIG_HOME": os.path.join(heim, ".konf")}
+    vorher8 = {n: lies(heim, n) for n in (".konf/kitty/kitty.conf", ".konf/gtk-3.0/gtk.css", ".konf/ghostty/config",
+                                          ".emacs.el", ".config/kitty/kitty.conf")}
+    pr = lauf(heim, "Hyprland", "--check", extra=xdg)
+    r = lauf(heim, "Hyprland", extra=xdg)
+    nach8 = {n: lies(heim, n) for n in vorher8}
+    neu8 = [n for n in (".konf/kitty/alpe-theme.conf", ".konf/kitty/alpe-tabs.conf", ".konf/ghostty/themes/alpecolors")
+            if os.path.isfile(os.path.join(heim, n))]
+    zr = lauf(heim, "Hyprland", "--zurueck", extra=xdg)
+    zurueck8 = {n: lies(heim, n) for n in vorher8}
+    check(pr.returncode == 0 and "kitty, ~/.konf/kitty/kitty.conf" in pr.stdout and r.returncode == 0
+          and "alpe-theme.conf" in (nach8[".konf/kitty/kitty.conf"] or "") and "dank-theme.conf" not in nach8[".konf/kitty/kitty.conf"]
+          and "alpe-colors.css" in (nach8[".konf/gtk-3.0/gtk.css"] or "")
+          and "alpecolors" in (nach8[".konf/ghostty/config"] or "") and len(neu8) == 3
+          and nach8[".emacs.el"] == "(load-theme 'alpe-emacs t)\n"
+          and nach8[".config/kitty/kitty.conf"] == vorher8[".config/kitty/kitty.conf"]
+          and zr.returncode == 0 and zurueck8 == vorher8,
+          "Nr. 155 (8): XDG_CONFIG_HOME=~/.konf – kitty, GTK und Ghostty dort umgestellt, neue Ausgabedateien dort, "
+          "~/.config/kitty/kitty.conf bleibt, ~/.emacs.el (festes HOME) umgestellt, der Rückweg nimmt alles zurück",
+          pr.stdout[-1500:] + r.stdout[-800:] + zr.stdout[-600:] + str(nach8) + str(neu8) + str(zurueck8))
+    shutil.rmtree(heim, ignore_errors=True)
     # Nr. 154 (10): eine Konfiguration unter dms/configs, die eine Vorlage in ~/dux-shell nennt – die Kopie entsteht, die
     # Vorlage im Baum von 1.0 wird nur genannt
     heim, sich = baum_9c()
@@ -4395,8 +4457,10 @@ try:
     wants_neu = os.path.join(heim, SD, "graphical-session.target.wants/alpe.service")
     check(pr.returncode == 0 and gleich_probe and "graphical-session.target.wants/dms.service" in pr.stdout
           and "nicht übernommen (nur genannt): Environment=QT_QPA_PLATFORMTHEME_QT6=kde" in pr.stdout
-          # F1.13 c): zz-alpe-name.conf (install.sh) und zz-alpe-backend.conf (backend.sh) von 1.0 – je eine Zeile
-          and pr.stdout.count("    Startbefehl von 1.0, entfällt – 1.1 startet aus dem Paket") == 2
+          # F1.13 c): zz-alpe-name.conf (install.sh) und zz-alpe-backend.conf (backend.sh) von 1.0 – je eine Zeile;
+          # Durchsicht des Maintainers (Nr. 155): ohne ExecStart «Eintrag von 1.0 (install.sh)», mit «Startbefehl»
+          and pr.stdout.count("    Startbefehl von 1.0, entfällt – 1.1 startet aus dem Paket") == 1
+          and pr.stdout.count("    Eintrag von 1.0 (install.sh), entfällt") == 1
           and "MALLOC_ARENA_MAX" not in pr.stdout and "eigener Bau aus 1.0" not in pr.stdout
           and "kde.conf wird angelegt" in pr.stdout
           and "plasma-plasmashell.service: maskiert" in pr.stdout
@@ -4428,8 +4492,9 @@ try:
     r = lauf(heim, "Hyprland")
     wants_h = os.path.join(heim, SD, "hyprland-session.target.wants/alpe.service")
     check(r.returncode == 0 and os.path.islink(wants_h)
-          # zz-alpe-name.conf (install.sh, in beiden Bäumen) und alpe.conf (bootstrap.sh) – je eine Zeile
-          and r.stdout.count("Startbefehl von 1.0, entfällt – 1.1 startet aus dem Paket") == 2
+          # zz-alpe-name.conf (install.sh, in beiden Bäumen; ohne ExecStart) und alpe.conf (bootstrap.sh) – je eine Zeile
+          and r.stdout.count("Startbefehl von 1.0, entfällt – 1.1 startet aus dem Paket") == 1
+          and r.stdout.count("Eintrag von 1.0 (install.sh), entfällt") == 1
           and "eigener Bau aus 1.0" not in r.stdout
           and not os.path.lexists(os.path.join(heim, SD, "alpe.service.d"))
           and dienste_plan(heim).get("kde_conf") is None,
@@ -4445,9 +4510,11 @@ try:
     unter_conf = pr.stdout[i_conf:].split("\n    Drop-in ", 1)[0] if i_conf >= 0 else ""
     check(pr.returncode == 0 and "eigener Bau aus 1.0 (nur genannt; wer weiter entwickelt: «alpe entwicklung ein»): "
           + abw in unter_conf and "Startbefehl von 1.0" not in unter_conf
-          and pr.stdout.count("Startbefehl von 1.0, entfällt – 1.1 startet aus dem Paket") == 1,
+          and pr.stdout.count("Startbefehl von 1.0, entfällt – 1.1 startet aus dem Paket") == 0
+          and pr.stdout.count("Eintrag von 1.0 (install.sh), entfällt") == 1,
           "F1.13 c): eine abweichende Startzeile im Drop-in heisst «eigener Bau» mit dem Hinweis auf «alpe entwicklung "
-          "ein»; dort keine Zeile «Startbefehl von 1.0» (die bleibt nur für zz-alpe-name.conf)", pr.stdout[-1500:])
+          "ein»; dort keine Zeile «Startbefehl von 1.0»; zz-alpe-name.conf heisst «Eintrag von 1.0 (install.sh)» (Nr. 155)",
+          pr.stdout[-1500:])
 
     # Eine vorhandene kde.conf bleibt (genannt) und auch nach dem Rückweg; eine nach dem Umzug geänderte ebenso
     heim, sich = baum("kde")
@@ -5860,6 +5927,24 @@ try:
           "bricht vor «Start der Shell» ab: kein Umzug, kein Drop-in, kein Programm aufgerufen (auch kein systemctl), Baum "
           "samt Zeiten unverändert", r_boot[1][-900:] + "\nAufrufe: " + stand12()[len(a12):])
     shutil.rmtree(heim, ignore_errors=True)
+    # Nr. 155 (2): mit ALPE_NO_RESTART endet install.sh immer mit 1 und dem Hinweis – auch ohne anstehenden Umzug (ohne
+    # Einrichtung von 1.0) und nach einem fertigen Umzug; kein Programm aufgerufen, nichts geändert
+    leer2 = baeume.neues_heim("alpe-test-umzug-f112-leer2-")
+    heime.append(leer2)
+    heim, sich = baum("kde")
+    lauf(heim, "KDE")
+    st_l, st_h = baeume.stand(leer2), baeume.stand(heim)
+    a12 = stand12()
+    b_leer = lauf12(leer2, INSTALL, wurzel, extra={"ALPE_NO_RESTART": "1"})
+    b_fertig = lauf12(heim, INSTALL, wurzel, extra={"ALPE_NO_RESTART": "1"})
+    check(all(b[0] == 1 and "bootstrap.sh richtet Alpe 1.1 nicht ein" in b[1] and "alpe entwicklung ein" in b[1]
+              and "bootstrap.sh bricht hier ab – nichts geändert." in b[1] and "Zuerst umziehen" not in b[1]
+              for b in (b_leer, b_fertig))
+          and stand12() == a12 and baeume.unterschiede(st_l, baeume.stand(leer2)) == []
+          and baeume.unterschiede(st_h, baeume.stand(heim)) == [],
+          "Nr. 155 (2): install.sh mit ALPE_NO_RESTART ohne anstehenden Umzug (leeres HOME, Umzug fertig) – immer 1 und der "
+          "Hinweis, kein Programm aufgerufen, beide Bäume samt Zeiten unverändert", b_leer[1][-400:] + "\n---\n" + b_fertig[1][-400:])
+    shutil.rmtree(heim, ignore_errors=True)
 
     # CD2 zu F1.12: ein unlesbarer Stand (kaputtes Protokoll) – «--offen» endet mit 3 und nennt den Grund; install.sh endet
     # mit 1 («nichts geändert»); «alpe update» im Repository warnt, löst keinen Umzug aus, ruft weder git noch einen
@@ -5916,18 +6001,40 @@ try:
         except ValueError:
             hg = []
         fremd = "halbFremd, knopfFremd, listeFremd, wetterFremd"
-        check(len(hg) == 4 and [h[:5] for h in hg] == ["  1. ", "  2. ", "  3. ", "  4. "]
+        check(len(hg) == 5 and [h[:5] for h in hg] == ["  1. ", "  2. ", "  3. ", "  4. ", "  5. "]
               and hg[0].startswith("  1. Den Rechner neu starten") and "«alpe umzug --jetzt»" in hg[0]
               and (("Tastenkürzel von Alpe 1.0 nicht" in hg[0]) == (art == "kde"))
               and hg[1].startswith("  2. Fremde Plugins anpassen, sonst laden sie unter 1.1 nicht: %s." % fremd)
               and "Anleitung zum Anpassen fremder Plugins" in hg[1]
               and "«alpe umzug aufraeumen --check»" in hg[2] and "(nach dem Neustart)" in hg[2]
-              and hg[3].startswith("  4. Zurück zu Alpe 1.0: «alpe umzug --zurueck»")
+              # Durchsicht des Maintainers (Nr. 155): eigener Punkt für die Pakete von 1.0 (System hier unbekannt: beide)
+              and hg[3].startswith("  4. Nach «aufraeumen» die Pakete von Alpe 1.0")
+              and "«pacman -Rs --print dux-shell dux-gop»" in hg[3] and "«dnf remove --assumeno dms dms-cli dgop»" in hg[3]
+              and hg[4].startswith("  5. Zurück zu Alpe 1.0: «alpe umzug --zurueck»")
               and "Weitere Schritte folgen" not in r.stdout,
               "F1.13 b) (%s): «Nächste Handgriffe» am Ende – 1. Neustart oder --jetzt%s, 2. fremde Plugins mit der "
-              "Anleitung, 3. wann «aufraeumen» dran ist, 4. der Rückweg" % (
+              "Anleitung, 3. wann «aufraeumen» dran ist, 4. Pakete von 1.0 mit Befehl, 5. der Rückweg" % (
                   art, " (mit dem Satz zu den Tasten von 1.0)" if art == "kde" else " (ohne Satz zu Tasten)"),
               "\n".join(z[-8:]))
+        # Durchsicht des Maintainers (Nr. 155): der Punkt für die Pakete von 1.0 nach dem System – Arch nur mit
+        # installierten Paketen (keines: kein Punkt), Fedora dms, dms-cli, dgop; nur gezeigt
+        if art == "kde":
+            w_p = os.path.join(tmp, "wurzel-pakete-punkt")
+            baeume.datei(w_p, "arch/etc/os-release", "ID=cachyos\n")
+            baeume.datei(w_p, "arch/var/lib/pacman/local/dux-shell-1.0-1/desc", "%NAME%\ndux-shell\n\n%VERSION%\n1.0-1\n")
+            baeume.datei(w_p, "arch-leer/etc/os-release", "ID=arch\n")
+            os.makedirs(os.path.join(w_p, "arch-leer/var/lib/pacman/local"), exist_ok=True)
+            baeume.datei(w_p, "fedora/etc/os-release", 'ID=fedora-asahi-remix\nID_LIKE="fedora"\n')
+            tp = werkzeug_code(heim, "aus = []\nfor w in %r:\n    u.WURZEL = w\n    aus.append(u.pakete_10_punkt())\n"
+                                     "print(json.dumps(aus))\n" % [os.path.join(w_p, n) for n in ("arch", "arch-leer", "fedora")])
+            pp = json.loads(tp.stdout.strip().splitlines()[-1]) if tp.returncode == 0 and tp.stdout.strip() else [None] * 3
+            check(pp[0] == ("Nach «aufraeumen» die Pakete von Alpe 1.0 entfernen (der Umzug tut es nicht) – zuerst "
+                            "anzeigen: «pacman -Rs --print dux-shell», dann: «sudo pacman -Rns dux-shell».")
+                  and pp[1] is None
+                  and pp[2] == ("Nach «aufraeumen» die Pakete von Alpe 1.0 entfernen (der Umzug tut es nicht) – zuerst "
+                                "anzeigen: «dnf remove --assumeno dms dms-cli dgop», dann: «sudo dnf remove dms dms-cli dgop»."),
+                  "Nr. 155 (Durchsicht): «Nächste Handgriffe» nennt die Pakete von 1.0 mit dem Befehl des Systems – Arch "
+                  "nur installierte (keines: kein Punkt), Fedora dms, dms-cli, dgop", str(pp) + tp.stderr[-400:])
         # e): jede Plugin-ID höchstens einmal je Liste, zwei Ordner derselben ID in einer Zeile
         liegen = [zeile for zeile in pr.stdout.splitlines() if "bleiben liegen (IDs im Protokoll" in zeile]
         check(len(liegen) == 1 and liegen[0].endswith("alpeMeteoSwiss, alpeRadar, alpeSport (Ordner alpeSport, sport-kopie), "
@@ -6018,13 +6125,35 @@ try:
           "CE3 zu F1.13a: die von der Shell gesetzten Tasten (Nr. 154 (7) B3, Weg (b)) unter «Zurückgeschrieben», andere "
           "seither vergebene Tasten unter «Nicht zurückgesetzt» – nur unter KDE", str(bk) + str(nk) + str(zk))
 
-    # T7 zu F1.12: nach einem Rückweg nennt «--offen» den zurückgenommenen Umzug, nicht «noch nicht umgezogen»
+    # T7 zu F1.12, Nr. 155 (1): nach einem Rückweg nennt «--offen» den Umzug «umgezogen und zurückgenommen», nicht «noch
+    # nicht umgezogen»; der Übergang zieht nicht ohne Frage erneut um – ohne Terminal nur der Hinweis (rc 1, nichts
+    # geändert, keine Rückfrage), am Terminal mit «n» ebenso, erst mit «j» der Umzug als zweite Generation
     heim, sich = baum("kde")
     hin, zr = lauf(heim, "KDE"), lauf(heim, "KDE", "--zurueck")
     o_z = lauf12(heim, UMZUG12 + ["--offen"], wurzel)
+    a_z = lauf12(heim, UMZUG12 + ["--auskunft", "zurueckgenommen"], wurzel)
     check(hin.returncode == 0 and zr.returncode == 0
-          and o_z == (0, "Alpe 1.0 ist eingerichtet; der letzte Umzug auf 1.1 ist zurückgenommen\n"),
-          "F1.13 (T7 zu F1.12): nach einem Rückweg nennt «alpe umzug --offen» den zurückgenommenen Umzug", str(o_z))
+          and o_z == (0, "Alpe 1.0 ist eingerichtet; auf 1.1 umgezogen und zurückgenommen\n")
+          and a_z[0] == 0 and "zurückgenommen" in a_z[1],
+          "F1.13 (T7 zu F1.12), Nr. 155 (1): nach einem Rückweg nennt «alpe umzug --offen» den Umzug «umgezogen und "
+          "zurückgenommen»; «--auskunft zurueckgenommen» 0", str(o_z) + str(a_z))
+    st_z = baeume.stand(heim)
+    a12 = stand12()
+    i_ohne = lauf12(heim, INSTALL, wurzel)
+    i_nein = lauf12(heim, INSTALL, wurzel, antwort="n")
+    st_z2 = baeume.stand(heim)
+    i_ja = lauf12(heim, INSTALL, wurzel, antwort="j")
+    gens_z = sorted(n for n in os.listdir(os.path.join(heim, U)) if os.path.isfile(os.path.join(heim, U, n, "protokoll.json")))
+    check(i_ohne[0] == 1 and "umgezogen und zurückgenommen" in i_ohne[1] and "Kein Terminal – nicht erneut umgezogen" in i_ohne[1]
+          and "[j/N]" not in i_ohne[1]
+          and i_nein[0] == 1 and "Erneut auf Alpe 1.1 umziehen" in i_nein[1] and "Nicht umgezogen – nichts geändert" in i_nein[1]
+          and baeume.unterschiede(st_z, st_z2) == [] and aufrufe12(a12) == []
+          and i_ja[0] == 0 and "Umzug fertig" in i_ja[1] and len(gens_z) == 1
+          and juengstes(heim).get("status") == "fertig",
+          "Nr. 155 (1): nach einem Rückweg zieht install.sh (über alpe update) ohne Terminal nicht um (rc 1, Hinweis, keine "
+          "Rückfrage), am Terminal mit «n» auch nicht (Baum samt Zeiten unverändert, kein Paketbefehl), mit «j» als zweite "
+          "Generation", i_ohne[1][-500:] + "\n---\n" + i_nein[1][-500:] + "\n---\n" + i_ja[1][-500:] + str(gens_z))
+    shutil.rmtree(heim, ignore_errors=True)
 
     def lose_zeilen(text, ende=("Umzug fertig", "Rückweg fertig")):
         """CE2 zu F1.13a: Zeilen ohne Einrückung zwischen der ersten Schrittzeile und dem Schluss, die keine Schrittzeile

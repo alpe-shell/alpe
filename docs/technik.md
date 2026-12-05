@@ -21,26 +21,30 @@ unverändert an den Hintergrunddienst (`alpe ipc call …`, `alpe run` …).
 
 `alpe umzug` (`tools/umzug.py`) zieht eine Einrichtung von Alpe 1.0 auf 1.1 um, in zehn Schritten: Prüfen, Sichern
 (Archiv und Protokoll unter `~/.config/alpe/umzug-1.1/`), Paket, Dateien, Sperrbildschirm und Standbild, Kürzel,
-Hyprland, Dienste, Einbindungen, Aufräumen. Jeder Schritt steht im Protokoll und setzt nach einem Abbruch fort; Sicherungen werden
-nie verändert. `alpe umzug --check` zeigt alles vorher, ohne etwas zu ändern. Der Lauf endet mit «Nächste Handgriffe»:
-Rechner neu starten (oder sofort an einem Terminal `alpe umzug --jetzt`), fremde Plugins nach
+Hyprland, Dienste, Einbindungen, Aufräumen. Jeder Schritt steht im Protokoll und setzt nach einem Abbruch fort;
+Sicherungen werden nie verändert. `alpe umzug --check` zeigt alles vorher, ohne etwas zu ändern. Der Lauf endet mit
+«Nächste Handgriffe»: Rechner neu starten (oder sofort an einem Terminal `alpe umzug --jetzt`), fremde Plugins nach
 [plugins-anpassen.md](plugins-anpassen.md) anpassen, nach dem Neustart `alpe umzug aufraeumen --check` und `alpe umzug
 aufraeumen` (entfernt den Bau und die umgezogenen Dateien von 1.0; `alpe doctor` erinnert daran, bis es gelaufen ist),
-zurück mit `alpe umzug --zurueck` (am Ende steht, was zurückgesetzt wird und was nicht).
+danach die Pakete von 1.0 mit dem Befehl des Systems entfernen, zurück mit `alpe umzug --zurueck` (am Ende steht, was
+zurückgesetzt wird und was nicht). Liegt ein XDG-Ordner (`XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME`,
+`XDG_DATA_HOME`) ausserhalb von HOME, hält der Umzug in Schritt 1 an, ohne etwas zu ändern; dieser Aufbau ist von Hand
+umzuziehen.
 
 Den vollen Umzug lösen nur `alpe umzug` von Hand und der Weg aus, auf dem 1.0 aktualisierte: `alpe update` von 1.0
 holt mit `git pull` den neuen Stand und ruft `install.sh` auf; das gibt an `alpe update --ohne-pull` ab, das nach
-Rückfrage das Paket installiert und dann umzieht. `alpe start` ruft als Sicherheitsnetz nur `alpe umzug --nur-dateien`
+Rückfrage das Paket installiert und dann umzieht. Nach einem Rückweg fragt dieser Weg vor einem erneuten Umzug (ohne
+Terminal nur ein Hinweis). `alpe start` ruft als Sicherheitsnetz nur `alpe umzug --nur-dateien`
 (Einstellungen von 1.0 übernehmen, wenn `~/.config/alpe/settings.json` fehlt; den Rest holt `alpe umzug` nach).
-`alpe einrichten`, `alpe kde ein` und `alpe doctor` nennen einen anstehenden Umzug nur. `alpe entfernen --alles` nennt die älteste `hyprland.lua` vor Alpe aus dem Protokoll des Umzugs
-und spielt sie nicht zurück.
+`alpe einrichten`, `alpe kde ein` und `alpe doctor` nennen einen anstehenden Umzug nur. `alpe entfernen --alles` nennt
+die älteste `hyprland.lua` vor Alpe aus dem Protokoll des Umzugs und spielt sie nicht zurück.
 
 Hinweise zu 1.1 für umgezogene Rechner:
 
 - **Anmeldeklang:** Den Klang `desktop-login` liefert Alpe nicht mehr mit, und `sound-theme-freedesktop` hat ihn nicht.
-  Die Shell spielt ihn nur, wenn unter Einstellungen → Klänge als «Sound-Theme» ein Systemthema (nicht «Integriert»)
-  gewählt ist, das ihn hat, und dort der Schalter «Login» eingeschaltet ist (Vorgabe aus; er erscheint nur bei einem
-  solchen Thema); sonst bleibt es bei der Anmeldung still. Die übrigen Klänge kommen aus `sound-theme-freedesktop`
+  Die Shell spielt ihn nur, wenn unter Einstellungen → Sounds der Schalter «Systemklänge» an ist (Vorgabe an), als
+  «Sound-Theme» ein Systemthema (nicht «Integriert») gewählt ist, das ihn hat, und dort der Schalter «Login»
+  eingeschaltet ist (Vorgabe aus; er erscheint nur bei einem solchen Thema); sonst bleibt es bei der Anmeldung still. Die übrigen Klänge kommen aus `sound-theme-freedesktop`
   (Lautstärke, Mitteilungen) bzw. aus den mitgelieferten Klängen von Harmony 2 (etwa Netzteil an/ab).
 - **Standbild der Sperre:** Liegt im Ordner des eingespielten Designs (`$XDG_DATA_HOME/alpe/design/`, Vorgabe
   `~/.local/share/alpe/design/`) dasselbe Video wie im Paket, kopiert der Umzug das mitgelieferte Standbild daneben,

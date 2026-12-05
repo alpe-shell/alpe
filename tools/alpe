@@ -164,16 +164,29 @@ doctor_dienst() {
     "$SYSTEMCTL" --user is-enabled --quiet dms.service 2>/dev/null \
         && warn "Die Unit von Alpe 1.0 (dms.service) ist noch eingeschaltet – «alpe umzug» schaltet auf alpe.service um"
     local umzug_grund rc_offen rc_auskunft
-    umzug_grund="$(python3 "$ALPE_DIR/tools/umzug.py" --offen 2>/dev/null)"
-    rc_offen=$?
-    [ "$rc_offen" = 0 ] && warn "$umzug_grund – alpe umzug"
-    # F1.13b (Plan-Zeile F1.13): nach einem fertigen Umzug an «alpe umzug aufraeumen» erinnern (nur lesend)
-    umzug_grund="$(python3 "$ALPE_DIR/tools/umzug.py" --auskunft aufraeumen 2>/dev/null)"
-    rc_auskunft=$?
-    [ "$rc_auskunft" = 0 ] && warn "$umzug_grund"
-    # CF3 zu F1.13b: ein unlesbarer Stand (etwa ein kaputtes Protokoll) wird einmal genannt, statt still zu bleiben
-    if [ "$rc_offen" -gt 1 ] || [ "$rc_auskunft" -gt 1 ]; then
-        warn "Stand des Umzugs nicht lesbar (alpe umzug --offen: $rc_offen, --auskunft: $rc_auskunft) – Protokoll unter ~/.config/alpe/umzug-1.1 ansehen"
+    # Befund 3 zu CG1: fehlt das Werkzeug (tools/umzug.py oder python3), heisst das nicht «Stand nicht lesbar»
+    if [ ! -f "$ALPE_DIR/tools/umzug.py" ]; then
+        warn "Stand des Umzugs nicht prüfbar: $ALPE_DIR/tools/umzug.py fehlt (Paket alpe-shell unvollständig?)"
+    elif ! command -v python3 >/dev/null 2>&1; then
+        warn "Stand des Umzugs nicht prüfbar: python3 fehlt"
+    else
+        # stderr nur zum Erkennen eines Absturzes (Rückgabewert 1 mit Ausgabe, etwa ein Fehler beim Import): «--offen» und
+        # «--auskunft» geben bei 1 sonst nichts aus
+        umzug_grund="$(python3 "$ALPE_DIR/tools/umzug.py" --offen 2>&1)"
+        rc_offen=$?
+        [ "$rc_offen" = 0 ] && warn "$umzug_grund – alpe umzug"
+        [ "$rc_offen" = 1 ] && [ -n "$umzug_grund" ] && rc_offen=abgestuerzt
+        # F1.13b (Plan-Zeile F1.13): nach einem fertigen Umzug an «alpe umzug aufraeumen» erinnern (nur lesend); CG1 zu J:
+        # auch ein angehaltener Rückweg nach «aufraeumen» wird hier genannt
+        umzug_grund="$(python3 "$ALPE_DIR/tools/umzug.py" --auskunft aufraeumen 2>&1)"
+        rc_auskunft=$?
+        [ "$rc_auskunft" = 0 ] && warn "$umzug_grund"
+        [ "$rc_auskunft" = 1 ] && [ -n "$umzug_grund" ] && rc_auskunft=abgestuerzt
+        # CF3 zu F1.13b: ein unlesbarer Stand (etwa ein kaputtes Protokoll) wird einmal genannt, statt still zu bleiben
+        case "$rc_offen:$rc_auskunft" in
+            0:0|0:1|1:0|1:1) ;;
+            *) warn "Stand des Umzugs nicht lesbar (alpe umzug --offen: $rc_offen, --auskunft: $rc_auskunft) – Protokoll unter ~/.config/alpe/umzug-1.1 ansehen" ;;
+        esac
     fi
     # Pakete von 1.0 wie Plan 7.2 Schritt 9: Arch dux-shell und dux-gop, Fedora dms, dms-cli, dgop (kein dms-shell, Plan
     # 0.8 Nr. 153); nur abfragen, zum Entfernen erst zeigen lassen (Nachbesserung 1)
@@ -475,6 +488,21 @@ update_von_10() {
         say "== git pull in $ALPE_DIR"
         "$GIT" -C "$ALPE_DIR" pull --ff-only || { say "git pull fehlgeschlagen – nichts weiter getan"; exit 1; }
         exec bash "$ALPE_DIR/install.sh"
+    fi
+    # Nr. 155 (1): nach einem Rückweg (jüngste Generation zurückgenommen, 1.0 wieder eingerichtet) nicht ohne Frage erneut
+    # umziehen – am Terminal fragen, ohne Terminal nur der Hinweis
+    if python3 "$ALPE_DIR/tools/umzug.py" --auskunft zurueckgenommen >/dev/null 2>&1; then
+        say "$grund – der Rückweg war eine bewusste Entscheidung."
+        if [ -t 0 ]; then
+            read -r -p "Erneut auf Alpe 1.1 umziehen (Paket alpe-shell, dann «alpe umzug»)? [j/N] " antwort || antwort=""
+            case "$antwort" in
+                j|J|ja|Ja) ;;
+                *) say "Nicht umgezogen – nichts geändert. Später: alpe umzug"; exit 1 ;;
+            esac
+        else
+            say "Kein Terminal – nicht erneut umgezogen, nichts geändert. Erneut umziehen: alpe umzug (oder alpe update an einem Terminal)"
+            exit 1
+        fi
     fi
     say "$grund – «alpe update» zieht um: Paket alpe-shell, dann «alpe umzug»."
     befehle="$(python3 "$ALPE_DIR/tools/umzug.py" --paket)"

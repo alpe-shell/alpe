@@ -266,6 +266,21 @@ def basisordner():
     return [os.path.normpath(p) for p in (KONF, os.path.join(HOME, ".local"), DATEN, STATE, CACHE)]
 
 
+XDG_NAMEN = (("XDG_CONFIG_HOME", ".config"), ("XDG_STATE_HOME", ".local/state"), ("XDG_CACHE_HOME", ".cache"),
+             ("XDG_DATA_HOME", ".local/share"))
+
+
+def xdg_ausserhalb():
+    """Nr. 155 (7), nur lesend: die XDG-Basisordner, die ausserhalb von HOME liegen, als (Variable, Pfad). Dann hält der
+    volle Umzug in Schritt 1 an und ändert nichts – dieser Aufbau ist von Hand umzuziehen; «--nur-dateien» bleibt."""
+    return [(name, xdg(name, vorgabe)) for name, vorgabe in XDG_NAMEN if os.path.isabs(rel(xdg(name, vorgabe)))]
+
+
+def xdg_meldung(liste):
+    return ("%s ausserhalb von HOME – diesen Aufbau bitte von Hand umziehen (der Umzug kennt nur Ordner unter HOME); "
+            "nichts geändert" % ", ".join("%s=%s" % (n, p) for n, p in liste))
+
+
 def basis_verweise():
     """Nur lesend (Nr. 154 (1)): Basisordner unter HOME, die Verweise sind – Schritt 1 nennt sie, nichts hält an."""
     return [b for b in dict.fromkeys(basisordner()) if not os.path.isabs(rel(b)) and os.path.islink(b)]
@@ -1311,14 +1326,16 @@ def plugins_zurueck(eintrag):
     if plan.get("status") == "beiseite":
         quelle_basis = os.path.join(basis, plan["zeit"])
         os.makedirs(neu, exist_ok=True)                  # ~/.config/alpe/plugins inzwischen entfernt (C-f zu F1.3b)
+        # Durchsicht des Maintainers (Nr. 155): wie der Hinweg mit ID und Ordner («Plugin alpeRadar: Kopie …/radar-alt»)
+        ids = dict(zip(namen, plan.get("ids", namen)))
         for name in namen:
             quelle, ziel = os.path.join(quelle_basis, name), os.path.join(neu, name)
             if os.path.lexists(ziel):                    # übersprungen und genannt (C-f zu F1.3b)
-                print("    Plugin %s nicht zurückkopiert: %s gibt es inzwischen (bleibt); die Kopie liegt in %s"
-                      % (name, zeige(ziel), zeige(quelle)))
+                print("    Plugin %s: Kopie %s nicht zurückkopiert – %s gibt es inzwischen (bleibt)"
+                      % (ids.get(name, name), zeige(quelle), zeige(ziel)))
                 continue
             if not os.path.lexists(quelle):
-                print("    Plugin %s nicht zurückkopiert: %s fehlt" % (name, zeige(quelle)))
+                print("    Plugin %s: Kopie %s nicht zurückkopiert – sie fehlt" % (ids.get(name, name), zeige(quelle)))
                 continue
             temp = os.path.join(neu, ".%s.%d.neu" % (name, os.getpid()))
             for alt in os.listdir(neu):                  # eigene Reste eines abgebrochenen Rückwegs
@@ -1332,7 +1349,7 @@ def plugins_zurueck(eintrag):
                 shutil.copystat(quelle, temp)
             abbruchstelle("vor dem Zurückkopieren von %s" % name)
             os.rename(temp, ziel)
-            print("    Plugin %s zurückkopiert nach %s" % (name, zeige(ziel)))
+            print("    Plugin %s: Kopie %s zurückkopiert nach %s" % (ids.get(name, name), zeige(quelle), zeige(ziel)))
         plan["status"] = "zurueckgenommen"
 
 
@@ -3130,6 +3147,25 @@ _FS_AUSGABEN = tuple((".local/share/color-schemes/%s.colors" % a, ".local/share/
                                   ("DankMatugenDark", "AlpeMatugenDark")))
 EINBINDUNGEN = tuple((e[0], e[1], e[2], _FS_PAARE if e[3] is None else e[3], _FS_AUSGABEN if e[4] is None else e[4])
                      + tuple(e[5:]) for e in EINBINDUNGEN)
+
+
+# Nr. 155 (8): alle «.config/»-Muster und Ausgabedateien relativ zu XDG_CONFIG_HOME (dort schreibt 1.0 die Ausgabedateien
+# und liest jedes Programm seine Konfiguration); die Ausnahmen mit festem HOME (~/.wezterm.lua, ~/.emacs*, ~/.emacs.d)
+# bleiben. Muster werden absolut unter KONF (glob-sicher), Ausgabedateien relativ zu HOME wie bisher (rel; ausserhalb
+# von HOME absolut – dann hält der volle Umzug ohnehin in Schritt 1 an, Nr. 155 (7)).
+def _konf_muster(m):
+    return os.path.join(glob.escape(KONF), m[len(".config/"):]) if m.startswith(".config/") else m
+
+
+def _konf_ausgabe(a):
+    if not a[0].startswith(".config/"):
+        return a
+    return (rel(os.path.join(KONF, a[0][len(".config/"):])), rel(os.path.join(KONF, a[1][len(".config/"):]))) \
+        + tuple(a[2:])
+
+
+EINBINDUNGEN = tuple((e[0], tuple(_konf_muster(m) for m in e[1]), e[2], e[3], tuple(_konf_ausgabe(a) for a in e[4]))
+                     + tuple(e[5:]) for e in EINBINDUNGEN)
 # R1 zu F1.9b: Rückweg der Einträge mit Namen im aktuellen Stand – Namen von Alpe → Namen von 1.0 auf den gefilterten
 # Zeilen (Zed: nur die Themennamen aus shell/matugen/templates/alpe-zed.json, die längsten zuerst)
 EINBINDUNGEN_RUECK = {e[0]: (e[2], tuple((n, a) for a, n in e[3])) for e in EINBINDUNGEN
@@ -3596,7 +3632,8 @@ EIGENER_BAU = re.compile(r"dux-shell|/alpe/shell|\.local/lib/alpe|/alpe/core")
 # F1.13 c) (Auftrag vom 06.12.2026, 1.5): was die Werkzeuge von 1.0 selbst in Drop-ins von dms.service schrieben (gelesen
 # aus ~/alpe von 1.0: install.sh «zz-alpe-name.conf», tools/backend.sh «use alpe» «zz-alpe-backend.conf», bootstrap.sh
 # «alpe.conf» mit «<Dienst> -c <…>/quickshell run --session»; der Shell-Code lag in ~/dux-shell/quickshell). Solche
-# Zeilen heissen «Startbefehl von 1.0, entfällt – 1.1 startet aus dem Paket», eine Zeile je Drop-in; ein leeres
+# Zeilen heissen «Startbefehl von 1.0, entfällt – 1.1 startet aus dem Paket» (ein Drop-in ohne ExecStart, etwa
+# zz-alpe-name.conf: «Eintrag von 1.0 (install.sh), entfällt»; Durchsicht des Maintainers, Nr. 155), eine Zeile je Drop-in; ein leeres
 # «ExecStart=» zählt nur dazu, wenn im selben Drop-in ein solcher Startbefehl steht. Abweichende Zeilen bleiben einzeln
 # genannt (eigener Bau mit dem Hinweis auf «alpe entwicklung ein»).
 DROPIN_10_ZEILEN = ("Description=Alpe (Shell)", "Environment=MALLOC_ARENA_MAX=2 ALPE_SHELL_ARENA=1")
@@ -3763,7 +3800,12 @@ def _dropin_zeilen(d, kde_neu):
     genannt – auch QT_QPA_PLATFORMTHEME=kde, wenn keine kde.conf neu entsteht (Hyprland, vorhandene kde.conf)."""
     aus = []
     if d.get("von_10"):                                 # F1.13 c): eine Zeile je Drop-in
-        aus.append("Startbefehl von 1.0, entfällt – 1.1 startet aus dem Paket")
+        # Durchsicht des Maintainers (Nr. 155): nur ein Drop-in mit Startbefehl heisst «Startbefehl …», einer ohne
+        # ExecStart (etwa zz-alpe-name.conf von install.sh) «Eintrag von 1.0 (install.sh)»
+        if any(z.startswith("ExecStart=") for z in d["von_10"]):
+            aus.append("Startbefehl von 1.0, entfällt – 1.1 startet aus dem Paket")
+        else:
+            aus.append("Eintrag von 1.0 (install.sh), entfällt")
     for z in d["uebersetzt"]:
         aus.append(("übernommen in kde.conf: %s" if kde_neu else "nicht übernommen (nur genannt): %s") % z)
     aus += ["nicht übernommen (nur genannt): %s" % z for z in d["genannt"]]
@@ -4173,6 +4215,26 @@ def pakete_10_hinweise():
                       "dux-gop, dann sudo pacman -Rns …; Fedora: zuerst dnf remove --assumeno dms dms-cli dgop, dann "
                       "sudo dnf remove …)" % PAKETE_WANN)
     return zeilen
+
+
+def pakete_10_punkt():
+    """Durchsicht des Maintainers (Nr. 155): der eigene Punkt in «Nächste Handgriffe» für die Pakete von 1.0, mit dem
+    Befehl des Systems (zuerst anzeigen, dann mit sudo; nie ausgeführt) – None, wenn unter Arch keines installiert ist."""
+    familie = os_familie()
+    if familie == "arch":
+        namen = " ".join(p for p in PAKETE_10["arch"] if _pacman_installiert(p) is not False)
+        if not namen:
+            return None
+        anzeigen, entfernen = "pacman -Rs --print " + namen, "sudo pacman -Rns " + namen
+    elif familie == "fedora":
+        namen = " ".join(PAKETE_10["fedora"])
+        anzeigen, entfernen = "dnf remove --assumeno " + namen, "sudo dnf remove " + namen
+    else:
+        return ("Nach «aufraeumen» die Pakete von Alpe 1.0 mit der Paketverwaltung entfernen (der Umzug tut es nicht) – "
+                "Arch: zuerst «pacman -Rs --print dux-shell dux-gop», dann «sudo pacman -Rns dux-shell dux-gop»; Fedora: "
+                "zuerst «dnf remove --assumeno dms dms-cli dgop», dann «sudo dnf remove dms dms-cli dgop».")
+    return ("Nach «aufraeumen» die Pakete von Alpe 1.0 entfernen (der Umzug tut es nicht) – zuerst anzeigen: «%s», dann: "
+            "«%s»." % (anzeigen, entfernen))
 
 
 def aufraeumen_probe(ctx):
@@ -4923,6 +4985,9 @@ def pruefen_probe(ctx):
     zeilen.append("Paket alpe-shell: %s" % ("installiert" if b["paket"] else
                                            "fehlt (der Umzug zeigt den Befehl zum Installieren und wartet)"))
     zeilen.append("Platz: frei %s, nötig etwa %s" % (_mb(b["frei"]), _mb(b["noetig"])))
+    aussen = xdg_ausserhalb()
+    if aussen:                                    # Nr. 155 (7): derselbe Halt wie beim Umzug
+        zeilen.append("hält an (Rückgabewert 1): " + xdg_meldung(aussen))
     return zeilen
 
 
@@ -4932,6 +4997,8 @@ def pruefen_aus(ctx):
         raise SchrittFehler("Sitzung weder KDE noch Hyprland erkannt (XDG_CURRENT_DESKTOP) – Umzug angehalten")
     if b["frei"] < b["noetig"]:
         raise SchrittFehler("zu wenig Platz: frei %s, nötig etwa %s" % (_mb(b["frei"]), _mb(b["noetig"])))
+    if xdg_ausserhalb():                          # Nr. 155 (7); umziehen hält schon vorher an, ohne etwas zu schreiben
+        raise SchrittFehler(xdg_meldung(xdg_ausserhalb()))
     # K1 zu 0.2: die Git-Bäume von 1.0 einmal festhalten – spätere Schritte entfernen ihre Quellen (Drop-ins, alpe.conf)
     return {"system": b["system"], "funde": b["funde"], "paket": b["paket"], "git_baeume": git_baeume_10()}
 
@@ -5023,8 +5090,8 @@ def offen_grund():
                     nr, titel, status_text(e.get("status", "offen"), e.get("wartet_auf")))
         return "Der Umzug von Alpe 1.0 auf 1.1 ist nicht abgeschlossen (alle Schritte erledigt, die Marke fehlt)"
     if (protokoll is None or protokoll.get("status") == "zurueckgenommen") and befund()["erkannt"]:
-        if protokoll is not None:                 # F1.13 (T7 zu F1.12): nicht «noch nicht umgezogen» nach einem Rückweg
-            return "Alpe 1.0 ist eingerichtet; der letzte Umzug auf 1.1 ist zurückgenommen"
+        if protokoll is not None:                 # Nr. 155 (1): nicht «noch nicht umgezogen» nach einem Rückweg
+            return "Alpe 1.0 ist eingerichtet; auf 1.1 umgezogen und zurückgenommen"
         return "Alpe 1.0 ist eingerichtet und noch nicht auf 1.1 umgezogen"
     return None
 
@@ -5034,16 +5101,25 @@ def auskunft(was):
     «aufraeumen»: der jüngste Umzug ist fertig, «alpe umzug aufraeumen» noch nicht gelaufen (Plan-Zeile F1.13: doctor
     erinnert daran). «hyprland-sicherung»: Pfad der ältesten hyprland.lua unter ~/.config/hypr/.dms-backups aus dem
     Protokoll (Nr. 152 (10)), die älteste Generation zuerst, nur wenn die Datei noch da ist."""
+    if was == "zurueckgenommen":
+        # Nr. 155 (1): die jüngste Generation ist zurückgenommen und 1.0 wieder eingerichtet – der Übergang fragt dann
+        # vor einem erneuten Umzug (am Terminal) bzw. nennt nur den Hinweis
+        _ordner, protokoll = aktuelle_generation()
+        if protokoll is not None and protokoll.get("status") == "zurueckgenommen" and befund()["erkannt"]:
+            return "Der letzte Umzug auf 1.1 ist zurückgenommen (alpe umzug --zurueck)"
+        return None
     if was == "aufraeumen":
         ordner, protokoll = aktuelle_generation()
-        if protokoll is None or protokoll.get("status") != "fertig" or \
-                (protokoll.get("aufraeumen_befehl") or {}).get("status") == "fertig":
+        if protokoll is None or protokoll.get("status") != "fertig":
             return None
         # CF2 zu F1.13b: ein angehaltener Rückweg lässt den Status auf «fertig» – dann nicht «aufraeumen» empfehlen (es
-        # lehnte ab), sondern sagen, was zu Ende zu bringen ist
+        # lehnte ab), sondern sagen, was zu Ende zu bringen ist. CG1 zu J: auch, wenn «aufraeumen» schon fertig war und
+        # sein Rückweg angehalten hat (Marke fertig weg, aufraeumen_befehl noch «fertig») – darum vor der frühen Rückgabe
         grund = _befehl_nicht_bereit(ordner, protokoll)
         if grund:
             return "Umzug auf 1.1: %s" % grund
+        if (protokoll.get("aufraeumen_befehl") or {}).get("status") == "fertig":
+            return None
         wann = "nach dem Neustart des Rechners" if _gleicher_start(protokoll) else "jetzt"
         return ("Der Umzug auf 1.1 ist fertig; der Bau und die umgezogenen Dateien von 1.0 liegen noch – %s: «alpe umzug "
                 "aufraeumen --check», dann «alpe umzug aufraeumen»" % wann)
@@ -5087,6 +5163,11 @@ def umziehen(handgriffe=True):
     if not ctx["befund"]["erkannt"] and (ordner is None or protokoll.get("status") == "zurueckgenommen"):
         print("Keine Einrichtung von Alpe 1.0 gefunden – nichts umzuziehen.")
         return 0
+    aussen = xdg_ausserhalb()
+    if aussen:
+        # Nr. 155 (7): XDG-Ordner ausserhalb von HOME – vor Sperre, Protokoll und Archiv anhalten, nichts schreiben
+        print("Schritt 1 – Prüfen: angehalten – " + xdg_meldung(aussen))
+        return 1
     v = verweis_auf_weg(UMZUG)
     if v:
         # Nr. 153 (5): auch Protokoll, Sperre und Archiv entstünden hinter dem Verweis – nichts schreiben, fortsetzbar
@@ -5194,6 +5275,9 @@ def naechste_handgriffe(system, umgeschaltet=False):
     punkte.append("Wenn Alpe 1.1 läuft%s: zuerst «alpe umzug aufraeumen --check» (die Liste), dann «alpe umzug "
                   "aufraeumen» – entfernt den Bau und die umgezogenen Dateien von 1.0."
                   % ("" if umgeschaltet else " (nach dem Neustart)"))
+    paket_punkt = pakete_10_punkt()                 # Durchsicht des Maintainers (Nr. 155): eigener Punkt
+    if paket_punkt:
+        punkte.append(paket_punkt)
     punkte.append("Zurück zu Alpe 1.0: «alpe umzug --zurueck» (zuerst ansehen: «alpe umzug --zurueck --check»).")
     return ["", "Nächste Handgriffe:"] + ["  %d. %s" % (i, p) for i, p in enumerate(punkte, 1)]
 
@@ -5400,7 +5484,7 @@ def main(argv=None):
     teile.add_argument("--paket", action="store_true",
                        help="nur lesend: 0, wenn alpe-shell da ist; sonst 1 und die Befehle zum Installieren, je Zeile")
     # F1.13b: nur lesend, für «alpe doctor» und «alpe entfernen --alles»
-    teile.add_argument("--auskunft", choices=["aufraeumen", "hyprland-sicherung"],
+    teile.add_argument("--auskunft", choices=["aufraeumen", "hyprland-sicherung", "zurueckgenommen"],
                        help="nur lesend: 0 und der Satz bzw. Pfad, wenn es etwas zu sagen gibt; sonst 1")
     args = teile.parse_args(argv)
     if args.auskunft:

@@ -444,6 +444,16 @@ try:
           and "aufraeumen --check" not in aus.stdout,
           "CF2 zu F1.13b: nach einem angehaltenen Rückweg empfiehlt doctor nicht «aufraeumen», sondern den Rückweg",
           aus.stdout)
+    # CG1 zu J: «aufraeumen» war fertig, sein Rückweg hielt an (Marke fertig schon weg, aufraeumen_befehl noch «fertig»)
+    # – doctor nennt den unfertigen Rückweg, statt zu schweigen
+    with open(os.path.join(umzug_ordner, "protokoll.json"), "w", encoding="utf-8") as handle:
+        json.dump({"status": "fertig", "boot_id": "anderer-start", "schritte": alle_fertig,
+                   "aufraeumen_befehl": {"status": "fertig"}}, handle)
+    aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active")
+    check("Umzug auf 1.1: Umzug nicht abgeschlossen oder Rückweg begonnen (die Marke fertig fehlt)" in aus.stdout
+          and "aufraeumen --check" not in aus.stdout and "nicht lesbar" not in aus.stdout,
+          "CG1 zu J: nach einem angehaltenen Rückweg von «aufraeumen» (Marke weg, aufraeumen_befehl «fertig») nennt doctor "
+          "den unfertigen Rückweg", aus.stdout)
     # CF3 zu F1.13b: ein unlesbares Protokoll nennt doctor einmal, statt still zu bleiben
     with open(os.path.join(umzug_ordner, "protokoll.json"), "w", encoding="utf-8") as handle:
         handle.write("{kaputt\n")
@@ -452,6 +462,23 @@ try:
           and "aufraeumen --check" not in aus.stdout,
           "CF3 zu F1.13b: doctor nennt einen unlesbaren Stand des Umzugs einmal", aus.stdout)
     shutil.rmtree(umzug_ordner)
+    # Befund 3 zu CG1: fehlt tools/umzug.py, sagt doctor «nicht prüfbar» (nicht «nicht lesbar»); stürzt es beim Import ab
+    # (Rückgabewert 1 mit Traceback), nennt doctor den unlesbaren Stand statt zu schweigen
+    baum_umzug = os.path.join(tmp, "baum-umzug-befund3")
+    os.makedirs(os.path.join(baum_umzug, "tools"))
+    shutil.copy2(ALPE, os.path.join(baum_umzug, "tools", "alpe"))
+    aus_fehlt, _a = alpe("doctor", "dienst", skript_pfad=os.path.join(baum_umzug, "tools", "alpe"),
+                         ALPE_DIENST=doc_dienst, ATTRAPPE_ZUSTAND="active")
+    with open(os.path.join(baum_umzug, "tools", "umzug.py"), "w", encoding="utf-8") as handle:
+        handle.write("# Absturz beim Import (Testfall): ein Modul, das es nicht gibt\nimport gibt_es_nicht_xyz\n")
+    aus_ab, _a = alpe("doctor", "dienst", skript_pfad=os.path.join(baum_umzug, "tools", "alpe"),
+                      ALPE_DIENST=doc_dienst, ATTRAPPE_ZUSTAND="active")
+    check("Stand des Umzugs nicht prüfbar: %s/tools/umzug.py fehlt" % baum_umzug in aus_fehlt.stdout
+          and "nicht lesbar" not in aus_fehlt.stdout
+          and aus_ab.stdout.count("Stand des Umzugs nicht lesbar (alpe umzug --offen: abgestuerzt, --auskunft: abgestuerzt)") == 1,
+          "Befund 3 zu CG1: doctor unterscheidet ein fehlendes tools/umzug.py («nicht prüfbar») von einem Absturz beim Import "
+          "(«nicht lesbar», Rückgabewert 1 mit Ausgabe)", aus_fehlt.stdout + "\n---\n" + aus_ab.stdout)
+    shutil.rmtree(baum_umzug)
     # alpe-namen-ausnahme: umzug-ende
     # «alpe doctor sport» (Auftrag vom 05.12.2026, 0.2): Nutzerkopie zuerst, sonst das Plugin des Pakets (hier eines
     # eigenen Baums mit einer Attrappe für «sport selftest»); erst wenn beides fehlt: «Sport-Plugin fehlt»
