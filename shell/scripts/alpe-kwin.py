@@ -828,15 +828,6 @@ def _roh_eintrag(datei, gruppe, schluessel):
     return None
 
 
-def kuerzel_mitteilung(nicht_gesetzt):
-    """0.8 Nr. 154 (7), B4 (b): Text der einen Mitteilung der Shell, wenn eine gemerkte Taste von 1.0 nicht gesetzt
-    wurde (Deutsch wie die Ausgaben des Umzugs); None, wenn alle gesetzt sind."""
-    if not nicht_gesetzt:
-        return None
-    return ("Alpe 1.1: %d Tastenkürzel von Alpe 1.0 nicht übernommen (die Taste ist anderweitig belegt oder unbekannt) – "
-            "Systemeinstellungen → Tastatur → Kurzbefehle; Einzelheiten im Journal von alpe.service" % len(nicht_gesetzt))
-
-
 def kuerzel_uebernehmen():
     if "/alpe.service" not in _cgroup():
         return {"ok": True, "skip": "nicht als alpe.service gestartet"}
@@ -965,8 +956,10 @@ def kuerzel_uebernehmen():
         eintrag["shell"] = dict(ergebnis, zeit=time.strftime("%Y-%m-%dT%H:%M:%S"))
         _abbruch("vor dem Vermerk")
         _schreibe_protokoll(ordner, protokoll)
-        # B4 (b): die Mitteilung nur mit dem Vermerk – danach läuft die Übernahme nie wieder, die Mitteilung kommt einmal
-        return dict(ergebnis, ok=True, nicht_gesetzt=nicht_gesetzt, mitteilung=kuerzel_mitteilung(nicht_gesetzt))
+        # B4 (b): die Mitteilung nur mit dem Vermerk – danach läuft die Übernahme nie wieder, die Mitteilung kommt einmal.
+        # Nr. 155 (6): das Skript liefert nur Zahl und Zeilen; den Text (englisch mit I18n.tr, deutsch übersetzt) baut
+        # KwinService.qml
+        return dict(ergebnis, ok=True, nicht_gesetzt=nicht_gesetzt, anzahl_nicht_gesetzt=len(nicht_gesetzt))
     finally:
         os.close(fd)
 

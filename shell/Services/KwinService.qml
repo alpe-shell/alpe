@@ -295,9 +295,10 @@ Singleton {
             } else {
                 log.info("Shortcuts of 1.0 taken over:", JSON.stringify(r));
                 // 0.8 Nr. 154 (7), B4 (b): einmal eine Mitteilung, nur wenn eine gemerkte Taste nicht gesetzt wurde – das
-                // Skript liefert den Text nur mit dem Vermerk, danach läuft die Übernahme nie wieder
-                if (r.mitteilung)
-                    ToastService.showWarning(r.mitteilung, (r.nicht_gesetzt || []).join("\n"));
+                // Skript liefert Zahl und Zeilen nur mit dem Vermerk, danach läuft die Übernahme nie wieder. Nr. 155 (6):
+                // englischer Quelltext mit I18n.tr, deutsche Übersetzung im Katalog
+                if (r.anzahl_nicht_gesetzt > 0)
+                    ToastService.showWarning(I18n.tr("Alpe 1.1: %1 shortcut(s) of Alpe 1.0 not taken over (the key is taken or unknown) – System Settings → Keyboard → Shortcuts; details in the journal of alpe.service", "toast after the move from Alpe 1.0, %1 is the number of shortcuts").arg(r.anzahl_nicht_gesetzt), (r.nicht_gesetzt || []).join("\n"));
             }
         }, 0, 20000);
     }

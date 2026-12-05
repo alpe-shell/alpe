@@ -1170,6 +1170,12 @@
     "comment": "software updates hero, %1 is the new Alpe version"
   },
   {
+    "term": "Alpe 1.1: %1 shortcut(s) of Alpe 1.0 not taken over (the key is taken or unknown) – System Settings → Keyboard → Shortcuts; details in the journal of alpe.service",
+    "context": "Alpe 1.1: %1 shortcut(s) of Alpe 1.0 not taken over (the key is taken or unknown) – System Settings → Keyboard → Shortcuts; details in the journal of alpe.service",
+    "reference": "Services/KwinService.qml",
+    "comment": "toast after the move from Alpe 1.0, %1 is the number of shortcuts"
+  },
+  {
     "term": "Alpe Settings",
     "context": "Alpe Settings",
     "reference": "Services/AppSearchService.qml",

@@ -2000,6 +2000,9 @@
   "Alpe %1 available": {
     "Alpe %1 available": "Alpe %1 verfügbar"
   },
+  "Alpe 1.1: %1 shortcut(s) of Alpe 1.0 not taken over (the key is taken or unknown) – System Settings → Keyboard → Shortcuts; details in the journal of alpe.service": {
+    "Alpe 1.1: %1 shortcut(s) of Alpe 1.0 not taken over (the key is taken or unknown) – System Settings → Keyboard → Shortcuts; details in the journal of alpe.service": "Alpe 1.1: %1 Tastenkürzel von Alpe 1.0 nicht übernommen (die Taste ist anderweitig belegt oder unbekannt) – Systemeinstellungen → Tastatur → Kurzbefehle; Einzelheiten im Journal von alpe.service"
+  },
   "Alpe Settings": {
     "Alpe Settings": "Alpe-Einstellungen"
   },

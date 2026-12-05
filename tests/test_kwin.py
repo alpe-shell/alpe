@@ -508,15 +508,23 @@ check(r.get("ok") is False and p1.get("shell_vorher") == erwartet_vorher and p1.
       "Nr. 154 (7), B3: Stand vor dem Setzen vermerkt (Wert wie in der Datei, None ohne Eintrag, nur Gruppe [kwin]); "
       "ein Wiederholen nach einem Fehler behält den ersten Vermerk " + str(p1.get("shell_vorher")) + str(p2.get("shell_vorher")))
 # B4 (b): die Mitteilung kommt nur mit dem Vermerk und nur, wenn eine gemerkte Taste nicht gesetzt wurde
-check(r.get("mitteilung") is None and r2.get("nicht_gesetzt") == ["alpe-clipboard: Taste «Hyper+Q» nicht erkannt – nicht "
-                                                                 "gesetzt", "alpe-powermenu: Taste «Meta+X» hält schon "
-                                                                 "kwin/Foo – nicht gesetzt"]
-      and (r2.get("mitteilung") or "").startswith("Alpe 1.1: 2 Tastenkürzel von Alpe 1.0 nicht übernommen"),
-      "Nr. 154 (7), B4 (b): Mitteilung nur mit dem Vermerk, wenn gemerkte Tasten nicht gesetzt wurden (2) " + str(r2))
+check(r.get("anzahl_nicht_gesetzt") is None and r2.get("nicht_gesetzt") == ["alpe-clipboard: Taste «Hyper+Q» nicht erkannt – nicht "
+                                                                           "gesetzt", "alpe-powermenu: Taste «Meta+X» hält schon "
+                                                                           "kwin/Foo – nicht gesetzt"]
+      and r2.get("anzahl_nicht_gesetzt") == 2 and "mitteilung" not in r2,
+      "Nr. 154 (7), B4 (b), Nr. 155 (6): Zahl und Zeilen nur mit dem Vermerk, wenn gemerkte Tasten nicht gesetzt wurden "
+      "(2); das Skript liefert keinen Text " + str(r2))
 os.remove(os.path.join(cfg2, "kglobalshortcutsrc"))
 qml = open(os.path.join(os.path.dirname(SCRIPT), "..", "Services", "KwinService.qml"), encoding="utf-8").read()
-check("if (r.mitteilung)\n                    ToastService.showWarning(r.mitteilung" in qml,
-      "Nr. 154 (7), B4 (b): KwinService.qml zeigt die Mitteilung der Übernahme über ToastService, nur wenn es sie gibt")
+de_katalog = json.load(open(os.path.join(os.path.dirname(SCRIPT), "..", "translations", "poexports", "de.json"),
+                            encoding="utf-8"))
+QUELLTEXT = ("Alpe 1.1: %1 shortcut(s) of Alpe 1.0 not taken over (the key is taken or unknown) – System Settings → "
+             "Keyboard → Shortcuts; details in the journal of alpe.service")
+check("if (r.anzahl_nicht_gesetzt > 0)\n                    ToastService.showWarning(I18n.tr(\"%s\"" % QUELLTEXT in qml
+      and ".arg(r.anzahl_nicht_gesetzt)" in qml
+      and "%1 Tastenkürzel von Alpe 1.0 nicht übernommen" in de_katalog.get(QUELLTEXT, {}).get(QUELLTEXT, ""),
+      "Nr. 154 (7), B4 (b), Nr. 155 (6): KwinService.qml zeigt die Mitteilung nur bei Zahl > 0, englischer Quelltext über "
+      "I18n.tr mit der Zahl als %1, deutsche Übersetzung im Katalog")
 
 
 def nie_doppelt():
@@ -530,7 +538,7 @@ for tausch in ({"dms-launcher": ["Meta+D"], "dms-dash": ["Meta+Space"]}, {"dms-d
     r, calls, rc = uebernehmen()
     h = halter_jetzt()
     check(r.get("ok") and r.get("gesetzt") == {"alpe-launcher": ["Meta+D"], "alpe-dash": ["Meta+Space"]} and not r.get("genannt")
-          and r.get("mitteilung") is None and r.get("nicht_gesetzt") == []
+          and r.get("anzahl_nicht_gesetzt") == 0 and r.get("nicht_gesetzt") == []
           and h.get(str(META | ord("D"))) == [["kwin", "alpe-launcher"]] and h.get(str(META | 0x20)) == [["kwin", "alpe-dash"]],
           "F1.6b, Befund 3: Tausch zweier Tasten übernommen, keine doppelt (Reihenfolge im Protokoll: %s) " % list(tausch) + str(r))
 # Befund 4: scheitert unregister, hält die alte Aktion ihre Taste – sie wird nicht zusätzlich vergeben, kein Vermerk
