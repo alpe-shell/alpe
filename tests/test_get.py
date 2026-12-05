@@ -146,7 +146,8 @@ try:
         heime.append(heim)
         st0, stw = baeume.stand(heim), baeume.stand(w)
         a0 = stand_attrappen()
-        rc, aus = lauf(heim, desktop, w, "--check")
+        # Fedora: rpm -q meldet «nicht installiert» (sonst gälte alles als vorhanden und nichts wäre zu zeigen)
+        rc, aus = lauf(heim, desktop, w, "--check", extra={"ATTRAPPE_RPM_RC": "1"})
         neu = aufrufe(a0)
         erlaubt = [] if art == "arch" else [a for a in neu if a.startswith("rpm -q ")]
         check(rc == 0 and "Das war ein Probelauf, verändert wurde nichts." in aus
@@ -172,7 +173,8 @@ try:
     st0 = baeume.stand(heim)
     a0 = stand_attrappen()
     rc, aus = lauf(heim, "KDE", w_arch, tty="n")
-    check(rc == 1 and "Jetzt installieren? [J/n]" in aus and "wird gebraucht" in aus and aufrufe(a0) == []
+    check(rc == 1 and "Paket alpe-shell jetzt installieren (sudo fragt nach dem Passwort)? [j/N]" in aus
+          and "Das Paket alpe-shell fehlt noch" in aus and aufrufe(a0) == []
           and baeume.unterschiede(st0, baeume.stand(heim)) == [] and not os.path.exists(fallen_protokoll),
           "F2.0: am (Pseudo-)Terminal über ALPE_TTY – Antwort «n» auf die erste Frage, nichts aufgerufen, nichts "
           "geändert, Rückgabewert 1", aus[-800:])
@@ -196,6 +198,7 @@ try:
                                                'ID_LIKE=arch\n')
     for prog in ("git", "python3", "curl", "dms", "qs", "paru", "ffmpeg", "kitty", "fastfetch"):
         baeume.datei(w_voll, "usr/bin/" + prog, "#!/bin/sh\nexit 0\n", 0o755)
+    baeume.datei(w_voll, "var/lib/pacman/local/alpe-shell-1.1-1/desc", "%NAME%\nalpe-shell\n\n%VERSION%\n1.1-1\n")
     os.makedirs(os.path.join(w_voll, "usr/lib/python3.12/site-packages/h5py"))
     baeume.datei(w_voll, "var/lib/pacman/local/kwin-effects-better-blur-dx-1.0-1/desc",
                  "%NAME%\nkwin-effects-better-blur-dx\n\n%VERSION%\n1.0-1\n")
@@ -206,7 +209,7 @@ try:
     heime.append(heim)
     a0 = stand_attrappen()
     rc, aus = lauf(heim, "KDE", w_voll, "--check")
-    check(rc == 0 and "CachyOS Linux (usr/lib)" in aus and "git, python3, curl vorhanden" in aus and "DMS vorhanden" in aus
+    check(rc == 0 and "CachyOS Linux (usr/lib)" in aus and "alpe-shell installiert" in aus
           and "KWin-Effekte vorhanden" in aus and "empfohlen:" not in aus and "Zum Design gehören:" not in aus
           and aufrufe(a0) == [] and not os.path.exists(fallen_protokoll),
           "K3/K1 zu F2.0: Wurzel mit Werkzeugen – os-release aus usr/lib, Programme, h5py und die KWin-Effekte (einer nur "
@@ -225,32 +228,96 @@ try:
           "K3/K1 zu F2.0: nur yay – die Effekte über $ALPE_YAY; ein Paket mit ähnlichem Namen ohne %PROVIDES% zählt nicht",
           aus[-1200:])
 
-    # --- K2: ohne --check und ohne Terminal – genau diese Aufrufe über die Attrappen (die Vorgaben der Fragen gelten,
-    # wie bisher; F2.1 ändert das), keine Falle, geändert nur das Temp-HOME --------------------------------------------
-    sudo, pacman, dnf, rpm, git = (attrappen[v] for v in ("ALPE_SUDO", "ALPE_PACMAN", "ALPE_DNF", "ALPE_RPM", "ALPE_GIT"))
+    # --- K2 (seit F2.1): ohne --check und ohne Terminal – kein Paketbefehl, auch nicht mit --ja; nur Lesendes
+    # (Fedora: rpm -q), Rückgabewert 1, geändert nur das Temp-HOME (nichts), keine Falle ------------------------------
     for art, desktop, w, extra, soll in (
-            ("arch", "KDE", w_arch, {}, [
-                "sudo %s -S --needed git python3 curl" % pacman,
-                "sudo %s -S --needed dux-shell matugen qt6-multimedia wtype" % pacman,
-                "sudo %s -S --needed python-h5py ffmpeg" % pacman,
-                "sudo %s -S --needed kitty fastfetch" % pacman,
-                "git clone --quiet --depth 1 https://github.com/alpe-shell/alpe.git {heim}/alpe"]),
-            ("fedora", "Hyprland", w_fedora, {"ATTRAPPE_RPM_RC": "1"}, [
-                "rpm -q git", "rpm -q python3", "rpm -q curl",
-                "sudo %s install -y git python3 curl" % dnf,
-                "rpm -q git", "rpm -q python3", "rpm -q curl"])):
+            ("arch", "KDE", w_arch, {}, []),
+            ("fedora", "Hyprland", w_fedora, {"ATTRAPPE_RPM_RC": "1"}, ["rpm -q alpe-shell"])):
+        for zusatz_arg in ((), ("--ja",)):
+            heim = baeume.neues_heim(PRAEFIX + "heim-")
+            heime.append(heim)
+            st0 = baeume.stand(heim)
+            a0 = stand_attrappen()
+            rc, aus = lauf(heim, desktop, w, *zusatz_arg, extra=extra)
+            ist = aufrufe(a0)
+            check(rc == 1 and ist == soll and "kein Terminal: nichts installiert" in aus
+                  and "Das Paket alpe-shell fehlt noch" in aus and baeume.unterschiede(st0, baeume.stand(heim)) == []
+                  and not os.path.exists(fallen_protokoll),
+                  "K2 zu F2.0, F2.1 (%s, %s%s): ohne Terminal kein Paketbefehl, nur %s; Rückgabewert 1, nichts geändert"
+                  % (art, desktop, ", --ja" if zusatz_arg else "", "Lesendes" if art == "arch" else "rpm -q"),
+                  "rc %s\n%s\n%s" % (rc, "\n".join(ist), aus[-800:]))
+
+    # --- F2.1: die Befehle für das Paket – gleich denen von «alpe umzug --paket» (Fedora und die Zeile mit paru; PA1) --
+    def paket_befehle(w):
+        """«alpe umzug --paket» (tools/umzug.py) mit derselben Wurzel; HOME im Temp-Ordner."""
+        h = baeume.neues_heim(PRAEFIX + "heim-")
+        heime.append(h)
+        env = baeume.umgebung(h, "KDE", pfad_vorne=[fallen], extra={"ALPE_UMZUG_WURZEL": w, "ALPE_UMZUG_NUR_TEMP": "1"})
+        p = subprocess.run([sys.executable, "-I", os.path.join(REPO, "tools", "umzug.py"), "--paket"],
+                           capture_output=True, text=True, timeout=60, env=env, stdin=subprocess.DEVNULL, cwd=h)
+        return p.returncode, [z.strip() for z in p.stdout.splitlines() if z.strip()]
+
+    w_paru = os.path.join(tmp, "wurzel-arch-paru")
+    shutil.copytree(w_arch, w_paru, symlinks=True)
+    baeume.datei(w_paru, "usr/bin/paru", "#!/bin/sh\nexit 0\n", 0o755)
+    baeume.datei(w_paru, "usr/share/icons/kora/index.theme", "[Icon Theme]\nName=kora\n")
+    for art, desktop, w in (("arch", "KDE", w_paru), ("fedora", "Hyprland", w_fedora)):
         heim = baeume.neues_heim(PRAEFIX + "heim-")
+        heim_fuer = heim
         heime.append(heim)
-        a0 = stand_attrappen()
-        rc, aus = lauf(heim, desktop, w, extra=extra)
-        ist = aufrufe(a0)
-        soll = [s.replace("{heim}", heim) for s in soll]
-        check(ist[:len(soll)] == soll and (art == "fedora" or ist == soll)
-              and not os.path.exists(fallen_protokoll),
-              "K2 zu F2.0 (%s, %s): ohne --check und ohne Terminal genau diese Aufrufe über die Attrappen (%s), keine "
-              "Falle" % (art, desktop, "Pakete, git clone" if art == "arch" else "rpm -q, sudo dnf install; der "
-                                                                                     "DMS-Installer braucht ein Terminal"),
-              "rc %s\n%s\n%s" % (rc, "\n".join(ist), aus[-800:]))
+        rc, aus = lauf(heim_fuer, desktop, w, "--check", extra={"ATTRAPPE_RPM_RC": "1"})
+        rc_p, befehle = paket_befehle(w)
+        gezeigt = [z.strip().replace(" --needed", "") for z in aus.splitlines()
+                   if z.strip().startswith(("paru -S", "sudo dnf copr", "sudo dnf install"))]
+        check(rc == 0 and rc_p == 1 and befehle and gezeigt == befehle
+              and ("kora vorhanden" in aus if art == "arch" else "kora kommt mit dem Paket" in aus)
+              and "Paket alpe-shell jetzt installieren (sudo fragt nach dem Passwort)? [j/N] (Probelauf" in aus,
+              "F2.1 (%s): Probelauf zeigt die Befehle für alpe-shell – gleich denen von «alpe umzug --paket»%s – und ob "
+              "kora da ist" % (art, " (bis auf --needed)" if art == "arch" else ""),
+              "%s\n--paket: %s\ngezeigt: %s" % (aus[-1000:], befehle, gezeigt))
+
+    # Am Terminal «j» mit paru: genau «paru -S --needed alpe-shell», danach die übrigen Fragen («n»), Schluss mit dem
+    # Hinweis auf «alpe einrichten» (Rückgabewert 0); scheitert paru: Rückgabewert 1, nichts weiter
+    heim = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(heim)
+    a0 = stand_attrappen()
+    rc, aus = lauf(heim, "KDE", w_paru, tty="j\nn\nn\nn")
+    ist = aufrufe(a0)
+    check(rc == 0 and ist == ["paru -S --needed alpe-shell"] and "Weiter mit: alpe einrichten" in aus
+          and not os.path.exists(fallen_protokoll),
+          "F2.1: am Terminal «j» – genau «paru -S --needed alpe-shell» über die Attrappe, dann der Hinweis auf «alpe "
+          "einrichten»", "rc %s\n%s\n%s" % (rc, ist, aus[-1000:]))
+    a0 = stand_attrappen()
+    rc, aus = lauf(heim, "KDE", w_paru, tty="j", extra={"ATTRAPPE_PARU_RC": "1"})
+    check(rc == 1 and aufrufe(a0) == ["paru -S --needed alpe-shell"] and "Paket nicht installiert – nichts weiter getan" in aus
+          and "Empfohlene Pakete" not in aus,
+          "F2.1: scheitert paru, endet get.sh mit 1 und tut nichts weiter", "rc %s\n%s" % (rc, aus[-600:]))
+
+    # Ohne AUR-Helfer: kora aus dem AUR (git clone in einen Temp-Ordner, makepkg -si --asdeps), dann das PKGBUILD (curl),
+    # makepkg -si – in dieser Folge; der Temp-Ordner ist danach weg
+    klon = os.path.join(tmp, "attrappen", "attrappe-git-klon")
+    with open(klon, "w", encoding="utf-8") as handle:
+        handle.write('#!/bin/bash\necho "git $*" >>"%s"\nmkdir -p "${@: -1}"\n' % attrappen_protokoll)
+    os.chmod(klon, 0o755)
+    w_ohne = os.path.join(tmp, "wurzel-arch-ohne-helfer")
+    shutil.copytree(w_arch, w_ohne, symlinks=True)
+    for prog in ("git", "curl", "makepkg"):
+        baeume.datei(w_ohne, "usr/bin/" + prog, "#!/bin/sh\nexit 0\n", 0o755)
+    a0 = stand_attrappen()
+    rc, aus = lauf(heim, "KDE", w_ohne, tty="j\nn\nn\nn", extra={"ALPE_GIT": klon,
+                                                                 "ALPE_PKGBUILD_URL": "https://example.invalid/PKGBUILD"})
+    ist = aufrufe(a0)
+    import re
+    muster = [r"git clone --quiet --depth 1 https://aur\.archlinux\.org/kora-icon-theme\.git (\S+)/kora",
+              r"makepkg -si --asdeps", r"curl -fsSL https://example\.invalid/PKGBUILD -o (\S+)/alpe-shell/PKGBUILD",
+              r"makepkg -si"]
+    treffer = [re.fullmatch(m, z) for m, z in zip(muster, ist)]
+    temp_weg = all(t is not None for t in treffer) and not os.path.exists(treffer[0].group(1))
+    check(rc == 0 and len(ist) == 4 and all(t is not None for t in treffer) and temp_weg
+          and "sha256sums=('SKIP')" in aus and not os.path.exists(fallen_protokoll),
+          "F2.1: ohne AUR-Helfer – kora mit «makepkg -si --asdeps» vor dem PKGBUILD (über ALPE_PKGBUILD_URL), dann "
+          "«makepkg -si»; der Temp-Ordner ist danach weg; der Hinweis auf die fehlende Prüfsumme steht vor der Frage",
+          "rc %s\n%s\n%s" % (rc, "\n".join(ist), aus[-1000:]))
 
     check(not os.path.exists(fallen_protokoll), "test_get.py: keine Falle",
           open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")

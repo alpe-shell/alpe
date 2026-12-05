@@ -5,19 +5,20 @@
 #
 # Was geschieht (jeder Schritt mit Rückfrage, nichts ohne Zustimmung):
 #   1. prüft Rechner und Sitzung (KDE Plasma oder Hyprland; Arch/CachyOS oder Fedora/Asahi)
-#   2. installiert DMS (Dux Modular Shell), falls es fehlt – Arch/CachyOS: Paket dux-shell, sonst DMS-Installer
-#   3. holt Alpe nach ~/alpe (git) und richtet es ein (bootstrap.sh, install.sh)
-#   4. KDE: ersetzt Plasmas Oberfläche durch Alpe (zurück: alpe kde aus)
-#   5. spielt das Alpe-Design ein (Leiste, Dock, Dash, Farben, Sperrbildschirm)
+#   2. installiert das Paket alpe-shell (Arch/CachyOS: AUR, Fedora/Asahi: COPR alpe-shell/alpe) – nur an einem
+#      Terminal und nach Rückfrage; ohne Terminal zeigt es die Befehle und endet mit 1
+#   3. empfohlene Pakete (Regenradar, Video-Hintergründe, Terminal im Alpe-Design, KWin-Effekte)
+#   danach: alpe einrichten (Einrichten, Umschalten und Design übernimmt get.sh mit dem nächsten Stück, Plan 6.4 F2.4)
 #
 # Optionen (bei «| bash» so: curl … | bash -s -- --check):
 #   --check       nur zeigen, was getan würde
-#   --ja          alle Fragen mit der Vorgabe beantworten (ohne Rückfrage)
+#   --ja          Fragen ohne Paketbefehl mit der Vorgabe beantworten (Paketbefehle fragen immer am Terminal)
 #   --ohne-design das Design nicht einspielen (eigene Einstellungen bleiben, wie sie sind)
 set -euo pipefail
 
 REPO_URL="${ALPE_REPO_URL:-https://github.com/alpe-shell/alpe.git}"
-DMS_INSTALLER="${ALPE_DMS_INSTALLER:-https://install.duxlabs.dev}"
+# F2.1 (Nachtrag PA1): Quelle des PKGBUILD für den Weg ohne AUR-Helfer – vor dem Merge für die echten Tests überschreibbar
+PKGBUILD_URL="${ALPE_PKGBUILD_URL:-https://raw.githubusercontent.com/alpe-shell/alpe/main/packaging/arch/PKGBUILD}"
 DIR="${ALPE_HOME:-$HOME/alpe}"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
 
@@ -36,6 +37,7 @@ GIT="${ALPE_GIT:-git}"
 PARU="${ALPE_PARU:-paru}"
 YAY="${ALPE_YAY:-yay}"
 CURL="${ALPE_CURL:-curl}"
+MAKEPKG="${ALPE_MAKEPKG:-makepkg}"
 if [ "${ALPE_GET_NUR_TEMP:-}" = 1 ]; then
     # HOME, die Wurzel, der Ordner der Einstellungen und das Ziel des Klons unter dem Temp-Ordner, nie im echten Home
     # (Prüfung zu F2.0); Pfade aufgelöst, auch wenn es sie noch nicht gibt
@@ -100,10 +102,20 @@ ask() {   # ask "Frage" j|n  -> 0 für ja
 }
 run() { if [ "$CHECK" = 1 ]; then say "würde: $*"; else "$@"; fi; }
 # Paketverwaltungen fragen nach: Eingabe vom Terminal, nie aus der Pipe, in der dieses Skript steckt
+# F2.1 (Plan 6.4): Paketbefehle nur an einem Terminal – ohne Terminal nichts ausgeführt (Rückgabewert 1)
 run_tty() {
     if [ "$CHECK" = 1 ]; then say "würde: $*"
     elif { : <"$TTY"; } 2>/dev/null; then "$@" <"$TTY"
-    else "$@" </dev/null; fi
+    else say "kein Terminal – nicht ausgeführt: $*"; return 1; fi
+}
+# Frage vor einem Paketbefehl: nur am Terminal beantwortet (nicht mit --ja); Vorgabe «nein»; im Probelauf nur gezeigt
+ask_paket() {
+    local answer
+    if [ "$CHECK" = 1 ]; then printf '   %s [j/N] (Probelauf: nichts ausgeführt)\n' "$1"; return 1; fi
+    if ! { : <"$TTY"; } 2>/dev/null; then printf '   %s – kein Terminal: nichts installiert\n' "$1"; return 1; fi
+    printf '   %s [j/N] ' "$1"
+    read -r answer <"$TTY" || answer=""
+    case "$answer" in j|J|ja|Ja|JA) return 0 ;; *) return 1 ;; esac
 }
 
 cat <<'EOF'
@@ -143,7 +155,6 @@ case "$session" in
     *) warn "Weder KDE Plasma noch Hyprland erkannt. Getestet ist Alpe unter KDE Plasma 6.8 (KWin) und Hyprland."
        ask "Trotzdem weiter?" n || exit 0 ;;
 esac
-first=1; [ -e "$CONFIG/dms/settings.json" ] && first=0
 
 # Was Alpe selbst installiert, merkt es sich – «alpe entfernen --alles» zeigt genau das an und nennt den Befehl zum
 # Entfernen (es entfernt selbst keine Pakete).
@@ -182,40 +193,83 @@ install_pkgs() {
     run_tty "${PKG[@]}" "${new[@]}" && remember "${new[@]}"
 }
 
-# ---------------------------------------------------------------- 2. Grundlagen und DMS
-bold "2. Grundlagen"
-need=()
-for tool in git python3 curl; do have "$tool" || need+=("$tool"); done
-if [ "${#need[@]}" -gt 0 ]; then
-    say "fehlt: ${need[*]}"
-    ask "Jetzt installieren?" j && install_pkgs "${need[@]}" || die "${need[*]} wird gebraucht."
-else say "git, python3, curl vorhanden"; fi
-
-if have dms && { have qs || have quickshell; }; then
-    say "DMS vorhanden"
-elif [ "$family" = arch ]; then
-    # Arch/CachyOS: DMS liegt in «extra» und braucht keinen Compositor – genau richtig für KWin.
-    # (Der DMS-Installer würde niri/Hyprland/mango samt Konfiguration einrichten.)
-    say "Alpe baut auf DMS (Dux Modular Shell) auf: Paket dux-shell (bringt Quickshell mit)"
-    if ask "DMS jetzt installieren?" j; then
-        install_pkgs dux-shell matugen qt6-multimedia wtype || die "DMS liess sich nicht installieren."
-    else
-        die "Ohne DMS geht es nicht. Später einfach diesen Befehl wiederholen."
-    fi
-elif [ "$session" = kde ]; then
-    die "Unter KDE bitte DMS (dux-shell) und Quickshell über die Paketquellen installieren – der DMS-Installer richtet einen eigenen Compositor ein. Danach diesen Befehl wiederholen."
+# ---------------------------------------------------------------- 2. Paket alpe-shell
+# F2.1 (Plan 6.4, Aufteilung von F2; Nachtrag PA1): kein DMS mehr. Alpe kommt als Paket alpe-shell – Arch über einen
+# AUR-Helfer (paru, yay; kora und breeze über die Abhängigkeiten), ohne AUR-Helfer zuerst kora-icon-theme aus dem AUR
+# (--asdeps), dann das PKGBUILD aus dem Repository, je mit makepkg in einem Temp-Ordner (0.8 Nr. 105); Fedora über das
+# COPR alpe-shell/alpe. Paketbefehle nur nach Rückfrage am Terminal (auch nicht mit --ja); ohne Terminal werden sie nur
+# gezeigt, und der Lauf endet mit 1, ohne etwas einzurichten. Die Zeile mit paru und die Befehle für Fedora gleichen denen
+# von «alpe umzug --paket» (tools/umzug.py, paket_befehle); «installiert» heisst hier «in der Paketdatenbank», im Umzug
+# «die Dateien des Pakets liegen da» (paket_da).
+bold "2. Paket alpe-shell"
+paket_fehlt=0
+aur_name=""
+aur_befehl=""
+if have paru; then aur_name=paru; aur_befehl="$PARU"; elif have yay; then aur_name=yay; aur_befehl="$YAY"; fi
+paket_installieren() {
+    local tmp rc=0
+    case "$family" in
+        fedora)
+            run_tty "$SUDO" "$DNF" copr enable alpe-shell/alpe && run_tty "$SUDO" "$DNF" install alpe-shell ;;
+        arch)
+            if [ -n "$aur_name" ]; then
+                run_tty "$aur_befehl" -S --needed alpe-shell
+                return
+            fi
+            for p in git curl makepkg; do have "$p" || { warn "fehlt: $p (base-devel, git, curl)"; return 1; }; done
+            tmp="$(mktemp -d)"
+            if ! installed_pkg kora-icon-theme; then
+                "$GIT" clone --quiet --depth 1 https://aur.archlinux.org/kora-icon-theme.git "$tmp/kora" </dev/null \
+                    && (cd "$tmp/kora" && run_tty "$MAKEPKG" -si --asdeps) || rc=1
+            fi
+            if [ "$rc" = 0 ]; then
+                mkdir -p "$tmp/alpe-shell"
+                "$CURL" -fsSL "$PKGBUILD_URL" -o "$tmp/alpe-shell/PKGBUILD" </dev/null \
+                    && (cd "$tmp/alpe-shell" && run_tty "$MAKEPKG" -si) || rc=1
+            fi
+            rm -rf "$tmp"
+            return "$rc" ;;
+        *) return 1 ;;
+    esac
+}
+if installed_pkg alpe-shell; then
+    say "alpe-shell installiert"
 else
-    say "Alpe baut auf DMS (Dux Modular Shell) auf. Dessen Installer richtet DMS und Quickshell ein:"
-    say "   curl -fsSL $DMS_INSTALLER | sh"
-    say "Dort «Hyprland» wählen und bestehende Konfigurationen behalten (preserve)."
-    if ask "DMS jetzt installieren?" j; then
-        if [ "$CHECK" = 1 ]; then say "würde den DMS-Installer ausführen"
-        else sh -c "'$CURL' -fsSL '$DMS_INSTALLER' | sh" <"$TTY" || die "Der DMS-Installer ist nicht durchgelaufen."; fi
+    case "$family" in
+        arch)
+            if [ -n "$aur_name" ]; then
+                say "fehlt – wird mit $aur_name installiert (kora und breeze kommen als Abhängigkeiten mit):"
+                say "   $aur_name -S --needed alpe-shell"
+            else
+                say "fehlt – ohne paru oder yay mit makepkg aus dem AUR bzw. dem Repository (in einem Temp-Ordner):"
+                installed_pkg kora-icon-theme || say "   git clone https://aur.archlinux.org/kora-icon-theme.git, dann makepkg -si --asdeps"
+                say "   PKGBUILD von $PKGBUILD_URL, dann makepkg -si"
+                say "   (das PKGBUILD prüft das Archiv der Fassung noch nicht über eine Prüfsumme: sha256sums=('SKIP'))"
+            fi ;;
+        fedora)
+            say "fehlt – aus dem COPR alpe-shell/alpe:"
+            say "   sudo dnf copr enable alpe-shell/alpe"
+            say "   sudo dnf install alpe-shell" ;;
+        *) warn "Für dieses System gibt es kein Paket alpe-shell – Arch/CachyOS oder Fedora/Asahi." ;;
+    esac
+    if [ -f "$W/usr/share/icons/kora/index.theme" ]; then say "kora vorhanden"; else say "kora kommt mit dem Paket"; fi
+    if [ -z "$family" ]; then
+        paket_fehlt=1
+    elif ask_paket "Paket alpe-shell jetzt installieren (sudo fragt nach dem Passwort)?"; then
+        paket_installieren || die "Paket nicht installiert – nichts weiter getan."
     else
-        die "Ohne DMS geht es nicht. Später einfach diesen Befehl wiederholen."
+        paket_fehlt=1
     fi
 fi
+if [ "$paket_fehlt" = 1 ] && [ "$CHECK" = 0 ]; then
+    bold "Fertig"
+    say "Das Paket alpe-shell fehlt noch – nichts eingerichtet. Die Befehle stehen oben; danach diesen Befehl"
+    say "an einem Terminal wiederholen."
+    exit 1
+fi
 
+# ---------------------------------------------------------------- 3. Empfohlene Pakete (Plan 6.4 Punkt 3; F2.3 folgt)
+bold "3. Empfohlene Pakete"
 opt=()
 if [ -n "$family" ]; then
     have_py h5py || opt+=("$H5")
@@ -258,88 +312,13 @@ if [ "$session" = kde ]; then
     fi
 fi
 
-# ---------------------------------------------------------------- 3. Alpe holen und einrichten
-bold "3. Alpe nach ${DIR/#"$HOME"/\~}"
-if [ -d "$DIR/.git" ]; then
-    say "vorhanden, hole die neuste Fassung"
-    run "$GIT" -C "$DIR" pull --ff-only --quiet || warn "git pull ging nicht (eigene Änderungen?) – nehme den vorhandenen Stand"
-elif [ -e "$DIR" ]; then
-    [ -f "$DIR/bootstrap.sh" ] || die "$DIR gibt es schon und ist kein Alpe."
-    say "vorhanden (ohne git, etwa aus einem Archiv) – nehme diesen Stand"
-else
-    run "$GIT" clone --quiet --depth 1 "$REPO_URL" "$DIR"
-fi
-
-log="$(mktemp)"
-trap 'rm -f "$log"' EXIT
-if [ ! -f "$DIR/bootstrap.sh" ]; then
-    say "würde: bash $DIR/bootstrap.sh"
-else
-    boot=(bash "$DIR/bootstrap.sh")
-    [ "$CHECK" = 1 ] && boot+=(--check)
-    set +e
-    "${boot[@]}" 2>&1 | tee "$log" | sed 's/^/   /'
-    status="${PIPESTATUS[0]}"
-    set -e
-    if [ "$status" != 0 ] && [ "$CHECK" = 0 ]; then
-        grep -q "erwartet" "$log" || die "Einrichten fehlgeschlagen – Ausgabe oben."
-        say "Der installierte DMS-Dienst ist eine andere Version als der Shell-Code von Alpe."
-        say "Alpe kann den passenden Dienst selbst bauen (dauert ein paar Minuten, braucht go und make)."
-        ask "Dienst bauen?" j || die "Ohne passenden Dienst laufen Oberfläche und Dienst nicht zusammen."
-        if ! have go || ! have make; then install_pkgs "${GO[@]}" || die "go und make fehlen."; fi
-        set +e
-        bash "$DIR/bootstrap.sh" --build-backend 2>&1 | sed 's/^/   /'
-        status="${PIPESTATUS[0]}"
-        set -e
-        [ "$status" = 0 ] || die "Einrichten fehlgeschlagen – Ausgabe oben."
-    fi
-fi
-
-# ---------------------------------------------------------------- 4. KDE: Oberfläche
-if [ "$session" = kde ]; then
-    bold "4. Oberfläche von KDE Plasma"
-    state=""
-    [ -f "$DIR/tools/kde-sitzung.sh" ] && state="$(bash "$DIR/tools/kde-sitzung.sh" status 2>/dev/null | head -1 || true)"
-    [ -n "$state" ] && say "$state"
-    case "$state" in
-        "Alpe stellt"*) ;;
-        *) if ask "Plasmas Leiste und Desktop durch Alpe ersetzen? (zurück: alpe kde aus)" j; then
-               run bash "$DIR/tools/kde-sitzung.sh" ein --jetzt || warn "Umschalten ging nicht – später: alpe kde ein"
-           fi ;;
-    esac
-fi
-
-# ---------------------------------------------------------------- 5. Design
-bold "5. Design"
-if [ "$DESIGN" = 0 ]; then
-    say "übersprungen (--ohne-design)"
-elif ! ls "$DIR"/design/*/manifest.json >/dev/null 2>&1; then
-    say "Im Repository liegt kein Design – die Shell startet mit ihren Vorgaben."
-else
-    variant="${session:-kde}"
-    default=j; [ "$first" = 0 ] && default=n
-    [ "$first" = 0 ] && say "Es gibt schon Einstellungen der Shell. Das Design ersetzt Leiste, Dock, Dash, Farben und Sperrbildschirm (mit Sicherung)."
-    if ask "Alpe-Design einspielen?" "$default"; then
-        run python3 "$DIR/tools/design.py" apply --ja --variante "$variant" || warn "Design ging nicht ganz durch – Ausgabe oben"
-    else
-        say "Später: alpe design apply"
-    fi
-fi
-
 # ---------------------------------------------------------------- Ende
+# F2.1: kein Klon nach ~/alpe, kein bootstrap.sh mehr. Einrichten, Umschalten und Design kommen mit F2.4 (über
+# /usr/bin/alpe); bis dahin endet der Lauf nach dem Paket mit dem Hinweis.
 bold "Fertig"
 if [ "$CHECK" = 1 ]; then
     say "Das war ein Probelauf, verändert wurde nichts."
 else
-    say "Einmal ab- und wieder anmelden, dann läuft Alpe vollständig (Sperre beim Start, Fensterregeln)."
-    say "Hilfe: alpe help     Zustand prüfen: alpe doctor     Aktualisieren: alpe update"
-    case ":$PATH:" in
-        *":$HOME/.local/bin:"*) ;;
-        *) warn "~/.local/bin fehlt im PATH – der Befehl alpe liegt dort. Einmal eintragen:"
-           case "${SHELL##*/}" in
-               fish) say "   fish_add_path ~/.local/bin" ;;
-               zsh) say "   echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.zshrc" ;;
-               *) say "   echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.bashrc" ;;
-           esac ;;
-    esac
+    say "Weiter mit: alpe einrichten – danach einmal ab- und wieder anmelden."
+    say "Hilfe: alpe help     Zustand prüfen: alpe doctor"
 fi
