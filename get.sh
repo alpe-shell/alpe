@@ -21,6 +21,32 @@ DMS_INSTALLER="${ALPE_DMS_INSTALLER:-https://install.duxlabs.dev}"
 DIR="${ALPE_HOME:-$HOME/alpe}"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
 
+# F2.0 (Plan 6.4, Aufteilung von F2; Nachtrag PA2): Was installiert ist, liest get.sh unter der Wurzel ALPE_GET_WURZEL
+# (Vorgabe /), nie über den PATH des Rechners; jeder feste Programmpfad entsteht aus ihr. Fremde Programme über
+# ALPE_*-Variablen (Namen wie in tools/alpe), das Terminal über ALPE_TTY. Mit dem Testhaken ALPE_GET_NUR_TEMP=1 bricht
+# get.sh ab, wenn HOME oder die Wurzel nicht unter einem Temp-Ordner liegt.
+WURZEL="${ALPE_GET_WURZEL:-/}"
+W="${WURZEL%/}"
+TTY="${ALPE_TTY:-/dev/tty}"
+PACMAN="${ALPE_PACMAN:-pacman}"
+RPM="${ALPE_RPM:-rpm}"
+DNF="${ALPE_DNF:-dnf}"
+SUDO="${ALPE_SUDO:-sudo}"
+GIT="${ALPE_GIT:-git}"
+PARU="${ALPE_PARU:-paru}"
+YAY="${ALPE_YAY:-yay}"
+CURL="${ALPE_CURL:-curl}"
+if [ "${ALPE_GET_NUR_TEMP:-}" = 1 ]; then
+    temp_wurzel="$(cd "${TMPDIR:-/tmp}" 2>/dev/null && pwd -P)"
+    for pruef in "$HOME" "$WURZEL"; do
+        echt_pfad="$(cd "$pruef" 2>/dev/null && pwd -P)"
+        case "$echt_pfad/" in
+            "$temp_wurzel"/?*) ;;
+            *) printf 'ABBRUCH: %s liegt nicht unter %s (ALPE_GET_NUR_TEMP)\n' "$pruef" "$temp_wurzel"; exit 2 ;;
+        esac
+    done
+fi
+
 CHECK=0; YES=0; DESIGN=1
 for arg in "$@"; do
     case "$arg" in
@@ -35,18 +61,31 @@ bold() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 say() { printf '   %s\n' "$*"; }
 warn() { printf '   \033[33m!\033[0m %s\n' "$*"; }
 die() { printf '\n\033[31mAbgebrochen:\033[0m %s\n' "$*"; exit 1; }
-have() { PATH="$HOME/.local/bin:$PATH" command -v "$1" >/dev/null 2>&1; }
+# Programm vorhanden: als Datei unter der Wurzel (usr/bin, usr/local/bin) oder in ~/.local/bin – nicht über den PATH
+have() {
+    local d
+    for d in "$W/usr/bin" "$W/usr/local/bin" "$HOME/.local/bin"; do [ -x "$d/$1" ] && return 0; done
+    return 1
+}
+# Python-Modul vorhanden (h5py): als Ordner unter der Wurzel, ohne python3 zu starten
+have_py() {
+    local d
+    for d in "$W"/usr/lib/python3*/site-packages/"$1" "$W"/usr/lib64/python3*/site-packages/"$1"; do
+        [ -d "$d" ] && return 0
+    done
+    return 1
+}
 
 # Fragen kommen vom Terminal, auch wenn das Skript über eine Pipe läuft.
 ask() {   # ask "Frage" j|n  -> 0 für ja
     local question="$1" default="$2" answer hint
     [ "$default" = j ] && hint="[J/n]" || hint="[j/N]"
-    if [ "$YES" = 1 ] || [ "$CHECK" = 1 ] || ! { : </dev/tty; } 2>/dev/null; then
+    if [ "$YES" = 1 ] || [ "$CHECK" = 1 ] || ! { : <"$TTY"; } 2>/dev/null; then
         printf '   %s %s %s\n' "$question" "$hint" "$([ "$default" = j ] && echo ja || echo nein)"
         [ "$default" = j ]; return
     fi
     printf '   %s %s ' "$question" "$hint"
-    read -r answer </dev/tty || answer=""
+    read -r answer <"$TTY" || answer=""
     answer="$(printf '%s' "${answer:-$default}" | tr '[:upper:]' '[:lower:]')"
     case "$answer" in j|ja|y|yes) return 0 ;; *) return 1 ;; esac
 }
@@ -54,7 +93,7 @@ run() { if [ "$CHECK" = 1 ]; then say "würde: $*"; else "$@"; fi; }
 # Paketverwaltungen fragen nach: Eingabe vom Terminal, nie aus der Pipe, in der dieses Skript steckt
 run_tty() {
     if [ "$CHECK" = 1 ]; then say "würde: $*"
-    elif { : </dev/tty; } 2>/dev/null; then "$@" </dev/tty
+    elif { : <"$TTY"; } 2>/dev/null; then "$@" <"$TTY"
     else "$@" </dev/null; fi
 }
 
@@ -71,7 +110,8 @@ EOF
 bold "1. Rechner"
 [ "$(id -u)" = 0 ] && [ -z "${ALPE_ALLOW_ROOT:-}" ] && die "Bitte als normaler Benutzer ausführen, nicht als root (sudo fragt Alpe selbst)."
 ID="" ID_LIKE="" PRETTY_NAME=""
-[ -r /etc/os-release ] && . /etc/os-release
+if [ -r "$W/etc/os-release" ]; then . "$W/etc/os-release"
+elif [ -r "$W/usr/lib/os-release" ]; then . "$W/usr/lib/os-release"; fi
 family=""
 case " ${ID:-} ${ID_LIKE:-} " in
     *" arch "*|*" cachyos "*|*" endeavouros "*|*" manjaro "*) family=arch ;;
@@ -84,8 +124,8 @@ case "$desktop" in *kde*|*kwin*) session=kde ;; *hyprland*) session=hyprland ;; 
 say "${PRETTY_NAME:-unbekanntes System}, $(uname -m), Sitzung: ${XDG_CURRENT_DESKTOP:-unbekannt}"
 PKG=(); H5=""; FF=""; GO=(); EXTRA=()
 case "$family" in
-    arch) PKG=(sudo pacman -S --needed); H5=python-h5py; FF=ffmpeg; GO=(go make); EXTRA=() ;;
-    fedora) PKG=(sudo dnf install -y); H5=python3-h5py; FF=ffmpeg-free; GO=(golang make); EXTRA=(slurp) ;;
+    arch) PKG=("$SUDO" "$PACMAN" -S --needed); H5=python-h5py; FF=ffmpeg; GO=(go make); EXTRA=() ;;
+    fedora) PKG=("$SUDO" "$DNF" install -y); H5=python3-h5py; FF=ffmpeg-free; GO=(golang make); EXTRA=(slurp) ;;
     *) warn "Alpe ist für Arch/CachyOS und Fedora (auch Asahi) gebaut. Hier fehlen die Paketnamen – Pakete bitte selbst installieren." ;;
 esac
 case "$session" in
@@ -99,10 +139,15 @@ first=1; [ -e "$CONFIG/dms/settings.json" ] && first=0
 # Was Alpe selbst installiert, merkt es sich – «alpe entfernen --alles» zeigt genau das an und nennt den Befehl zum
 # Entfernen (es entfernt selbst keine Pakete).
 LEDGER="$CONFIG/alpe/pakete"
-installed_pkg() {
+installed_pkg() {   # in der Paketdatenbank (Arch: var/lib/pacman/local unter der Wurzel, gelesen; Fedora: rpm -q)
+    local d
     case "$family" in
-        arch) pacman -Q "$1" >/dev/null 2>&1 ;;
-        fedora) rpm -q "$1" >/dev/null 2>&1 ;;
+        arch)
+            for d in "$W"/var/lib/pacman/local/"$1"-*/desc; do
+                [ -f "$d" ] && [ "$(sed -n '/^%NAME%$/{n;p;q}' "$d")" = "$1" ] && return 0
+            done
+            return 1 ;;
+        fedora) "$RPM" -q "$1" >/dev/null 2>&1 ;;
         *) return 1 ;;
     esac
 }
@@ -133,7 +178,7 @@ if [ "${#need[@]}" -gt 0 ]; then
 else say "git, python3, curl vorhanden"; fi
 
 if have dms && { have qs || have quickshell; }; then
-    say "DMS vorhanden ($(dms version 2>/dev/null | head -1 || echo dms))"
+    say "DMS vorhanden"
 elif [ "$family" = arch ]; then
     # Arch/CachyOS: DMS liegt in «extra» und braucht keinen Compositor – genau richtig für KWin.
     # (Der DMS-Installer würde niri/Hyprland/mango samt Konfiguration einrichten.)
@@ -151,7 +196,7 @@ else
     say "Dort «Hyprland» wählen und bestehende Konfigurationen behalten (preserve)."
     if ask "DMS jetzt installieren?" j; then
         if [ "$CHECK" = 1 ]; then say "würde den DMS-Installer ausführen"
-        else sh -c "curl -fsSL '$DMS_INSTALLER' | sh" </dev/tty || die "Der DMS-Installer ist nicht durchgelaufen."; fi
+        else sh -c "'$CURL' -fsSL '$DMS_INSTALLER' | sh" <"$TTY" || die "Der DMS-Installer ist nicht durchgelaufen."; fi
     else
         die "Ohne DMS geht es nicht. Später einfach diesen Befehl wiederholen."
     fi
@@ -159,7 +204,7 @@ fi
 
 opt=()
 if [ -n "$family" ]; then
-    python3 -c 'import h5py' 2>/dev/null || opt+=("$H5")
+    have_py h5py || opt+=("$H5")
     have ffmpeg || opt+=("$FF")
     for p in "${EXTRA[@]}"; do have "$p" || opt+=("$p"); done
 fi
@@ -183,13 +228,14 @@ if [ "$session" = kde ]; then
     fx=()
     for p in kwin-effects-better-blur-dx kwin-effect-rounded-corners; do installed_pkg "$p" || fx+=("$p"); done
     aur=""
-    for helper in paru yay; do have "$helper" && { aur="$helper"; break; }; done
+    aur_befehl=""
+    if have paru; then aur=paru; aur_befehl="$PARU"; elif have yay; then aur=yay; aur_befehl="$YAY"; fi
     if [ "${#fx[@]}" -eq 0 ]; then
         say "KWin-Effekte vorhanden (Better Blur DX, abgerundete Ecken)"
     elif [ "$family" = arch ] && [ -n "$aur" ]; then
         say "Für Unschärfe und runde Ecken: ${fx[*]} (AUR, wird mit $aur gebaut, dauert ein paar Minuten)"
         if ask "Mit installieren?" j; then
-            run_tty "$aur" -S --needed "${fx[@]}" && remember "${fx[@]}" || warn "Effekte nicht installiert – später: $aur -S ${fx[*]}"
+            run_tty "$aur_befehl" -S --needed "${fx[@]}" && remember "${fx[@]}" || warn "Effekte nicht installiert – später: $aur -S ${fx[*]}"
         fi
     elif [ "$family" = arch ]; then
         warn "Für Unschärfe und runde Ecken fehlen ${fx[*]} (AUR) – ohne paru oder yay hier nicht installierbar."
@@ -202,12 +248,12 @@ fi
 bold "3. Alpe nach ${DIR/#"$HOME"/\~}"
 if [ -d "$DIR/.git" ]; then
     say "vorhanden, hole die neuste Fassung"
-    run git -C "$DIR" pull --ff-only --quiet || warn "git pull ging nicht (eigene Änderungen?) – nehme den vorhandenen Stand"
+    run "$GIT" -C "$DIR" pull --ff-only --quiet || warn "git pull ging nicht (eigene Änderungen?) – nehme den vorhandenen Stand"
 elif [ -e "$DIR" ]; then
     [ -f "$DIR/bootstrap.sh" ] || die "$DIR gibt es schon und ist kein Alpe."
     say "vorhanden (ohne git, etwa aus einem Archiv) – nehme diesen Stand"
 else
-    run git clone --quiet --depth 1 "$REPO_URL" "$DIR"
+    run "$GIT" clone --quiet --depth 1 "$REPO_URL" "$DIR"
 fi
 
 log="$(mktemp)"

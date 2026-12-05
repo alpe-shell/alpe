@@ -59,7 +59,19 @@ done
 for t in tests/test_*.py; do
     case "$t" in tests/test_umzug_*.py) continue ;; esac   # laufen nebenher (oben), Ausgabe unten
     step "$t"
-    run python3 "$t"
+    case "$t" in
+        tests/test_get.py|tests/test_bootstrap*.py)
+            # F2 (Plan 6.4): bricht ab, wenn HOME nicht unter einem Temp-Ordner liegt – eigenes HOME und alle
+            # XDG-Ordner in einem Temp-Ordner, ohne Session-Bus und Display (wie bei den Teilen des Umzugs)
+            o="$(mktemp -d)"
+            mkdir -p "$o/.config" "$o/.local/share" "$o/.local/state" "$o/.cache" "$o/run"
+            chmod 700 "$o/run"
+            run env -u DBUS_SESSION_BUS_ADDRESS -u WAYLAND_DISPLAY -u DISPLAY HOME="$o" XDG_CONFIG_HOME="$o/.config" \
+                XDG_DATA_HOME="$o/.local/share" XDG_STATE_HOME="$o/.local/state" XDG_CACHE_HOME="$o/.cache" \
+                XDG_RUNTIME_DIR="$o/run" python3 "$t"
+            rm -rf "$o" ;;
+        *) run python3 "$t" ;;
+    esac
 done
 
 # == Umzug: Teile einsammeln ==
