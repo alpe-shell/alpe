@@ -87,11 +87,14 @@ def aufbau(datei):
     fallen_protokoll = os.path.join(tmp, "fallen.txt")
     baeume.fallen_anlegen(fallen, fallen_protokoll)
     # Der Test selbst mit dem echten Home (bzw. einem HOME ausserhalb des Temp-Ordners): Abbruch als Erstes, nichts angelegt
+    # A1 des Prüfers zu Teil 1: das Kind bekommt denselben TMPDIR (baeume.TEMP) – sonst legte es seine Temp-Ordner unter
+    # /tmp an, während hier unter dem eigenen TMPDIR des Teils gezählt wird
     vorher_temp = sorted(n for n in os.listdir(baeume.TEMP) if n.startswith("alpe-test-umzug-"))
     for fremd in (echt, "/var/empty"):
         selbst = subprocess.run([sys.executable, "-I", os.path.abspath(datei)], capture_output=True, text=True,
                                 timeout=30, env={"HOME": fremd, "PATH": fallen + os.pathsep + "/usr/bin:/bin",
-                                                 "LANG": "C.UTF-8", "ALPE_UMZUG_SELBSTPROBE": "1"})
+                                                 "LANG": "C.UTF-8", "ALPE_UMZUG_SELBSTPROBE": "1",
+                                                 "TMPDIR": baeume.TEMP})
         check(selbst.returncode == 2 and selbst.stdout.startswith("ABBRUCH") and "ok    " not in selbst.stdout
               and sorted(n for n in os.listdir(baeume.TEMP) if n.startswith("alpe-test-umzug-")) == vorher_temp
               and not os.path.exists(fallen_protokoll),
