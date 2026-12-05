@@ -117,6 +117,16 @@ backup_vorher = {name: read(name) for name in backups}
 
 aus = run("undo")
 check(aus.returncode == 0, "undo endet mit 0")
+# F1.13b (Plan 0.8 Nr. 149 (9)): ohne Umzug von 1.0 kein Hinweis auf den Rückweg des Umzugs
+check("alpe umzug --zurueck" not in aus.stdout, "undo ohne Umzug von 1.0: kein Hinweis auf den Rückweg des Umzugs",
+      aus.stdout)
+os.makedirs(os.path.join(cfg, "alpe", "umzug-1.1"))
+aus_u = run("undo")
+check(aus_u.returncode == 0 and "Nach dem Umzug von Alpe 1.0: «undo» nimmt nur zurück, was maclock.sh von 1.1 umgestellt "
+      "hat" in aus_u.stdout and "«alpe umzug --zurueck»" in aus_u.stdout,
+      "F1.13b: undo nach einem Umzug von 1.0 nennt, was es nicht zurücknimmt (apply von 1.0, vom Umzug umgeschriebene "
+      "Dateien), und den Rückweg des Umzugs (Plan 0.8 Nr. 149 (9))", aus_u.stdout)
+shutil.rmtree(os.path.join(cfg, "alpe", "umzug-1.1"))
 check(read("hyprland.conf") == files["hyprland.conf"] and read("user/binds.lua") == files["user/binds.lua"]
       and read("hypridle.conf") == files["hypridle.conf"], "undo stellt die Dateien wieder her")
 check(all(os.path.isfile(p) and summe(p) == s for p, s in vorher.items()),

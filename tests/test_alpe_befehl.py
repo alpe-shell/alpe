@@ -27,6 +27,7 @@ Environment=, Nutzerkopie des Sperrpakets nur über make sperrpaket, kein Neusta
 """
 import hashlib
 import io
+import json
 import os
 import re
 import tarfile
@@ -411,6 +412,21 @@ try:
           "F1.12: doctor dienst nennt einen Umzug, der ansteht, und ruft ihn nicht auf (kein Protokoll angelegt)",
           aus.stdout)
     os.remove(alt_einst)
+    # F1.13b (Plan-Zeile F1.13): nach einem fertigen Umzug erinnert doctor an «alpe umzug aufraeumen», bis es gelaufen ist;
+    # nur lesend (der Ordner des Umzugs bleibt, wie er ist)
+    umzug_ordner = os.path.join(heim, ".config", "alpe", "umzug-1.1")
+    os.makedirs(umzug_ordner)
+    for ab, soll in (({}, True), ({"status": "fertig"}, False)):
+        with open(os.path.join(umzug_ordner, "protokoll.json"), "w", encoding="utf-8") as handle:
+            json.dump({"status": "fertig", "boot_id": "anderer-start", "schritte": {}, "aufraeumen_befehl": ab}, handle)
+        vorher = sorted(os.listdir(umzug_ordner))
+        aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active")
+        check((("Der Umzug auf 1.1 ist fertig; der Bau und die umgezogenen Dateien von 1.0 liegen noch – jetzt: «alpe umzug "
+                "aufraeumen --check», dann «alpe umzug aufraeumen»" in aus.stdout) == soll)
+              and "noch nicht auf 1.1 umgezogen" not in aus.stdout and sorted(os.listdir(umzug_ordner)) == vorher,
+              "F1.13b: doctor erinnert nach einem fertigen Umzug an «alpe umzug aufraeumen» – %s"
+              % ("solange es nicht gelaufen ist" if soll else "nicht mehr, wenn es gelaufen ist"), aus.stdout)
+    shutil.rmtree(umzug_ordner)
     # alpe-namen-ausnahme: umzug-ende
     # «alpe doctor sport» (Auftrag vom 05.12.2026, 0.2): Nutzerkopie zuerst, sonst das Plugin des Pakets (hier eines
     # eigenen Baums mit einer Attrappe für «sport selftest»); erst wenn beides fehlt: «Sport-Plugin fehlt»

@@ -367,6 +367,11 @@ if [ "$ALL" = 1 ]; then
             leeren "$CONFIG/hypr/alpe"
         fi
     fi
+    # F1.13b (Plan 0.8 Nr. 152 (10)): der Umzug hielt den Pfad der ältesten hyprland.lua vor Alpe im Protokoll fest
+    # (unter den Sicherungen von 1.0) – nur nennen, nie zurückspielen; Sicherungen bleiben (Nr. 57)
+    if hl_10="$(python3 "$HERE/tools/umzug.py" --auskunft hyprland-sicherung 2>/dev/null)"; then
+        say "älteste hyprland.lua vor Alpe (Sicherung, laut Umzug): $hl_10 – zurückspielen von Hand: cp $hl_10 ~/.config/hypr/hyprland.lua"
+    fi
 else
     say "bleibt: ~/.config/alpe (Sicherungen), Einstellungen von DMS – ganz weg mit «alpe entfernen --alles»"
 fi

@@ -59,7 +59,9 @@ hypr/dms/ (nichts geschrieben); 75 Sperre. «--nur-dateien»: 0, wenn
 --zurueck verbunden 2. «--offen» (F1.12, nur lesend): 0 und ein Satz, wenn ein voller Umzug ansteht, sonst 1; 3, wenn
 sich der Stand nicht lesen lässt (etwa ein unlesbares Protokoll).
 «--paket» (F1.12, nur lesend): 0, wenn alpe-shell da ist, sonst 1 und die Befehle zum Installieren, einer je Zeile.
-Beide mit etwas anderem verbunden: 2.
+Beide mit etwas anderem verbunden: 2. «--auskunft aufraeumen|hyprland-sicherung» (F1.13b, nur lesend, für «alpe doctor»
+und «alpe entfernen --alles»): 0 und der Satz bzw. Pfad, wenn es etwas zu sagen gibt, sonst 1; 3 wie bei --offen;
+verbunden 2.
 """
 import argparse
 import contextlib
@@ -5027,6 +5029,27 @@ def offen_grund():
     return None
 
 
+def auskunft(was):
+    """F1.13b, nur lesend, für «alpe doctor» und «alpe entfernen --alles»: der Satz dazu oder None.
+    «aufraeumen»: der jüngste Umzug ist fertig, «alpe umzug aufraeumen» noch nicht gelaufen (Plan-Zeile F1.13: doctor
+    erinnert daran). «hyprland-sicherung»: Pfad der ältesten hyprland.lua unter ~/.config/hypr/.dms-backups aus dem
+    Protokoll (Nr. 152 (10)), die älteste Generation zuerst, nur wenn die Datei noch da ist."""
+    if was == "aufraeumen":
+        _ordner, protokoll = aktuelle_generation()
+        if protokoll is None or protokoll.get("status") != "fertig" or \
+                (protokoll.get("aufraeumen_befehl") or {}).get("status") == "fertig":
+            return None
+        wann = "nach dem Neustart des Rechners" if _gleicher_start(protokoll) else "jetzt"
+        return ("Der Umzug auf 1.1 ist fertig; der Bau und die umgezogenen Dateien von 1.0 liegen noch – %s: «alpe umzug "
+                "aufraeumen --check», dann «alpe umzug aufraeumen»" % wann)
+    for ordner in generationen():
+        hyprland = lies_protokoll(ordner).get("schritte", {}).get("hyprland", {})
+        pfad = (hyprland.get("plan") or {}).get("aelteste") or (hyprland.get("daten") or {}).get("aelteste")
+        if pfad and os.path.isfile(os.path.join(HOME, pfad)):
+            return "~/" + pfad
+    return None
+
+
 def generation_sicherstellen():
     """Unter der Sperre: Reste entfernen, die jüngste laufende Generation lesen oder eine neue anlegen (die erste
     direkt in umzug-1.1/, jede weitere erst vollständig im Aufbau-Ordner, dann umbenennen). Gibt (Ordner, Protokoll)."""
@@ -5371,7 +5394,23 @@ def main(argv=None):
     teile.add_argument("--offen", action="store_true", help="nur lesend: 0 und der Grund, wenn ein Umzug ansteht; sonst 1")
     teile.add_argument("--paket", action="store_true",
                        help="nur lesend: 0, wenn alpe-shell da ist; sonst 1 und die Befehle zum Installieren, je Zeile")
+    # F1.13b: nur lesend, für «alpe doctor» und «alpe entfernen --alles»
+    teile.add_argument("--auskunft", choices=["aufraeumen", "hyprland-sicherung"],
+                       help="nur lesend: 0 und der Satz bzw. Pfad, wenn es etwas zu sagen gibt; sonst 1")
     args = teile.parse_args(argv)
+    if args.auskunft:
+        if args.befehl or args.check or args.zurueck or args.nur_dateien or args.jetzt or args.offen or args.paket:
+            print("alpe umzug: --auskunft lässt sich mit nichts verbinden – nichts geändert.")
+            return 2
+        try:
+            text = auskunft(args.auskunft)
+        except Exception as fehler:               # etwa ein unlesbares Protokoll: wie bei --offen
+            print("alpe umzug --auskunft: Stand nicht lesbar (%s: %s)" % (type(fehler).__name__, fehler))
+            return 3
+        if text is None:
+            return 1
+        print(text)
+        return 0
     if args.offen or args.paket:
         if args.befehl or args.check or args.zurueck or args.nur_dateien or args.jetzt or (args.offen and args.paket):
             print("alpe umzug: --offen und --paket lassen sich mit nichts verbinden – nichts geändert.")

@@ -10,9 +10,39 @@ Repositorys unter `~/alpe`; aus dem Paket heissen die Werkzeuge `/usr/share/alpe
 
 ## Befehl `alpe`
 
-`install.sh` legt `~/.local/bin/alpe` an. Eigene Befehle: `alpe version [--short]`, `alpe doctor`, `alpe ram`,
-`alpe fastfetch`, `alpe kopfleiste [schlank|weg|aus|status]`, `alpe titelleisten [status|aus|an]`, `alpe kde [status|ein|aus]`, `alpe design [status|export|apply]`, `alpe update [archiv]`, `alpe backup`, `alpe restore ARCHIV`, `alpe restart`, `alpe lock`, `alpe log`, `alpe test`. Alles andere geht unverändert an den
-Hintergrunddienst (`alpe ipc call …`, `alpe run` …).
+Seit 1.1 bringt das Paket `alpe-shell` den Befehl als `/usr/bin/alpe`; `install.sh` legt kein `~/.local/bin/alpe` mehr
+an (es ist nur noch der Übergang von 1.0, siehe «Umzug von 1.0 auf 1.1»). Eigene Befehle: `alpe version [--short]`,
+`alpe doctor`, `alpe ram`, `alpe fastfetch`, `alpe kopfleiste [schlank|weg|aus|status]`, `alpe titelleisten
+[status|aus|an]`, `alpe kde [status|ein|aus]`, `alpe design [status|export|apply]`, `alpe update`, `alpe umzug`,
+`alpe backup`, `alpe restore ARCHIV`, `alpe restart`, `alpe lock`, `alpe log`, `alpe test`. Alles andere geht
+unverändert an den Hintergrunddienst (`alpe ipc call …`, `alpe run` …).
+
+## Umzug von 1.0 auf 1.1
+
+`alpe umzug` (`tools/umzug.py`) zieht eine Einrichtung von Alpe 1.0 auf 1.1 um, in zehn Schritten: Prüfen, Sichern
+(Archiv und Protokoll unter `~/.config/alpe/umzug-1.1/`), Paket, Dateien, Sperrbildschirm und Standbild, Kürzel, Hyprland,
+Dienste, Einbindungen, Aufräumen. Jeder Schritt steht im Protokoll und setzt nach einem Abbruch fort; Sicherungen werden
+nie verändert. `alpe umzug --check` zeigt alles vorher, ohne etwas zu ändern. Der Lauf endet mit «Nächste Handgriffe»:
+Rechner neu starten (oder sofort an einem Terminal `alpe umzug --jetzt`), fremde Plugins nach
+[plugins-anpassen.md](plugins-anpassen.md) anpassen, nach dem Neustart `alpe umzug aufraeumen --check` und `alpe umzug
+aufraeumen` (entfernt den Bau und die umgezogenen Dateien von 1.0; `alpe doctor` erinnert daran, bis es gelaufen ist),
+zurück mit `alpe umzug --zurueck` (am Ende steht, was zurückgesetzt wird und was nicht).
+
+Ausgelöst wird der Umzug nur von Hand (`alpe umzug`) oder auf dem Weg, auf dem 1.0 aktualisierte: `alpe update` von 1.0
+holt mit `git pull` den neuen Stand und ruft `install.sh` auf; das gibt an `alpe update --ohne-pull` ab, das nach
+Rückfrage das Paket installiert und dann umzieht. `alpe einrichten`, `alpe kde ein` und `alpe doctor` nennen einen
+anstehenden Umzug nur. `alpe entfernen --alles` nennt die älteste `hyprland.lua` vor Alpe aus dem Protokoll des Umzugs
+und spielt sie nicht zurück.
+
+Hinweise zu 1.1 für umgezogene Rechner:
+
+- **Anmeldeklang:** Den Klang `desktop-login` liefert Alpe nicht mehr mit. Die Shell spielt ihn nur, wenn das installierte
+  Klangthema ihn hat; sonst bleibt es bei der Anmeldung still (die übrigen Klänge kommen aus `sound-theme-freedesktop`).
+- **Standbild der Sperre:** Liegt das Video des eingespielten Designs unter `~/.local/share/alpe/design/`, kopiert der
+  Umzug das Standbild aus dem Paket daneben, falls es fehlt; ein eigenes Video ausserhalb dieses Ordners bekommt kein
+  Standbild. Der Umzug ruft `alpe design apply` nicht auf.
+- **`maclock.sh undo`** nimmt nur zurück, was `maclock.sh` von 1.1 umgestellt hat – nicht ein `apply` von 1.0 und nicht
+  die vom Umzug umgeschriebenen Dateien (`*.vor-alpe-1.1`); zurück zu 1.0 geht es mit `alpe umzug --zurueck`.
 
 ## Aufbau in drei Schichten
 

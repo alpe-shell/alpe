@@ -117,6 +117,12 @@ if mode == "undo":
     if not found and not verweise:
         print("   keine Sicherungen gefunden")
     print("   lockAtStartup bleibt, wie es ist (Einstellungen → Sicherheit).")
+    # F1.13b (Plan 0.8 Nr. 149 (9)): nach einem Umzug von 1.0 nimmt «undo» weder ein «apply» von 1.0 noch die vom Umzug
+    # umgeschriebenen Dateien zurück – das tut nur der Rückweg des Umzugs
+    if os.path.isdir(os.path.join(os.path.dirname(settings), "umzug-1.1")):
+        print("   Nach dem Umzug von Alpe 1.0: «undo» nimmt nur zurück, was maclock.sh von 1.1 umgestellt hat – nicht ein "
+              "«apply» von 1.0 und nicht die vom Umzug umgeschriebenen Dateien (*.vor-alpe-1.1); zurück zu 1.0: "
+              "«alpe umzug --zurueck».")
     sys.exit(0)
 
 for base, dirs, files in os.walk(hypr):

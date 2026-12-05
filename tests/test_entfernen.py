@@ -29,6 +29,7 @@ Einstellung) wird programme/fastfetch übergangen und die config.jsonc von Alpe 
 ~/.config/hypr/alpe mit --alles, nennt das Skript die älteste hyprland.lua unter ~/.config/hypr/.alpe-backups.
 """
 import hashlib
+import json
 import os
 import pty
 import re
@@ -600,6 +601,40 @@ try:
           and "sie bindet selbst ~/.config/hypr/alpe ein" in aus.stdout,
           "Auflage zu E4.8a-3: bindet die älteste Sicherung selbst alpe ein, nennt das Skript das", aus.stdout[-800:])
     check(os.path.isfile(skript_kopie), "--alles --ja: der Temp-Baum (ohne .git und bootstrap.sh) bleibt")
+
+    # F1.13b (Plan 0.8 Nr. 152 (10)): «--alles» nennt die älteste hyprland.lua vor Alpe aus dem Protokoll des Umzugs
+    # (über «alpe umzug --auskunft hyprland-sicherung», nur lesend), spielt sie nicht zurück; ohne Protokoll nichts
+    # alpe-namen-ausnahme: umzug-ende – Sicherung von 1.0 im Protokoll des Umzugs
+    hl_rel = ".config/hypr/.dms-backups/2026-03-01_12-00-00/hyprland.lua"
+    shutil.copy2(os.path.join(os.path.dirname(QUELLE), "umzug.py"), os.path.join(baum, "tools", "umzug.py"))
+    aus_ohne, _a = entfernen("--alles", "--check")
+    # umzug-1.1 liegt hier schon als Sicherung (sicherung.tar.gz, oben) – nur protokoll.json kommt dazu und geht wieder
+    umzug_ordner = os.path.join(heim, ".config", "alpe", "umzug-1.1")
+    proto = os.path.join(umzug_ordner, "protokoll.json")
+    proto_vorher = open(proto, "rb").read() if os.path.isfile(proto) else None
+    os.makedirs(umzug_ordner, exist_ok=True)
+    with open(proto, "w", encoding="utf-8") as handle:
+        json.dump({"status": "fertig", "schritte": {"hyprland": {"status": "fertig", "plan": {"aelteste": hl_rel}}}}, handle)
+    hl_voll = os.path.join(heim, hl_rel)
+    hl_neu = not os.path.isfile(hl_voll)
+    if hl_neu:
+        schreiben(hl_voll, "-- hyprland.lua vor Alpe (Testbaum)\n")
+    hl_summe = summe(hl_voll)
+    aus, _a = entfernen("--alles", "--check")
+    check("älteste hyprland.lua vor Alpe" not in aus_ohne.stdout
+          and "älteste hyprland.lua vor Alpe (Sicherung, laut Umzug): ~/%s – zurückspielen von Hand: cp ~/%s "
+              "~/.config/hypr/hyprland.lua" % (hl_rel, hl_rel) in aus.stdout and summe(hl_voll) == hl_summe,
+          "F1.13b: «alpe entfernen --alles» nennt die älteste hyprland.lua vor Alpe aus dem Protokoll des Umzugs (Nr. 152 "
+          "(10)) und spielt sie nicht zurück; ohne Protokoll keine Zeile", aus.stdout[-600:])
+    if proto_vorher is None:
+        os.remove(proto)
+    else:
+        with open(proto, "wb") as handle:
+            handle.write(proto_vorher)
+    os.remove(os.path.join(baum, "tools", "umzug.py"))
+    if hl_neu:
+        os.remove(hl_voll)
+    # alpe-namen-ausnahme: umzug-ende
 
     # Zweiter Lauf: die Einbindung ist auskommentiert, keine Merkliste mehr – ~/.config/hypr/alpe geht, die Sicherung
     # darunter bleibt; gezeigt wird nur alpe-shell

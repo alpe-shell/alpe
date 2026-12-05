@@ -6084,6 +6084,40 @@ try:
           "CE1 zu F1.13a: hält der Lauf nach Schritt 4 an (hier Schritt 5), steht die Anleitung einmal am Ende – keine "
           "Handgriffe", "\n".join(z_f[-4:]))
     shutil.rmtree(heim, ignore_errors=True)
+    # ==== F1.13b: «alpe umzug --auskunft» für doctor und «alpe entfernen --alles» (nur lesend) ==========================
+    heim, sich = baum("hyprland")
+    st_vor = baeume.stand(heim)
+    a_vor = [lauf12(heim, UMZUG12 + ["--auskunft", w], wurzel, desktop="Hyprland") for w in ("aufraeumen",
+                                                                                             "hyprland-sicherung")]
+    st_nach = baeume.stand(heim)
+    hin = lauf(heim, "Hyprland")
+    st_hin = baeume.stand(heim)
+    a_hin = [lauf12(heim, UMZUG12 + ["--auskunft", w], wurzel, desktop="Hyprland") for w in ("aufraeumen",
+                                                                                             "hyprland-sicherung")]
+    a_neustart = lauf12(heim, UMZUG12 + ["--auskunft", "aufraeumen"], wurzel, desktop="Hyprland",
+                        extra={"ALPE_UMZUG_BOOT_ID": "boot-nach-neustart"})
+    lesend = baeume.unterschiede(st_hin, baeume.stand(heim)) == []     # vor dem Eingriff des Tests ins Protokoll
+    p = protokoll(heim)
+    aelteste = (p.get("schritte", {}).get("hyprland", {}).get("plan") or {}).get("aelteste")
+    p["aufraeumen_befehl"] = {"status": "fertig"}
+    with open(os.path.join(heim, ".config/alpe/umzug-1.1/protokoll.json"), "w", encoding="utf-8") as handle:
+        json.dump(p, handle)
+    a_auf = lauf12(heim, UMZUG12 + ["--auskunft", "aufraeumen"], wurzel, desktop="Hyprland")
+    a_zwei = lauf12(heim, UMZUG12 + ["--auskunft", "aufraeumen", "--check"], wurzel, desktop="Hyprland")
+    with open(os.path.join(heim, ".config/alpe/umzug-1.1/protokoll.json"), "w", encoding="utf-8") as handle:
+        handle.write("{kaputt\n")
+    a_kaputt = lauf12(heim, UMZUG12 + ["--auskunft", "hyprland-sicherung"], wurzel, desktop="Hyprland")
+    check(a_vor == [(1, ""), (1, "")] and baeume.unterschiede(st_vor, st_nach) == [] and hin.returncode == 0
+          and aelteste and a_hin[0][0] == 0 and "nach dem Neustart des Rechners: «alpe umzug aufraeumen --check», dann "
+          "«alpe umzug aufraeumen»" in a_hin[0][1] and a_hin[1] == (0, "~/%s\n" % aelteste)
+          and a_neustart[0] == 0 and "liegen noch – jetzt: «alpe umzug aufraeumen --check»" in a_neustart[1]
+          and lesend
+          and a_auf == (1, "") and a_zwei[0] == 2 and a_kaputt[0] == 3 and "Stand nicht lesbar" in a_kaputt[1],
+          "F1.13b: «alpe umzug --auskunft» – vor dem Umzug nichts (1); danach «aufraeumen» (im selben Start «nach dem "
+          "Neustart», danach «jetzt») und der Pfad der ältesten hyprland.lua aus dem Protokoll; nach «aufraeumen» nichts; "
+          "verbunden 2, unlesbar 3; nur lesend (Baum samt Zeiten unverändert)",
+          str((a_vor, a_hin, a_neustart, a_auf, a_zwei, a_kaputt, aelteste)))
+    shutil.rmtree(heim, ignore_errors=True)
     check(not os.path.exists(fallen_protokoll), "F1.13a: keine Falle",
           open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")
 finally:
