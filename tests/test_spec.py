@@ -271,5 +271,18 @@ check(len(tools) >= 14 and "umzug.py" in tools and not ohne_filter,
 umzug_modus = os.stat(os.path.join(REPO, "tools", "umzug.py")).st_mode & 0o777
 check(umzug_modus == 0o755, "tools/umzug.py hat 755 (Plan 0.8 Nr. 153 (4)), ist %s" % oct(umzug_modus))
 
+# Nachtlauf Mac vom 07.12.2026, Teil 4: In Kommentaren der Specs kein Makro – rpm expandiert Makros auch dort
+# («Macro expanded in comment»), rpmlint meldet macro-in-comment. Erlaubt ist nur das maskierte %%. Gilt für alle Specs
+# unter packaging/fedora/, damit ein Rückfall auch in den anderen auffällt.
+fedora = os.path.join(REPO, "packaging", "fedora")
+makro_in_kommentar = []
+for name in sorted(os.listdir(fedora)):
+    if not name.endswith(".spec"):
+        continue
+    for nr, z in enumerate(open(os.path.join(fedora, name), encoding="utf-8").read().splitlines(), 1):
+        if z.lstrip().startswith("#") and "%" in z.replace("%%", ""):
+            makro_in_kommentar.append("%s:%d" % (name, nr))
+check(not makro_in_kommentar, "Specs unter packaging/fedora/: Kommentare ohne Makro, nur %%%% (gefunden: %s)" % makro_in_kommentar)
+
 print("\n%s" % ("alle Prüfungen bestanden" if not failures else "%d FEHLER" % failures))
 sys.exit(1 if failures else 0)
