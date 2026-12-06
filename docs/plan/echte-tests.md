@@ -77,9 +77,11 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
 
 19. `alpe umzug aufraeumen` (F1.10b): «j», die Shell bedienen, `alpe restart`, Journal von `alpe.service` – läuft 1.1 ohne
     `~/.local/lib/alpe/alpe` und `~/.config/dms`? `alpe doctor` erinnert danach nicht mehr.
-20. Danach `alpe entfernen --alles --check` lesen; `alpe entfernen` nur in einem eigenen Durchgang (Nr. 150 (9)). Steht
-    ein Umzug offen (vor «aufraeumen», etwa nach Punkt 18), hält `alpe entfernen` zu Beginn an (`echo $status` 4, nichts
-    geändert; 0.8 Nr. 156 (6), Frage 7 (b); T9 der Prüfung zu 2.1 vom 08.12.).
+20. Danach `alpe entfernen --alles --check` lesen; `alpe entfernen` nur in einem eigenen Durchgang (Nr. 150 (9)). Nach
+    einem fertigen Umzug vor «aufraeumen» (nach Punkt 18) hält `alpe entfernen` **nicht** an, sondern entfernt. Es hält
+    nur bei einem laufenden, wartenden oder angehaltenen Umzug an (Status weder «fertig» noch «zurückgenommen»,
+    `tools/umzug.py --auskunft laeuft`; 0.8 Nr. 156 (6), Frage 7 (b)) – etwa einem Umzug, der an einem Ordner-Verweis
+    wartet: dann `echo $status` 4, nichts geändert (Berichtigung A1 der Prüfung zum Plan-Commit vom 08.12.).
 
 **Rückweg**
 
@@ -108,8 +110,9 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
 27. Einrichten und Umschalten unter KDE (F2.4, Snapshot «frisch»): `bash get.sh` an einem Terminal, alle Fragen «j» –
     `get.sh` ruft nach dem Umschalten `alpe einrichten` nochmals (0.8 Nr. 156 (5), B-1 (a); nur in Attrappen geprüft,
     T7 der Prüfung zu Teil 3 vom 08.12.): danach sofort, ohne Neuanmeldung, die Tastenkürzel Meta+Q und Meta+M prüfen und
-    `alpe doctor` lesen. Fehlen sie, setzt das zweite `alpe einrichten` sie nicht, solange `alpe.service` erst startet –
-    dann nach einem Neustart erneut prüfen und das Ergebnis melden. In einem zweiten Durchgang «n» beim Einrichten, «j»
+    `alpe doctor` lesen. Fehlen sie, nach einem Neustart erneut prüfen und das Ergebnis melden; dass das zweite
+    `alpe einrichten` sie nicht setzt, solange `alpe.service` erst startet, ist nur eine Vermutung (nicht gemessen; A4
+    der Prüfung zum Plan-Commit vom 08.12.). In einem zweiten Durchgang «n» beim Einrichten, «j»
     beim Umschalten: kein `alpe einrichten`, der Schluss nennt es als offen.
 28. Aus der Quelle (F2.6, Snapshot «frisch», ohne Paket): `bash get.sh --aus-quelle --check`, dann `bash get.sh
     --aus-quelle` an einem Terminal – erwartet den echten Bau (`go`, `make`), `~/.local/share/alpe/aus-quelle-dateien`,
@@ -119,8 +122,10 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
     `~/.local/bin/alpe kde aus` und `~/.local/bin/alpe entfernen` nochmals – `find ~/.local -type f` und `-type l` gegen
     die Liste vorher, leere Ordner bleiben.
 28a. Abgebrochener zweiter Lauf aus der Quelle (F2.6-1, Nachtlauf vom 08.12.2026, Teil 2.2; nur in Attrappen geprüft):
-    nach Punkt 28 in `~/alpe` eine Datei unter `shell/` ändern, `bash get.sh --aus-quelle` und während `make install`
-    Ctrl-C – erwartet `~/.local/share/alpe/aus-quelle-dateien.vorher` neben der Liste. Dann `bash get.sh --aus-quelle`
+    nach Punkt 28 in `~/alpe` eine Datei unter `shell/` ändern, `bash get.sh --aus-quelle` und Ctrl-C während des
+    **zweiten** `make install` (nach der Zeile «Dateiliste: …»; `get.sh` ruft `make install` zuerst in einen Temp-Ordner
+    für die Liste, dann echt, und die Datei `.vorher` liegt erst vor dem zweiten; A4 der Prüfung zum Plan-Commit vom
+    08.12.) – erwartet `~/.local/share/alpe/aus-quelle-dateien.vorher` neben der Liste. Dann `bash get.sh --aus-quelle`
     nochmals: Rückgabewert 0, die Datei `.vorher` ist weg. Danach wie oben zurück (`alpe kde aus`, `get.sh --aus-quelle
     --zurueck`): `find ~/.local -type f` und `-type l` gegen die Liste vom Anfang.
 29. Arch-Paketweg vor G1 (0.8 Nr. 156 (10); kein Tag, kein Release v1.1 vor G1): im Repository auf dem Stand von
@@ -129,7 +134,13 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
     Abhängigkeiten für den Bau fehlen) – erwartet «Found alpe-shell-1.1.tar.gz» statt eines Downloads (makepkg lädt eine
     Quelle nicht, die neben dem PKGBUILD oder in `SRCDEST` liegt; Beleg im lokalen Bericht vom 08.12.2026, «Für den
     Maintainer») und ein Paket `alpe-shell-1.1-1-x86_64.pkg.tar.zst`. Installieren nur von Hand mit
-    `sudo pacman -U …` in der VM; `sha256sums=('SKIP')` prüft das Archiv nicht (G1).
+    `sudo pacman -U …` in der VM; `sha256sums=('SKIP')` prüft das Archiv nicht (G1). **Vorbedingungen** (A2 der Prüfung
+    zum Plan-Commit vom 08.12.): `make dist` braucht `go`, `git` und Netz (`go mod vendor`) und ein Repository auf dem
+    Stand von `phase-a` – in einer frischen VM gibt es kein `~/alpe`, darum das Archiv am PC bauen und in die VM
+    kopieren. `makepkg -s` installiert fehlende Abhängigkeiten für Bau und Laufzeit aus den Repositorys, aber nichts aus
+    dem AUR: `kora-icon-theme` vorher aus dem AUR (oder ein Snapshot nach Punkt 24), sonst bricht `makepkg` ab;
+    `quickshell` 0.3.2 liegt in extra. Ob `makepkg.conf` von CachyOS `PKGEXT` oder `CARCH` ändert, ist nicht geprüft –
+    den Namen des Pakets mit `ls` nachsehen.
 
 ## PC (CachyOS, KWin, Alpe 1.0 in Gebrauch)
 
@@ -217,7 +228,8 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
    einem Fedora Asahi ohne die empfohlenen Pakete an einem Terminal, «j» – erwartet die Transaktion von dnf mit dessen
    eigener Rückfrage über das Terminal (sudo fragt vorher nach dem Passwort); mit «n» bei dnf nichts installiert, die
    Merkliste `~/.config/alpe/pakete` ohne diese Pakete. Der Schluss von `get.sh --aus-quelle` nennt die `Requires:` der
-   Spec des Checkouts (F2.6, B-5).
+   Spec des Checkouts (F2.6, B-5): `bash get.sh --aus-quelle --check` und die Zeile «Für den Betrieb braucht Alpe
+   ausserdem …» mit `grep '^Requires:' packaging/fedora/alpe-shell.spec` vergleichen (das Muster in Anführungszeichen).
 6. `bootstrap.sh` nach `git pull` (H/CD1, Nr. 155 (2)): wie KDE-VM Punkt 5; danach `~/alpe` wieder auf den Stand von
    1.0 (`git -C ~/alpe checkout <Stand von 1.0>`), denn Punkt 9 braucht ihn.
 7. Neubau in mock mit `%doc … docs/plugins-anpassen.md` (Nr. 154 (3)): nach `packaging/fedora/LIESMICH.md`, dann
