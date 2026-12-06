@@ -283,17 +283,24 @@ startzeilen_dateien() {   # startzeilen_dateien aus|ein
                 find -H "$d" \( -type f -o -type l \) \( -name '*.conf' -o -name '*.lua' \) -print 2>/dev/null || true
             done
     } | grep -vE '\.vor-|/\.dms-backups/|/\.alpe-backups/' | sort -u \
-      | { declare -A gesehen=(); while IFS= read -r f; do
-            [ -f "$f" ] && grep -qE -- "$muster" "$f" 2>/dev/null || continue
-            # C-L1 zur Prüfung von 1d8961a: dieselbe Datei unter zwei Pfaden (Ordner-Verweis zurück nach hypr) nur einmal
-            r="$(realpath -e -- "$f" 2>/dev/null || printf '%s' "$f")"
-            [ -z "${gesehen[$r]+x}" ] || continue
-            gesehen[$r]=1
-            # «aus»: nur Dateien mit einer Startzeile, die noch kein Kommentar ist
-            if [ "$1" = ein ] || awk -v re="$START_RE" '$0 !~ /^[[:space:]]*(#|--)/ && $0 ~ re { t = 1 } END { exit !t }' "$f"; then
-                printf '%s\n' "$f"
-            fi
-        done; } || true
+      | { declare -A gesehen=(); pfade=(); while IFS= read -r f; do pfade+=("$f"); done
+          # C-L1 (Punkt «nach Ermessen» der Prüfung zu 84392b7): Pfade ohne Verweis auf dem Weg zuerst – sonst verdrängte
+          # ein Datei-Verweis oder ein Pfad durch einen Ordner-Verweis, der vor dem Ziel sortiert, den direkten Pfad
+          for runde in direkt verweis; do
+            for f in ${pfade[@]+"${pfade[@]}"}; do
+              r="$(realpath -e -- "$f" 2>/dev/null || printf '%s' "$f")"
+              if [ "$runde" = direkt ] && [ "$r" != "$(realpath -s -m -- "$f")" ]; then continue; fi
+              if [ "$runde" = verweis ] && [ "$r" = "$(realpath -s -m -- "$f")" ]; then continue; fi
+              [ -f "$f" ] && grep -qE -- "$muster" "$f" 2>/dev/null || continue
+              # C-L1 zur Prüfung von 1d8961a: dieselbe Datei unter zwei Pfaden (Ordner-Verweis zurück nach hypr) nur einmal
+              [ -z "${gesehen[$r]+x}" ] || continue
+              gesehen[$r]=1
+              # «aus»: nur Dateien mit einer Startzeile, die noch kein Kommentar ist
+              if [ "$1" = ein ] || awk -v re="$START_RE" '$0 !~ /^[[:space:]]*(#|--)/ && $0 ~ re { t = 1 } END { exit !t }' "$f"; then
+                  printf '%s\n' "$f"
+              fi
+            done
+          done; } || true
 }
 unter_hypr() {   # unter_hypr DATEI – liegt die Datei selbst (realpath) unter realpath ~/.config/hypr?
     local basis real

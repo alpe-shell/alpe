@@ -1129,6 +1129,21 @@ try:
           and sorted(os.listdir(os.path.join(h, ".config/hypr/.dms-backups/2026-01-01"))) == ["start.conf"]
           and "teil/start.conf ist ein Verweis" in aus,
           "C-L1: über einen Ordner-Verweis in .dms-backups wird nichts geschrieben (nur genannt), Rückgabewert 1", aus[-500:])
+    # C-L1 (Punkt «nach Ermessen» der Prüfung zu 84392b7, Teil 2.1 vom 08.12.2026): ein Datei-Verweis, der vor seinem
+    # Ziel sortiert (a-verweis.conf → z-start.conf), verdrängt das Ziel nicht – die Datei selbst wird umgestellt, der Verweis
+    # nicht doppelt genannt
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    baeume.datei(h, ".config/hypr/z-start.conf", "exec-once = dms run\n")
+    baeume.verweis(h, ".config/hypr/a-verweis.conf", os.path.join(h, ".config/hypr/z-start.conf"))
+    rc, aus = lauf(h, "Hyprland", w4, tty="j")
+    z_neu = lies_bytes(os.path.join(h, ".config/hypr/z-start.conf")) or b""
+    check(rc == 0 and z_neu.startswith(b"# alpe-get: exec-once = dms run")
+          and os.path.islink(os.path.join(h, ".config/hypr/a-verweis.conf"))
+          and lies_bytes(os.path.join(h, ".config/hypr/z-start.conf.vor-alpe-get")) == b"exec-once = dms run\n"
+          and "a-verweis.conf ist ein Verweis" not in aus,
+          "C-L1: ein Datei-Verweis, der vor seinem Ziel sortiert, verdrängt es nicht – das Ziel wird umgestellt (mit "
+          "Sicherung), der Verweis bleibt und wird nicht als eigener Fall genannt", "rc %s\n%s" % (rc, aus[-600:]))
     # K1: hypr ohne .conf/.lua, nur mit .dms-backups – Rückgabewert 0, keine Meldung zu Startzeilen
     h = baeume.neues_heim(PRAEFIX + "heim-")
     heime.append(h)

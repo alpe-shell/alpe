@@ -726,17 +726,47 @@ try:
                      "genannt, Rückgabewert 1; mit 0 geht er; --check ruft «--undo --check» und ändert nichts", pa4)
     # N1 der Prüfung zu b2dcadb: hält bootstrap.sh --undo an (4) oder lässt etwas stehen (1), bleibt mit --alles auch der
     # eigene Baum (der stehengebliebene Start von 1.0 zeigt hinein); Rückgabewert 1
+    # NA5 der Prüfung zu 84392b7: je Rückgabewert eine eigene Kopie des Baums (auf einem alten Stand löschte der erste
+    # Lauf den Baum, und der zweite brach ab), dazu die Gegenkontrolle mit 0: dann geht der Baum mit --alles
     n1 = []
-    for rc_boot in (4, 1):
-        skript(boot, 'echo "bootstrap $*" >> "%s"\nexit %d\n' % (liste, rc_boot))
-        aus, aufrufe = entfernen("--alles", "--ja")
-        if not (aus.returncode == 1 and os.path.isfile(skript_kopie) and os.path.isfile(boot) and os.path.exists(drop_a)
-                and "bleibt: " in aus.stdout and "der Start der Shell ist noch umgelenkt" in aus.stdout):
-            n1.append((rc_boot, aus.returncode, os.path.isfile(skript_kopie), aus.stdout[-500:]))
+    vorlage_n1 = os.path.join(tmp, "baum-vorlage-n1")
+    shutil.copytree(baum, vorlage_n1, symlinks=True)
+    skript_rel = os.path.relpath(skript_kopie, baum)
+    for rc_boot in (4, 1, 0):
+        baum_n = os.path.join(tmp, "baum-n1-%d" % rc_boot)
+        shutil.copytree(vorlage_n1, baum_n, symlinks=True)
+        skript_n, boot_n = os.path.join(baum_n, skript_rel), os.path.join(baum_n, "bootstrap.sh")
+        schreiben(drop_a, "# Alpe (Testbaum)\n[Service]\n")
+        weg = 'rm -f "%s"\n' % drop_a if rc_boot == 0 else ""
+        skript(boot_n, 'echo "bootstrap $*" >> "%s"\n%sexit %d\n' % (liste, weg, rc_boot))
+        if os.path.exists(liste):
+            os.remove(liste)
+        aus = subprocess.run(["bash", skript_n, "--alles", "--ja"], capture_output=True, text=True, env=basis, timeout=60,
+                             stdin=subprocess.DEVNULL, start_new_session=True)
+        if rc_boot == 0:
+            ok_n1 = aus.returncode == 0 and not os.path.exists(baum_n) and not os.path.exists(drop_a)
+        else:
+            ok_n1 = (aus.returncode == 1 and os.path.isfile(skript_n) and os.path.isfile(boot_n) and os.path.exists(drop_a)
+                     and "bleibt: " in aus.stdout and "der Start der Shell ist noch umgelenkt" in aus.stdout)
+        if not ok_n1:
+            n1.append((rc_boot, aus.returncode, os.path.isfile(skript_n), aus.stdout[-500:]))
+        shutil.rmtree(baum_n, ignore_errors=True)
+    shutil.rmtree(vorlage_n1, ignore_errors=True)
+    schreiben(drop_a, "# Alpe (Testbaum)\n[Service]\n")
     check(n1 == [], "N1: hält bootstrap.sh --undo an (4) bzw. lässt etwas stehen (1), bleibt mit --alles der eigene Baum "
-                    "samt bootstrap.sh und der Drop-in; genannt, Rückgabewert 1", n1)
+                    "samt bootstrap.sh und der Drop-in; genannt, Rückgabewert 1; mit 0 gehen Baum und Drop-in (Gegenkontrolle)",
+          n1)
     # N5 k: mit dem echten bootstrap.sh (und tools/umzug.py) im Baum – ein offener Umzug (Status «wartet») hält an, der
-    # Drop-in bleibt, Rückgabewert 1
+    # Drop-in bleibt. Seit Plan 0.8 Nr. 156 (6), Frage 7 (b): «alpe entfernen» hält schon zu Beginn an (4), vor jeder
+    # Änderung – der ganze Temp-HOME bleibt samt Zeiten, auch im Probelauf
+    def heim_stand():
+        aus_stand = {}
+        for ort, ordner, dateien in os.walk(heim):
+            for n in ordner + dateien:
+                p = os.path.join(ort, n)
+                st = os.lstat(p)
+                aus_stand[os.path.relpath(p, heim)] = (st.st_mode, st.st_size, st.st_mtime_ns, st.st_ino)
+        return aus_stand
     shutil.copy2(os.path.join(REPO, "bootstrap.sh"), boot)
     shutil.copy2(os.path.join(REPO, "tools", "umzug.py"), os.path.join(baum, "tools", "umzug.py"))
     schreiben(os.path.join(heim, ".config/alpe/umzug-1.1/protokoll.json"),
@@ -744,23 +774,38 @@ try:
     wurzel_k = os.path.join(tmp, "wurzel-k")
     os.makedirs(wurzel_k)
     vorher_a = summe(drop_a)
-    aus, aufrufe = entfernen("--ja", ALPE_UMZUG_NUR_TEMP="1", ALPE_UMZUG_WURZEL=wurzel_k, ALPE_BOOTSTRAP_NUR_TEMP="1",
-                             TMPDIR=os.path.realpath(tempfile.gettempdir()))
-    check(aus.returncode == 1 and summe(drop_a) == vorher_a and "bootstrap.sh --undo hält an – nichts geändert" in aus.stdout
-          and "bootstrap.sh --undo endete mit 4" in aus.stdout,
-          "N5 k: mit dem echten bootstrap.sh und einem offenen Umzug – Halt (4), der Drop-in bleibt, Rückgabewert 1",
-          aus.stdout[-600:])
+    for args_k in (("--ja", "--check"), ("--ja",), ("--alles", "--ja")):
+        stand_vor = heim_stand()
+        aus, aufrufe = entfernen(*args_k, ALPE_UMZUG_NUR_TEMP="1", ALPE_UMZUG_WURZEL=wurzel_k, ALPE_BOOTSTRAP_NUR_TEMP="1",
+                                 TMPDIR=os.path.realpath(tempfile.gettempdir()))
+        check(aus.returncode == 4 and summe(drop_a) == vorher_a and heim_stand() == stand_vor
+              and "alpe entfernen hält an – nichts geändert" in aus.stdout and "Start der Shell" not in aus.stdout
+              and not [a for a in aufrufe if a.startswith(("systemctl", "kwriteconfig6", "bootstrap"))],
+              "N5 k, Nr. 156 (6) Frage 7 (b): offener Umzug – «alpe entfernen %s» hält zu Beginn an (4), nichts geändert "
+              "(Temp-HOME samt Zeiten gleich), kein Aufruf" % " ".join(args_k),
+              aus.stdout[-600:] + str(aufrufe))
     shutil.rmtree(os.path.join(heim, ".config/alpe/umzug-1.1"))
-    os.remove(os.path.join(baum, "tools", "umzug.py"))
-    os.remove(boot)
-    # Frage 8 zur Prüfung von b2dcadb, vorsichtigerer Weg (c): ohne bootstrap.sh (Paket) bleibt der Drop-in und wird genannt
+    # robust für Gegenproben: auf einem alten Stand (N1) kann «--alles» den Baum schon gelöscht haben
+    for weg_k in (os.path.join(baum, "tools", "umzug.py"), boot):
+        if os.path.lexists(weg_k):
+            os.remove(weg_k)
+    # Frage 8 zur Prüfung von b2dcadb, Weg (c): ohne bootstrap.sh (Paket) bleibt der Drop-in und wird genannt; mit der
+    # Ergänzung (b) aus Plan 0.8 Nr. 156 (6): Rückgabewert 1, der Schluss sagt, dass etwas liegen blieb (nicht «wie vor
+    # Alpe»), und der Bau unter ~/.local/lib/alpe bleibt mit dem Drop-in (NA2)
+    bau_8 = os.path.join(heim, ".local/lib/alpe/alpe")
+    schreiben(bau_8, "#!/bin/sh\n# Bau von 1.0 (Testbaum)\n")
     aus, aufrufe = entfernen("--ja")
     # alpe-namen-ausnahme: umzug-ende – die Meldung nennt den Drop-in an der Unit von 1.0
     check(os.path.exists(drop_a) and summe(drop_a) == vorher_a
           and "bleibt: ~/.config/systemd/user/dms.service.d/alpe.conf (Umlenkung von Alpe 1.0)" in aus.stdout,
     # alpe-namen-ausnahme: umzug-ende
           "Frage 8 (c): ohne bootstrap.sh bleibt der Drop-in alpe.conf von 1.0 und wird genannt", aus.stdout[-400:])
+    check(aus.returncode == 1 and "Nicht alles entfernt" in aus.stdout and "dann ist der Rechner wie vor Alpe" not in aus.stdout
+          and os.path.isfile(bau_8) and "bleibt: ~/.local/lib/alpe" in aus.stdout,
+          "Nr. 156 (6), Frage 8 (b) und NA2: Rückgabewert 1, der Schluss nennt, dass etwas liegen blieb; ~/.local/lib/alpe "
+          "bleibt mit dem Drop-in", "rc %s\n%s" % (aus.returncode, aus.stdout[-500:]))
     os.remove(drop_a)
+    shutil.rmtree(os.path.join(heim, ".local/lib/alpe"), ignore_errors=True)
 
     # K2 der Prüfung zu 64f0608 (F2.6, Frage B-4, Weg (a)): die Dateiliste von «get.sh --aus-quelle» bleibt samt
     # ~/.local/share/alpe, der Rückweg wird genannt

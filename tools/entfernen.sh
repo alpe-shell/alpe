@@ -117,6 +117,24 @@ hypr_zeilen() {
     done < <(grep -sRnE "$1" "${@:2}" "$CONFIG/hypr")
 }
 
+# Plan 0.8 Nr. 156 (6), Frage 7 (b): Ist ein Umzug offen (Sperre gehalten, jüngste Generation läuft, wartet oder ist
+# angehalten; --auskunft laeuft = 0), hält «alpe entfernen» vor jeder Änderung an (4) – auch im Probelauf, wie
+# «bootstrap.sh --undo». Ist sein Stand nicht lesbar, nur ein Hinweis: dann gilt der Weg aus CF3 zu F1.13b (Ordner der
+# Sicherungen von 1.0 nennen), und den Start der Shell schützt der Halt von «bootstrap.sh --undo» unten.
+if [ -f "$HERE/tools/umzug.py" ]; then
+    u_rc=0; u_aus="$(python3 "$HERE/tools/umzug.py" --auskunft laeuft 2>&1)" || u_rc=$?
+    if [ "$u_rc" = 0 ]; then
+        printf '\n'
+        [ -n "$u_aus" ] && printf '%s\n' "$u_aus" | sed 's/^/   /'
+        say "alpe entfernen hält an – nichts geändert. Zuerst den Umzug zu Ende bringen («alpe umzug») oder"
+        say "zurücknehmen («alpe umzug --zurueck»), dann nochmals «alpe entfernen»."
+        exit 4
+    elif [ "$u_rc" != 1 ]; then
+        printf '\n'
+        say "Stand des Umzugs nicht lesbar (Rückgabewert $u_rc) – ob ein Umzug offen ist, lässt sich nicht sagen."
+    fi
+fi
+
 [ "$CHECK" = 1 ] && printf '\nProbelauf – nichts wird verändert.\n'
 if [ "$CHECK" = 0 ] && [ "$YES" = 0 ]; then
     printf '\nAlpe wird entfernt%s.\n' "$([ "$ALL" = 1 ] && echo ' – mit allen Einstellungen; die von Alpe installierten Pakete werden nur angezeigt')"
@@ -262,9 +280,11 @@ if [ "$boot_rc" != 0 ]; then
     say "genannten Dateien von Hand prüfen, dann nochmals «alpe entfernen»"
     entfernen_halb=1
 elif [ ! -f "$HERE/bootstrap.sh" ] && { [ -e "$CONFIG/systemd/user/dms.service.d/alpe.conf" ] || [ -L "$CONFIG/systemd/user/dms.service.d/alpe.conf" ]; }; then
-    # Frage 8 zur Prüfung von b2dcadb, bis zum Entscheid der vorsichtigere Weg (c): ohne bootstrap.sh (Paket unter
-    # /usr/share/alpe) wird die Umlenkung von 1.0 nur genannt – nicht ohne Halt bei offenem Umzug und ohne Sicherung gelöscht
+    # Frage 8 zur Prüfung von b2dcadb, entschieden in Plan 0.8 Nr. 156 (6): Weg (c) – ohne bootstrap.sh (Paket unter
+    # /usr/share/alpe) wird die Umlenkung von 1.0 nur genannt –, mit der Ergänzung (b): dann endet entfernen.sh mit 1 und
+    # sagt am Schluss, was liegen blieb
     say "bleibt: ~/.config/systemd/user/dms.service.d/alpe.conf (Umlenkung von Alpe 1.0) – nach dem Umzug von Hand prüfen"
+    entfernen_halb=1
 fi
 gone "$CONFIG/systemd/user/dms.service.d/zz-alpe-name.conf" "$CONFIG/systemd/user/dms.service.d/zz-alpe-backend.conf"
 rmdir "$CONFIG/systemd/user/dms.service.d" 2>/dev/null
@@ -336,8 +356,16 @@ run "$SYSTEMCTL" --user daemon-reload 2>/dev/null
 # ---------------------------------------------------------------- Dateien
 bold "Dateien von Alpe"
 # alpe-namen-ausnahme: umzug-ende – Desktop-Eintrag, den install.sh von 1.0 anlegte
-gone "$DATA/applications/dev.duxlabs.shell.desktop" "$DATA/plasma/shells/org.alpe.desktop" "$HOME/.local/lib/alpe"
+gone "$DATA/applications/dev.duxlabs.shell.desktop" "$DATA/plasma/shells/org.alpe.desktop"
 # alpe-namen-ausnahme: umzug-ende
+# NA2 der Prüfung zu 84392b7: blieb der Start von 1.0 umgelenkt (oben), zeigt er womöglich auf den Bau unter
+# ~/.local/lib/alpe (der Verweis von 1.0 unter ~/.local/bin, der Drop-in) – dann bleibt der Bau mit ihm, sonst zeigte
+# beides ins Leere
+if [ "$entfernen_halb" = 1 ] && { [ -e "$HOME/.local/lib/alpe" ] || [ -L "$HOME/.local/lib/alpe" ]; }; then
+    say "bleibt: ~/.local/lib/alpe – der Start der Shell ist noch umgelenkt (oben) und kann darauf zeigen"
+else
+    gone "$HOME/.local/lib/alpe"
+fi
 # F2.6 (K2 der Prüfung zu 64f0608, Frage B-4, Weg (a)): liegt die Dateiliste von «get.sh --aus-quelle», bleibt
 # ~/.local/share/alpe samt Liste – nur der Rückweg dort entfernt genau die installierten Dateien
 if [ -f "$DATA/alpe/aus-quelle-dateien" ]; then
@@ -445,7 +473,13 @@ fi
 bold "Fertig"
 if [ "$CHECK" = 1 ]; then say "Probelauf – nichts verändert."
 else
-    say "Einmal ab- und wieder anmelden, dann ist der Rechner wie vor Alpe."
+    if [ "$entfernen_halb" = 1 ]; then
+        # Plan 0.8 Nr. 156 (6), Frage 8 (b): nicht «wie vor Alpe», wenn etwas liegen blieb
+        say "Nicht alles entfernt: liegen blieb, was oben unter «Start der Shell» und «bleibt:» steht (Umlenkung von 1.0)."
+        say "Nach dem Abmelden ist der Rechner darum nicht ganz wie vor Alpe – die genannten Dateien von Hand prüfen."
+    else
+        say "Einmal ab- und wieder anmelden, dann ist der Rechner wie vor Alpe."
+    fi
     # E4.15b: Alpe 1.1 startet über alpe.service, nicht über exec-once; die Zeilen nennen, nur wenn es sie gibt (1.0).
     # E4.15c: Muster wie bootstrap.sh (rekursiv unter ~/.config/hypr, mit Optionen, auch Lua), ohne Sicherungen und
     # ohne auskommentierte Zeilen («#», «--»).
