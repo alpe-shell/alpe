@@ -18,6 +18,8 @@
 #                 am Terminal; ohne Terminal werden die Befehle nur gezeigt)
 #   --ohne-design das Design nicht einspielen (eigene Einstellungen bleiben, wie sie sind)
 #   --zurueck-start  die von get.sh auskommentierten Startzeilen unter ~/.config/hypr wieder einsetzen
+#   --aus-quelle  für die Entwicklung ohne Paket: ~/alpe bauen und nach ~/.local installieren (nur ohne Alpe 1.0 und
+#                 ohne Paket alpe-shell); --aus-quelle --zurueck entfernt genau das wieder
 set -euo pipefail
 
 REPO_URL="${ALPE_REPO_URL:-https://github.com/alpe-shell/alpe.git}"
@@ -42,6 +44,7 @@ PARU="${ALPE_PARU:-paru}"
 YAY="${ALPE_YAY:-yay}"
 CURL="${ALPE_CURL:-curl}"
 MAKEPKG="${ALPE_MAKEPKG:-makepkg}"
+MAKE="${ALPE_MAKE:-make}"   # F2.6 (--aus-quelle); in den Tests eine Attrappe
 if [ "${ALPE_GET_NUR_TEMP:-}" = 1 ]; then
     # HOME, die Wurzel, der Ordner der Einstellungen und das Ziel des Klons unter dem Temp-Ordner, nie im echten Home
     # (Prüfung zu F2.0); Pfade aufgelöst, auch wenn es sie noch nicht gibt
@@ -62,16 +65,21 @@ if [ "${ALPE_GET_NUR_TEMP:-}" = 1 ]; then
     done
 fi
 
-CHECK=0; YES=0; DESIGN=1; ZURUECK_START=0
+CHECK=0; YES=0; DESIGN=1; ZURUECK_START=0; AUS_QUELLE=0; ZURUECK=0
 for arg in "$@"; do
     case "$arg" in
         --check) CHECK=1 ;;
         --ja|--yes|-y) YES=1 ;;
         --ohne-design) DESIGN=0 ;;
         --zurueck-start) ZURUECK_START=1 ;;
-        *) sed -n '2,20p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 2 ;;
+        --aus-quelle) AUS_QUELLE=1 ;;
+        --zurueck) ZURUECK=1 ;;
+        *) sed -n '2,22p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 2 ;;
     esac
 done
+if [ "$ZURUECK" = 1 ] && [ "$AUS_QUELLE" = 0 ]; then
+    sed -n '2,22p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 2
+fi
 
 bold() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 say() { printf '   %s\n' "$*"; }
@@ -401,6 +409,56 @@ if [ "$ZURUECK_START" = 1 ]; then
     exit 0
 fi
 
+# ---------------------------------------------------------------- Aus der Quelle (F2.6): Dateien und Rückweg
+# F2.6 (Plan 6.4, Nachtrag PA5): «make» kennt kein «uninstall». --aus-quelle hält darum vor dem Installieren die
+# Dateiliste von «make install DESTDIR=<Temp> PREFIX=~/.local» fest (je Zeile sha256 bzw. «verweis:<Ziel>», Tabulator,
+# Pfad unter ~/.local); der Rückweg entfernt genau diese Dateien, soweit unverändert, und die Kopie der Unit mit Kopfzeile.
+AQ_PREFIX="$HOME/.local"
+AQ_LISTE="$AQ_PREFIX/share/alpe/aus-quelle-dateien"
+AQ_UNIT_QUELLE="$AQ_PREFIX/lib/systemd/user/alpe.service"
+AQ_UNIT="$CONFIG/systemd/user/alpe.service"
+AQ_KOPF="# Angelegt von get.sh --aus-quelle (Alpe), entfernt von get.sh --aus-quelle --zurueck"
+aq_eigene_unit() { [ -f "$AQ_UNIT" ] && [ ! -L "$AQ_UNIT" ] && [ "$(head -1 -- "$AQ_UNIT")" = "$AQ_KOPF" ]; }
+if [ "$AUS_QUELLE" = 1 ] && [ "$ZURUECK" = 1 ]; then
+    bold "Aus der Quelle: zurück"
+    aq_rc=0
+    if [ -f "$AQ_LISTE" ]; then
+        while IFS=$'\t' read -r art rel; do
+            [ -n "$rel" ] || continue
+            p="$AQ_PREFIX/$rel"
+            if [ ! -e "$p" ] && [ ! -L "$p" ]; then continue; fi
+            gleich=0
+            case "$art" in
+                verweis:*) if [ -L "$p" ] && [ "$(readlink -- "$p")" = "${art#verweis:}" ]; then gleich=1; fi ;;
+                *) if [ -f "$p" ] && [ ! -L "$p" ] && [ "$(sha256sum < "$p" | cut -d' ' -f1)" = "$art" ]; then gleich=1; fi ;;
+            esac
+            if [ "$gleich" = 0 ]; then
+                say "bleibt (seit der Installation geändert): ${p/#"$HOME"/\~}"; aq_rc=1; continue
+            fi
+            if [ "$CHECK" = 1 ]; then say "würde entfernen: ${p/#"$HOME"/\~}"; continue; fi
+            abbruchstelle "Rückweg: vor dem Entfernen von $rel"
+            rm -f -- "$p"
+        done < "$AQ_LISTE"
+        [ "$CHECK" = 1 ] || say "Dateien aus der Liste entfernt (leere Ordner unter ~/.local bleiben)"
+    else
+        say "keine Dateiliste (${AQ_LISTE/#"$HOME"/\~}) – nichts aus der Quelle installiert oder schon entfernt"
+    fi
+    if [ -e "$AQ_UNIT" ] || [ -L "$AQ_UNIT" ]; then
+        if aq_eigene_unit; then
+            if [ "$CHECK" = 1 ]; then say "würde entfernen: ${AQ_UNIT/#"$HOME"/\~} (Kopie mit Kopfzeile)"
+            else abbruchstelle "Rückweg: vor dem Entfernen der Unit-Kopie"; rm -f -- "$AQ_UNIT"
+                 say "entfernt: ${AQ_UNIT/#"$HOME"/\~} – danach: systemctl --user daemon-reload"; fi
+        else
+            say "bleibt: ${AQ_UNIT/#"$HOME"/\~} (nicht von get.sh --aus-quelle)"; aq_rc=1
+        fi
+    fi
+    if [ "$CHECK" = 1 ]; then say "Das war ein Probelauf, verändert wurde nichts."; exit "$aq_rc"; fi
+    # die Liste geht zuletzt und nur, wenn alles weg ist – sonst setzt ein zweiter Lauf fort
+    if [ "$aq_rc" = 0 ] && [ -f "$AQ_LISTE" ]; then rm -f -- "$AQ_LISTE"; fi
+    say "~/alpe bleibt (eigener Ordner)."
+    exit "$aq_rc"
+fi
+
 # ---------------------------------------------------------------- Alpe 1.0 und XDG-Ordner (F2.2)
 # F2.2 (Plan 6.4, Nachtrag PA3; bis zum Entscheid über Frage B7 des Nachtlaufs vom 07.12.2026 Weg (b)): Ist Alpe 1.0
 # eingerichtet – Einstellungen unter ~/.config/dms, ein Paket von 1.0 (dieselbe Liste wie PAKETE_10 in tools/umzug.py),
@@ -470,6 +528,116 @@ elif [ "${#zeichen_10[@]}" -gt 0 ]; then
     halt_vor_paket "Alpe 1.0 ist eingerichtet ($(IFS=,; printf '%s' "${zeichen_10[*]}" | sed 's/,/, /g'))." \
         "Der Weg auf 1.1 ist der Umzug: «alpe update» von 1.0 – es holt den neuen Stand (git pull), installiert das" \
         "Paket alpe-shell nach Rückfrage und zieht dann um."
+fi
+
+# ---------------------------------------------------------------- 2. Aus der Quelle (F2.6)
+# F2.6 (Plan 6.4, «Fallback»; Nachtrag PA5): Weg ohne Paket für die Entwicklung – nur ohne Alpe 1.0 (die Halte oben) und
+# ohne Paket alpe-shell; Abhängigkeiten für den Bau nach Rückfrage wie F2.1; ~/alpe nach Rückfrage geklont (ein
+# vorhandenes Repository wird so gebaut, ohne git pull); Dateiliste (oben), dann «make install PREFIX=~/.local»; die Unit
+# unter ~/.local/lib/systemd/user liegt nicht im Suchpfad von systemd – darum eine Kopie mit Kopfzeile nach
+# ~/.config/systemd/user (exklusiv; eine fremde bleibt, und get.sh hält vor allem anderen an). Alles, was schreibt, nur
+# nach Rückfrage am Terminal; ohne Terminal nur gezeigt (Rückgabewert 1).
+if [ "$AUS_QUELLE" = 1 ]; then
+    bold "2. Aus der Quelle (Entwicklung, ohne Paket)"
+    if [ "$alpe_11_da" = 1 ]; then
+        halt_vor_paket "Das Paket alpe-shell ist installiert – für die Entwicklung daneben: alpe entwicklung ein" \
+            "(--aus-quelle ist der Weg ohne Paket; zwei Installationen verdeckten einander)."
+    fi
+    if { [ -e "$AQ_UNIT" ] || [ -L "$AQ_UNIT" ]; } && ! aq_eigene_unit; then
+        halt_vor_paket "${AQ_UNIT/#"$HOME"/\~} gibt es schon (nicht von get.sh --aus-quelle) – sie bleibt."
+    fi
+    aq_offen=0
+    case "$family" in
+        arch) aq_deps=(go make git quickshell breeze-icons); aq_aur=(kora-icon-theme) ;;
+        fedora) aq_deps=(golang make git quickshell breeze-icon-theme kora-icon-theme); aq_aur=() ;;
+        *) halt_vor_paket "Für dieses System kennt get.sh die Pakete für den Bau nicht – Arch/CachyOS oder Fedora/Asahi." ;;
+    esac
+    aq_fehlt=(); aq_aur_fehlt=()
+    for p in "${aq_deps[@]}"; do installed_pkg "$p" || aq_fehlt+=("$p"); done
+    for p in "${aq_aur[@]}"; do installed_pkg "$p" || aq_aur_fehlt+=("$p"); done
+    if [ "${#aq_fehlt[@]}" -gt 0 ]; then
+        say "für den Bau fehlt: ${aq_fehlt[*]}"
+        [ "$family" = fedora ] && say "   (quickshell und kora-icon-theme kommen aus dem COPR alpe-shell/alpe: sudo dnf copr enable alpe-shell/alpe)"
+        if ask_paket "Jetzt installieren (${PKG[*]} ${aq_fehlt[*]})?"; then
+            if [ "$family" = fedora ]; then run_tty "$SUDO" "$DNF" copr enable alpe-shell/alpe || die "COPR nicht eingeschaltet – nichts gebaut."; fi
+            install_pkgs "${aq_fehlt[@]}" || die "Pakete für den Bau nicht installiert – nichts gebaut."
+        elif [ "$CHECK" = 0 ]; then
+            aq_offen=1
+        fi
+    fi
+    if [ "${#aq_aur_fehlt[@]}" -gt 0 ]; then
+        # kora kommt unter Arch aus dem AUR – get.sh nennt den Befehl nur (wie die KWin-Effekte ohne AUR-Helfer)
+        say "aus dem AUR, bitte selbst installieren: paru -S --asdeps ${aq_aur_fehlt[*]} (oder yay)"
+        [ "$CHECK" = 1 ] || aq_offen=1
+    fi
+    if [ -d "$DIR/.git" ]; then
+        say "${DIR/#"$HOME"/\~} vorhanden – wird so gebaut, wie es ist (kein git pull)"
+    elif [ -e "$DIR" ] || [ -L "$DIR" ]; then
+        halt_vor_paket "${DIR/#"$HOME"/\~} gibt es schon, ist aber kein Git-Repository – es bleibt; nichts gebaut."
+    elif [ "$aq_offen" = 0 ] && ask_paket "${DIR/#"$HOME"/\~} jetzt klonen ($REPO_URL)?"; then
+        "$GIT" clone --quiet "$REPO_URL" "$DIR" </dev/null || die "git clone scheiterte – nichts gebaut."
+    else
+        [ "$CHECK" = 1 ] && say "würde: git clone $REPO_URL ${DIR/#"$HOME"/\~}"
+        [ "$CHECK" = 1 ] || aq_offen=1
+    fi
+    if [ "$CHECK" = 1 ]; then
+        say "würde: make -C ${DIR/#"$HOME"/\~} build; Dateiliste über make install DESTDIR=<Temp> PREFIX=~/.local nach ${AQ_LISTE/#"$HOME"/\~}"
+        say "würde: make -C ${DIR/#"$HOME"/\~} install PREFIX=~/.local; Kopie der Unit mit Kopfzeile nach ${AQ_UNIT/#"$HOME"/\~}"
+        bold "Fertig"
+        say "Das war ein Probelauf, verändert wurde nichts."
+        exit 0
+    fi
+    if [ "$aq_offen" = 1 ] || ! ask_paket "Jetzt bauen und nach ~/.local installieren?"; then
+        bold "Fertig"
+        say "Nicht alles da bzw. nicht bestätigt – nichts gebaut. Die Befehle stehen oben; an einem Terminal wiederholen."
+        exit 1
+    fi
+    "$MAKE" -C "$DIR" build </dev/null || die "make build scheiterte – nichts installiert."
+    aq_tmp="$(mktemp -d)" || die "kein Temp-Ordner – nichts installiert."
+    trap 'rm -rf "$aq_tmp"; exit 130' INT TERM
+    "$MAKE" -C "$DIR" install DESTDIR="$aq_tmp" PREFIX="$AQ_PREFIX" </dev/null >/dev/null \
+        || { rm -rf "$aq_tmp"; die "make install in den Temp-Ordner scheiterte – nichts installiert."; }
+    mkdir -p "$(dirname "$AQ_LISTE")" || { rm -rf "$aq_tmp"; die "Ordner für die Dateiliste nicht angelegt – nichts installiert."; }
+    {
+        find "$aq_tmp$AQ_PREFIX" \( -type f -o -type l \) -print | sort | while IFS= read -r q; do
+            rel="${q#"$aq_tmp$AQ_PREFIX"/}"
+            if [ -L "$q" ]; then printf 'verweis:%s\t%s\n' "$(readlink -- "$q")" "$rel"
+            else printf '%s\t%s\n' "$(sha256sum < "$q" | cut -d' ' -f1)" "$rel"; fi
+        done
+    } > "$AQ_LISTE.alpe-get.neu" && mv -f -- "$AQ_LISTE.alpe-get.neu" "$AQ_LISTE" \
+        || { rm -f -- "$AQ_LISTE.alpe-get.neu"; rm -rf "$aq_tmp"; die "Dateiliste nicht geschrieben – nichts installiert."; }
+    rm -rf "$aq_tmp"
+    trap - INT TERM
+    say "Dateiliste: ${AQ_LISTE/#"$HOME"/\~} ($(wc -l < "$AQ_LISTE") Einträge)"
+    abbruchstelle "Aus der Quelle: Dateiliste geschrieben, vor make install"
+    "$MAKE" -C "$DIR" install PREFIX="$AQ_PREFIX" </dev/null \
+        || die "make install scheiterte – Rückweg: get.sh --aus-quelle --zurueck (entfernt, was in der Liste steht)."
+    if aq_eigene_unit; then
+        say "Kopie der Unit von get.sh --aus-quelle liegt schon (${AQ_UNIT/#"$HOME"/\~}) – bleibt"
+    elif [ -f "$AQ_UNIT_QUELLE" ]; then
+        mkdir -p "$(dirname "$AQ_UNIT")"
+        aq_t="$AQ_UNIT.alpe-get.neu"
+        rm -f -- "$aq_t"
+        { printf '%s\n' "$AQ_KOPF"; cat -- "$AQ_UNIT_QUELLE"; } > "$aq_t" && chmod 644 "$aq_t" \
+            || { rm -f -- "$aq_t"; die "Kopie der Unit nicht angelegt."; }
+        abbruchstelle "Aus der Quelle: Unit-Kopie als Temp-Datei, vor dem Verknüpfen"
+        if ln -- "$aq_t" "$AQ_UNIT" 2>/dev/null; then
+            rm -f -- "$aq_t"
+            say "Kopie der Unit: ${AQ_UNIT/#"$HOME"/\~} (mit Kopfzeile)"
+        else
+            rm -f -- "$aq_t"
+            die "${AQ_UNIT/#"$HOME"/\~} entstand inzwischen anders – sie bleibt; Rückweg: get.sh --aus-quelle --zurueck"
+        fi
+    else
+        warn "keine Unit unter ${AQ_UNIT_QUELLE/#"$HOME"/\~} – make install unvollständig?"
+    fi
+    bold "Fertig"
+    say "Alpe aus ${DIR/#"$HOME"/\~} liegt unter ~/.local. Danach: systemctl --user daemon-reload, dann"
+    say "~/.local/bin/alpe einrichten (unter KDE: alpe kde ein; unter Hyprland: alpe-dienst systemd enable)."
+    say "Die Kopie der Unit verdeckt später die eines Pakets – alpe doctor nennt sie. Unter KDE liegt die Sperre jetzt als"
+    say "Nutzerkopie unter ~/.local/share/plasma/shells/org.alpe.desktop (ein späteres Paket nimmt seine erst ohne sie)."
+    say "Rückweg: get.sh --aus-quelle --zurueck (entfernt genau die installierten Dateien, soweit unverändert)."
+    exit 0
 fi
 
 # ---------------------------------------------------------------- 2. Paket alpe-shell

@@ -211,6 +211,13 @@ Tastaturbeleuchtung), erkennt die Shell zur Laufzeit; Einstellungen → System �
 zeigt das Ergebnis. Am einfachsten richtet `get.sh` alles ein (siehe README): Paket `alpe-shell`, `alpe einrichten`,
 Umschalten, Design – jeder Paketbefehl und jeder Eingriff in die Sitzung nach Rückfrage am Terminal.
 
+Für die Entwicklung ohne Paket: `get.sh --aus-quelle` baut `~/alpe` (geklont nach Rückfrage, ein vorhandenes Repository
+ohne `git pull`) und installiert es mit `make install PREFIX=~/.local`; vorher hält es die Liste der Dateien unter
+`~/.local/share/alpe/aus-quelle-dateien` fest und legt eine Kopie der Unit mit Kopfzeile unter
+`~/.config/systemd/user/alpe.service` an (sie verdeckt später die Unit eines Pakets; `alpe doctor` nennt sie). Nur ohne
+Alpe 1.0 und ohne Paket `alpe-shell`. `get.sh --aus-quelle --zurueck` entfernt genau diese Dateien, soweit unverändert,
+und die Kopie der Unit.
+
 `bootstrap.sh` war der Weg von Alpe 1.0 (Shell-Code aus `~/alpe`, Start über einen Drop-in an `dms.service` bzw. über
 `~/.config/hypr/alpe.conf`). Es richtet nichts mehr ein:
 

@@ -1175,6 +1175,132 @@ try:
     check(rc == 1 and "laufen bis dahin zwei" in aus and "Noch nicht getan" in aus and "design apply" in aus.split("Fertig")[-1],
           "K5: im Zweig «zwei Shells» nennt der Schluss auch die offenen Befehle («n» beim Design)", aus[-700:])
 
+    # ---- F2.6 --aus-quelle (Plan 6.4, Nachtrag PA5) -----------------------------------------------------------------
+    # make nur als Attrappe (ALPE_MAKE): jeder Aufruf ins Protokoll; «install» legt unter DESTDIR/PREFIX einen kleinen Baum
+    # an (Dienst, Werkzeug, Verweis bin/alpe, Unit, Sperrpaket) – nie ein echtes make
+    attrappe_make = os.path.join(tmp, "attrappen", "attrappe-make")
+    with open(attrappe_make, "w", encoding="utf-8") as handle:
+        handle.write('#!/bin/sh\necho "make $*" >>"%s"\n'
+                     'd=""; p=""; inst=0\n'
+                     'for a in "$@"; do case "$a" in DESTDIR=*) d="${a#DESTDIR=}";; PREFIX=*) p="${a#PREFIX=}";; '
+                     'install) inst=1;; esac; done\n'
+                     '[ -n "${ATTRAPPE_MAKE_RC:-}" ] && exit "$ATTRAPPE_MAKE_RC"\n'
+                     'if [ "$inst" = 1 ]; then\n'
+                     '  r="$d$p"\n'
+                     '  mkdir -p "$r/bin" "$r/share/alpe/tools" "$r/lib/systemd/user" "$r/share/plasma/shells/org.alpe.desktop"\n'
+                     '  printf "#!/bin/sh\\n" > "$r/bin/alpe-dienst"; chmod 755 "$r/bin/alpe-dienst"\n'
+                     '  printf "alpe (Attrappe)\\n" > "$r/share/alpe/tools/alpe"\n'
+                     '  ln -sfn ../share/alpe/tools/alpe "$r/bin/alpe"\n'
+                     '  printf "[Unit]\\nDescription=Alpe (Attrappe)\\n[Service]\\nExecStart=%%s/bin/alpe-dienst run\\n" "$p" '
+                     '> "$r/lib/systemd/user/alpe.service"\n'
+                     '  printf "sperre (Attrappe)\\n" > "$r/share/plasma/shells/org.alpe.desktop/metadata.json"\n'
+                     'fi\nexit 0\n' % attrappen_protokoll)
+    os.chmod(attrappe_make, 0o755)
+    MAKE_X = {"ALPE_MAKE": attrappe_make}
+    w_aq = wurzel("wurzel-arch-aus-quelle", 'NAME="CachyOS Linux"\nPRETTY_NAME="CachyOS Linux"\nID=cachyos\nID_LIKE=arch\n')
+    for p in ("go", "make", "git", "quickshell", "breeze-icons", "kora-icon-theme"):
+        baeume.datei(w_aq, "var/lib/pacman/local/%s-1-1/desc" % p, "%%NAME%%\n%s\n" % p)
+
+    def aq_heim(mit_repo=True):
+        h_ = baeume.neues_heim(PRAEFIX + "heim-")
+        heime.append(h_)
+        if mit_repo:
+            baeume.datei(h_, "alpe/.git/HEAD", "ref: refs/heads/main\n")
+        return h_
+
+    def aq_dateien(h_):
+        return sorted(os.path.relpath(os.path.join(w_, n), h_) for w_, _o, ds in os.walk(os.path.join(h_, ".local"))
+                      for n in ds) + sorted(os.path.relpath(os.path.join(w_, n), h_)
+                                            for w_, os_, _d in os.walk(os.path.join(h_, ".local")) for n in os_
+                                            if os.path.islink(os.path.join(w_, n)))
+    liste_aq = ".local/share/alpe/aus-quelle-dateien"
+    unit_aq = ".config/systemd/user/alpe.service"
+    kopf_aq = "# Angelegt von get.sh --aus-quelle (Alpe), entfernt von get.sh --aus-quelle --zurueck"
+    # Probelauf: nichts aufgerufen, nichts geändert
+    h = aq_heim()
+    st = baeume.stand(h)
+    a0 = stand_attrappen()
+    rc, aus = lauf(h, "KDE", w_aq, "--aus-quelle", "--check", extra=MAKE_X)
+    check(rc == 0 and aufrufe(a0) == [] and baeume.unterschiede(st, baeume.stand(h)) == []
+          and "würde: make -C ~/alpe build" in aus and "Das war ein Probelauf" in aus,
+          "F2.6: --aus-quelle --check zeigt Bau, Dateiliste, Installation und Unit-Kopie, ruft nichts, ändert nichts", aus[-600:])
+    # «j»: build, Dateiliste über DESTDIR, install nach ~/.local, Kopie der Unit mit Kopfzeile
+    h = aq_heim()
+    a0 = stand_attrappen()
+    rc, aus = lauf(h, "KDE", w_aq, "--aus-quelle", tty="j", extra=MAKE_X)
+    ist = aufrufe(a0)
+    liste = lies_text(os.path.join(h, liste_aq)) or ""
+    unit = lies_text(os.path.join(h, unit_aq)) or ""
+    check(rc == 0 and len(ist) == 3 and ist[0] == "make -C %s/alpe build" % h
+          and ist[1].startswith("make -C %s/alpe install DESTDIR=" % h) and ist[1].endswith(" PREFIX=%s/.local" % h)
+          and ist[2] == "make -C %s/alpe install PREFIX=%s/.local" % (h, h)
+          and len(liste.splitlines()) == 5 and "verweis:../share/alpe/tools/alpe\tbin/alpe" in liste
+          and unit.startswith(kopf_aq + "\n[Unit]\n") and os.path.islink(os.path.join(h, ".local/bin/alpe"))
+          and "Rückweg: get.sh --aus-quelle --zurueck" in aus and not os.path.exists(os.path.join(h, unit_aq + ".alpe-get.neu")),
+          "F2.6: «j» – make build, Dateiliste über make install DESTDIR (5 Einträge, Verweis als Ziel), make install "
+          "PREFIX=~/.local, Kopie der Unit mit Kopfzeile, Rückweg genannt", "%s\n%s\n%s" % (ist, liste, aus[-600:]))
+    # Rückweg: --check ändert nichts; dann genau die Dateien der Liste, die Unit-Kopie und zuletzt die Liste
+    st = baeume.stand(h)
+    rc_c, aus_c = lauf(h, "KDE", w_aq, "--aus-quelle", "--zurueck", "--check", extra=MAKE_X)
+    unv = baeume.unterschiede(st, baeume.stand(h)) == []
+    rc, aus = lauf(h, "KDE", w_aq, "--aus-quelle", "--zurueck", extra=MAKE_X)
+    rest = [r for r in aq_dateien(h)]
+    check(rc_c == 0 and unv and "würde entfernen: ~/.local/bin/alpe" in aus_c and rc == 0 and rest == []
+          and not os.path.lexists(os.path.join(h, unit_aq)) and os.path.isdir(os.path.join(h, "alpe")),
+          "F2.6: --aus-quelle --zurueck --check ändert nichts; --zurueck entfernt genau die Dateien der Liste, die "
+          "Unit-Kopie und die Liste; ~/alpe bleibt", "%s\n%s" % (rest, aus[-500:]))
+    # Rückweg mit einer geänderten Datei: sie und die Liste bleiben, Rückgabewert 1; ein zweiter Lauf setzt fort
+    h = aq_heim()
+    lauf(h, "KDE", w_aq, "--aus-quelle", tty="j", extra=MAKE_X)
+    with open(os.path.join(h, ".local/share/alpe/tools/alpe"), "a", encoding="utf-8") as handle:
+        handle.write("# geändert (Testbaum)\n")
+    rc, aus = lauf(h, "KDE", w_aq, "--aus-quelle", "--zurueck", extra=MAKE_X)
+    check(rc == 1 and os.path.isfile(os.path.join(h, ".local/share/alpe/tools/alpe")) and os.path.isfile(os.path.join(h, liste_aq))
+          and not os.path.lexists(os.path.join(h, ".local/bin/alpe-dienst")) and not os.path.lexists(os.path.join(h, unit_aq))
+          and "bleibt (seit der Installation geändert): ~/.local/share/alpe/tools/alpe" in aus,
+          "F2.6: eine seit der Installation geänderte Datei bleibt (genannt), die Liste bleibt, Rückgabewert 1", aus[-500:])
+    # Abbruch vor dem Verknüpfen der Unit-Kopie bzw. im Rückweg – fortgesetzt vollständig, keine Reste
+    h = aq_heim()
+    rc1, _a = lauf(h, "KDE", w_aq, "--aus-quelle", tty="j", extra=dict(MAKE_X, ALPE_GET_ABBRUCH="2"))
+    zwischen = (not os.path.lexists(os.path.join(h, unit_aq)) and os.path.isfile(os.path.join(h, unit_aq + ".alpe-get.neu")))
+    rc2, aus2 = lauf(h, "KDE", w_aq, "--aus-quelle", tty="j", extra=MAKE_X)
+    ok_hin = (rc1 == 99 and zwischen and rc2 == 0 and (lies_text(os.path.join(h, unit_aq)) or "").startswith(kopf_aq)
+              and not os.path.exists(os.path.join(h, unit_aq + ".alpe-get.neu")))
+    rc3, _b = lauf(h, "KDE", w_aq, "--aus-quelle", "--zurueck", extra=dict(MAKE_X, ALPE_GET_ABBRUCH="2"))
+    zwischen2 = os.path.isfile(os.path.join(h, liste_aq))
+    rc4, aus4 = lauf(h, "KDE", w_aq, "--aus-quelle", "--zurueck", extra=MAKE_X)
+    check(ok_hin and rc3 == 99 and zwischen2 and rc4 == 0 and aq_dateien(h) == [] and not os.path.lexists(os.path.join(h, unit_aq)),
+          "F2.6: Abbruch vor dem Verknüpfen der Unit-Kopie bzw. im Rückweg – fortgesetzt vollständig, keine Reste",
+          aus2[-300:] + aus4[-300:])
+    # Halte: fremde Unit-Kopie, Paket installiert, ohne Terminal – nichts gebaut
+    halte_aq = []
+    h = aq_heim()
+    baeume.datei(h, unit_aq, "[Unit]\nDescription=eigene (Testbaum)\n")
+    a0 = stand_attrappen()
+    rc, aus = lauf(h, "KDE", w_aq, "--aus-quelle", tty="j", extra=MAKE_X)
+    if not (rc == 1 and aufrufe(a0) == [] and lies_text(os.path.join(h, unit_aq)) == "[Unit]\nDescription=eigene (Testbaum)\n"):
+        halte_aq.append(("fremde Unit", rc, aus[-300:]))
+    h = aq_heim()
+    a0 = stand_attrappen()
+    rc, aus = lauf(h, "KDE", w4, "--aus-quelle", tty="j", extra=MAKE_X)
+    if not (rc == 1 and not [a for a in aufrufe(a0) if a.startswith("make")] and "alpe entwicklung ein" in aus):
+        halte_aq.append(("Paket da", rc, aus[-300:]))
+    h = aq_heim()
+    a0 = stand_attrappen()
+    rc, aus = lauf(h, "KDE", w_aq, "--aus-quelle", extra=MAKE_X)
+    if not (rc == 1 and aufrufe(a0) == [] and "nichts gebaut" in aus):
+        halte_aq.append(("ohne Terminal", rc, aus[-300:]))
+    check(halte_aq == [], "F2.6: fremde Unit-Kopie, Paket alpe-shell installiert, ohne Terminal – Halt, nichts gebaut", halte_aq)
+    # ohne ~/alpe: Klonen nach Rückfrage über die Attrappe git
+    h = aq_heim(mit_repo=False)
+    a0 = stand_attrappen()
+    rc, aus = lauf(h, "KDE", w_aq, "--aus-quelle", tty="j\nn", extra=MAKE_X)
+    ist = aufrufe(a0)
+    check(ist[:1] == ["git clone --quiet https://github.com/alpe-shell/alpe.git %s/alpe" % h] and rc == 1
+          and not [a for a in ist if a.startswith("make")],
+          "F2.6: ohne ~/alpe – Klonen nach «j» über die Attrappe git; «n» beim Bauen – nichts gebaut, Rückgabewert 1",
+          "%s\n%s" % (ist, aus[-400:]))
+
     check(not os.path.exists(fallen_protokoll), "test_get.py: keine Falle",
           open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")
 finally:

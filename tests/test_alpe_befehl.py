@@ -384,6 +384,21 @@ try:
           "doctor dienst: Unit läuft, Dienst = Oberfläche (Pfad über shell-path), kein Hinweis auf 1.0", [aus.stdout, aufrufe])
     aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", ATTRAPPE_VERSION="1.0.9")
     check("Dienst: alpe-dienst 1.0.9, Oberfläche: 1.1" in aus.stdout, "doctor dienst: verschiedene Stände genannt", aus.stdout)
+    # F2.6 (Plan 6.4): die Kopie der Unit von «get.sh --aus-quelle» bzw. eine eigene ~/.config/systemd/user/alpe.service
+    # verdeckt die Unit des Pakets – doctor nennt sie
+    unit_kopie = os.path.join(heim, ".config", "systemd", "user", "alpe.service")
+    os.makedirs(os.path.dirname(unit_kopie), exist_ok=True)
+    meldungen_f26 = []
+    for kopf in ("# Angelegt von get.sh --aus-quelle (Alpe), entfernt von get.sh --aus-quelle --zurueck\n", "[Unit]\n"):
+        with open(unit_kopie, "w", encoding="utf-8") as handle:
+            handle.write(kopf + "Description=Alpe (Testbaum)\n")
+        aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active")
+        meldungen_f26.append(aus.stdout)
+    os.remove(unit_kopie)
+    check("ist die Kopie von get.sh --aus-quelle – sie verdeckt die Unit eines Pakets" in meldungen_f26[0]
+          and "verdeckt die Unit des Pakets (eigene Datei)" in meldungen_f26[1],
+          "F2.6: doctor dienst nennt die Kopie der Unit von get.sh --aus-quelle bzw. eine eigene alpe.service unter "
+          "~/.config/systemd/user", meldungen_f26)
     # alpe-namen-ausnahme: umzug-ende – Pakete von 1.0 (Plan 7.2 Schritt 9)
     aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", ATTRAPPE_ALT="0", ATTRAPPE_DUX="0", ATTRAPPE_GOP="0")
     check("Alpe 1.0 läuft noch" in aus.stdout and "Pakete von Alpe 1.0 noch installiert: dux-shell dux-gop" in aus.stdout

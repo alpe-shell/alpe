@@ -105,6 +105,10 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
     setzt die Kürzel erst, wenn `alpe.service` läuft, `get.sh` ruft es aber vor dem Umschalten), nach dem Anmelden
     `alpe einrichten` nochmals und erneut prüfen; das Ergebnis entscheidet, ob `get.sh` es nach dem Umschalten selbst
     nochmals aufruft.
+28. Aus der Quelle (F2.6, Snapshot «frisch», ohne Paket): `bash get.sh --aus-quelle --check`, dann `bash get.sh
+    --aus-quelle` an einem Terminal – erwartet den echten Bau (`go`, `make`), `~/.local/share/alpe/aus-quelle-dateien`,
+    `~/.config/systemd/user/alpe.service` mit Kopfzeile, `alpe doctor` nennt die Kopie; danach `bash get.sh --aus-quelle
+    --zurueck` – `find ~/.local -type f` und `-type l` gegen die Liste vorher, leere Ordner bleiben.
 
 ## PC (CachyOS, KWin, Alpe 1.0 in Gebrauch)
 

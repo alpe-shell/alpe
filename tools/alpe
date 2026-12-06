@@ -216,6 +216,14 @@ doctor_dienst() {
         elif [ -n "$want" ] && [ "$v" = "alpe-dienst $want" ]; then ok "Dienst und Oberfläche passen: $v ($ui)"
         else warn "Dienst: ${v:-?}, Oberfläche: ${want:-?} ($ui) – beide gehören zum selben Stand (alpe update)"; fi
     else bad "kein Hintergrunddienst gefunden"; fi
+    # F2.6 (Plan 6.4): die Kopie der Unit von «get.sh --aus-quelle» verdeckt die Unit eines Pakets – nennen
+    if [ -f "$konf/systemd/user/alpe.service" ]; then
+        if [ "$(head -1 "$konf/systemd/user/alpe.service")" = "# Angelegt von get.sh --aus-quelle (Alpe), entfernt von get.sh --aus-quelle --zurueck" ]; then
+            warn "~/.config/systemd/user/alpe.service ist die Kopie von get.sh --aus-quelle – sie verdeckt die Unit eines Pakets (zurück: get.sh --aus-quelle --zurueck)"
+        else
+            warn "~/.config/systemd/user/alpe.service verdeckt die Unit des Pakets (eigene Datei) – prüfen, dann systemctl --user daemon-reload"
+        fi
+    fi
     dropin="$konf/systemd/user/alpe.service.d/entwicklung.conf"
     if [ -f "$dropin" ]; then
         dir="$(sed -n 's/.*ALPE_SHELL_DIR=\([^ "]*\).*/\1/p' "$dropin" | head -1)"
