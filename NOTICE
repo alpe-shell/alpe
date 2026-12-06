@@ -76,7 +76,12 @@ Code
                                       im Paket /usr/share/licenses/alpe-shell/core/internal/
                                       highlight/COPYING)
   core/pkg/ipp/                       Apache License 2.0 (LICENSE im Ordner; im Paket
-                                      /usr/share/licenses/alpe-shell/core/pkg/ipp/LICENSE)
+                                      /usr/share/licenses/alpe-shell/core/pkg/ipp/LICENSE).
+                                      Herkunft: go-ipp v1.6.1 (github.com/phin1x/go-ipp), ohne
+                                      adapter-socket.go. Die Datei CREDITS.MD daneben nennt
+                                      MIT-Code aus korylprince/printer-manager-cups für den
+                                      Socket-Adapter; genau dieser Teil ist nicht übernommen
+                                      (gegen v1.6.1 geprüft), es gilt nur Apache-2.0.
   core/.mockery/testify.templ         Vorlage «testify» aus mockery v3.9.1, BSD-3-Clause,
                                       Copyright (c) 2014, Opinionated Architecture; mit einer
                                       Änderung (im Kopf der Datei beschrieben)

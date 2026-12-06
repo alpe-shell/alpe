@@ -307,5 +307,24 @@ check(re.search(r"for f in \$\(LIZENZ_IM_ORDNER\); do", makefile) is not None
       and "share/licenses/alpe-shell/$$f" in makefile,
       "Makefile: install legt LIZENZ_IM_ORDNER unter licenses/alpe-shell/<Pfad im Quellbaum> ab")
 
+# Plan 0.8 Nr. 157 (5), Frage 2 zu 1.2: core/pkg/ipp/CREDITS.MD nennt MIT-Code aus korylprince/printer-manager-cups für
+# den Socket-Adapter von go-ipp. Am Quelltext geklärt (gegen go-ipp v1.6.1): adapter-socket.go ist nicht übernommen. NOTICE
+# sagt das; der Baum hat keinen Socket-Adapter – kommt er zurück, gilt der MIT-Hinweis und NOTICE muss ihn nennen.
+ipp_eintrag = re.sub(r"\s+", " ", notice[notice.find("core/pkg/ipp/"):notice.find("core/.mockery/")])
+check(all(s in ipp_eintrag for s in ("go-ipp v1.6.1", "adapter-socket.go", "CREDITS.MD", "korylprince/printer-manager-cups",
+                                     "nicht übernommen")),
+      "Nr. 157 (5): NOTICE nennt zu core/pkg/ipp/ die Herkunft (go-ipp v1.6.1), CREDITS.MD und dass der Socket-Adapter "
+      "(MIT, korylprince) nicht übernommen ist")
+ipp_dateien = sorted(os.listdir(os.path.join(REPO, "core", "pkg", "ipp"))) if os.path.isdir(os.path.join(REPO, "core", "pkg", "ipp")) else []
+socket_stellen = []
+for name in ipp_dateien:
+    if name.endswith(".go"):
+        text_go = lies("core", "pkg", "ipp", name)
+        if re.search(r"(?i)\bunix\b|socket|korylprince", text_go) or "socket" in name:
+            socket_stellen.append(name)
+check("CREDITS.MD" in ipp_dateien and ipp_dateien and socket_stellen == [],
+      "Nr. 157 (5): core/pkg/ipp/ hat CREDITS.MD, aber keinen Socket-Adapter (kein «socket», «unix», «korylprince» im Code)%s"
+      % ("" if not socket_stellen else " – " + ", ".join(socket_stellen)))
+
 print("\n%s" % ("alle Prüfungen bestanden" if not failures else "%d FEHLER" % failures))
 sys.exit(1 if failures else 0)

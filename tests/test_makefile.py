@@ -10,6 +10,7 @@ Datei gehört zugleich dem Paket des Ursprungs (pacman -Ql, nur wenn es installi
 Dienst ohne Netz bauen lässt. Ohne make, go oder git (oder mit ALPE_SKIP_GO) wird der Teil übersprungen – ausser mit
 ALPE_GO_PFLICHT (Go-Schritt der CI, Plan 0.8 Nr. 137): dann ist das ein Fehler.
 """
+import hashlib
 import os
 import re
 import shutil
@@ -385,6 +386,49 @@ try:
         check(pfade != [] and fehlt == [],
               "NOTICE «im Ordner» (%s…): jede genannte Datei in der Dateiliste von make install, bytegleich (%d Dateien)%s"
               % (stelle, len(pfade), "" if pfade != [] and fehlt == [] else " – Pfade %s, fehlt %s" % (pfade, fehlt)))
+    # Plan 0.8 Nr. 157 (5) (b): unabhängig vom Wortlaut von NOTICE – jede versionierte Datei, deren Name nach Lizenztext
+    # aussieht (LICENSE*, LICENCE*, COPYING*, OFL*, *NOTICE*; Gross- und Kleinschreibung gleich; ohne tests/), liegt
+    # bytegleich irgendwo in der Dateiliste von make install oder steht in LIZENZ_AUSNAHMEN mit Grund. So fällt ein dritter
+    # Fall wie highlight/ipp (Befund vom Mac) auf, auch wenn NOTICE ihn anders nennt.
+    LIZENZ_AUSNAHMEN = {
+        "lockscreen/org.alpe.desktop/contents/lockscreen/fonts/OFL.txt":
+            "derselbe Lizenztext von Alfa Slab One wie shell/Modules/Lock/Alpe/fonts/OFL.txt, nur mit CRLF; make ersetzt ihn "
+            "beim Bau des Sperrpakets durch jenen (Makefile: cp -R $(LOCKVIEW)/fonts/.), der im Paket liegt",
+    }
+    lizenzartig = re.compile(r"(?i)^(licen[cs]e|copying|ofl)|notice")
+    ls = subprocess.run(["git", "-C", REPO, "ls-files", "-z"], capture_output=True, text=True)
+    versioniert = [p for p in ls.stdout.split("\0") if p] if ls.returncode == 0 else []
+    check(ls.returncode == 0 and len(versioniert) > 100, "Nr. 157 (5): versionierte Dateien über git ls-files gelesen (%d)"
+          % len(versioniert), ls)
+    kandidaten = sorted(p for p in versioniert if not p.startswith("tests/") and lizenzartig.search(os.path.basename(p)))
+    inhalte_paket = set()
+    for p in installiert:
+        if os.path.isfile(p) and not os.path.islink(p):
+            with open(p, "rb") as handle:
+                inhalte_paket.add(hashlib.sha256(handle.read()).hexdigest())
+    nicht_im_paket = []
+    for rel in kandidaten:
+        try:
+            with open(os.path.join(REPO, rel), "rb") as handle:
+                im_paket = hashlib.sha256(handle.read()).hexdigest() in inhalte_paket
+        except OSError:
+            im_paket = False
+        if not im_paket and rel not in LIZENZ_AUSNAHMEN:
+            nicht_im_paket.append(rel)
+    veraltet = sorted(a for a in LIZENZ_AUSNAHMEN if a not in kandidaten)
+    # die Ausnahme gilt nur, solange ihr Text (CRLF → LF) bytegleich im Paket liegt
+    crlf = "lockscreen/org.alpe.desktop/contents/lockscreen/fonts/OFL.txt"
+    try:
+        with open(os.path.join(REPO, crlf), "rb") as handle:
+            crlf_lf = hashlib.sha256(handle.read().replace(b"\r\n", b"\n")).hexdigest()
+    except OSError:
+        crlf_lf = ""
+    check(crlf_lf in inhalte_paket, "Nr. 157 (5): die Ausnahme %s – ihr Text mit LF statt CRLF liegt bytegleich im Paket" % crlf)
+    check(len(kandidaten) >= 10 and nicht_im_paket == [] and veraltet == [],
+          "Nr. 157 (5): jede versionierte Datei mit Lizenznamen (%d) liegt bytegleich im Paket oder steht mit Grund in "
+          "LIZENZ_AUSNAHMEN (%d)%s" % (len(kandidaten), len(LIZENZ_AUSNAHMEN),
+                                        "" if nicht_im_paket == [] and veraltet == [] else
+                                        " – nicht im Paket: %s; Ausnahme ohne Datei: %s" % (nicht_im_paket, veraltet)))
     # APACHE-LICENSE-2.0 von sergi/go-diff aus dem Modul-Cache, zum Vergleich mit Archiv und Paket (Plan 0.8 Nr. 145)
     gd_dir = subprocess.run(["go", "list", "-m", "-f", "{{.Dir}}", "github.com/sergi/go-diff"], cwd=os.path.join(REPO, "core"),
                             capture_output=True, text=True, env=env).stdout.strip()
