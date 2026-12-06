@@ -81,8 +81,13 @@ try:
                          '*"is-enabled --quiet dms.service"*) exit "${ATTRAPPE_ALT_AN:-1}" ;;\n'
                          '*is-enabled*) exit "${ATTRAPPE_AN:-0}" ;;\n'
                          'esac\n')
-    # pacman: «-Q dux-shell» nach ATTRAPPE_DUX (0 = installiert, Vorgabe 1); pgrep nach ATTRAPPE_PGREP (Vorgabe 1)
-    antwort_pacman = ('case "$*" in *"-Q dux-shell"*) exit "${ATTRAPPE_DUX:-1}" ;; *"-Q dux-gop"*) exit "${ATTRAPPE_GOP:-1}" ;; '
+    # pacman: «-Q dux-shell» nach ATTRAPPE_DUX (0 = installiert, Vorgabe 1); pgrep nach ATTRAPPE_PGREP (Vorgabe 1).
+    # Nr. 157 (2): wie pacman antwortet «-Q NAME» mit «<Name> <Fassung>» – des liefernden Pakets, wenn ATTRAPPE_DUX_NAME
+    # bzw. ATTRAPPE_GOP_NAME gesetzt ist (etwa dux-shell-git, das dux-shell liefert), sonst mit NAME selbst
+    antwort_pacman = ('case "$*" in *"-Q dux-shell"*) [ "${ATTRAPPE_DUX:-1}" = 0 ] && printf "%s 1.0-1\\n" '
+                      '"${ATTRAPPE_DUX_NAME:-dux-shell}"; exit "${ATTRAPPE_DUX:-1}" ;; '
+                      '*"-Q dux-gop"*) [ "${ATTRAPPE_GOP:-1}" = 0 ] && printf "%s 1.0-1\\n" "${ATTRAPPE_GOP_NAME:-dux-gop}"; '
+                      'exit "${ATTRAPPE_GOP:-1}" ;; '
                       # E4.14b: Symbolthemen da (Vorgabe) und Herkunft (-Qm: kora fremd, breeze aus dem Repository)
                       '*"-Q kora-icon-theme"*) exit "${ATTRAPPE_KORA:-0}" ;; *"-Q breeze-icons"*) exit "${ATTRAPPE_BREEZE:-0}" ;; '
                       '*"-Qm kora-icon-theme"*) exit "${ATTRAPPE_KORA_FREMD:-0}" ;; *"-Qm breeze-icons"*) exit 1 ;; '
@@ -410,6 +415,13 @@ try:
           and "zuerst zeigen: pacman -Rs --print dux-shell dux-gop" in aus.stdout
           and [a for a in aufrufe if a.startswith("pacman")] == ["pacman -Q dux-shell", "pacman -Q dux-gop"],
           "doctor dienst: laufende Unit und Pakete von 1.0 (Arch) genannt, pacman nur abgefragt", [aus.stdout, aufrufe])
+    # Nr. 157 (2): beide Namen liefert ein Paket dux-shell-git (pacman -Q antwortet mit dessen Namen) – der Befehl nennt
+    # dux-shell-git, einmal
+    aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", ATTRAPPE_ALT="0", ATTRAPPE_DUX="0", ATTRAPPE_GOP="0",
+                          ATTRAPPE_DUX_NAME="dux-shell-git", ATTRAPPE_GOP_NAME="dux-shell-git")
+    check("Pakete von Alpe 1.0 noch installiert: dux-shell-git –" in aus.stdout
+          and "zuerst zeigen: pacman -Rs --print dux-shell-git, dann selbst: sudo pacman -Rns dux-shell-git" in aus.stdout,
+          "Nr. 157 (2): doctor nennt im Befehl das liefernde Paket (pacman -Q), je Name einmal", aus.stdout)
     aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", ALPE_PACMAN=os.path.join(tmp, "kein-pacman"),
                           ALPE_RPM=os.path.join(stubs, "rpm"), ATTRAPPE_RPM_ALT="dms dgop")
     check("Pakete von Alpe 1.0 noch installiert: dms dgop" in aus.stdout and "dnf remove --assumeno dms dgop" in aus.stdout
@@ -1025,13 +1037,27 @@ try:
     aus, aufrufe = alpe("update", skript_pfad=paket_alpe, **fed)
     check(aus.returncode == 0 and aufrufe == ["sudo %s upgrade alpe-shell" % os.path.join(stubs, "dnf"), "einrichten "],
           "E4.10: Paket (Fedora): sudo dnf upgrade alpe-shell, danach alpe einrichten", [aus.stdout, aufrufe])
-    # Weg ohne Paket (unter ~): Abbruch bis F2
+    # Weg ohne Paket (unter ~, von get.sh --aus-quelle): Abbruch mit den Handgriffen; «alpe update» dafür kommt nach 1.1
     ohne_tools = os.path.join(heim, ".local", "share", "alpe", "tools")
     os.makedirs(ohne_tools)
     shutil.copy(ALPE, os.path.join(ohne_tools, "alpe"))
     aus, aufrufe = alpe("update", skript_pfad=os.path.join(ohne_tools, "alpe"), **upd)
     check(aus.returncode == 1 and "Weg ohne Paket" in aus.stdout and aufrufe == [],
-          "E4.10: Weg ohne Paket: Abbruch mit Meldung bis F2, nichts aufgerufen", [aus.stdout, aufrufe])
+          "E4.10: Weg ohne Paket: Abbruch mit Meldung, nichts aufgerufen", [aus.stdout, aufrufe])
+    # Plan 0.8 Nr. 157 (3): die Meldung nennt den Zeitpunkt «nach Alpe 1.1» und den Weg über get.sh --aus-quelle, nicht
+    # mehr «F2» (F2 ist umgesetzt); auch kein Kommentar in tools/alpe und tools/backend.sh nennt «mit/bis F2»
+    flach = " ".join(aus.stdout.split())
+    check("nach Alpe 1.1" in flach and "bash get.sh --aus-quelle" in flach and "systemctl --user stop alpe.service" in flach
+          and "F2" not in aus.stdout,
+          "Nr. 157 (3): Weg ohne Paket – Meldung «nach Alpe 1.1», Handgriffe über get.sh --aus-quelle, ohne «F2»", aus.stdout)
+    f2_stellen = []
+    for datei in ("tools/alpe", "tools/backend.sh"):
+        try:
+            with open(os.path.join(REPO, datei), encoding="utf-8") as handle:
+                f2_stellen += ["%s:%d" % (datei, n) for n, z in enumerate(handle, 1) if re.search(r"\b(mit|bis) F2\b", z)]
+        except OSError as fehler:
+            f2_stellen.append("%s: %s" % (datei, fehler))
+    check(f2_stellen == [], "Nr. 157 (3): kein «mit F2»/«bis F2» mehr in tools/alpe und tools/backend.sh", f2_stellen)
     shutil.rmtree(os.path.join(heim, ".local", "share", "alpe"))
     # Auflage zu E4.10: ein Repository unter ~ ohne Entwicklungsmodus ist kein «Weg ohne Paket»
     heim_repo = os.path.join(heim, "alpe-repo")

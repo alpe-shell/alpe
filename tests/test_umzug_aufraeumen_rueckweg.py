@@ -1453,6 +1453,17 @@ try:
             check(pq == [[True, True], [False, False]],
                   "Nr. 156 (3): der Umzug erkennt ein Paket von 1.0 auch über %PROVIDES% (dux-shell=1.0, dux-gop) wie "
                   "get.sh; ähnliche Namen, %DEPENDS% und %REPLACES% zählen nicht", str(pq) + tq.stderr[-400:])
+            # Nr. 157 (2): die Befehle nennen die liefernden Pakete (dux-shell-git, dgop-bin), wie get.sh
+            tn = werkzeug_code(heim, "u.WURZEL = %r\nprint(json.dumps([u.pakete_10_punkt(), u.pakete_10_hinweise()]))\n"
+                                     % os.path.join(w_p, "arch-provides"))
+            pn = json.loads(tn.stdout.strip().splitlines()[-1]) if tn.returncode == 0 and tn.stdout.strip() else [None, []]
+            check(pn[0] == ("Nach «aufraeumen» die Pakete von Alpe 1.0 entfernen (der Umzug tut es nicht) – zuerst "
+                            "anzeigen: «pacman -Rs --print dux-shell-git dgop-bin», dann: «sudo pacman -Rns dux-shell-git "
+                            "dgop-bin».")
+                  and "    pacman -Rs --print dux-shell-git dgop-bin" in pn[1]
+                  and "    sudo pacman -Rns dux-shell-git dgop-bin" in pn[1],
+                  "Nr. 157 (2): über %PROVIDES% erkannte Pakete von 1.0 – «Nächste Handgriffe» und Hinweise nennen die "
+                  "liefernden Pakete (dux-shell-git, dgop-bin), wie get.sh", str(pn) + tn.stderr[-400:])
         # e): jede Plugin-ID höchstens einmal je Liste, zwei Ordner derselben ID in einer Zeile
         liegen = [zeile for zeile in pr.stdout.splitlines() if "bleiben liegen (IDs im Protokoll" in zeile]
         check(len(liegen) == 1 and liegen[0].endswith("alpeMeteoSwiss, alpeRadar, alpeSport (Ordner alpeSport, sport-kopie), "

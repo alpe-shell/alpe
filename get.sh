@@ -590,8 +590,29 @@ case "$family" in
     fedora) pakete_10=(dms dms-cli dgop) ;;
     *) pakete_10=() ;;
 esac
+# Plan 0.8 Nr. 157 (2): wird ein Paket von 1.0 nur über %PROVIDES% erkannt (etwa dux-shell-git, das dux-shell liefert),
+# nennt jeder Befehl den %NAME% des liefernden Pakets – pacman -R nimmt Paketnamen; dieselbe Regel wie
+# _pacman_liefernder() in tools/umzug.py. Unter Fedora fragt installed_pkg() «rpm -q NAME» (nur Paketnamen), dort ist
+# der Name immer der eigene.
+liefernder_name() {   # liefernder_name NAME – gibt den Namen des installierten Pakets aus, das NAME ist oder liefert
+    local d
+    if [ "$family" = arch ] && [ -d "$W/var/lib/pacman/local" ]; then
+        for d in "$W"/var/lib/pacman/local/"$1"-*/desc; do
+            [ -f "$d" ] && [ "$(sed -n '/^%NAME%$/{n;p;q}' "$d")" = "$1" ] && { printf '%s\n' "$1"; return 0; }
+        done
+        awk -v n="$1" 'FNR == 1 { p = 0; name = "" } /^%NAME%$/ { getline name; next } /^%PROVIDES%$/ { p = 1; next }
+            /^%/ { p = 0 } p && ($0 == n || index($0, n "=") == 1) { print name; f = 1; exit } END { exit !f }' \
+            "$W"/var/lib/pacman/local/*/desc 2>/dev/null && return 0
+    fi
+    printf '%s\n' "$1"
+}
 pakete_10_da=()
-for p in "${pakete_10[@]}"; do installed_pkg "$p" && { zeichen_10+=("Paket $p"); pakete_10_da+=("$p"); }; done
+for p in "${pakete_10[@]}"; do
+    installed_pkg "$p" || continue
+    n="$(liefernder_name "$p")"
+    if [ "$n" = "$p" ]; then zeichen_10+=("Paket $p"); else zeichen_10+=("Paket $n (liefert $p)"); fi
+    case " ${pakete_10_da[*]} " in *" $n "*) ;; *) pakete_10_da+=("$n") ;; esac
+done
 for wants in "$CONFIG"/systemd/user/*.wants/dms.service; do
     if [ -e "$wants" ] || [ -L "$wants" ]; then zeichen_10+=("dms.service eingeschaltet"); break; fi
 done
@@ -956,13 +977,15 @@ else
     esac
     # Auftrag vom 08.12.2026, Teil 3: nur nennen, was der Weg wirklich tut – ohne AUR-Helfer kommt kora über makepkg
     # (Zeile oben), mit AUR-Helfer bzw. unter Fedora als Abhängigkeit des Pakets. N2 der Prüfung zu 7556f88: unter Arch
-    # entscheidet wie der Weg selbst nur das Paket kora-icon-theme (ein von Hand abgelegtes Thema zählt dort nicht)
+    # entscheidet wie der Weg selbst nur das Paket kora-icon-theme (ein von Hand abgelegtes Thema zählt dort nicht); B5
+    # der Prüfung zu Teil 3 vom 08.12.: unter Fedora ebenso (dnf installiert kora als Abhängigkeit, ein abgelegtes Thema
+    # ersetzt das Paket nicht)
     if [ "$family" = arch ]; then
         if installed_pkg kora-icon-theme; then say "kora vorhanden (Paket kora-icon-theme)"
         elif [ -z "$aur_name" ]; then say "kora fehlt – kommt zuerst über makepkg (oben), dann das Paket"
         else say "kora kommt mit dem Paket"; fi
-    elif [ -f "$W/usr/share/icons/kora/index.theme" ]; then
-        say "kora vorhanden"
+    elif [ "$family" = fedora ] && installed_pkg kora-icon-theme; then
+        say "kora vorhanden (Paket kora-icon-theme)"
     elif [ -n "$family" ]; then
         say "kora kommt mit dem Paket"
     fi
@@ -1219,8 +1242,13 @@ elif [ "${#offene_befehle[@]}" -gt 0 ]; then
     # Frage B-1 der Prüfung zu F2.4 (entschieden (a), Nr. 156 (5)): unter KDE setzt «alpe einrichten» die Tastenkürzel
     # erst, wenn alpe.service läuft – nach einem gelungenen Umschalten ruft get.sh es nochmals (oben); ist das nicht
     # geschehen, dieser Hinweis
+    # B5 der Prüfung zu Teil 3 vom 08.12.: nach «n» beim Einrichten lief es nie – dann ohne «nochmals»
     if [ "$session" = kde ] && [ "$kuerzel_gesetzt" != 1 ]; then
-        say "Tastenkürzel: nach dem Umschalten «alpe einrichten» nochmals ausführen (setzt sie, sobald Alpe läuft)."
+        if [ "${einrichten_ja:-0}" = 1 ]; then
+            say "Tastenkürzel: nach dem Umschalten «alpe einrichten» nochmals ausführen (setzt sie, sobald Alpe läuft)."
+        else
+            say "Tastenkürzel: nach dem Umschalten «alpe einrichten» ausführen (setzt sie, sobald Alpe läuft)."
+        fi
     fi
     say "Hilfe: alpe help     Zustand prüfen: alpe doctor"
     if [ "$schritt4_fehler" = 1 ]; then exit 1; fi

@@ -199,9 +199,16 @@ doctor_dienst() {
     fi
     # Pakete von 1.0 wie Plan 7.2 Schritt 9: Arch dux-shell und dux-gop, Fedora dms, dms-cli, dgop (kein dms-shell, Plan
     # 0.8 Nr. 153); nur abfragen, zum Entfernen erst zeigen lassen (Nachbesserung 1)
-    local alt_pakete=() p
+    # Plan 0.8 Nr. 157 (2): «pacman -Q NAME» antwortet auch für ein Paket, das NAME liefert, mit «<Name> <Fassung>» des
+    # liefernden Pakets – der Befehl nennt diesen Namen (wie get.sh und der Umzug), je Name einmal
+    local alt_pakete=() p n
     if command -v "$PACMAN" >/dev/null 2>&1; then
-        for p in dux-shell dux-gop; do "$PACMAN" -Q "$p" >/dev/null 2>&1 && alt_pakete+=("$p"); done
+        for p in dux-shell dux-gop; do
+            n="$("$PACMAN" -Q "$p" 2>/dev/null)" || continue
+            n="${n%%[[:space:]]*}"
+            [ -n "$n" ] || n="$p"
+            case " ${alt_pakete[*]} " in *" $n "*) ;; *) alt_pakete+=("$n") ;; esac
+        done
         [ "${#alt_pakete[@]}" -gt 0 ] && warn "Pakete von Alpe 1.0 noch installiert: ${alt_pakete[*]} – nach dem Umzug zuerst zeigen: pacman -Rs --print ${alt_pakete[*]}, dann selbst: sudo pacman -Rns ${alt_pakete[*]}"
     elif command -v "$RPM" >/dev/null 2>&1; then
         for p in dms dms-cli dgop; do "$RPM" -q "$p" >/dev/null 2>&1 && alt_pakete+=("$p"); done
@@ -414,7 +421,8 @@ for key, e in s.get("effects", {}).items():
 # den laufenden Baum schreiben), git pull im Repository aus dem Drop-in, Neubau über «alpe entwicklung ein <Repo>», wieder
 # starten, wenn es lief – aus einem Terminal in alpe.service heraus Abbruch (wie «alpe design apply», E4.12d). Paket:
 # paru -S alpe-shell bzw. sudo dnf upgrade alpe-shell, dann «alpe einrichten»; neu gestartet wird nichts («alpe
-# restart», Plan 6.8). Weg ohne Paket (unter ~): Abbruch mit Meldung bis F2.
+# restart», Plan 6.8). Weg ohne Paket (unter ~, angelegt von «get.sh --aus-quelle»): Abbruch mit den Handgriffen –
+# «alpe update» für diesen Weg kommt erst nach Alpe 1.1 (Plan 0.8 Nr. 156 (8), Nr. 157 (3)).
 in_alpe_service() {
     local datei="${ALPE_PROC_CGROUP:-/proc/self/cgroup}" z t teile=()
     [ -r "$datei" ] || return 1
@@ -589,8 +597,9 @@ cmd_update() {
     fi
     case "$ALPE_DIR" in
     "$HOME"/*)
-        say "Weg ohne Paket ($ALPE_DIR): «alpe update» kommt dafür erst mit F2. Bis dahin im Repository: git pull,"
-        say "systemctl --user stop alpe.service, make build install PREFIX=~/.local, systemctl --user start alpe.service"
+        say "Weg ohne Paket ($ALPE_DIR): «alpe update» kommt dafür erst nach Alpe 1.1. Bis dahin im Repository, aus"
+        say "dem «get.sh --aus-quelle» lief (etwa ~/alpe): git pull, systemctl --user stop alpe.service, bash get.sh"
+        say "--aus-quelle (ein zweiter Lauf baut neu und führt die Dateiliste weiter), systemctl --user start alpe.service"
         say "(make install schreibt in den Baum, aus dem die Shell läuft)."
         exit 1 ;;
     */share/alpe) update_paket ;;

@@ -259,8 +259,10 @@ try:
             ("arch", "KDE", w_arch, {}, []),
             # seit F2.2 fragt get.sh vor dem Paket nach den Paketen von 1.0 (rpm -q dms, dms-cli, dgop)
             ("fedora", "Hyprland", w_fedora, {"ATTRAPPE_RPM_RC": "1"},
-             # dazu einmal «alpe-shell schon da?» für den Halt bei Resten von 1.0 (Frage B zu F2.2, Weg (c))
-             ["rpm -q dms", "rpm -q dms-cli", "rpm -q dgop", "rpm -q alpe-shell", "rpm -q alpe-shell"])):
+             # dazu einmal «alpe-shell schon da?» für den Halt bei Resten von 1.0 (Frage B zu F2.2, Weg (c)); seit B5
+             # (Nachtlauf vom 09.12.2026) «kora als Paket da?» wie unter Arch
+             ["rpm -q dms", "rpm -q dms-cli", "rpm -q dgop", "rpm -q alpe-shell", "rpm -q alpe-shell",
+              "rpm -q kora-icon-theme"])):
         for zusatz_arg in ((), ("--ja",)):
             heim = baeume.neues_heim(PRAEFIX + "heim-")
             heime.append(heim)
@@ -726,6 +728,38 @@ try:
             nur_pakete.append((name, rc_c, rc, aufrufe(a0), aus_c[-500:], aus[-500:]))
     check(nur_pakete == [], "Nr. 156 (2): 1.1 installiert, von 1.0 nur Pakete – Hinweis mit dem Befehl (Arch zuerst anzeigen), "
                             "kein Halt; get.sh fragt weiter «alpe umzug --offen»", nur_pakete)
+    # Nr. 157 (2): ein Paket von 1.0 nur über %PROVIDES% erkannt (dux-shell-git liefert dux-shell, dgop-bin liefert
+    # dux-gop) – der Befehl nennt die liefernden Namen; im Halt steht, welches Paket was liefert
+    w_prov = os.path.join(tmp, "wurzel-arch-weg-c-provides")
+    shutil.copytree(w_opt, w_prov, symlinks=True)
+    baeume.datei(w_prov, "var/lib/pacman/local/dux-shell-git-1.0-1/desc",
+                 "%NAME%\ndux-shell-git\n\n%PROVIDES%\ndux-shell=1.0\n\n%DEPENDS%\ndux-gop\n")
+    baeume.datei(w_prov, "var/lib/pacman/local/dgop-bin-1-1/desc", "%NAME%\ndgop-bin\n\n%PROVIDES%\ndux-gop\n")
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    rc_p1, aus_p1 = lauf(h, "KDE", w_prov, "--check")
+    baeume.datei(h, ".config/dms/settings.json", "{}\n")
+    rc_p2, aus_p2 = lauf(h, "KDE", w_prov, "--check")
+    check(rc_p1 == 0 and "pacman -Rs --print dux-shell-git dgop-bin, dann: sudo pacman -Rns dux-shell-git dgop-bin" in aus_p1
+          and "--print dux-shell," not in aus_p1
+          and rc_p2 == 0 and "Paket dux-shell-git (liefert dux-shell), Paket dgop-bin (liefert dux-gop)" in aus_p2
+          and "pacman -Rs --print dux-shell-git dgop-bin" in aus_p2,
+          "Nr. 157 (2): über %PROVIDES% erkannte Pakete von 1.0 – Hinweis und Halt nennen die Namen der liefernden Pakete "
+          "(dux-shell-git, dgop-bin), wie der Umzug", "%s\n---\n%s" % (aus_p1[-600:], aus_p2[-600:]))
+    # B5 der Prüfung zu Teil 3 vom 08.12.: unter Fedora zählt für «kora vorhanden» nur das Paket kora-icon-theme, ein
+    # abgelegtes Thema nicht (wie N2 unter Arch)
+    w_fk = os.path.join(tmp, "wurzel-fedora-kora-thema")
+    shutil.copytree(w_fedora, w_fk, symlinks=True)
+    baeume.datei(w_fk, "usr/share/icons/kora/index.theme", "[Icon Theme]\nName=kora\n")
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    rc_k1, aus_k1 = lauf(h, "Hyprland", w_fk, "--check", extra={"ATTRAPPE_RPM_RC": "1"})
+    rc_k2, aus_k2 = lauf(h, "Hyprland", w_fk, "--check",
+                         extra={"ATTRAPPE_RPM_RC": "1", "ATTRAPPE_RPM_RC_KORA_ICON_THEME": "0"})
+    check(rc_k1 == 0 and "kora kommt mit dem Paket" in aus_k1 and "kora vorhanden" not in aus_k1
+          and rc_k2 == 0 and "kora vorhanden (Paket kora-icon-theme)" in aus_k2,
+          "B5: unter Fedora zählt nur das Paket kora-icon-theme (abgelegtes Thema: «kommt mit dem Paket»)",
+          "%s\n---\n%s" % (aus_k1[-500:], aus_k2[-500:]))
 
     # ---- Nr. 156 (1), B7 Weg (b): Alpe 1.0 ohne 1.1 – mit ~/alpe als Repository «alpe update» dort; sonst der Paketbefehl
     # des Systems und danach «alpe umzug --check»
@@ -892,8 +926,9 @@ try:
     rc, aus = lauf(h, "KDE", w4, "--ohne-design", tty="n\nj")
     schluss = aus.split("Noch nicht getan (später von Hand):", 1)[-1]
     check(rc == 0 and aufrufe(a0) == ["alpe umzug --offen WURZEL=%s" % w4, "alpe kde ein --jetzt WURZEL="]
-          and "/usr/bin/alpe einrichten" in schluss and "Tastenkürzel: nach dem Umschalten «alpe einrichten» nochmals" in aus
-          and "Alpe läuft – «alpe einrichten» nochmals" not in aus,
+          # B5 (Nachtlauf vom 09.12.2026): nach «n» lief es nie – «ausführen», nicht mehr «nochmals ausführen»
+          and "/usr/bin/alpe einrichten" in schluss and "Tastenkürzel: nach dem Umschalten «alpe einrichten» ausführen" in aus
+          and "nochmals ausführen" not in aus and "Alpe läuft – «alpe einrichten» nochmals" not in aus,
           "N1 (Nr. 156 (5)): «n» beim Einrichten, Umschalten gelingt – kein «alpe einrichten» ohne Rückfrage; der Schluss "
           "nennt es als offen, Rückgabewert 0", "rc %s\n%s\n%s" % (rc, aufrufe(a0), aus[-600:]))
     # N1 (optional): der erste «alpe einrichten» scheitert, der erneute nach dem Umschalten geht durch – nicht mehr offen,
@@ -1201,6 +1236,12 @@ try:
           and rc_n == 0 and "Tastenkürzel: nach dem Umschalten «alpe einrichten» nochmals ausführen" in aus_n,
           "C4, Nr. 156 (5) B-1 (a): unter KDE ruft get.sh «alpe einrichten» nach dem Umschalten nochmals; nur wenn das "
           "Umschalten offen bleibt, nennt der Schluss die Tastenkürzel", "%s\n---\n%s" % (aus[-500:], aus_n[-500:]))
+    # B5 der Prüfung zu Teil 3 vom 08.12.: «n» schon beim Einrichten – es lief nie, der Schluss sagt «ausführen», nicht
+    # «nochmals ausführen»
+    rc_nn, aus_nn = lauf(h, "KDE", w4, "--ohne-design", tty="n\nn")
+    check(rc_nn == 0 and "Tastenkürzel: nach dem Umschalten «alpe einrichten» ausführen" in aus_nn
+          and "nochmals ausführen" not in aus_nn,
+          "B5: nach «n» beim Einrichten nennt der Schluss «alpe einrichten» ohne «nochmals»", aus_nn[-500:])
     # C3: unbekannte Sitzung – nach «Trotzdem weiter?» «j»: nichts eingerichtet, kein Design, der Schluss nennt die Befehle
     h = baeume.neues_heim(PRAEFIX + "heim-")
     heime.append(h)

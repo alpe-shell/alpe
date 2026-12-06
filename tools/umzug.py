@@ -4161,27 +4161,52 @@ def _aufraeumen_wege(weg, lib):
     return wege + ([LOKAL_LIB] if lib else [])
 
 
-def _pacman_installiert(name):
-    """Nur lesend: steht NAME in der Datenbank von pacman unter der Wurzel (local/<name>-<Fassung>/desc)? None, wenn es
-    die Datenbank nicht gibt. Keine Paketverwaltung gefragt. Wie «pacman -Q NAME» und installed_pkg() in get.sh zählt
-    auch ein Paket, das NAME über %PROVIDES% liefert (NAME oder NAME=Fassung; Plan 0.8 Nr. 156 (3))."""
+def _pacman_liefernder(name):
+    """Nur lesend: der %NAME% des installierten Pakets, das NAME ist oder über %PROVIDES% liefert (NAME oder
+    NAME=Fassung) – NAME selbst, wenn es so heisst; False, wenn keines; None, wenn es die Datenbank von pacman unter der
+    Wurzel nicht gibt. Keine Paketverwaltung gefragt. Plan 0.8 Nr. 156 (3) (Erkennung wie «pacman -Q NAME» und
+    installed_pkg() in get.sh) und Nr. 157 (2) (jeder Befehl nennt den Namen des liefernden Pakets, wie liefernder_name()
+    in get.sh)."""
     db = os.path.join(WURZEL, "var", "lib", "pacman", "local")
     if not os.path.isdir(db):
         return None
     for d in glob.glob(os.path.join(glob.escape(db), glob.escape(name) + "-*")):
         zeilen = _lies(os.path.join(d, "desc")).splitlines()
         if "%NAME%" in zeilen[:-1] and zeilen[zeilen.index("%NAME%") + 1] == name:
-            return True
+            return name
     for d in sorted(glob.glob(os.path.join(glob.escape(db), "*", "desc"))):
+        zeilen = _lies(d).splitlines()
+        eigener = zeilen[zeilen.index("%NAME%") + 1] if "%NAME%" in zeilen[:-1] else None
         liefert = False
-        for z in _lies(d).splitlines():
+        for z in zeilen:
             if z == "%PROVIDES%":
                 liefert = True
             elif z.startswith("%"):
                 liefert = False
             elif liefert and (z == name or z.startswith(name + "=")):
-                return True
+                return eigener or name
     return False
+
+
+def _pacman_installiert(name):
+    """Nur lesend: steht NAME (oder ein Paket, das NAME liefert) in der Datenbank von pacman? True/False, None ohne
+    Datenbank (siehe _pacman_liefernder)."""
+    gefunden = _pacman_liefernder(name)
+    return None if gefunden is None else bool(gefunden)
+
+
+def _pakete_10_namen_arch():
+    """Die Namen der installierten Pakete von 1.0 unter Arch für die Befehle – je liefernder Name einmal, in der
+    Reihenfolge von PAKETE_10; ohne Datenbank (None) wie bisher die Namen selbst."""
+    namen = []
+    for p in PAKETE_10["arch"]:
+        n = _pacman_liefernder(p)
+        if n is False:
+            continue
+        n = p if n is None else n
+        if n not in namen:
+            namen.append(n)
+    return namen
 
 
 def fremde_coprs():
@@ -4214,7 +4239,7 @@ def pakete_10_hinweise():
     familie = os_familie()
     zeilen = []
     if familie == "arch":
-        namen = [p for p in PAKETE_10["arch"] if _pacman_installiert(p) is not False]
+        namen = _pakete_10_namen_arch()
         if namen:
             zeilen += ["Pakete von 1.0 entfernen – %s; der Umzug führt keinen dieser Befehle aus. Zuerst anzeigen:"
                        % PAKETE_WANN, "    pacman -Rs --print " + " ".join(namen), "dann:",
@@ -4245,7 +4270,7 @@ def pakete_10_punkt():
     Befehl des Systems (zuerst anzeigen, dann mit sudo; nie ausgeführt) – None, wenn unter Arch keines installiert ist."""
     familie = os_familie()
     if familie == "arch":
-        namen = " ".join(p for p in PAKETE_10["arch"] if _pacman_installiert(p) is not False)
+        namen = " ".join(_pakete_10_namen_arch())
         if not namen:
             return None
         anzeigen, entfernen = "pacman -Rs --print " + namen, "sudo pacman -Rns " + namen
