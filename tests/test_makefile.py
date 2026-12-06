@@ -115,6 +115,14 @@ try:
     # -mod=… aus der Umgebung stört den Bau aus dem Repository; anderes (etwa -modcacherw, CLAUDE.md) bleibt.
     flags = [f for f in env.get("GOFLAGS", "").split() if not f.startswith("-mod=")]
     env["GOFLAGS"] = " ".join(flags)
+    # Die Go-Caches als feste Pfade, bevor einzelne Läufe unten HOME wechseln (CLAUDE.md; Teil 5 vom 08.12.2026: im Job
+    # «fedora» sind GOMODCACHE und GOPATH nicht gesetzt – mit HOME im Temp-Ordner suchte go den Modul-Cache dort und
+    # fand den Lizenztext von golang/freetype nicht)
+    for name in ("GOMODCACHE", "GOCACHE", "GOPATH"):
+        if not env.get(name):
+            wert = subprocess.run(["go", "env", name], capture_output=True, text=True, env=env).stdout.strip()
+            if wert:
+                env[name] = wert
     bau = os.path.join(tmp, "bau")
     out = make("build", "BUILD=" + bau, env=env)
     dienst = os.path.join(bau, "alpe-dienst")
