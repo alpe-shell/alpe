@@ -105,3 +105,55 @@ jobs:
 
       - name: Dateiliste des Pakets
         run: pacman -Qlp /tmp/paket/alpe-shell-*.pkg.tar.zst
+
+  # Nachtlauf vom 07.12.2026, Teil 3; Plan 0.8 Nr. 155 (9) und Abschnitt 10 («Spec mit rpmbuild in fedora:latest», x86_64,
+  # aarch64 erst im COPR): tools/test.sh in fedora:latest, dann die Spec aus dem Archiv von make dist mit rpmbuild bauen
+  # (mit %check) und mit rpmlint prüfen. Die Tests laufen als eigener Benutzer, nie als root – als root wären die Prüfungen
+  # auf unlesbare oder schreibgeschützte Dateien wirkungslos; rpmbuild ebenso. Nur dnf und rpmlint laufen als root.
+  fedora:
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Werkzeuge und Benutzer
+        run: |
+          dnf -y install git make golang gawk findutils diffutils which procps-ng util-linux tar gzip sudo \
+            python3 python3-h5py python3-numpy python3-pyside6 nodejs \
+            mesa-libEGL libxkbcommon fontconfig dbus-libs \
+            rpm-build rpmlint systemd-rpm-macros desktop-file-utils
+          useradd -m pruefer
+
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      # Ohne ALPE_SKIP_GO (go ist da): die Go-Tests von tools/test.sh laufen hier mit; ALPE_SKIP_GO steht nur im Job
+      # «tests» (tests/test_makefile.py prüft das, Nr. 137)
+      - name: Tests (wie lokal mit «alpe test»), als eigener Benutzer
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          chown -R pruefer: "$GITHUB_WORKSPACE"
+          sudo -u pruefer git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          sudo -u pruefer --preserve-env=QT_QPA_PLATFORM bash tools/test.sh
+
+      - name: Quellarchiv (make dist)
+        run: sudo -u pruefer make dist BUILD=/tmp/alpe-dist
+
+      - name: Paket bauen (rpmbuild -ba, mit %check)
+        run: |
+          dnf -y builddep packaging/fedora/alpe-shell.spec
+          mkdir -p /tmp/rpmbuild/SOURCES
+          cp /tmp/alpe-dist/alpe-shell-*.tar.gz /tmp/rpmbuild/SOURCES/
+          chown -R pruefer: /tmp/rpmbuild
+          sudo -u pruefer rpmbuild -ba --define "_topdir /tmp/rpmbuild" packaging/fedora/alpe-shell.spec
+
+      - name: rpmlint (mit der rpmlintrc des Pakets)
+        run: |
+          rpmlint -r packaging/fedora/alpe-shell.rpmlintrc packaging/fedora/alpe-shell.spec \
+            /tmp/rpmbuild/SRPMS/alpe-shell-*.src.rpm /tmp/rpmbuild/RPMS/*/alpe-shell-*.rpm
+
+      - name: Dateiliste des Pakets
+        run: rpm -qlp /tmp/rpmbuild/RPMS/*/alpe-shell-*.rpm
