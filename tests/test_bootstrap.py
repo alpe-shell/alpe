@@ -102,12 +102,14 @@ try:
     baeume.datei(w_paket, "usr/bin/alpe", "#!/bin/sh\nexit 0\n", 0o755)
     baeume.datei(w_paket, "usr/lib/systemd/user/alpe.service", "[Unit]\nDescription=Alpe (Testbaum)\n")
 
-    def lauf(heim, w, *args, desktop="Hyprland"):
+    def lauf(heim, w, *args, desktop="Hyprland", extra=None):
         baeume.heim_pruefen(heim, "Lauf von bootstrap.sh")
         zusatz = dict(attrappen)
         zusatz.update({"ALPE_UMZUG_NUR_TEMP": "1", "ALPE_UMZUG_WURZEL": w, "TMPDIR": baeume.TEMP,
+                       "ALPE_BOOTSTRAP_NUR_TEMP": "1",
                        "XDG_DATA_DIRS": os.path.join(w, "usr", "share"),
                        "ATTRAPPE_KREADCONFIG6_AUSGABE": "org.alpe.desktop"})
+        zusatz.update(extra or {})
         env = baeume.umgebung(heim, desktop, pfad_vorne=[fallen], extra=zusatz)
         p = subprocess.run(["bash", BOOT] + list(args), capture_output=True, text=True, timeout=120, env=env,
                            stdin=subprocess.DEVNULL, cwd=heim)
@@ -211,21 +213,23 @@ try:
     baeume.datei(h, ".config/systemd/user/dms.service.d/alpe.conf", "[Service]\nEnvironment=FREMD=1\n")
     baeume.datei(h, ".config/hypr/alpe.conf.vor-undo", "# ältere Sicherung (Testbaum)\n")
     st_s = baeume.stand(h, [".config/hypr/alpe.conf.vor-undo", ".config/systemd/user/dms.service.d/alpe.conf",
-                            ".config/hypr/alpe.conf"])
+                            ".config/hypr/alpe.conf", ".config/hypr/hyprland.conf"])
     a0 = stand_attrappen()
     rc, aus = lauf(h, w_ohne, "--undo")
     check(rc == 1 and "bleibt: ~/.config/systemd/user/dms.service.d/alpe.conf" in aus
-          and "alpe.conf.vor-undo gibt es schon (anderer Inhalt)" in aus
+          and "alpe.conf.vor-undo gibt es schon (anderer Inhalt oder ein Verweis)" in aus
           and baeume.unterschiede(st_s, baeume.stand(h, [".config/hypr/alpe.conf.vor-undo",
                                                          ".config/systemd/user/dms.service.d/alpe.conf",
-                                                         ".config/hypr/alpe.conf"])) == []
+                                                         ".config/hypr/alpe.conf", ".config/hypr/hyprland.conf"])) == []
           and stand_attrappen() == a0 and keine_falle(),
           "F2.5 (PA4): Welt von 1.1 über eine Generation – ein fremder Drop-in bleibt, eine abweichende Sicherung bleibt "
-          "(Datei bleibt), Rückgabewert 1, kein systemctl", aus)
+          "(alpe.conf und die source-Zeile bleiben, N3), Rückgabewert 1, kein systemctl", aus)
 
     # --- --undo hält an, solange ein Umzug offen ist ------------------------------------------------------------------
     halte = []
-    for name, protokoll in (("läuft", {"status": "laeuft", "schritte": {}}), ("unlesbar", None)):
+    # N5 i: die Werte, die der Umzug schreibt (begonnen, wartet, fehler, nur_dateien), dazu ein unlesbarer Stand
+    for name, protokoll in [(s, {"status": s, "schritte": {}}) for s in ("begonnen", "wartet", "fehler", "nur_dateien")] \
+            + [("unlesbar", None)]:
         h = welt11()
         inhalt = json.dumps(protokoll) + "\n" if protokoll else "{kaputt\n"
         baeume.datei(h, ".config/alpe/umzug-1.1/protokoll.json", inhalt)
@@ -263,6 +267,150 @@ try:
           and keine_falle(),
           "F2.5 (PA4): hyprland.conf als Verweis – nicht ersetzt, hypr/alpe.conf bleibt (der Verweis darauf steht), "
           "Rückgabewert 1", aus)
+
+    # --- Auflagen der Prüfung zu b2dcadb (N2–N5) ----------------------------------------------------------------------
+    def rel(h_, r):
+        return os.path.join(h_, r)
+
+    def lies_b(pfad):
+        try:
+            with open(pfad, "rb") as handle:
+                return handle.read()
+        except OSError:
+            return None
+
+    def reste(h_):
+        return [os.path.join(w_, n) for w_, _o, ds in os.walk(h_) for n in ds if n.endswith(".alpe-undo.neu")]
+    SICH = [".config/hypr/hyprland.conf.vor-alpe", ".config/hypr/.dms-backups", ".config/hypr/.alpe-backups",
+            ".config/gtk-4.0/gtk.css.vor-undo", ".local/bin/dms.vor-alpe"]
+    DROP = ".config/systemd/user/dms.service.d/alpe.conf"
+    REST = b"exec-once = dms run\nmonitor = , preferred, auto, 1"
+
+    # N5 j, h: Welt von 1.1 – vorhandene Sicherungen bytegleich (sha256, Inode, Zeit), die neuen .vor-undo mit Rechten und
+    # Zeit des Originals, der Rückweg genannt
+    h = welt11()
+    os.chmod(rel(h, ".config/hypr/hyprland.conf"), 0o640)
+    vorher_b = {r: (lies_b(rel(h, r)), os.stat(rel(h, r))) for r in (".config/hypr/hyprland.conf", ".config/hypr/alpe.conf", DROP)}
+    st_sich = baeume.stand(h, SICH)
+    rc, aus = lauf(h, w_paket, "--undo")
+    neue_ok = all(lies_b(rel(h, r + ".vor-undo")) == b and (os.stat(rel(h, r + ".vor-undo")).st_mode & 0o7777)
+                  == (st.st_mode & 0o7777) and os.stat(rel(h, r + ".vor-undo")).st_mtime_ns == st.st_mtime_ns
+                  for r, (b, st) in vorher_b.items() if os.path.exists(rel(h, r + ".vor-undo")))
+    check(rc == 0 and neue_ok and all(os.path.exists(rel(h, r + ".vor-undo")) for r in vorher_b)
+          and baeume.unterschiede(st_sich, baeume.stand(h, SICH)) == [] and reste(h) == []
+          and "Rückweg: die Sicherungen zurückkopieren" in aus,
+          "N5 j, h: Welt von 1.1 – vorhandene Sicherungen bytegleich (Inhalt, Inode, Zeit), neue .vor-undo mit Inhalt, "
+          "Rechten und Zeit des Originals, keine Reste, der Rückweg genannt", aus[-600:])
+
+    # N2: Abbruch an jeder der sieben Stellen, dann fortgesetzt – Endstand vollständig, keine Reste
+    fehler_n2 = []
+    for stelle in range(1, 8):
+        h = welt11()
+        alt = {r: lies_b(rel(h, r)) for r in (".config/hypr/hyprland.conf", ".config/hypr/alpe.conf", DROP)}
+        r1, a1 = lauf(h, w_paket, "--undo", extra={"ALPE_BOOTSTRAP_ABBRUCH": str(stelle)})
+        r2, a2 = lauf(h, w_paket, "--undo")
+        ende = (lies_b(rel(h, ".config/hypr/hyprland.conf")) == REST and not os.path.lexists(rel(h, ".config/hypr/alpe.conf"))
+                and not os.path.lexists(rel(h, DROP)) and all(lies_b(rel(h, r + ".vor-undo")) == b for r, b in alt.items())
+                and reste(h) == [])
+        if not (r1 == 99 and "ABBRUCH (erzwungen) an Stelle %d" % stelle in a1 and r2 == 0 and ende):
+            fehler_n2.append((stelle, r1, r2, reste(h), a1[-200:], a2[-300:]))
+    h = welt11()
+    r8, _a8 = lauf(h, w_paket, "--undo", extra={"ALPE_BOOTSTRAP_ABBRUCH": "8"})
+    check(fehler_n2 == [] and r8 == 0,
+          "N2: Abbruch an jeder Stelle (Sicherung von hyprland.conf, Temp-Datei vor mv, nach mv, Sicherung und Entfernen "
+          "von alpe.conf und Drop-in) – fortgesetzt vollständig, keine Reste; es gibt genau sieben Stellen", fehler_n2)
+    # N2: eine fremde Änderung zwischen Lesen und Umbenennen – nichts geschrieben, alpe.conf bleibt, keine Temp-Datei
+    h = welt11()
+    rc, aus = lauf(h, w_paket, "--undo", extra={"ALPE_BOOTSTRAP_STOEREN": "# fremd"})
+    conf_n = lies_b(rel(h, ".config/hypr/hyprland.conf")) or b""
+    check(rc == 1 and b"# fremd" in conf_n and b"/.config/hypr/alpe.conf\n" in conf_n
+          and os.path.isfile(rel(h, ".config/hypr/alpe.conf")) and reste(h) == []
+          and "wurde seit dem Lesen geändert – nichts geschrieben" in aus,
+          "N2: geändert zwischen Lesen und Umbenennen – die fremde Änderung bleibt, Zeile und alpe.conf bleiben, keine "
+          "Temp-Datei, Rückgabewert 1", aus[-500:])
+    # N2: eine Temp-Datei eines abgebrochenen Laufs wird auch weggeräumt, wenn die source-Zeile schon fehlt; --check nennt sie
+    h = welt11()
+    baeume.datei(h, ".config/hypr/hyprland.conf", "exec-once = dms run\n")
+    baeume.datei(h, ".config/hypr/hyprland.conf.alpe-undo.neu", "Rest (Testbaum)\n")
+    rc_c, aus_c = lauf(h, w_paket, "--undo", "--check")
+    da_c = os.path.exists(rel(h, ".config/hypr/hyprland.conf.alpe-undo.neu"))
+    rc, aus = lauf(h, w_paket, "--undo")
+    check(da_c and "würde entfernen (Rest eines abgebrochenen Laufs)" in aus_c and rc == 0 and reste(h) == [],
+          "N2: eine Temp-Datei eines abgebrochenen Laufs – --check nennt sie, --undo räumt sie weg (auch ohne source-Zeile)",
+          aus_c[-400:] + aus[-300:])
+
+    # N3: alpe.conf vom Nutzer erweitert – Zeile und Datei bleiben, genannt; der eigene Drop-in geht trotzdem
+    h = welt11()
+    with open(rel(h, ".config/hypr/alpe.conf"), "a", encoding="utf-8") as handle:
+        handle.write("bind = SUPER, X, exec, kitty\n")
+    st3 = baeume.stand(h, [".config/hypr/hyprland.conf", ".config/hypr/alpe.conf"])
+    rc, aus = lauf(h, w_paket, "--undo")
+    check(rc == 1 and baeume.unterschiede(st3, baeume.stand(h, [".config/hypr/hyprland.conf", ".config/hypr/alpe.conf"])) == []
+          and not os.path.exists(rel(h, ".config/hypr/hyprland.conf.vor-undo"))
+          and "bleibt: ~/.config/hypr/alpe.conf" in aus and not os.path.lexists(rel(h, DROP)),
+          "N3: eine vom Nutzer erweiterte alpe.conf – sie und die Zeile, die sie einbindet, bleiben (genannt), keine "
+          "Sicherung von hyprland.conf, der eigene Drop-in geht, Rückgabewert 1", aus[-500:])
+
+    # N4: Welt von 1.0 mit hyprland.conf samt source-Zeile – Zeile über Temp-Datei weg (Rest bytegleich, ohne .vor-undo),
+    # dann alpe.conf; tools/backend.sh use system stellt ~/.local/bin/dms von vor backend.sh wieder her
+    h = heim_neu()
+    baeume.baue_hyprland(h)
+    baeume.datei(h, ".config/hypr/hyprland.conf",
+                 "source = %s/.config/hypr/alpe.conf\nexec-once = dms run\nmonitor = , preferred, auto, 1" % h)
+    st4 = baeume.stand(h, [".config/hypr/hyprland.conf.vor-alpe", ".config/hypr/.dms-backups"])
+    rc, aus = lauf(h, w_ohne, "--undo")
+    dms = rel(h, ".local/bin/dms")
+    check(rc == 0 and lies_b(rel(h, ".config/hypr/hyprland.conf")) == REST
+          and not os.path.lexists(rel(h, ".config/hypr/alpe.conf"))
+          and not os.path.exists(rel(h, ".config/hypr/hyprland.conf.vor-undo")) and reste(h) == []
+          and baeume.unterschiede(st4, baeume.stand(h, [".config/hypr/hyprland.conf.vor-alpe", ".config/hypr/.dms-backups"])) == []
+          and not (os.path.islink(dms) and os.readlink(dms) == rel(h, ".local/lib/alpe/alpe"))
+          and lies_b(dms) == b"#!/bin/sh\necho 'dms vor backend.sh (Testbaum)'\n"
+          and "Rückweg: keiner" in aus and keine_falle(),
+          "N4: Welt von 1.0 – source-Zeile über Temp-Datei (Rest bytegleich), dann alpe.conf; backend.sh use system stellt "
+          "~/.local/bin/dms von vor backend.sh wieder her; Rückweg genannt", aus[-700:])
+
+    # N5 c: anders eingebunden (eingerückt, CRLF, in einer anderen Datei) – Zeile und Datei bleiben, genannt
+    fremd_n5 = []
+    for name, conf, extra_datei in (
+            ("eingerückt", b"  source = %s/.config/hypr/alpe.conf\nexec-once = dms run\n", None),
+            ("CRLF", b"source = %s/.config/hypr/alpe.conf\r\nexec-once = dms run\r\n", None),
+            ("andere Datei", b"source = %s/.config/hypr/alpe.conf\nexec-once = dms run\n",
+             ".config/hypr/teile.conf")):
+        h = welt11()
+        with open(rel(h, ".config/hypr/hyprland.conf"), "wb") as handle:
+            handle.write(conf.replace(b"%s", h.encode()))
+        if extra_datei:
+            baeume.datei(h, extra_datei, "source = ~/.config/hypr/alpe.conf\n")
+        st5 = baeume.stand(h, [".config/hypr/hyprland.conf", ".config/hypr/alpe.conf"])
+        rc, aus = lauf(h, w_paket, "--undo")
+        if not (rc == 1 and baeume.unterschiede(st5, baeume.stand(h, [".config/hypr/hyprland.conf",
+                                                                       ".config/hypr/alpe.conf"])) == []
+                and "anders eingebunden" in aus):
+            fremd_n5.append((name, rc, aus[-400:]))
+    check(fremd_n5 == [], "N5 c: alpe.conf anders eingebunden (eingerückt, CRLF, in einer anderen Datei) – Zeile und "
+                          "Datei bleiben, genannt, Rückgabewert 1", fremd_n5)
+    # N5 d: die source-Zeile steht, alpe.conf fehlt – die Zeile geht
+    h = welt11()
+    os.remove(rel(h, ".config/hypr/alpe.conf"))
+    rc, aus = lauf(h, w_paket, "--undo")
+    check(rc == 0 and lies_b(rel(h, ".config/hypr/hyprland.conf")) == REST,
+          "N5 d: steht die source-Zeile ohne alpe.conf, geht die Zeile (Rest bytegleich)", aus[-400:])
+    # N5 l: ~/.config/hypr als Verweis (Dotfiles) – das Verweisziel wird genannt
+    h = heim_neu()
+    baeume.datei(h, "dotfiles/hypr/alpe.conf", "env = DMS_SHELL_DIR,%s/alpe/shell\n" % h)
+    baeume.datei(h, "dotfiles/hypr/hyprland.conf", "source = %s/.config/hypr/alpe.conf\nexec-once = dms run\n" % h)
+    os.symlink(rel(h, "dotfiles/hypr"), rel(h, ".config/hypr"))
+    rc, aus = lauf(h, w_paket, "--undo")
+    check(rc == 0 and "(liegt im Verweisziel ~/dotfiles/hypr)" in aus
+          and not os.path.exists(rel(h, "dotfiles/hypr/alpe.conf")) and os.path.isfile(rel(h, "dotfiles/hypr/alpe.conf.vor-undo")),
+          "N5 l: ~/.config/hypr als Verweis – geschrieben im Ziel, das Verweisziel genannt", aus[-500:])
+    # N5 e: --check bei unlesbarem Stand – Rückgabewert 1
+    h = welt11()
+    baeume.datei(h, ".config/alpe/umzug-1.1/protokoll.json", "{kaputt\n")
+    rc, aus = lauf(h, w_paket, "--check")
+    check(rc == 1 and "Stand des Umzugs nicht lesbar" in aus,
+          "N5 e: --check bei unlesbarem Stand des Umzugs – Rückgabewert 1", aus[-400:])
 
     # --- tools/umzug.py: die neuen Auskünfte ------------------------------------------------------------------------
     leer = heim_neu()

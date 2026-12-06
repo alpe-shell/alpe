@@ -222,7 +222,10 @@ Umschalten, Design – jeder Paketbefehl und jeder Eingriff in die Sitzung nach 
   in `hyprland.conf` (über eine Temp-Datei; `hyprland.conf.vor-alpe` bleibt). Solange ein Umzug offen ist, hält es an
   und ändert nichts. Ist Alpe 1.1 da (Paket oder ein Umzug), entfernt es nur diese eigenen Dateien, je mit Sicherung
   `<datei>.vor-undo`, ruft weder `systemctl` noch `tools/backend.sh` und nennt `systemctl --user daemon-reload`.
-  `--undo --check` zeigt nur. `alpe entfernen` ruft `--undo` und lässt den Drop-in stehen, wenn es anhält.
+  Wird `alpe.conf` anders eingebunden, als `bootstrap.sh` von 1.0 es schrieb, oder ist sie vom Nutzer erweitert, bleiben
+  Zeile und Datei und werden genannt. `--undo --check` zeigt nur. `alpe entfernen` ruft `--undo`; hält es an, bleiben
+  der Drop-in und mit `--alles` auch `~/alpe`. Ohne `bootstrap.sh` (aus dem Paket) nennt `alpe entfernen` einen
+  verbliebenen Drop-in nur.
 
 Die Einstellungen eines Rechners (`~/.config/dms/settings.json`) wandern nicht mit; jeder
 behält seine eigenen. Nur zwei Dinge setzt `install.sh` (über `tools/activate-plugins.py`), und

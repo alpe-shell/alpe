@@ -275,18 +275,24 @@ startzeilen_dateien() {   # startzeilen_dateien aus|ein
                 find -H "$d" \( -type f -o -type l \) \( -name '*.conf' -o -name '*.lua' \) -print 2>/dev/null || true
             done
     } | grep -vE '\.vor-|/\.dms-backups/|/\.alpe-backups/' | sort -u \
-      | while IFS= read -r f; do
+      | { declare -A gesehen=(); while IFS= read -r f; do
             [ -f "$f" ] && grep -qE -- "$muster" "$f" 2>/dev/null || continue
+            # C-L1 zur Prüfung von 1d8961a: dieselbe Datei unter zwei Pfaden (Ordner-Verweis zurück nach hypr) nur einmal
+            r="$(realpath -e -- "$f" 2>/dev/null || printf '%s' "$f")"
+            [ -z "${gesehen[$r]+x}" ] || continue
+            gesehen[$r]=1
             # «aus»: nur Dateien mit einer Startzeile, die noch kein Kommentar ist
             if [ "$1" = ein ] || awk -v re="$START_RE" '$0 !~ /^[[:space:]]*(#|--)/ && $0 ~ re { t = 1 } END { exit !t }' "$f"; then
                 printf '%s\n' "$f"
             fi
-        done || true
+        done; } || true
 }
 unter_hypr() {   # unter_hypr DATEI – liegt die Datei selbst (realpath) unter realpath ~/.config/hypr?
     local basis real
     basis="$(realpath -e -- "$CONFIG/hypr" 2>/dev/null)" || return 1
     real="$(realpath -e -- "$1" 2>/dev/null)" || return 1
+    # C-L1: nie in eine Sicherung schreiben, auch nicht über einen Ordner-Verweis dorthin
+    case "$real" in */.dms-backups/*|*/.alpe-backups/*|*.vor-*) return 1 ;; esac
     case "$real" in "$basis"/*) return 0 ;; *) return 1 ;; esac
 }
 sicherung_anlegen() {   # sicherung_anlegen DATEI – .vor-alpe-get über eine eigene Temp-Datei, exklusiv verknüpft (C2)

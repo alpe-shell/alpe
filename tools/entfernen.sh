@@ -76,7 +76,7 @@ kwrite() { command -v "$KWRITECONFIG" >/dev/null && run "$KWRITECONFIG" "$@"; }
 # Die Namen von 1.0 bleiben auch nach Umzug-Ende in der Liste – die Sicherungen von 1.0 liegen weiter auf den Rechnern
 # (Nr. 57); sie deckt ein Eintrag «dauerhaft» in tools/namen-ausnahmen.txt (N5, Plan 0.8 Nr. 151 (5)).
 SICHERUNGEN=(design-sicherung umzug-1.1 plugins.beiseite 'layout.vorher*.json' .alpe-backups .dms-backups
-             '*.vor-alpe' '*.vor-alpe-*' '*.vor-umzug' '*.bak' '*.dms-backup' '*.alpe-backup')
+             '*.vor-alpe' '*.vor-alpe-*' '*.vor-umzug' '*.bak' '*.dms-backup' '*.alpe-backup' '*.vor-undo')
 sicherung() { local m n="${1##*/}"; for m in "${SICHERUNGEN[@]}"; do [[ $n == $m ]] && return 0; done; return 1; }
 enthaelt_sicherung() {
     local m args=()
@@ -257,11 +257,14 @@ if [ -f "$HERE/bootstrap.sh" ]; then
     [ -n "$boot_aus" ] && printf '%s\n' "$boot_aus" | sed 's/^/   /'
 fi
 if [ "$boot_rc" != 0 ]; then
-    say "bootstrap.sh --undo endete mit $boot_rc (Ausgabe oben) – dms.service.d/alpe.conf und hypr/alpe.conf bleiben;"
-    say "erst den Umzug zu Ende bringen bzw. die genannten Dateien von Hand prüfen, dann nochmals «alpe entfernen»"
+    # N5 a der Prüfung zu b2dcadb: was bleibt, nennt bootstrap.sh selbst (oben)
+    say "bootstrap.sh --undo endete mit $boot_rc – was bleibt, steht oben; erst den Umzug zu Ende bringen bzw. die"
+    say "genannten Dateien von Hand prüfen, dann nochmals «alpe entfernen»"
     entfernen_halb=1
-else
-    gone "$CONFIG/systemd/user/dms.service.d/alpe.conf"
+elif [ ! -f "$HERE/bootstrap.sh" ] && { [ -e "$CONFIG/systemd/user/dms.service.d/alpe.conf" ] || [ -L "$CONFIG/systemd/user/dms.service.d/alpe.conf" ]; }; then
+    # Frage 8 zur Prüfung von b2dcadb, bis zum Entscheid der vorsichtigere Weg (c): ohne bootstrap.sh (Paket unter
+    # /usr/share/alpe) wird die Umlenkung von 1.0 nur genannt – nicht ohne Halt bei offenem Umzug und ohne Sicherung gelöscht
+    say "bleibt: ~/.config/systemd/user/dms.service.d/alpe.conf (Umlenkung von Alpe 1.0) – nach dem Umzug von Hand prüfen"
 fi
 gone "$CONFIG/systemd/user/dms.service.d/zz-alpe-name.conf" "$CONFIG/systemd/user/dms.service.d/zz-alpe-backend.conf"
 rmdir "$CONFIG/systemd/user/dms.service.d" 2>/dev/null
@@ -424,7 +427,13 @@ fi
 # ---------------------------------------------------------------- Repository
 if [ "$ALL" = 1 ] && [ -d "$HERE/.git" -o -f "$HERE/bootstrap.sh" ]; then
     bold "Alpe selbst"
-    gone "$HERE"
+    if [ "$entfernen_halb" = 1 ]; then
+        # N1 der Prüfung zu b2dcadb: hielt bootstrap.sh --undo an, zeigt der stehengebliebene Start von 1.0 noch in diesen
+        # Ordner (shell/) – er bleibt, damit «alpe entfernen» danach nochmals laufen kann
+        say "bleibt: ${HERE/#"$HOME"/\~} – der Start der Shell ist noch umgelenkt (oben); erst danach nochmals «alpe entfernen --alles»"
+    else
+        gone "$HERE"
+    fi
 fi
 
 bold "Fertig"

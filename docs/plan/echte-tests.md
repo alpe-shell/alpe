@@ -30,7 +30,8 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
    `systemctl --user status dms.service` festhalten, `bash ~/alpe/bootstrap.sh`, `echo $status` – erwartet 1, der
    Hinweis, nichts geändert; danach dieselben zwei Befehle vergleichen. Ebenso (F2.5) `bash ~/alpe/bootstrap.sh --check`
    – erwartet den Probelauf des Umzugs und 0 – und `bash ~/alpe/bootstrap.sh --undo --check` – erwartet die Welt von
-   1.0 (Drop-in, eigener Dienst über `tools/backend.sh`) und 0, nichts geändert. **Danach den Snapshot vor Punkt 5
+   1.0 (Drop-in; den eigenen Dienst über `tools/backend.sh` nur, wenn `~/.local/lib/alpe/alpe` da ist) und 0, nichts
+   geändert. **Danach den Snapshot vor Punkt 5
    zurückspielen** – `git pull` bringt `~/alpe` auf den Stand von 1.1, und `~/.local/bin/alpe` von 1.0 zeigt auf
    `~/alpe/tools/alpe`; Punkt 7 braucht `~/alpe` auf dem Stand von 1.0.
 
@@ -179,6 +180,9 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
 5c. Ob `dnf remove --assumeno` ohne root läuft (K-b zu F2.4): `dnf remove --assumeno <Paket>` als Nutzer, Ausgabe und
    `echo $status`. Der Halt von `get.sh` nennt darum nur `sudo dnf remove`; `tools/alpe` und `tools/umzug.py` nennen
    noch `dnf remove --assumeno` – nach der Messung alle drei Stellen einheitlich nachführen.
+5d. `bootstrap.sh --undo --check` am Mac (F2.5): `ls -ld ~/.config/hypr ~/.config/hypr/hyprland.conf`, dann
+   `bash ~/alpe/bootstrap.sh --undo --check` – erwartet bei Lua ohne `hyprland.conf` nur den Drop-in bzw. «nichts zu
+   tun»; ist `hyprland.conf` ein Verweis, die Meldung «ein Verweis … bitte von Hand» und Rückgabewert 1, nichts geändert.
 6. `bootstrap.sh` nach `git pull` (H/CD1, Nr. 155 (2)): wie KDE-VM Punkt 5; danach `~/alpe` wieder auf den Stand von
    1.0 (`git -C ~/alpe checkout <Stand von 1.0>`), denn Punkt 9 braucht ihn.
 7. Neubau in mock mit `%doc … docs/plugins-anpassen.md` (Nr. 154 (3)): nach `packaging/fedora/LIESMICH.md`, dann

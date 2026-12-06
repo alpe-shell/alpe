@@ -90,6 +90,8 @@ SCHUTZ_NAMEN = (
     ".dms-backups", ".alpe-backups", "*.vor-alpe", "*.vor-alpe-*", "*.vor-umzug", "*.bak", "*.dms-backup",
     "*.alpe-backup", "layout.vorher*.json", "design-sicherung/", "umzug-1.1/", "plugins.beiseite/", "*.vor-phase-a",
     "*.vor-d7", "~/.local/bin/alpe.vorher", "~/.local/bin/dms.vor-alpe",
+    # F2.5 (N5 b der Prüfung zu b2dcadb): Sicherungen von «bootstrap.sh --undo» in der Welt von 1.1
+    "*.vor-undo",
 )
 # Eigene Dateien des Umzugs unter umzug-1.1/ bzw. in einem Generationsordner (Ausnahme der Schutzliste, Plan 7.10)
 EIGENE_DATEIEN = ("protokoll.json", "sperre", "sicherung.tar.gz", "fertig")

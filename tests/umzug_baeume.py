@@ -41,6 +41,8 @@ SCHUTZ_NAMEN = (
     ".dms-backups", ".alpe-backups", "*.vor-alpe", "*.vor-alpe-*", "*.vor-umzug", "*.bak", "*.dms-backup",
     "*.alpe-backup", "layout.vorher*.json", "design-sicherung/", "umzug-1.1/", "plugins.beiseite/", "*.vor-phase-a",
     "*.vor-d7", "~/.local/bin/alpe.vorher", "~/.local/bin/dms.vor-alpe",
+    # F2.5: Sicherungen von «bootstrap.sh --undo» (N5 b der Prüfung zu b2dcadb)
+    "*.vor-undo",
 )
 
 # Fremde Programme, die der Umzug nie selbst erreichen darf: die 16 des Fallenordners der Nachtläufe, dazu kquitapp6,
@@ -306,6 +308,8 @@ def _gemeinsam(heim, art, mit_umzug_ordner):
     datei(heim, ".config/gtk-3.0/gtk-theme.dms-backup", "Adwaita\n")
     datei(heim, ".config/gtk-4.0/gtk.css", '@import url("dank-colors.css");\n')
     datei(heim, ".config/gtk-4.0/gtk.css.alpe-backup", "/* gtk.css vor Alpe (Testbaum) */\n")
+    # F2.5: Sicherung von «bootstrap.sh --undo» (Schutzliste, N5 b der Prüfung zu b2dcadb)
+    datei(heim, ".config/gtk-4.0/gtk.css.vor-undo", "/* Sicherung von bootstrap.sh --undo (Testbaum) */\n")
     datei(heim, ".config/kitty/kitty.conf", "include dank-theme.conf\ninclude dank-tabs.conf\n")
     datei(heim, ".config/matugen/config.toml",
           "[templates.eigene]\ninput_path = \"~/.config/matugen/templates/eigene.conf\"\n"
@@ -348,6 +352,7 @@ SICHERUNGEN_GEMEINSAM = (
     ".config/gtk-3.0/gtk-theme.dms-backup", ".config/gtk-4.0/gtk.css.alpe-backup",
     ".config/fastfetch/config.jsonc.vor-alpe",
     ".config/fastfetch/config.jsonc.vor-alpe-20261019-101010", ".config/dms.vor-d7", ".local/state/alpe.vor-phase-a",
+    ".config/gtk-4.0/gtk.css.vor-undo",
 )
 
 

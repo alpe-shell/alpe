@@ -26,7 +26,7 @@ for arg in "$@"; do
         --check) CHECK=1 ;;
         --undo) UNDO=1 ;;
         --build-backend|--force) ENTFALLEN="$arg" ;;
-        *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+        *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
     esac
 done
 
@@ -51,44 +51,182 @@ fi
 # Welt von 1.0 (kein Paket, keine Generation des Umzugs): wie bisher, auch der eigene Dienst über tools/backend.sh. Welt
 # von 1.1 (PA4): nur die eigenen Dateien, je mit Sicherung <datei>.vor-undo, ohne tools/backend.sh und ohne systemctl
 # (ein Neustart von dms.service hielte über Conflicts= ein laufendes alpe.service an); daemon-reload wird nur genannt.
+#
+# Punkt 2.2 (N2 der Prüfung zu b2dcadb): Testhaken nur mit ALPE_BOOTSTRAP_NUR_TEMP=1 – dann bricht bootstrap.sh ab, wenn
+# HOME oder der Ordner der Einstellungen nicht unter dem Temp-Ordner oder im echten Home liegt. ALPE_BOOTSTRAP_ABBRUCH=N
+# bricht an der N-ten Abbruchstelle mit 99 ab; ALPE_BOOTSTRAP_STOEREN hängt zwischen Lesen und Umbenennen eine Zeile an
+# hyprland.conf an (eine fremde Änderung).
+if [ "${ALPE_BOOTSTRAP_NUR_TEMP:-}" = 1 ]; then
+    temp_wurzel="$(realpath -m -- "${TMPDIR:-/tmp}" 2>/dev/null || true)"
+    echtes_heim="$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6 || true)"
+    [ -n "$echtes_heim" ] && echtes_heim="$(realpath -m -- "$echtes_heim" 2>/dev/null || true)"
+    for pruef in "${HOME:-}" "$CONFIG"; do
+        echt_pfad="$(realpath -m -- "${pruef:-/}" 2>/dev/null || true)"
+        case "$echt_pfad/" in
+            "$temp_wurzel"/?*) ;;
+            *) printf 'ABBRUCH: %s liegt nicht unter %s (ALPE_BOOTSTRAP_NUR_TEMP)\n' "${pruef:-(leer)}" "$temp_wurzel"; exit 2 ;;
+        esac
+        case "$echt_pfad/" in
+            "$echtes_heim"/*)
+                if [ -n "$echtes_heim" ] && [ "$echtes_heim" != / ]; then
+                    printf 'ABBRUCH: %s liegt im echten Home (ALPE_BOOTSTRAP_NUR_TEMP)\n' "$pruef"; exit 2
+                fi ;;
+        esac
+    done
+fi
+abbruch_zaehler=0
+abbruchstelle() {   # abbruchstelle BESCHREIBUNG
+    [ "${ALPE_BOOTSTRAP_NUR_TEMP:-}" = 1 ] && [ -n "${ALPE_BOOTSTRAP_ABBRUCH:-}" ] || return 0
+    abbruch_zaehler=$((abbruch_zaehler + 1))
+    if [ "$abbruch_zaehler" = "$ALPE_BOOTSTRAP_ABBRUCH" ]; then
+        printf 'ABBRUCH (erzwungen) an Stelle %s: %s\n' "$abbruch_zaehler" "$1"
+        exit 99
+    fi
+}
+zeig() { printf '%s' "${1/#"$HOME"/\~}"; }
+verweisziel() {   # verweisziel PFAD – liegt der Ordner hinter einem Verweis (Dotfiles), das Ziel nennen (N5 l)
+    local d r
+    d="$(dirname -- "$1")"
+    r="$(realpath -e -- "$d" 2>/dev/null || true)"
+    if [ -n "$r" ] && [ "$r" != "$(realpath -s -m -- "$d")" ]; then say "   (liegt im Verweisziel $(zeig "$r"))"; fi
+    return 0
+}
 eigene_datei() {   # eigene_datei PFAD – von bootstrap.sh von 1.0 geschrieben (Kopfzeile bzw. nur seine Zeilen)?
     awk '/^# Alpe: die Shell aus .* starten\. Zurueck: bash .*\/bootstrap\.sh --undo$/ { next }
          /^\[Service\]$/ || /^ExecStart=$/ || /^ExecStart=[^ ]+ -c [^ ]+ run( .*)?$/ || /^env = DMS_SHELL_DIR,/ { next }
          /^[[:space:]]*$/ { next }
          { fremd = 1 } END { exit fremd }' "$1"
 }
-sicherung_undo() {   # sicherung_undo PFAD – exklusiv (noclobber); eine vorhandene gleiche bleibt, eine abweichende hält an
-    local s="$1.vor-undo"
-    if ( set -C; cat -- "$1" > "$s" ) 2>/dev/null; then
-        touch -r "$1" "$s"; chmod --reference="$1" "$s"
-        return 0
-    fi
-    [ -e "$s" ] && cmp -s -- "$1" "$s" && return 0
-    say "   ${s/#"$HOME"/\~} gibt es schon (anderer Inhalt) – ${1/#"$HOME"/\~} bleibt, bitte von Hand"
-    return 1
+# Eigene Temp-Dateien: nur diese Namen. Ein abgebrochener Lauf lässt sie liegen; der nächste räumt sie zuerst weg,
+# unabhängig davon, ob die source-Zeile noch steht (N2); bei SIGINT/SIGTERM/SIGHUP räumt der trap.
+TEMP_DATEIEN=("$HYPR_MAIN.alpe-undo.neu" "$HYPR_MAIN.vor-undo.alpe-undo.neu" "$HYPR_ALPE.vor-undo.alpe-undo.neu"
+              "$DROPIN.vor-undo.alpe-undo.neu")
+reste_aufraeumen() {
+    local t
+    for t in "${TEMP_DATEIEN[@]}"; do
+        if [ -f "$t" ] && [ ! -L "$t" ]; then
+            if [ "$CHECK" = 1 ]; then say "   würde entfernen (Rest eines abgebrochenen Laufs): $(zeig "$t")"
+            else rm -f -- "$t"; fi
+        fi
+    done
 }
-QUELLE_RE='^source = .*/hypr/alpe\.conf$'
-source_zeile_entfernen() {   # source_zeile_entfernen SICHERN(0|1) – über Temp-Datei und Umbenennen statt sed -i
-    local tmpf="$HYPR_MAIN.alpe-undo.neu" summe
-    [ -f "$HYPR_MAIN" ] && grep -qE -- "$QUELLE_RE" "$HYPR_MAIN" || return 0
-    if [ -L "$HYPR_MAIN" ] || [ "$(stat -c %h -- "$HYPR_MAIN")" -gt 1 ] || [ ! -w "$HYPR_MAIN" ]; then
-        say "   ${HYPR_MAIN/#"$HOME"/\~} ist ein Verweis, ein Hardlink oder schreibgeschützt – die Zeile «source = …/hypr/alpe.conf» bitte von Hand entfernen"
+sicherung_undo() {   # sicherung_undo PFAD – .vor-undo über eine eigene Temp-Datei (umask 077), exklusiv mit ln verknüpft
+                     # (wie get.sh, C2); eine vorhandene gleiche bleibt, eine abweichende oder ein Verweis hält an
+    local s="$1.vor-undo" t="$1.vor-undo.alpe-undo.neu"
+    if [ -L "$s" ]; then say "   $(zeig "$s") ist ein Verweis – $(zeig "$1") bleibt, bitte von Hand"; return 1; fi
+    if [ -e "$s" ]; then
+        if [ -f "$s" ] && cmp -s -- "$1" "$s"; then return 0; fi
+        say "   $(zeig "$s") gibt es schon (anderer Inhalt) – $(zeig "$1") bleibt, bitte von Hand"
         return 1
     fi
-    if [ "$CHECK" = 1 ]; then say "   würde aus ${HYPR_MAIN/#"$HOME"/\~} entfernen: $(grep -E -- "$QUELLE_RE" "$HYPR_MAIN" | head -1)"; return 0; fi
-    rm -f -- "$tmpf"
+    rm -f -- "$t"
+    if ! { ( umask 077; cat -- "$1" > "$t" ) && touch -r "$1" "$t" && chmod --reference="$1" "$t"; }; then
+        rm -f -- "$t"; say "   Sicherung $(zeig "$s") nicht angelegt – $(zeig "$1") bleibt"; return 1
+    fi
+    abbruchstelle "Sicherung ${1##*/}.vor-undo als Temp-Datei, vor dem Verknüpfen"
+    if ! ln -- "$t" "$s" 2>/dev/null; then
+        rm -f -- "$t"; say "   Sicherung $(zeig "$s") nicht angelegt – $(zeig "$1") bleibt"; return 1
+    fi
+    rm -f -- "$t"
+}
+# Genau die Zeile, die bootstrap.sh von 1.0 an den Anfang von hyprland.conf schrieb («source = <Pfad>/hypr/alpe.conf»).
+# Jede andere Nicht-Kommentarzeile, die alpe.conf nennt (anders geschrieben, eingerückt, CRLF, in einer anderen Datei
+# unter ~/.config/hypr), lässt Zeile und Datei stehen und wird genannt (N5 c).
+QUELLE_RE='^source = .*/hypr/alpe\.conf$'
+ERW_RE='(^|[^A-Za-z0-9_.-])alpe\.conf([^A-Za-z0-9_.-]|$)'
+fremde_einbindungen() {   # Zeilen «datei:nr:inhalt», die alpe.conf anders einbinden
+    if [ -f "$HYPR_MAIN" ]; then
+        grep -nE -- "$ERW_RE" "$HYPR_MAIN" 2>/dev/null | grep -vE '^[0-9]+:[[:space:]]*#' \
+            | grep -vE "^[0-9]+:${QUELLE_RE#^}" | sed "s|^|$(zeig "$HYPR_MAIN"):|" || true
+    fi
+    [ -d "$CONFIG/hypr" ] || return 0
+    find -H "$CONFIG/hypr" \( -name .dms-backups -o -name .alpe-backups \) -prune -o -type f -name '*.conf' -print \
+        2>/dev/null | while IFS= read -r f; do
+            if [ "$f" = "$HYPR_MAIN" ] || [ "$f" = "$HYPR_ALPE" ]; then continue; fi
+            grep -nE -- "$ERW_RE" "$f" 2>/dev/null | grep -vE '^[0-9]+:[[:space:]]*#' | sed "s|^|$(zeig "$f"):|" || true
+        done || true
+}
+source_zeile_entfernen() {   # source_zeile_entfernen SICHERN(0|1) – über Temp-Datei und Umbenennen statt sed -i
+    local tmpf="$HYPR_MAIN.alpe-undo.neu" summe
+    if [ -L "$HYPR_MAIN" ] || [ "$(stat -c %h -- "$HYPR_MAIN")" -gt 1 ] || [ ! -w "$HYPR_MAIN" ]; then
+        say "   $(zeig "$HYPR_MAIN") ist ein Verweis, ein Hardlink oder schreibgeschützt – die Zeile «source = …/hypr/alpe.conf» bitte von Hand entfernen"
+        return 1
+    fi
+    if [ "$CHECK" = 1 ]; then say "   würde aus $(zeig "$HYPR_MAIN") entfernen: $(grep -E -- "$QUELLE_RE" "$HYPR_MAIN" | head -1)"; return 0; fi
     if [ "$1" = 1 ]; then sicherung_undo "$HYPR_MAIN" || return 1; fi
-    summe="$(sha256sum < "$HYPR_MAIN")"
+    summe="$(sha256sum < "$HYPR_MAIN")" || return 1
     sed -E -e "\\%${QUELLE_RE}%d" -- "$HYPR_MAIN" > "$tmpf" && chmod --reference="$HYPR_MAIN" "$tmpf" \
         || { rm -f -- "$tmpf"; return 1; }
-    if [ "$(sha256sum < "$HYPR_MAIN")" != "$summe" ]; then
-        rm -f -- "$tmpf"; say "   ${HYPR_MAIN/#"$HOME"/\~} wurde seit dem Lesen geändert – nichts geschrieben"; return 1
+    abbruchstelle "Temp-Datei von hyprland.conf geschrieben, vor dem Umbenennen"
+    if [ "${ALPE_BOOTSTRAP_NUR_TEMP:-}" = 1 ] && [ -n "${ALPE_BOOTSTRAP_STOEREN:-}" ]; then
+        printf '%s\n' "$ALPE_BOOTSTRAP_STOEREN" >> "$HYPR_MAIN"
+    fi
+    if [ "$(sha256sum < "$HYPR_MAIN" || true)" != "$summe" ]; then
+        rm -f -- "$tmpf"; say "   $(zeig "$HYPR_MAIN") wurde seit dem Lesen geändert – nichts geschrieben"; return 1
     fi
     mv -f -- "$tmpf" "$HYPR_MAIN" || { rm -f -- "$tmpf"; return 1; }
-    say "   Verweis auf hypr/alpe.conf aus ${HYPR_MAIN/#"$HOME"/\~} entfernt"
+    say "   Verweis auf hypr/alpe.conf aus $(zeig "$HYPR_MAIN") entfernt$([ "$1" = 1 ] && printf ' (Sicherung: .vor-undo)')"
+    verweisziel "$HYPR_MAIN"
+    abbruchstelle "source-Zeile entfernt, vor hypr/alpe.conf"
+}
+datei_entfernen() {   # datei_entfernen PFAD – Welt von 1.1: nur eine eigene Datei, mit Sicherung .vor-undo
+    local f="$1"
+    if [ -L "$f" ] || [ ! -f "$f" ] || ! eigene_datei "$f"; then
+        say "   bleibt: $(zeig "$f") (ein Verweis oder nicht von bootstrap.sh) – bitte von Hand"; return 1
+    fi
+    if [ "$CHECK" = 1 ]; then say "   würde entfernen: $(zeig "$f") (Sicherung: .vor-undo)"; return 0; fi
+    sicherung_undo "$f" || return 1
+    abbruchstelle "Sicherung von ${f##*/} da, vor dem Entfernen"
+    rm -f -- "$f"
+    say "   entfernt: $(zeig "$f") (Sicherung: $(zeig "$f").vor-undo)"
+    verweisziel "$f"
+}
+hypr_teil() {   # hypr_teil WELT(10|11) – source-Zeile vor hypr/alpe.conf; Rückgabewert 1: etwas bleibt (genannt)
+    local welt="$1" zeile=0 da=0 fremd f
+    if [ -f "$HYPR_MAIN" ] && grep -qE -- "$QUELLE_RE" "$HYPR_MAIN"; then zeile=1; fi
+    if [ -e "$HYPR_ALPE" ] || [ -L "$HYPR_ALPE" ]; then da=1; fi
+    fremd="$(fremde_einbindungen)"
+    if [ "$zeile" = 0 ] && [ "$da" = 0 ] && [ -z "$fremd" ]; then return 0; fi
+    if [ -n "$fremd" ]; then
+        say "   alpe.conf wird anders eingebunden, als bootstrap.sh von 1.0 es schrieb – Zeile und Datei bleiben, bitte von Hand:"
+        printf '%s\n' "$fremd" | sed 's/^/      /'
+        return 1
+    fi
+    # N3: in der Welt von 1.1 zuerst alpe.conf prüfen – ist sie fremd oder ein Verweis, bleiben Datei und Zeile; ebenso,
+    # wenn eine der beiden Sicherungen nicht angelegt werden könnte (vorhandene .vor-undo mit anderem Inhalt, Verweis)
+    if [ "$welt" = 11 ] && [ "$da" = 1 ] && { [ -L "$HYPR_ALPE" ] || [ ! -f "$HYPR_ALPE" ] || ! eigene_datei "$HYPR_ALPE"; }; then
+        say "   bleibt: $(zeig "$HYPR_ALPE") (ein Verweis oder nicht von bootstrap.sh) und die Zeile, die sie einbindet – bitte von Hand"
+        return 1
+    fi
+    if [ "$welt" = 11 ]; then
+        for f in "$HYPR_ALPE" "$HYPR_MAIN"; do
+            if [ "$f" = "$HYPR_ALPE" ] && [ "$da" = 0 ]; then continue; fi
+            if [ "$f" = "$HYPR_MAIN" ] && [ "$zeile" = 0 ]; then continue; fi
+            if [ -L "$f.vor-undo" ] || { [ -e "$f.vor-undo" ] && ! { [ -f "$f.vor-undo" ] && cmp -s -- "$f" "$f.vor-undo"; }; }; then
+                say "   $(zeig "$f.vor-undo") gibt es schon (anderer Inhalt oder ein Verweis) – $(zeig "$HYPR_ALPE") und die Zeile, die sie einbindet, bleiben, bitte von Hand"
+                return 1
+            fi
+        done
+    fi
+    # zuerst die Zeile, dann die Datei – sonst fehlte Hyprland eine eingebundene Datei; fehlt die Datei, geht die Zeile
+    # trotzdem (N5 d)
+    if [ "$zeile" = 1 ]; then
+        source_zeile_entfernen "$([ "$welt" = 11 ] && echo 1 || echo 0)" \
+            || { [ "$da" = 1 ] && say "   $(zeig "$HYPR_ALPE") bleibt, solange der Verweis darauf steht"; return 1; }
+    fi
+    if [ "$da" = 1 ]; then
+        if [ "$welt" = 11 ]; then
+            datei_entfernen "$HYPR_ALPE" || return 1
+        else
+            run rm -f "$HYPR_ALPE"
+            if [ "$CHECK" = 0 ]; then say "   entfernt: $(zeig "$HYPR_ALPE")"; fi
+        fi
+    fi
+    return 0
 }
 if [ "$UNDO" = 1 ]; then
     say "== Start der Shell zurücksetzen"
+    trap 'rm -f -- "${TEMP_DATEIEN[@]}" 2>/dev/null; exit 130' INT TERM HUP
     # Halt, solange ein Umzug offen ist (Sperre gehalten, jüngste Generation läuft, wartet oder ist angehalten); ein
     # unlesbarer Stand hält ebenso an
     rc=0; laeuft="$(umzug --auskunft laeuft 2>&1)" || rc=$?
@@ -99,56 +237,51 @@ if [ "$UNDO" = 1 ]; then
         say "   zurücknehmen («alpe umzug --zurueck»)."
         exit 4
     fi
+    reste_aufraeumen
     welt=10
     prc=0; umzug --paket >/dev/null 2>&1 || prc=$?
     grc=0; generation="$(umzug --auskunft generation 2>/dev/null)" || grc=$?
     if [ "$prc" != 1 ] || [ "$grc" != 1 ]; then welt=11; fi
+    rc=0
     if [ "$welt" = 10 ]; then
+        # N5 a: zuerst der Hyprland-Teil, dann der Drop-in; was bleibt, steht in der Ausgabe (Rückgabewert 1)
+        hypr_teil 10 || rc=1
         if [ -e "$DROPIN" ]; then
             run rm -f "$DROPIN"
             run "$SYSTEMCTL" --user daemon-reload
-            say "   entfernt: ${DROPIN/#"$HOME"/\~}"
-        fi
-        if [ -e "$HYPR_ALPE" ]; then
-            # zuerst der Verweis, dann die Datei – sonst fehlte Hyprland eine eingebundene Datei
-            source_zeile_entfernen 0 || { say "   ${HYPR_ALPE/#"$HOME"/\~} bleibt, solange der Verweis darauf steht"; exit 1; }
-            run rm -f "$HYPR_ALPE"
-            say "   entfernt: ${HYPR_ALPE/#"$HOME"/\~} und der Verweis darauf"
+            if [ "$CHECK" = 0 ]; then say "   entfernt: $(zeig "$DROPIN")"; fi
         fi
         if [ -x "$HOME/.local/lib/alpe/alpe" ]; then
             if [ "$CHECK" = 1 ]; then say "   würde: eigenen Hintergrunddienst abmelden (tools/backend.sh use system)"
             else bash "$HERE/tools/backend.sh" use system | sed 's/^/   /'; fi
         fi
-        [ "$CHECK" = 1 ] && { say "Probelauf – verändert wurde nichts."; exit 0; }
+        if [ "$CHECK" = 1 ]; then say "Probelauf – verändert wurde nichts."; exit "$rc"; fi
         say "Fertig. Shell neu starten (dms restart oder systemctl --user restart dms.service)."
-        exit 0
+        # N5 h: Rückweg
+        say "Rückweg: keiner – bootstrap.sh richtet Alpe 1.0 nicht mehr ein (hyprland.conf.vor-alpe bleibt liegen)."
+        exit "$rc"
     fi
     # Welt von 1.1
     say "   Alpe 1.1 ist da (Paket alpe-shell oder ein Umzug${generation:+ unter $generation}) – nur die eigenen Dateien"
     say "   von bootstrap.sh gehen (mit Sicherung .vor-undo); kein systemctl, kein tools/backend.sh."
-    rc=0; reload=0; ziele=()
-    if [ -e "$HYPR_ALPE" ] || [ -L "$HYPR_ALPE" ]; then
-        # zuerst der Verweis in hyprland.conf, dann die Datei – sonst fehlte Hyprland eine eingebundene Datei
-        if source_zeile_entfernen 1; then
-            ziele+=("$HYPR_ALPE")
+    if [ ! -e "$DROPIN" ] && [ ! -L "$DROPIN" ] && [ ! -e "$HYPR_ALPE" ] && [ ! -L "$HYPR_ALPE" ] \
+        && ! { [ -f "$HYPR_MAIN" ] && grep -qE -- "$ERW_RE" "$HYPR_MAIN"; }; then
+        say "   nichts zu tun"
+        exit 0
+    fi
+    reload=0
+    hypr_teil 11 || rc=1
+    if [ -e "$DROPIN" ] || [ -L "$DROPIN" ]; then
+        if datei_entfernen "$DROPIN"; then
+            if [ "$CHECK" = 0 ]; then reload=1; fi
         else
-            say "   ${HYPR_ALPE/#"$HOME"/\~} bleibt, solange der Verweis darauf steht"; rc=1
+            rc=1
         fi
     fi
-    if [ -e "$DROPIN" ] || [ -L "$DROPIN" ]; then ziele+=("$DROPIN"); fi
-    if [ "${#ziele[@]}" = 0 ] && [ "$rc" = 0 ]; then say "   nichts zu tun"; fi
-    for f in "${ziele[@]}"; do
-        if [ -L "$f" ] || [ ! -f "$f" ] || ! eigene_datei "$f"; then
-            say "   bleibt: ${f/#"$HOME"/\~} (ein Verweis oder nicht von bootstrap.sh) – bitte von Hand"; rc=1; continue
-        fi
-        if [ "$CHECK" = 1 ]; then say "   würde entfernen: ${f/#"$HOME"/\~} (Sicherung: .vor-undo)"; continue; fi
-        sicherung_undo "$f" || { rc=1; continue; }
-        rm -f -- "$f"
-        say "   entfernt: ${f/#"$HOME"/\~} (Sicherung: ${f/#"$HOME"/\~}.vor-undo)"
-        [ "$f" = "$DROPIN" ] && reload=1
-    done
-    [ "$reload" = 1 ] && say "   Danach: systemctl --user daemon-reload"
-    if [ "$CHECK" = 1 ]; then say "Probelauf – verändert wurde nichts."; fi
+    if [ "$CHECK" = 1 ]; then say "Probelauf – verändert wurde nichts."; exit "$rc"; fi
+    if [ "$reload" = 1 ]; then say "   Danach: systemctl --user daemon-reload"; fi
+    # N5 h: Rückweg
+    say "Rückweg: die Sicherungen zurückkopieren (cp -p DATEI.vor-undo DATEI), dann systemctl --user daemon-reload."
     exit "$rc"
 fi
 

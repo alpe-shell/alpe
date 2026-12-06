@@ -1107,6 +1107,7 @@ try:
           and lies_bytes(ziel + ".vor-alpe-get") == konf_h.encode()
           and not [n for n in os.listdir(os.path.join(h, "dotfiles/hypr")) if n.endswith(".alpe-get.neu")]
           and "die Datei liegt im Verweisziel ~/dotfiles/hypr/hyprland.conf" in aus and aus.count("auskommentiert (Sicherung") == 1
+          and "/zurueck/hyprland.conf" not in aus                 # C-L1: über den Verweis zurück nicht doppelt gezeigt
           and rc_z == 0 and lies_bytes(ziel) == konf_h.encode(),
           "K1: ~/.config/hypr als Verweis – im Ziel auskommentiert (Hinweis), Sicherung dort mit Rechten und Zeit, keine "
           "Reste, der Ordner-Verweis zurück nach hypr stellt nichts doppelt um, Rückweg bytegleich", aus[-700:] + aus_z[-300:])
@@ -1118,6 +1119,16 @@ try:
           and lies_bytes(ziel + ".vor-alpe-get") == konf_h.encode()
           and not [n for n in os.listdir(os.path.join(h, "dotfiles/hypr")) if n.endswith(".alpe-get.neu")],
           "K1: hypr als Verweis – Abbruch vor dem Umbenennen, dann fortgesetzt: vollständig, keine Reste", aus2[-500:])
+    # C-L1 zu 1d8961a: ein Ordner-Verweis in einen Sicherungsordner – dort wird nie geschrieben (nur genannt)
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    baeume.datei(h, ".config/hypr/.dms-backups/2026-01-01/start.conf", "exec-once = dms run\n")
+    baeume.verweis(h, ".config/hypr/teil", os.path.join(h, ".config/hypr/.dms-backups/2026-01-01"))
+    rc, aus = lauf(h, "Hyprland", w4, tty="j")
+    check(rc == 1 and lies_bytes(os.path.join(h, ".config/hypr/.dms-backups/2026-01-01/start.conf")) == b"exec-once = dms run\n"
+          and sorted(os.listdir(os.path.join(h, ".config/hypr/.dms-backups/2026-01-01"))) == ["start.conf"]
+          and "teil/start.conf ist ein Verweis" in aus,
+          "C-L1: über einen Ordner-Verweis in .dms-backups wird nichts geschrieben (nur genannt), Rückgabewert 1", aus[-500:])
     # K1: hypr ohne .conf/.lua, nur mit .dms-backups – Rückgabewert 0, keine Meldung zu Startzeilen
     h = baeume.neues_heim(PRAEFIX + "heim-")
     heime.append(h)

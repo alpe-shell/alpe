@@ -4,8 +4,8 @@
 # Skript bleibt nur als Übergang und schreibt selbst nichts:
 #   - Steht ein Umzug an (Alpe 1.0 eingerichtet oder ein Umzug nicht abgeschlossen; «alpe umzug --offen»), übernimmt
 #     «alpe update» aus diesem Repository: das Paket nach Rückfrage, dann «alpe umzug» (Plan 0.8 Nr. 152 (2), (11)).
-#   - Aufgerufen aus bootstrap.sh (ALPE_NO_RESTART): immer nur der Hinweis, Rückgabewert 1 – bootstrap.sh bricht dann
-#     ab, bevor es den Start umstellt (Plan 0.8 Nr. 155 (2)).
+#   - Aufgerufen aus bootstrap.sh von 1.0 (ALPE_NO_RESTART): immer nur der Hinweis, Rückgabewert 1 – bootstrap.sh von
+#     1.0 bricht dann ab, bevor es den Start umstellt (Plan 0.8 Nr. 155 (2)).
 #   - Nach einem Rückweg fragt «alpe update» vor einem erneuten Umzug (Nr. 155 (1)).
 #   - Sonst nur der Hinweis auf das Paket und «alpe einrichten».
 #

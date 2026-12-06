@@ -708,7 +708,9 @@ try:
     pa4 = []
     for rc_boot, soll_da, soll_rc in ((4, True, 1), (1, True, 1), (0, False, 0)):
         schreiben(drop_a, "# Alpe: die Shell aus ~/alpe/shell starten (Testbaum)\n[Service]\nExecStart=\n")
-        skript(boot, 'echo "bootstrap $*" >> "%s"\necho "Attrappe von bootstrap.sh"\nexit %d\n' % (liste, rc_boot))
+        # die Attrappe entfernt den Drop-in nur bei 0 selbst (wie bootstrap.sh); entfernen.sh entfernt ihn nie selbst
+        weg = 'rm -f "%s"\n' % drop_a if rc_boot == 0 else ""
+        skript(boot, 'echo "bootstrap $*" >> "%s"\necho "Attrappe von bootstrap.sh"\n%sexit %d\n' % (liste, weg, rc_boot))
         aus, aufrufe = entfernen("--ja")
         if not (os.path.exists(drop_a) == soll_da and aus.returncode == soll_rc and "bootstrap --undo" in aufrufe
                 and "Attrappe von bootstrap.sh" in aus.stdout
@@ -720,10 +722,45 @@ try:
     aus, aufrufe = entfernen("--check")
     if not ("bootstrap --undo --check" in aufrufe and summe(drop_a) == vorher_a and aus.returncode == 0):
         pa4.append(("--check", aufrufe, aus.stdout[-400:]))
-    os.remove(boot)
-    os.remove(drop_a)
     check(pa4 == [], "PA4: bootstrap.sh --undo hält an bzw. lässt stehen – der Drop-in alpe.conf bleibt, der Stand wird "
                      "genannt, Rückgabewert 1; mit 0 geht er; --check ruft «--undo --check» und ändert nichts", pa4)
+    # N1 der Prüfung zu b2dcadb: hält bootstrap.sh --undo an (4) oder lässt etwas stehen (1), bleibt mit --alles auch der
+    # eigene Baum (der stehengebliebene Start von 1.0 zeigt hinein); Rückgabewert 1
+    n1 = []
+    for rc_boot in (4, 1):
+        skript(boot, 'echo "bootstrap $*" >> "%s"\nexit %d\n' % (liste, rc_boot))
+        aus, aufrufe = entfernen("--alles", "--ja")
+        if not (aus.returncode == 1 and os.path.isfile(skript_kopie) and os.path.isfile(boot) and os.path.exists(drop_a)
+                and "bleibt: " in aus.stdout and "der Start der Shell ist noch umgelenkt" in aus.stdout):
+            n1.append((rc_boot, aus.returncode, os.path.isfile(skript_kopie), aus.stdout[-500:]))
+    check(n1 == [], "N1: hält bootstrap.sh --undo an (4) bzw. lässt etwas stehen (1), bleibt mit --alles der eigene Baum "
+                    "samt bootstrap.sh und der Drop-in; genannt, Rückgabewert 1", n1)
+    # N5 k: mit dem echten bootstrap.sh (und tools/umzug.py) im Baum – ein offener Umzug (Status «wartet») hält an, der
+    # Drop-in bleibt, Rückgabewert 1
+    shutil.copy2(os.path.join(REPO, "bootstrap.sh"), boot)
+    shutil.copy2(os.path.join(REPO, "tools", "umzug.py"), os.path.join(baum, "tools", "umzug.py"))
+    schreiben(os.path.join(heim, ".config/alpe/umzug-1.1/protokoll.json"),
+              json.dumps({"status": "wartet", "schritte": {}}) + "\n")
+    wurzel_k = os.path.join(tmp, "wurzel-k")
+    os.makedirs(wurzel_k)
+    vorher_a = summe(drop_a)
+    aus, aufrufe = entfernen("--ja", ALPE_UMZUG_NUR_TEMP="1", ALPE_UMZUG_WURZEL=wurzel_k, ALPE_BOOTSTRAP_NUR_TEMP="1",
+                             TMPDIR=os.path.realpath(tempfile.gettempdir()))
+    check(aus.returncode == 1 and summe(drop_a) == vorher_a and "bootstrap.sh --undo hält an – nichts geändert" in aus.stdout
+          and "bootstrap.sh --undo endete mit 4" in aus.stdout,
+          "N5 k: mit dem echten bootstrap.sh und einem offenen Umzug – Halt (4), der Drop-in bleibt, Rückgabewert 1",
+          aus.stdout[-600:])
+    shutil.rmtree(os.path.join(heim, ".config/alpe/umzug-1.1"))
+    os.remove(os.path.join(baum, "tools", "umzug.py"))
+    os.remove(boot)
+    # Frage 8 zur Prüfung von b2dcadb, vorsichtigerer Weg (c): ohne bootstrap.sh (Paket) bleibt der Drop-in und wird genannt
+    aus, aufrufe = entfernen("--ja")
+    # alpe-namen-ausnahme: umzug-ende – die Meldung nennt den Drop-in an der Unit von 1.0
+    check(os.path.exists(drop_a) and summe(drop_a) == vorher_a
+          and "bleibt: ~/.config/systemd/user/dms.service.d/alpe.conf (Umlenkung von Alpe 1.0)" in aus.stdout,
+    # alpe-namen-ausnahme: umzug-ende
+          "Frage 8 (c): ohne bootstrap.sh bleibt der Drop-in alpe.conf von 1.0 und wird genannt", aus.stdout[-400:])
+    os.remove(drop_a)
 
     # Statisch: keine Paketentfernung im Skript (ausser im Text einer Meldung), kein sudo als Befehl
     zeilen = open(QUELLE, encoding="utf-8").read().splitlines()
