@@ -10,7 +10,7 @@
 #
 # Protokolle: $ALPE_TEST_PROTOKOLLE (sonst ${TMPDIR:-/tmp}/alpe-test-protokolle), je Commit test-<voller Hash>.log.
 # Ein vorhandenes Protokoll wird nie überschrieben: ein weiterer Lauf desselben Commits schreibt
-# test-<voller Hash>.<Zeit>.log (Zeit JJJJMMTT-HHMMSS-Nanosekunden, sortiert wie die Zeit); «--gruen» wertet das
+# test-<voller Hash>.<Zeit>.log (Zeit in UTC, JJJJMMTT-HHMMSS-Nanosekunden, sortiert wie die Zeit); «--gruen» wertet das
 # jüngste aus (Plan 0.8 Nr. 156 (9)).
 # Die erste und die letzte Zeile nennen den geprüften Hash, die letzte den Rückgabewert von tools/test.sh.
 # Vor der Haltprüfung: «--gruen <voller Hash der Spitze>» muss 0 liefern (CLAUDE.md, «Prüfen vor jedem Commit»).
@@ -91,7 +91,8 @@ for hash in "$@"; do
     baum="$arbeit/baum" heim="$arbeit/heim" log="$protokolle/test-$hash.log"
     # Nr. 156 (9): nie überschreiben – exklusiv anlegen (noclobber), sonst unter einem Namen mit Zeit
     while ! ( set -C; : >"$log" ) 2>/dev/null; do
-        log="$protokolle/test-$hash.$(date '+%Y%m%d-%H%M%S-%N').log"
+        # UTC (Prüfung zu 9368d43): in Ortszeit wäre «lexikalisch = zeitlich» bei der Umstellung im Oktober falsch
+        log="$protokolle/test-$hash.$(date -u '+%Y%m%d-%H%M%S-%N').log"
         [ -e "$log" ] && continue
         ( set -C; : >"$log" ) 2>/dev/null && break
         echo "FEHLER: Protokoll $log liess sich nicht anlegen." >&2
@@ -100,6 +101,7 @@ for hash in "$@"; do
     done
     if ! git -C "$ALPE_DIR" worktree add --detach "$baum" "$hash" >/dev/null 2>&1; then
         echo "FEHLER: Temp-Worktree für $hash liess sich nicht anlegen." >&2
+        rm -f -- "$log"     # das eben exklusiv angelegte, noch leere Protokoll (Prüfung zu 9368d43)
         rm -rf "$arbeit"
         exit 2
     fi

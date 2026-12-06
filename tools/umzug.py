@@ -3251,9 +3251,11 @@ def _matugen_konfigs(neue, geplant_neu, hinweise):
             hinweise.append("%s gibt es schon – bleibt (Fassung von 1.1); %s nicht übernommen" % (zeige(z), zeige(q)))
             continue
         with open(q, "rb") as handle:
-            daten = _matugen_konfig_daten(handle.read())
+            roh = handle.read()
+        daten = _matugen_konfig_daten(roh)
+        # «umgeschrieben»: kam dank16 vor (Prüfung zu 2b2b588 – nur dann nennt «Einbindungen» die Hinweiszeile zu palette16)
         e = {"quelle": rel(q), "ziel": rel(z), "sha256": hashlib.sha256(daten).hexdigest(), "status": "geplant",
-             "art": "matugen_konfig"}
+             "art": "matugen_konfig", "umgeschrieben": daten != roh}
         o, ordner_neu = os.path.dirname(z), []
         while not os.path.isdir(o) and (o + os.sep).startswith(HOME + os.sep):
             ordner_neu.insert(0, rel(o))
@@ -3441,7 +3443,7 @@ def einbindungen_probe(ctx):
         zeilen.append("~/%s: Verweis %s → %s" % (l["datei"], l["vorher"], l["nachher"]))
     zeilen += ["Hinweis: %s" % h for h in bf["hinweise"]]
     # Plan 0.8 Nr. 156 (9), Weg (b): eine eigene Hinweiszeile, sobald «Einbindungen» dank16 → palette16 umschreibt
-    if any(e.get("art") == "matugen_konfig" for e in bf["neue"]) or any(
+    if any(e.get("art") == "matugen_konfig" and e.get("umgeschrieben") for e in bf["neue"]) or any(
             "dank16" in a for d in bf["dateien"] for a, _n in d["ersetzungen"]):
         zeilen.append("Hinweis: bis zum Neustart kennt eine noch laufende Alpe 1.0 nur «dank16» – die auf «palette16» "
                       "umgeschriebenen matugen-Vorlagen greifen erst mit Alpe 1.1")

@@ -5,6 +5,7 @@ Der Test legt ein kleines Git-Repository in einem Temp-Ordner an, mit einer Kopi
 Ersatz für tools/test.sh (grün auf dem ersten Commit, rot auf dem zweiten). Das echte tools/test.sh ruft er
 nicht auf (es riefe sonst sich selbst).
 """
+import datetime
 import os
 import re
 import shutil
@@ -102,6 +103,16 @@ try:
           and all(("Protokoll %s" % os.path.join(protokolle, w)) in aus.stdout for w in weitere),
           "Nr. 156 (9): ein zweiter Lauf überschreibt das Protokoll nicht, er schreibt test-<Hash>.<Zeit>.log (Ausgabe nennt "
           "es)", "%s %s" % (weitere, aus.stdout[-300:]))
+    # Prüfung zu 9368d43: die Zeit im Namen ist UTC (sonst wäre die Reihenfolge bei der Zeitumstellung falsch) – sie
+    # liegt höchstens zehn Minuten vor der jetzigen UTC-Zeit
+    jetzt = datetime.datetime.now(datetime.timezone.utc)
+    zeiten = []
+    for w in weitere:
+        m = re.search(r"\.(\d{8}-\d{6})-\d{9}\.log$", w)
+        if m:
+            zeiten.append(datetime.datetime.strptime(m.group(1), "%Y%m%d-%H%M%S").replace(tzinfo=datetime.timezone.utc))
+    check(len(zeiten) == 1 and all(0 <= (jetzt - z).total_seconds() < 600 for z in zeiten),
+          "Prüfung zu 9368d43: die Zeit im Namen des weiteren Protokolls ist UTC", "%s %s" % (zeiten, jetzt))
 
     # --gruen: Schranke vor der Haltprüfung.
     check(lauf("--gruen", gruen).returncode == 0 and lauf("--gruen", rot).returncode == 1, "--gruen: 0 nur für den Commit mit grünem Protokoll")

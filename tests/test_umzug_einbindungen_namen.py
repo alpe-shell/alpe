@@ -98,9 +98,18 @@ try:
     HINWEIS16 = "Hinweis: bis zum Neustart kennt eine noch laufende Alpe 1.0 nur «dank16»"
     heim16, _sich16 = baum("kde")
     baeume.datei(heim16, ".config/matugen/templates/eigene.conf", "akzent = {{palette16.color4}}\n")
+    # Prüfung zu 2b2b588 (optional): eine kopierte matugen-Konfiguration ohne dank16 löst den Hinweis nicht aus, eine mit
+    # dank16 schon (auch ohne umgeschriebene Vorlage)
+    baeume.datei(heim16, ".config/matugen/dms/configs/ohne.toml", "[config]\n# ohne Vorlagen-Namen (Testbaum)\n")
+    heim17, _sich17 = baum("kde")
+    baeume.datei(heim17, ".config/matugen/templates/eigene.conf", "akzent = {{palette16.color4}}\n")
+    baeume.datei(heim17, ".config/matugen/dms/configs/mit.toml", "# Beispiel: {{dank16.color1}}\n")
+    pr17 = lauf(heim17, "KDE", "--check")
+    check(pr17.returncode == 0 and pr17.stdout.count(HINWEIS16) == 1 and "configs/mit.toml" in pr17.stdout,
+          "Hinweis zu palette16 auch, wenn nur eine kopierte matugen-Konfiguration dank16 umschreibt", pr17.stdout[-1500:])
     pr16 = lauf(heim16, "KDE", "--check")
     check(pr.stdout.count(HINWEIS16) == 1 and pr16.returncode == 0 and HINWEIS16 not in pr16.stdout
-          and "Schritt" in pr16.stdout,
+          and "Schritt" in pr16.stdout and "configs/ohne.toml" in pr16.stdout,
           "Nr. 156 (9): «Einbindungen» nennt in einer eigenen Hinweiszeile, dass eine laufende 1.0 nur «dank16» kennt – "
           "nur, wenn es dank16 → palette16 umschreibt", "%s\n---\n%s" % (pr.stdout[-1500:], pr16.stdout[-1500:]))
     check(r.returncode == 0 and "ColorScheme=AlpeMatugen\n" in lies(heim, ".config/kdeglobals")

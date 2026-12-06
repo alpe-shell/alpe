@@ -28,7 +28,7 @@ def lies(pfad):
     try:
         with open(pfad, encoding="utf-8") as handle:
             return handle.read()
-    except OSError as fehler:
+    except (OSError, UnicodeDecodeError) as fehler:     # Prüfung zu 878160b: auch ungültiges UTF-8 ist ein FEHLER
         return fehler
 
 
