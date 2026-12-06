@@ -181,8 +181,10 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
    `echo $status`. Der Halt von `get.sh` nennt darum nur `sudo dnf remove`; `tools/alpe` und `tools/umzug.py` nennen
    noch `dnf remove --assumeno` – nach der Messung alle drei Stellen einheitlich nachführen.
 5d. `bootstrap.sh --undo --check` am Mac (F2.5): `ls -ld ~/.config/hypr ~/.config/hypr/hyprland.conf`, dann
-   `bash ~/alpe/bootstrap.sh --undo --check` – erwartet bei Lua ohne `hyprland.conf` nur den Drop-in bzw. «nichts zu
-   tun»; ist `hyprland.conf` ein Verweis, die Meldung «ein Verweis … bitte von Hand» und Rückgabewert 1, nichts geändert.
+   `bash ~/alpe/bootstrap.sh --undo --check` – erwartet in der Welt von 1.1 (Paket oder Umzug) bei Lua ohne
+   `hyprland.conf` nur den Drop-in bzw. «nichts zu tun», in der Welt von 1.0 «würde: …» und «Probelauf – verändert wurde
+   nichts.»; steht die `source`-Zeile in einer `hyprland.conf`, die ein Verweis ist, die Meldung «ein Verweis … bitte von
+   Hand» und Rückgabewert 1, nichts geändert.
 6. `bootstrap.sh` nach `git pull` (H/CD1, Nr. 155 (2)): wie KDE-VM Punkt 5; danach `~/alpe` wieder auf den Stand von
    1.0 (`git -C ~/alpe checkout <Stand von 1.0>`), denn Punkt 9 braucht ihn.
 7. Neubau in mock mit `%doc … docs/plugins-anpassen.md` (Nr. 154 (3)): nach `packaging/fedora/LIESMICH.md`, dann

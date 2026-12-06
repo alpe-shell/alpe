@@ -1772,6 +1772,35 @@ jeweiligen Stück fest):**
   beim Anlegen der Unit-Kopie und im Rückweg.
 - **Zu F2.4:** `tools/entfernen.sh` erkennt heute nur `dms … run` und überspringt auskommentierte Zeilen; dass es Zeilen
   mit der Marke `alpe-get:` nennt, ist eine Änderung an `tools/entfernen.sh` und gehört samt Test zu F2.4.
+- **Umgesetzt mit F2.4 und Nachtrag (Abweichungen von der Zeile F2.4):** Das Design kommt immer erst nach Rückfrage mit
+  Vorgabe «nein», auch wenn es noch keine eigenen Einstellungen gibt; das ist vorsichtiger als «wie heute». `alpe einrichten`
+  läuft unter Hyprland ohne Rückfrage, aber nur an einem Terminal. Ohne Terminal wird es nur gezeigt (Frage B-2, bis
+  zum Entscheid Weg (b)). Umgestellt werden nur Startzeilen, die eine vollständige Anweisung in einer Zeile sind
+  (conf `exec(-once) = …`, Lua `hl.exec_cmd("…")` allein in der Zeile); die sicheren Zeilen einer Datei werden auch dann
+  umgestellt, wenn sie daneben unsichere enthält. Alle anderen Zeilen, dazu Datei- und Ordner-Verweise (nur Dateien,
+  deren realpath unter `~/.config/hypr` liegt, werden geschrieben), Hardlinks und schreibgeschützte Dateien, werden nur
+  genannt (Rückgabewert 1). Erkannt werden `dms … run`, `alpe start` und `alpe-dienst … run` – mehr, als
+  `tools/entfernen.sh` erkennt. Gelingt das Auskommentieren nach dem Einschalten nicht ganz, endet `get.sh` mit 1 und
+  nennt die Gefahr zweier Shells. Nach «n» oder einem gescheiterten Befehl nennt der Schluss die offenen Befehle statt
+  «einmal ab- und wieder anmelden»; ein gescheiterter Befehl endet mit 1 (Frage B, bis zum Entscheid Weg (b)), «n» mit
+  0. Bei einer unbekannten Sitzung zeigt Schritt 4 nur die Befehle und gibt `--variante` nur für kde oder hyprland
+  weiter. Der Rückweg wird als `curl … | bash -s -- --zurueck-start` genannt (get.sh liegt nicht im Paket), dazu
+  `alpe-dienst systemd disable`. Unter KDE nennt der Schluss, dass nach dem Anmelden `alpe einrichten` nochmals nötig
+  ist, damit die Tastenkürzel gesetzt werden (Frage B-1, bis zum Entscheid Weg (b)). Ist `~/.config/hypr` ein Verweis
+  (Dotfiles), schreibt `get.sh` ins Verweisziel und nennt es; dieselbe Datei unter zwei Pfaden wird nur einmal
+  umgestellt, in eine Sicherung wird nie geschrieben. Scheitert in Schritt 4 ein Befehl, endet `get.sh` mit 1 (Frage B,
+  bis zum Entscheid).
+- **Umgesetzt mit F2.5 (`b2dcadb`, `84392b7`; Abweichungen und Präzisierungen zur Zeile F2.5 und zu PA4):**
+  `bootstrap.sh --undo` hält bei jedem Status der jüngsten Generation ausser «fertig» und «zurückgenommen» an (auch
+  «fehler», «nur_dateien», «wartet», «begonnen»), ebenso bei gehaltener Sperre und unlesbarem Stand: Rückgabewert 4,
+  nichts geändert; bleibt etwas stehen (genannt), 1. `--check` endet mit 1, wenn der Probelauf des Umzugs scheitert oder
+  der Stand nicht lesbar ist (Frage 5). «Eigene Datei» von `bootstrap.sh` 1.0: nur seine Kopfzeile, `[Service]`,
+  `ExecStart=`, `ExecStart=<Programm> -c <Ordner> run…`, `env = DMS_SHELL_DIR,…` und Leerzeilen. In der Welt von 1.1
+  bleiben eine fremde oder verlinkte `alpe.conf` samt der Zeile, die sie einbindet; jede andere Einbindung von
+  `alpe.conf` lässt beides stehen. `tools/entfernen.sh` endet mit 1, wenn `--undo` anhält oder etwas stehen lässt
+  (Frage 6), lässt dann mit `--alles` `~/alpe` stehen und nennt ohne `bootstrap.sh` (aus dem Paket) den Drop-in von 1.0
+  nur (Frage 8, Weg (c)). Testhaken `ALPE_BOOTSTRAP_NUR_TEMP`, `ALPE_BOOTSTRAP_ABBRUCH`, `ALPE_BOOTSTRAP_STOEREN`. Nach
+  zwei Runden «Nachbessern» offen (Nachtlauf vom 07.12.2026, «Offen notiert»): NA1–NA5.
 
 `tools/backend.sh` bleibt «bis F2» (6.5); entfernt wird es erst nach dem Entscheid (Frage B2) und erst, wenn
 `bootstrap.sh --undo` dessen Rückweg (`use system`) selbst übernimmt. `alpe update` für den Weg ohne Paket (6.6: «Abbruch
@@ -2865,7 +2894,10 @@ nur über `ALPE_*`-Variablen; in den Tests Attrappen und der Fallenordner vorne 
 148 (5) (`.dms-backups`, `.alpe-backups`, `*.vor-alpe`, `*.vor-alpe-*`, `*.vor-umzug`, `*.bak`, `*.dms-backup`,
 `*.alpe-backup`; 7.4 Schritt 6 nennt `*.vor-alpe` und `*.vor-alpe-*` noch nicht allgemein, offener Punkt Nr. 148 (5)),
 `layout.vorher*.json`, die Ordner `design-sicherung/`, `umzug-1.1/`, `plugins.beiseite/`,
-Ordner mit `.vor-phase-a`/`.vor-d7`, dazu `~/.local/bin/alpe.vorher` und `~/.local/bin/dms.vor-alpe` – darin
+Ordner mit `.vor-phase-a`/`.vor-d7`, dazu `~/.local/bin/alpe.vorher` und `~/.local/bin/dms.vor-alpe`, seit F2.5 auch
+`*.vor-undo` (Sicherungen von `bootstrap.sh --undo` in der Welt von 1.1; in `tools/umzug.py` und `tools/entfernen.sh`, nicht
+in `RESTORE_SKIP_NAMEN` von `tools/alpe`: `alpe backup` packt nach dem Code weder `~/.config/hypr` noch
+`dms.service.d` ein – gefolgert, nicht nachgemessen) – darin
 wird nie geschrieben, nichts umbenannt, gelöscht oder verändert. **Ausnahme für den Umzug selbst:** Er schreibt
 unter `umzug-1.1/` nur seine eigenen Dateien – `protokoll.json`, `sperre`, `sicherung.tar.gz`, die Marke `fertig`
 (7.2 Schritt 10), die kurzlebigen Temp-Dateien für das atomare Schreiben (`*.neu` im selben Ordner), eine Generation im
