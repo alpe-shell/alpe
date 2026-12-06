@@ -77,7 +77,9 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
 
 19. `alpe umzug aufraeumen` (F1.10b): «j», die Shell bedienen, `alpe restart`, Journal von `alpe.service` – läuft 1.1 ohne
     `~/.local/lib/alpe/alpe` und `~/.config/dms`? `alpe doctor` erinnert danach nicht mehr.
-20. Danach `alpe entfernen --alles --check` lesen; `alpe entfernen` nur in einem eigenen Durchgang (Nr. 150 (9)).
+20. Danach `alpe entfernen --alles --check` lesen; `alpe entfernen` nur in einem eigenen Durchgang (Nr. 150 (9)). Steht
+    ein Umzug offen (vor «aufraeumen», etwa nach Punkt 18), hält `alpe entfernen` zu Beginn an (`echo $status` 4, nichts
+    geändert; 0.8 Nr. 156 (6), Frage 7 (b); T9 der Prüfung zu 2.1 vom 08.12.).
 
 **Rückweg**
 
@@ -99,12 +101,16 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
     Ordner `tmp.*` aus dem Lauf unter `$TMPDIR`; das PKGBUILD führt noch `sha256sums=('SKIP')` (0.8 Nr. 126).
 25. Nach dem Paket (F2.2): `alpe umzug --offen` gibt auf dem frischen System 1 (`echo $status`), `get.sh` läuft weiter.
 26. Halt bei 1.0 (F2.2, Snapshot mit 1.0): `bash get.sh --check` – erwartet «Probelauf: get.sh hielte hier an» mit den
-    Merkmalen von 1.0, `echo $status` 0; ohne `--check` 1, nichts installiert.
+    Merkmalen von 1.0, `echo $status` 0; ohne `--check` 1, nichts installiert. Der Text (0.8 Nr. 156 (1)): mit `~/alpe`
+    als Repository «alpe update» dort; nach `mv ~/alpe ~/alpe.weg` den Paketbefehl (mit paru bzw. yay ein Befehl, ohne
+    AUR-Helfer zuerst kora aus dem AUR) und danach `alpe umzug --check`; danach `mv ~/alpe.weg ~/alpe`. Ist `alpe-shell`
+    schon installiert und liegen von 1.0 nur noch Pakete (Nr. 156 (2)): kein Halt, ein Hinweis mit `pacman -Rs --print …`.
 27. Einrichten und Umschalten unter KDE (F2.4, Snapshot «frisch»): `bash get.sh` an einem Terminal, alle Fragen «j» –
-    danach `alpe doctor`; Tastenkürzel Meta+Q und Meta+M prüfen. Fehlen sie (offene Frage zu F2.4: `alpe einrichten`
-    setzt die Kürzel erst, wenn `alpe.service` läuft, `get.sh` ruft es aber vor dem Umschalten), nach dem Anmelden
-    `alpe einrichten` nochmals und erneut prüfen; das Ergebnis entscheidet, ob `get.sh` es nach dem Umschalten selbst
-    nochmals aufruft.
+    `get.sh` ruft nach dem Umschalten `alpe einrichten` nochmals (0.8 Nr. 156 (5), B-1 (a); nur in Attrappen geprüft,
+    T7 der Prüfung zu Teil 3 vom 08.12.): danach sofort, ohne Neuanmeldung, die Tastenkürzel Meta+Q und Meta+M prüfen und
+    `alpe doctor` lesen. Fehlen sie, setzt das zweite `alpe einrichten` sie nicht, solange `alpe.service` erst startet –
+    dann nach einem Neustart erneut prüfen und das Ergebnis melden. In einem zweiten Durchgang «n» beim Einrichten, «j»
+    beim Umschalten: kein `alpe einrichten`, der Schluss nennt es als offen.
 28. Aus der Quelle (F2.6, Snapshot «frisch», ohne Paket): `bash get.sh --aus-quelle --check`, dann `bash get.sh
     --aus-quelle` an einem Terminal – erwartet den echten Bau (`go`, `make`), `~/.local/share/alpe/aus-quelle-dateien`,
     `~/.config/systemd/user/alpe.service` mit Kopfzeile, `alpe doctor` nennt die Kopie. Dann `systemctl --user
@@ -112,6 +118,18 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
     --zurueck` – erwartet den Halt (4, nichts entfernt). Nach
     `~/.local/bin/alpe kde aus` und `~/.local/bin/alpe entfernen` nochmals – `find ~/.local -type f` und `-type l` gegen
     die Liste vorher, leere Ordner bleiben.
+28a. Abgebrochener zweiter Lauf aus der Quelle (F2.6-1, Nachtlauf vom 08.12.2026, Teil 2.2; nur in Attrappen geprüft):
+    nach Punkt 28 in `~/alpe` eine Datei unter `shell/` ändern, `bash get.sh --aus-quelle` und während `make install`
+    Ctrl-C – erwartet `~/.local/share/alpe/aus-quelle-dateien.vorher` neben der Liste. Dann `bash get.sh --aus-quelle`
+    nochmals: Rückgabewert 0, die Datei `.vorher` ist weg. Danach wie oben zurück (`alpe kde aus`, `get.sh --aus-quelle
+    --zurueck`): `find ~/.local -type f` und `-type l` gegen die Liste vom Anfang.
+29. Arch-Paketweg vor G1 (0.8 Nr. 156 (10); kein Tag, kein Release v1.1 vor G1): im Repository auf dem Stand von
+    `phase-a` `make dist` – legt `build/alpe-shell-1.1.tar.gz` an (Name wie in `source=` des PKGBUILD). In einem leeren
+    Ordner `packaging/arch/PKGBUILD` und das Archiv nebeneinander ablegen, dort `makepkg` **ohne `-i`** (mit `-s`, falls
+    Abhängigkeiten für den Bau fehlen) – erwartet «Found alpe-shell-1.1.tar.gz» statt eines Downloads (makepkg lädt eine
+    Quelle nicht, die neben dem PKGBUILD oder in `SRCDEST` liegt; Beleg im lokalen Bericht vom 08.12.2026, «Für den
+    Maintainer») und ein Paket `alpe-shell-1.1-1-x86_64.pkg.tar.zst`. Installieren nur von Hand mit
+    `sudo pacman -U …` in der VM; `sha256sums=('SKIP')` prüft das Archiv nicht (G1).
 
 ## PC (CachyOS, KWin, Alpe 1.0 in Gebrauch)
 
@@ -195,6 +213,11 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
 5e. `get.sh --aus-quelle --check` auf einem frischen Fedora Asahi (F2.6): erwartet die fehlenden Pakete für den Bau samt
    `sudo dnf copr enable alpe-shell/alpe` (quickshell und kora kommen aus dem COPR); prüfen, ob `rpm -q quickshell` danach
    0.3.2 oder neuer nennt (Fedora liefert 0.2.1, Frage B-5).
+5f. `dnf install` ohne `-y` (0.8 Nr. 156 (4), Nachtlauf vom 08.12.2026, Teil 3; nur in Attrappen geprüft): `get.sh` auf
+   einem Fedora Asahi ohne die empfohlenen Pakete an einem Terminal, «j» – erwartet die Transaktion von dnf mit dessen
+   eigener Rückfrage über das Terminal (sudo fragt vorher nach dem Passwort); mit «n» bei dnf nichts installiert, die
+   Merkliste `~/.config/alpe/pakete` ohne diese Pakete. Der Schluss von `get.sh --aus-quelle` nennt die `Requires:` der
+   Spec des Checkouts (F2.6, B-5).
 6. `bootstrap.sh` nach `git pull` (H/CD1, Nr. 155 (2)): wie KDE-VM Punkt 5; danach `~/alpe` wieder auf den Stand von
    1.0 (`git -C ~/alpe checkout <Stand von 1.0>`), denn Punkt 9 braucht ihn.
 7. Neubau in mock mit `%doc … docs/plugins-anpassen.md` (Nr. 154 (3)): nach `packaging/fedora/LIESMICH.md`, dann
