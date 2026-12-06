@@ -152,8 +152,8 @@ try:
         handle.write('#!/bin/sh\nprintf "%s\\n" "$XDG_RUNTIME_DIR" > "$ALPE_TEST_GO_PROTOKOLL"\n'
                      'stat -c %a "$XDG_RUNTIME_DIR" >> "$ALPE_TEST_GO_PROTOKOLL"\nexit "${ALPE_TEST_GO_RC:-0}"\n')
     os.chmod(os.path.join(attrappe, "go"), 0o755)
-    os.makedirs(os.path.join(lauf, "src", "alpe-shell-1.0", "core"))
-    skript = 'source "$1"; _go_umgebung() { :; }; srcdir="$2"; pkgname=alpe-shell; pkgver=1.0; cd "$2"; check'
+    os.makedirs(os.path.join(lauf, "src", "alpe-shell-1.1", "core"))
+    skript = 'source "$1"; _go_umgebung() { :; }; srcdir="$2"; pkgname=alpe-shell; pkgver=1.1; cd "$2"; check'
     for rc_soll in ("0", "1"):
         protokoll = os.path.join(lauf, "go-%s.txt" % rc_soll)
         aus = subprocess.run(["bash", "-c", skript, "check", PKGBUILD, os.path.join(lauf, "src")], capture_output=True,

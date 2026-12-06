@@ -4,11 +4,11 @@
 # «make build», «go test» und «make install DESTDIR». Kein conflicts/replaces: Das Paket teilt keine Datei mit dem
 # Paket von Alpe 1.0, das während des Umzugs als Rückweg installiert bleiben darf (Plan 6.2).
 #
-# Die Version folgt shell/Common/Brand.qml (pkgver = Brand.version, entschieden: Plan 6.2 und 0.8 Nr. 134); sie steigt
-# auf 1.1 mit einem eigenen Commit nach F2, vor den echten Tests.
+# Die Version folgt shell/Common/Brand.qml (pkgver = Brand.version, entschieden: Plan 6.2 und 0.8 Nr. 134); auf 1.1
+# gestiegen mit einem eigenen Commit nach F2, vor den echten Tests.
 
 pkgname=alpe-shell
-pkgver=1.0
+pkgver=1.1
 pkgrel=1
 pkgdesc='Alpe – Desktop-Shell für Linux, massgeschneidert für die Schweiz (KDE Plasma mit KWin, Hyprland)'
 arch=(x86_64 aarch64)

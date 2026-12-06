@@ -11,7 +11,7 @@
   ],
   "component": "./ClaudeCodeUsageWidget.qml",
   "settings": "./ClaudeCodeUsageSettings.qml",
-  "requires_alpe": ">=1.0",
+  "requires_alpe": ">=1.1",
   "requires": [
     "jq",
     "curl"

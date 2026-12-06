@@ -82,10 +82,10 @@ def t_version_short():
     shell = tempfile.mkdtemp()
     os.makedirs(os.path.join(shell, "Common"))
     open(os.path.join(shell, "Common", "Brand.qml"), "w").write(
-        'QtObject {\n    readonly property string version: "1.0"\n    readonly property string codename: "Zugerberg"\n}\n')
+        'QtObject {\n    readonly property string version: "1.1"\n    readonly property string codename: "Zugerberg"\n}\n')
     out = subprocess.run(["bash", os.path.join(TOOLS, "alpe"), "version", "--short"], env=dict(os.environ, ALPE_SHELL_DIR=shell),
                          capture_output=True, text=True)
-    assert out.stdout.strip() == "Alpe 1.0 «Zugerberg»", out.stdout
+    assert out.stdout.strip() == "Alpe 1.1 «Zugerberg»", out.stdout
 
 
 def kwin_env(config):

@@ -75,9 +75,8 @@ gegen den Stand des Ursprungs für `Button`, `Dropdown`, `Toggle`, `ListView`, `
 
 **`requires_alpe`.** Die Angabe wird mit der Version von Alpe verglichen (`Brand.version`); passt
 sie nicht, zeigt die Plugin-Seite einen Hinweis, geladen wird das Plugin trotzdem. In dieser
-Anleitung steht `">=1.0"`. **Das gilt nur für den Test vor 1.1:** Bis zum Abschluss von 1.1 meldet
-der Entwicklungsstand noch die Version 1.0, und `">=1.1"` ergäbe bei jedem Start den Hinweis. Mit
-dem Erscheinen von 1.1 gehört `">=1.1"` hinein (die Anleitung wird dann umgestellt).
+Anleitung steht `">=1.1"`: Alpe meldet die Version 1.1, und die Plugins im Repository verlangen
+dieselbe.
 
 `import qs.Widgets` bleibt nur stehen, wenn die Datei ausser den `Dank*`-Typen noch andere Typen
 daraus benutzt. Steht beides da, gewinnt bei gleichen Namen der zuletzt importierte Typ.
@@ -119,7 +118,7 @@ grep -rc --include='*.qml' '^import qs.Alpe.Widgets' ~/.config/alpe/plugins/hueM
 `plugin.json`: **keine Änderung nötig.** Die Datei von hueManager 0.5.0 enthält weder
 `requires_dms` noch eine Fähigkeit `dankbar-widget` noch `"requires"` (nur `id`, `name`,
 `description`, `version`, `author`, `icon`, `type`, `component`, `settings`, `permissions`).
-Freiwillig: die Beschreibung «from DMS» anpassen und `"requires_alpe": ">=1.0"` ergänzen. Hat eine
+Freiwillig: die Beschreibung «from DMS» anpassen und `"requires_alpe": ">=1.1"` ergänzen. Hat eine
 neuere Fassung des Plugins einen der drei Einträge, gelten die Zeilen aus dem Abschnitt zu
 calculator.
 
@@ -157,7 +156,7 @@ Die erste Zeile ersetzt den Import und kann darum gefahrlos zweimal laufen.
 
 `plugin.json`: **keine Änderung nötig.** Die Datei von sathiAi 1.26.46 enthält weder
 `requires_dms` noch eine Fähigkeit `dankbar-widget` noch `"requires"` (zusätzlich zu den üblichen
-Feldern nur `"dependencies": []`). Freiwillig: `"requires_alpe": ">=1.0"` ergänzen. Der Eintrag
+Feldern nur `"dependencies": []`). Freiwillig: `"requires_alpe": ">=1.1"` ergänzen. Der Eintrag
 `dms ipc call plugins reload …` in `.vscode/settings.json` gehört zur Entwicklungsumgebung des
 Autors und wird von Alpe nicht gelesen.
 
@@ -188,7 +187,7 @@ Nur dann:
 mkdir -p ~/.config/alpe/plugins
 cp -r ~/.config/dms/plugins/calculator ~/.config/alpe/plugins/calculator
 sed -i -E 's/\["dms", "cl", "copy"/["alpe-dienst", "cl", "copy"/' ~/.config/alpe/plugins/calculator/CalculatorLauncher.qml
-sed -i -E 's/"requires_dms": "[^"]*"/"requires_alpe": ">=1.0"/' ~/.config/alpe/plugins/calculator/plugin.json
+sed -i -E 's/"requires_dms": "[^"]*"/"requires_alpe": ">=1.1"/' ~/.config/alpe/plugins/calculator/plugin.json
 sed -i -E 's/"requires": \["dms"\]/"requires": ["alpe-dienst"]/' ~/.config/alpe/plugins/calculator/plugin.json
 ```
 

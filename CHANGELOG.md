@@ -2,6 +2,8 @@
 
 Alle Fassungen heissen «Zugerberg»; gezählt wird nur die Nummer.
 
+## 1.1
+
 ## 1.0 (November 2026)
 
 Erste Fassung.

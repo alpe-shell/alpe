@@ -17,7 +17,7 @@
 %global debug_package %{nil}
 
 Name:           alpe-shell
-Version:        1.0
+Version:        1.1
 Release:        1%{?dist}
 Summary:        Desktop-Shell für Linux, massgeschneidert für die Schweiz
 
@@ -161,5 +161,8 @@ env -u DBUS_SESSION_BUS_ADDRESS -u WAYLAND_DISPLAY -u DISPLAY \
 %{fish_completions_dir}/alpe-dienst.fish
 
 %changelog
+* Sun Dec 06 2026 Alpe <alpe-shell@users.noreply.github.com> - 1.1-1
+- Fassung 1.1 (Versionssprung nach F2, Plan 0.8 Nr. 134)
+
 * Thu Nov 26 2026 Alpe <alpe-shell@users.noreply.github.com> - 1.0-1
 - Erste Spec für das COPR alpe-shell/alpe (Plan 6.3, E3)

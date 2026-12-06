@@ -4,12 +4,12 @@ import Quickshell
 
 // Alpe: Name, Version und Herkunft an einer Stelle. Einzige Quelle der Version (Plan 0.5 Nr. 2):
 // Das Makefile in core/ liest «version» hieraus und gibt sie dem Dienst beim Bau mit,
-// bootstrap.sh und tools/ lesen sie ebenfalls hier.
+// tools/ liest sie ebenfalls hier; pkgver im PKGBUILD und Version: in der Spec folgen ihr.
 Singleton {
     readonly property string name: "Alpe"
     // App-ID, Desktop-Datei und Wayland-app_id (Plan 0.4 Nr. 2; im Dienst brand.AppID).
     readonly property string appId: "io.github.alpe_shell.Alpe"
-    readonly property string version: "1.0"
+    readonly property string version: "1.1"
     readonly property string codename: "Zugerberg"
     // Öffentliches Repository (Installation, Fehler melden)
     readonly property string url: "https://github.com/alpe-shell/alpe"
