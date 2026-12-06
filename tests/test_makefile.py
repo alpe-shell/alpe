@@ -299,6 +299,82 @@ try:
     check(ftl_original.startswith(b"                    The FreeType Project LICENSE") and os.path.isfile(ftl_paket)
           and open(ftl_paket, "rb").read() == ftl_original,
           "/usr/share/licenses/alpe-shell/FTL.txt = licenses/ftl.txt von golang/freetype, bytegleich")
+    # Nachtlauf vom 08.12.2026, 1.2 (Befund vom Mac): die Lizenztexte von highlight (MIT) und ipp (Apache-2.0) im Code des
+    # Dienstes unter licenses/alpe-shell/ mit ihrem Pfad im Quellbaum, bytegleich
+    for rel in ("core/internal/highlight/COPYING", "core/pkg/ipp/LICENSE"):
+        ziel = os.path.join(usr, "share", "licenses", "alpe-shell", rel)
+        quelle = os.path.join(REPO, rel)
+        check(os.path.isfile(ziel) and os.path.isfile(quelle) and open(ziel, "rb").read() == open(quelle, "rb").read(),
+              "/usr/share/licenses/alpe-shell/%s = %s, bytegleich" % (rel, rel))
+
+    # Jede Datei, auf die NOTICE «im Ordner» verweist, steht in der Dateiliste von make install (mit ihrem Pfad im
+    # Quellbaum am Ende, bytegleich). Jede Fundstelle muss sich auflösen lassen – ein neuer, anders formulierter Fall
+    # fällt so auf, statt still übergangen zu werden.
+    def notice_im_ordner():
+        """[(Fundstelle, [Pfade im Quellbaum])] aus NOTICE; Pfade leer, wenn die Stelle sich nicht auflösen lässt."""
+        pfad_notice = os.path.join(REPO, "NOTICE")
+        zeilen = open(pfad_notice, encoding="utf-8").read().splitlines() if os.path.isfile(pfad_notice) else []
+        bloecke, kopf = [], ""
+        for zeile in zeilen:
+            einzug = len(zeile) - len(zeile.lstrip(" "))
+            if not zeile.strip():
+                continue
+            if einzug == 0:
+                kopf = zeile
+            if einzug <= 2 or not bloecke:
+                bloecke.append([kopf, zeile.strip()])
+            else:
+                bloecke[-1][1] += " " + zeile.strip()
+        ergebnis = []
+        for kopf, text in bloecke:
+            for m in re.finditer(r"im Ordner", text):
+                vorher = text[:m.start()]
+                klammer = vorher[vorher.rfind("(") + 1:] if "(" in vorher else vorher
+                kopf_pfad = re.search(r"\(([\w./-]+/)[,)]", kopf)
+                erstes = text.split()[0]
+                if erstes.endswith("/") and "/" in erstes[:-1]:
+                    ordner = erstes
+                elif erstes.endswith("/") and kopf_pfad:
+                    ordner = kopf_pfad.group(1) + erstes
+                elif "/" in erstes and not erstes.endswith("/") and erstes != kopf:
+                    ordner = os.path.dirname(erstes) + "/"
+                elif re.search(r"\(([\w./-]+/)[,)]", text):
+                    ordner = re.search(r"\(([\w./-]+/)[,)]", text).group(1)
+                else:
+                    ordner = ""
+                namen = [w.strip(",;") for w in klammer.split()
+                         if re.fullmatch(r"[A-Z]{4,}|[\w.-]+\.(?:md|txt|NOTICE)", w.strip(",;"))]
+                pfade = []
+                if ordner and "jeweils" in klammer and not namen:
+                    # «Lizenztext jeweils im Ordner»: in jedem Unterordner die Lizenztexte (LICENSE*, OFL*, COPYING*)
+                    basis = os.path.join(REPO, ordner)
+                    for unter in sorted(os.listdir(basis)) if os.path.isdir(basis) else []:
+                        texte = sorted(f for f in os.listdir(os.path.join(basis, unter))
+                                       if re.match(r"(LICENSE|OFL|COPYING)", f)) if os.path.isdir(os.path.join(basis, unter)) else []
+                        pfade += [ordner + unter + "/" + f for f in texte] or [ordner + unter + "/(kein Lizenztext)"]
+                elif ordner and namen:
+                    pfade = [ordner + n for n in namen]
+                ergebnis.append((text[:60], pfade))
+        return ergebnis
+
+    installiert = []
+    for wurzel_ordner, _, dateien in os.walk(wurzel):
+        installiert += [os.path.join(wurzel_ordner, f) for f in dateien]
+    fundstellen = notice_im_ordner()
+    # check() nimmt als drittes nur die Ausgabe eines Prozesses – Einzelheiten darum in der Meldung selbst
+    check(len(fundstellen) >= 5, "NOTICE: Fundstellen «im Ordner» gefunden (%d; Schriften, Klänge, MaterialShapes, "
+          "highlight, ipp)%s" % (len(fundstellen), "" if len(fundstellen) >= 5 else " – %s" % fundstellen))
+    for stelle, pfade in fundstellen:
+        fehlt = []
+        for rel in pfade:
+            quelle = os.path.join(REPO, rel)
+            treffer = [p for p in installiert if p.endswith("/" + rel) and os.path.isfile(quelle)
+                       and open(p, "rb").read() == open(quelle, "rb").read()]
+            if not treffer:
+                fehlt.append(rel)
+        check(pfade != [] and fehlt == [],
+              "NOTICE «im Ordner» (%s…): jede genannte Datei in der Dateiliste von make install, bytegleich (%d Dateien)%s"
+              % (stelle, len(pfade), "" if pfade != [] and fehlt == [] else " – Pfade %s, fehlt %s" % (pfade, fehlt)))
     # APACHE-LICENSE-2.0 von sergi/go-diff aus dem Modul-Cache, zum Vergleich mit Archiv und Paket (Plan 0.8 Nr. 145)
     gd_dir = subprocess.run(["go", "list", "-m", "-f", "{{.Dir}}", "github.com/sergi/go-diff"], cwd=os.path.join(REPO, "core"),
                             capture_output=True, text=True, env=env).stdout.strip()
@@ -440,6 +516,14 @@ try:
                   and all(os.stat(os.path.join(vendor_paket, p)).st_mode & 0o777 == 0o644 for p in da),
                   "make install aus dem Archiv: %d Lizenzdateien der vendorten Module unter licenses/alpe-shell/vendor/<Modul>/, "
                   "bytegleich, 0644 (nur im Paket: %s; fehlt: %s)" % (len(da), sorted(da - erwartet)[:3], sorted(erwartet - da)[:3]), out)
+            # Nachtlauf vom 08.12.2026, 1.2: auch aus dem Archiv (wie im Paketbau) die Lizenztexte von highlight und ipp
+            core_paket = os.path.join(wurzel2, "usr", "share", "licenses", "alpe-shell", "core")
+            core_da = sorted(os.path.relpath(os.path.join(d, f), core_paket) for d, _, fs in os.walk(core_paket) for f in fs)
+            check(core_da == ["internal/highlight/COPYING", "pkg/ipp/LICENSE"]
+                  and all(open(os.path.join(core_paket, p), "rb").read() == open(os.path.join(quelle, "core", p), "rb").read()
+                          and os.stat(os.path.join(core_paket, p)).st_mode & 0o777 == 0o644 for p in core_da),
+                  "make install aus dem Archiv: licenses/alpe-shell/core/ genau highlight/COPYING und ipp/LICENSE, bytegleich, "
+                  "0644 (da: %s)" % core_da, out)
             # Ausdrücklich die Fälle, die der Entscheid nennt: PATENTS der golang.org/x-Module, AUTHORS von freetype,
             # die Präfixe jenseits von LICENSE/COPYING/NOTICE, und go-diff mit seinem Apache-Text
             neue_praefixe = sorted({p.rsplit("/", 1)[-1].upper().split(".")[0].split("-")[0] for p in da}

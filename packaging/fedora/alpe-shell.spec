@@ -142,6 +142,8 @@ env -u DBUS_SESSION_BUS_ADDRESS -u WAYLAND_DISPLAY -u DISPLAY \
 %license %{lizenzdir}/FTL.txt
 # Lizenztexte der vendorten Go-Module, Pfad wie unter core/vendor (0.8 Nr. 131); als ganzer Ordner
 %license %{lizenzdir}/vendor/
+# Lizenztexte im Code des Dienstes (NOTICE: highlight MIT, ipp Apache-2.0), Pfad wie im Quellbaum; als ganzer Ordner
+%license %{lizenzdir}/core/
 # docs/plugins-anpassen.md: die Anleitung, die der Umzug für fremde Plugins nennt (Plan 0.8 Nr. 154 (3)). make install
 # legt sie unter /usr/share/doc/alpe-shell ab; die Zeile darunter (Dokumente mit relativem Pfad) kopiert sie aus dem
 # Quellbaum an denselben Ort. Kommentare ohne Makros: rpm expandiert sie auch hier (rpmlint macro-in-comment)

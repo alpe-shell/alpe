@@ -72,8 +72,11 @@ Code
                                       Project (Formen aus AndroidX MaterialShapes; Herkunft in
                                       MaterialShapes.NOTICE, Lizenztext Apache-2.0.txt, beide im
                                       Ordner)
-  core/internal/highlight/            MIT, Copyright (C) 2017 Alec Thomas (COPYING im Ordner)
-  core/pkg/ipp/                       Apache License 2.0 (LICENSE im Ordner)
+  core/internal/highlight/            MIT, Copyright (C) 2017 Alec Thomas (COPYING im Ordner;
+                                      im Paket /usr/share/licenses/alpe-shell/core/internal/
+                                      highlight/COPYING)
+  core/pkg/ipp/                       Apache License 2.0 (LICENSE im Ordner; im Paket
+                                      /usr/share/licenses/alpe-shell/core/pkg/ipp/LICENSE)
   core/.mockery/testify.templ         Vorlage «testify» aus mockery v3.9.1, BSD-3-Clause,
                                       Copyright (c) 2014, Opinionated Architecture; mit einer
                                       Änderung (im Kopf der Datei beschrieben)

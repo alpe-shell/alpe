@@ -216,6 +216,16 @@ check(re.search(r"^%license %\{lizenzdir\}/vendor/$", dateien, re.M) is not None
       "%license %{lizenzdir}/vendor/ (Lizenztexte der vendorten Go-Module, als Ordner)")
 check(re.search(r"^%license %\{lizenzdir\}/vendor/\S", dateien, re.M) is None,
       "keine einzelnen Dateien unter %{lizenzdir}/vendor/ in %files")
+# Nachtlauf vom 08.12.2026, 1.2 (Befund vom Mac): die Lizenztexte im Code des Dienstes, auf die NOTICE «im Ordner»
+# verweist, legt make install unter licenses/alpe-shell/<Pfad im Quellbaum> ab (Makefile, LIZENZ_IM_ORDNER) – alle unter
+# core/, darum genau ein Ordner in %files
+makefile_text = open(os.path.join(REPO, "Makefile"), encoding="utf-8").read() if os.path.isfile(os.path.join(REPO, "Makefile")) else ""
+im_ordner = re.search(r"^LIZENZ_IM_ORDNER := (.*)$", makefile_text, re.M)
+im_ordner = im_ordner.group(1).split() if im_ordner else []
+check(im_ordner != [] and all(p.startswith("core/") for p in im_ordner)
+      and re.search(r"^%license %\{lizenzdir\}/core/$", dateien, re.M) is not None
+      and re.search(r"^%license %\{lizenzdir\}/core/\S", dateien, re.M) is None,
+      "%%license %%{lizenzdir}/core/ als Ordner für die Lizenztexte aus LIZENZ_IM_ORDNER im Makefile (%s)" % im_ordner)
 check(re.search(r"^%global lizenzdir %\{_defaultlicensedir\}/%\{name\}$", ohne_kommentar, re.M) is not None,
       "Makro für den Lizenzpfad (/usr/share/licenses/alpe-shell)")
 check(re.search(r"^%dir %\{lizenzdir\}$", dateien, re.M) is not None,

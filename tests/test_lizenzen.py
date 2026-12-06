@@ -284,5 +284,28 @@ if subprocess.run(["git", "-C", REPO, "rev-parse", "--git-dir"], capture_output=
                                  capture_output=True).returncode == 0
     check(versioniert, "LICENSES/GPL-3.0-only.txt ist versioniert (kommt damit ins Quellarchiv)")
 
+# Nachtlauf vom 08.12.2026, 1.2 (Befund vom Mac): highlight (MIT) und ipp (Apache-2.0) – NOTICE nennt den Lizenztext im
+# Ordner und den Ort im Paket; das Makefile legt genau diese Dateien ab, und sie sind versioniert
+im_ordner = re.search(r"^LIZENZ_IM_ORDNER := (.*)$", makefile, re.M)
+im_ordner = im_ordner.group(1).split() if im_ordner else []
+notice_flach = re.sub(r"\s+", " ", notice).replace("core/internal/ highlight/", "core/internal/highlight/")
+for rel, lizenz in (("core/internal/highlight/COPYING", "MIT"), ("core/pkg/ipp/LICENSE", "Apache License 2.0")):
+    ordner, name = rel.rsplit("/", 1)
+    # der Eintrag: von «<Ordner>/ » bis zum nächsten Eintrag unter core/ (oder 300 Zeichen)
+    anfang = notice_flach.find(ordner + "/ ")
+    rest = notice_flach[anfang + len(ordner) + 2:] if anfang >= 0 else ""
+    eintrag = rest[:min([i for i in (rest.find(" core/"), 300) if i >= 0])]
+    check(rel in im_ordner and os.path.isfile(os.path.join(REPO, rel))
+          and anfang >= 0 and lizenz in eintrag and (name + " im Ordner") in eintrag
+          and ("/usr/share/licenses/alpe-shell/" + rel) in eintrag,
+          "%s: NOTICE nennt %s, «%s im Ordner» und den Ort im Paket; Makefile legt die Datei ab (LIZENZ_IM_ORDNER)"
+          % (rel, lizenz, name))
+    if subprocess.run(["git", "-C", REPO, "rev-parse", "--git-dir"], capture_output=True).returncode == 0:
+        check(subprocess.run(["git", "-C", REPO, "ls-files", "--error-unmatch", rel], capture_output=True).returncode == 0,
+              "%s ist versioniert (kommt damit ins Quellarchiv)" % rel)
+check(re.search(r"for f in \$\(LIZENZ_IM_ORDNER\); do", makefile) is not None
+      and "share/licenses/alpe-shell/$$f" in makefile,
+      "Makefile: install legt LIZENZ_IM_ORDNER unter licenses/alpe-shell/<Pfad im Quellbaum> ab")
+
 print("\n%s" % ("alle Prüfungen bestanden" if not failures else "%d FEHLER" % failures))
 sys.exit(1 if failures else 0)

@@ -36,6 +36,8 @@ FTL_VENDOR := core/vendor/$(FREETYPE)/licenses/ftl.txt
 # «go mod vendor» übernimmt den Namen nicht (kein Präfix unten), darum legt make dist die Datei dazu (Plan 0.8 Nr. 145)
 GODIFF := github.com/sergi/go-diff
 GODIFF_VENDOR := core/vendor/$(GODIFF)/APACHE-LICENSE-2.0
+# Lizenztexte im Code des Dienstes, auf die NOTICE «im Ordner» verweist (install legt sie unter licenses/alpe-shell/ ab)
+LIZENZ_IM_ORDNER := core/internal/highlight/COPYING core/pkg/ipp/LICENSE
 SHARE := $(DESTDIR)$(PREFIX)/share/alpe
 
 # Werkzeuge, die Nutzer brauchen – ausdrücklich, keine Wildcard (Plan 0.8 Nr. 109 (3)). Prüf- und
@@ -199,6 +201,12 @@ install: $(BUILD_ABS)/alpe-dienst $(SPERR)/$(SPERR_MARKE) $(KOMPL)/alpe-dienst.f
 		src="$$dir/licenses/ftl.txt"; \
 	fi; \
 	install -Dm644 "$$src" $(DESTDIR)$(PREFIX)/share/licenses/alpe-shell/FTL.txt
+	# Lizenztexte von Teilen Dritter im Code des Dienstes, auf die NOTICE «im Ordner» verweist (MIT von highlight,
+	# Apache-2.0 von ipp): unverändert, mit ihrem Pfad im Quellbaum unter licenses/alpe-shell/ (Befund vom Mac,
+	# Nachtlauf vom 08.12.2026, 1.2). Die Texte der Oberfläche liegen mit ihr unter share/alpe/shell.
+	for f in $(LIZENZ_IM_ORDNER); do \
+		install -Dm644 "$$f" "$(DESTDIR)$(PREFIX)/share/licenses/alpe-shell/$$f" || exit 1; \
+	done
 	# Lizenztexte der vendorten Go-Module, darunter die in alpe-dienst gelinkten (Plan 0.8 Nr. 131, 145): Liegt core/vendor
 	# vor (Quellarchiv von make dist), kommen alle Dateien mit den neun Präfixen von «go mod vendor» (AUTHORS, CONTRIBUTORS,
 	# COPYLEFT, COPYING, COPYRIGHT, LEGAL, LICENSE, NOTICE, PATENTS) und die von make dist dazugelegte APACHE-LICENSE-2.0
