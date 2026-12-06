@@ -653,8 +653,10 @@ cmd_backup() {
 RESTORE_SKIP=(.config/alpe/design-sicherung .config/alpe/umzug-1.1 .config/alpe/plugins.beiseite "$ENTW_DROPIN_REL")
 # Die Liste bleibt auch nach Umzug-Ende, denn Sicherungen von 1.0 liegen weiter auf den Rechnern (Plan 0.8 Nr. 57); die
 # Namen von 1.0 darin deckt ein Eintrag «dauerhaft» in tools/namen-ausnahmen.txt (N5, Plan 0.8 Nr. 151 (5)).
+# F2.5 (K7 der Prüfung zu bd1cec4): auch die Sicherungen von «bootstrap.sh --undo» – backup packt den Ordner der Drop-ins
+# der Unit von 1.0 ein, in dem sie liegen
 RESTORE_SKIP_NAMEN=(.alpe-backups .dms-backups '*.vor-alpe' '*.vor-alpe-*' '*.vor-umzug' '*.bak' '*.dms-backup' '*.alpe-backup'
-    "$LAYOUT_SICHERUNG")
+    '*.vor-undo' "$LAYOUT_SICHERUNG")
 
 restore_skipped() {
     local name="$1" p teil teile=()

@@ -1801,6 +1801,14 @@ jeweiligen Stück fest):**
   (Frage 6), lässt dann mit `--alles` `~/alpe` stehen und nennt ohne `bootstrap.sh` (aus dem Paket) den Drop-in von 1.0
   nur (Frage 8, Weg (c)). Testhaken `ALPE_BOOTSTRAP_NUR_TEMP`, `ALPE_BOOTSTRAP_ABBRUCH`, `ALPE_BOOTSTRAP_STOEREN`. Nach
   zwei Runden «Nachbessern» offen (Nachtlauf vom 07.12.2026, «Offen notiert»): NA1–NA5.
+- **Umgesetzt mit F2.6 (`64f0608` und Nachtrag; Abweichungen von der Zeile F2.6):** «`make uninstall` wird genannt» ist
+  durch PA5 überholt – der Rückweg arbeitet die Dateiliste ab (je Zeile sha256 bzw. `verweis:<Ziel>`, die Unit-Kopie als
+  `@unit`). Abhängigkeiten für den Bau: auch `git`; kora unter Arch nur genannt, ohne `--asdeps` (B-6); Laufzeit-
+  Abhängigkeiten nicht geprüft, nur genannt (B-5). Der Rückweg läuft vor den Halten bei 1.0 (er entfernt nur, was die
+  Liste nennt) und hält an, solange Alpe eingerichtet ist (B-1). Ein zweiter Lauf vereinigt die Listen (B-2, bis zum
+  Entscheid) und hält vor `make install` an, wenn an einem Pfad der Liste etwas Fremdes liegt. Eine unveränderte eigene
+  Unit-Kopie wird erneuert, eine geänderte bleibt (B-3). `alpe entfernen` lässt die Liste stehen (B-4); `alpe doctor`
+  nennt `~/.config/systemd/user/alpe.service`.
 
 `tools/backend.sh` bleibt «bis F2» (6.5); entfernt wird es erst nach dem Entscheid (Frage B2) und erst, wenn
 `bootstrap.sh --undo` dessen Rückweg (`use system`) selbst übernimmt. `alpe update` für den Weg ohne Paket (6.6: «Abbruch
@@ -2895,9 +2903,8 @@ nur über `ALPE_*`-Variablen; in den Tests Attrappen und der Fallenordner vorne 
 `*.alpe-backup`; 7.4 Schritt 6 nennt `*.vor-alpe` und `*.vor-alpe-*` noch nicht allgemein, offener Punkt Nr. 148 (5)),
 `layout.vorher*.json`, die Ordner `design-sicherung/`, `umzug-1.1/`, `plugins.beiseite/`,
 Ordner mit `.vor-phase-a`/`.vor-d7`, dazu `~/.local/bin/alpe.vorher` und `~/.local/bin/dms.vor-alpe`, seit F2.5 auch
-`*.vor-undo` (Sicherungen von `bootstrap.sh --undo` in der Welt von 1.1; in `tools/umzug.py` und `tools/entfernen.sh`, nicht
-in `RESTORE_SKIP_NAMEN` von `tools/alpe`: `alpe backup` packt nach dem Code weder `~/.config/hypr` noch
-`dms.service.d` ein – gefolgert, nicht nachgemessen) – darin
+`*.vor-undo` (Sicherungen von `bootstrap.sh --undo` in der Welt von 1.1; in `tools/umzug.py`, `tools/entfernen.sh` und
+`RESTORE_SKIP_NAMEN` von `tools/alpe` – `alpe backup` packt `dms.service.d` ein, und `restore` entpackt darüber) – darin
 wird nie geschrieben, nichts umbenannt, gelöscht oder verändert. **Ausnahme für den Umzug selbst:** Er schreibt
 unter `umzug-1.1/` nur seine eigenen Dateien – `protokoll.json`, `sperre`, `sicherung.tar.gz`, die Marke `fertig`
 (7.2 Schritt 10), die kurzlebigen Temp-Dateien für das atomare Schreiben (`*.neu` im selben Ordner), eine Generation im

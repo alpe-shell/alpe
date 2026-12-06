@@ -695,11 +695,13 @@ try:
         "hypr/.alpe-backups/2026-01-01_00-00-00/hyprland.lua": "-- von heute\n",
         "fastfetch/config.jsonc.vor-alpe": "vor alpe von heute\n",
         "kitty/kitty.conf.bak": "bak von heute\n",
+        # K7 der Prüfung zu bd1cec4: die Sicherung von «bootstrap.sh --undo» im Ordner, den backup einpackt
+        "systemd/user/dms.service.d/alpe.conf.vor-undo": "vor-undo von heute\n",
     }
     neu_verboten = ["alpe/plugins.beiseite/20250101-000000/neu.json", "hypr/.dms-backups/x/binds.lua",
                     "hypr/hyprlock.conf.vor-alpe-1.1", "fastfetch/config.jsonc.vor-alpe-20250101-000000",
                     "kitty/kitty.conf.vor-umzug", "gtk-3.0/settings.ini.dms-backup", "gtk-3.0/settings.ini.alpe-backup",
-                    "alt.bak/drin.txt"]
+                    "alt.bak/drin.txt", "kitty/kitty.conf.vor-undo"]
     # alpe-namen-ausnahme: umzug-ende
     for name, inhalt in vorhanden.items():
         os.makedirs(os.path.dirname(os.path.join(konf, name)), exist_ok=True)
