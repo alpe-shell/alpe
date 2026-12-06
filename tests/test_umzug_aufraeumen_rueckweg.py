@@ -869,14 +869,25 @@ try:
                 if not (k == ".config/alpe/umzug-1.1" or k.startswith(".config/alpe/umzug-1.1/")
                         or (k.startswith(".config/alpe/plugins.beiseite/")
                             and not k.startswith(".config/alpe/plugins.beiseite/20261021-091500")))}
-    # robust für Gegenproben gegen Stände ohne die Liste
-    liste_kde = getattr(werkzeug, "rueckweg_liste", lambda d: ["(rueckweg_liste fehlt)"])("kde")
-    liste_hypr = getattr(werkzeug, "rueckweg_liste", lambda d: ["(rueckweg_liste fehlt)"])("hyprland")
+    def rueckweg_liste_im_lauf(heim, desktop, art):
+        """Nachtlauf vom 08.12.2026, 1.3 (Befund vom Mac): die erwartete Liste entsteht in derselben Umgebung wie der
+        Lauf (HOME und XDG-Ordner des Temp-HOME, werkzeug_umzug), nicht im Testprozess – dessen XDG-Ordner können
+        ausserhalb seines HOME liegen, und die Liste nennt Pfade unter XDG_CONFIG_HOME, XDG_STATE_HOME und XDG_DATA_HOME.
+        Robust für Gegenproben gegen Stände ohne die Liste."""
+        r = werkzeug_umzug(heim, desktop, "f = getattr(u, 'rueckweg_liste', None)\n"
+                                          "print(json.dumps(f(%r) if f else ['(rueckweg_liste fehlt)']))\n" % art)
+        try:
+            return json.loads(r.stdout)
+        except ValueError:
+            return ["(rueckweg_liste nicht lesbar: %s)" % (r.stdout + r.stderr)[-300:]]
+
+    listen = {}
     alle_regeln_getroffen = {}
     for art, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
-        liste = liste_kde if art == "kde" else liste_hypr
         for mit_umzug_ordner in (False, True):
             heim, sich = baum(art, mit_umzug_ordner=mit_umzug_ordner)
+            liste = rueckweg_liste_im_lauf(heim, desktop, art)
+            listen.setdefault(art, liste)
             st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
             hin = lauf(heim, desktop)
             st1 = baeume.stand(heim)
@@ -919,6 +930,9 @@ try:
                   % (art, "mit" if mit_umzug_ordner else "ohne"),
                   zweit.stdout[-500:] + "\nGenerationen: %s\nungleich: %s" % (gens, ungleich))
             shutil.rmtree(heim, ignore_errors=True)
+    # die Listen je System aus dem ersten Lauf (in der Umgebung des Laufs entstanden) – für die Prüfungen unten
+    liste_kde = listen.get("kde", ["(keine Liste)"])
+    liste_hypr = listen.get("hyprland", ["(keine Liste)"])
     check(sorted(alle_regeln_getroffen) == sorted(g for g, _m, _b in ERLAUBT_RUECKWEG),
           "F1.11: jede erlaubte Abweichung kommt in den Läufen vor (keine tote Regel)",
           sorted(set(g for g, _m, _b in ERLAUBT_RUECKWEG) - set(alle_regeln_getroffen)))

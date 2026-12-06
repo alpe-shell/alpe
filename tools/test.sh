@@ -29,8 +29,11 @@ if command -v node >/dev/null; then run python3 tools/node-tests.py; else echo "
 # F1 (Auftrag vom 04.12.2026): Der Test des Umzugs bricht ab, wenn HOME nicht unter einem Temp-Ordner liegt. Seit dem
 # Nachtlauf vom 07.12.2026 (Teil 1) ist er in Teile nach Schritten aufgeteilt (tests/test_umzug_*.py, gemeinsames Gerüst in
 # tests/umzug_gemeinsam.py), die hier im Hintergrund nebeneinander starten, während die übrigen Tests laufen. Jeder Teil
-# hat einen eigenen Temp-Ordner: TMPDIR darin (Wurzel seiner Temp-HOMEs), HOME darunter, alle XDG-Ordner im HOME, ohne
-# Session-Bus und Display. Die Ausgabe kommt je Teil in eine Datei neben TMPDIR und erscheint unten in fester Reihenfolge.
+# hat einen eigenen Temp-Ordner: TMPDIR darin (Wurzel seiner Temp-HOMEs), HOME darunter, ohne Session-Bus und Display.
+# Die XDG-Ordner (ausser XDG_RUNTIME_DIR) liegen bewusst ausserhalb dieses HOME, in einem Nachbarordner xdg/ (Befund vom
+# Mac, Nachtlauf vom 08.12.2026, 1.3): Ein Teil darf nichts aus den XDG-Ordnern des Testprozesses ableiten – jeder Lauf des
+# Umzugs bekommt sein eigenes Temp-HOME samt XDG-Ordnern. Die Ausgabe kommt je Teil in eine Datei neben TMPDIR und
+# erscheint unten in fester Reihenfolge.
 umzug_teile=()
 umzug_pids=()
 umzug_ordner=()
@@ -45,11 +48,12 @@ for t in tests/test_umzug_*.py; do
     [ -e "$t" ] || continue
     o="$(mktemp -d)"
     h="$o/tmp/heim"
-    mkdir -p "$h/.config" "$h/.local/share" "$h/.local/state" "$h/.cache" "$h/run"
+    x="$o/xdg"
+    mkdir -p "$h/run" "$x/config" "$x/data" "$x/state" "$x/cache"
     chmod 700 "$h/run"
     env -u DBUS_SESSION_BUS_ADDRESS -u WAYLAND_DISPLAY -u DISPLAY TMPDIR="$o/tmp" \
-        HOME="$h" XDG_CONFIG_HOME="$h/.config" XDG_DATA_HOME="$h/.local/share" XDG_STATE_HOME="$h/.local/state" \
-        XDG_CACHE_HOME="$h/.cache" XDG_RUNTIME_DIR="$h/run" python3 "$t" >"$o/ausgabe.txt" 2>&1 </dev/null &
+        HOME="$h" XDG_CONFIG_HOME="$x/config" XDG_DATA_HOME="$x/data" XDG_STATE_HOME="$x/state" \
+        XDG_CACHE_HOME="$x/cache" XDG_RUNTIME_DIR="$h/run" python3 "$t" >"$o/ausgabe.txt" 2>&1 </dev/null &
     umzug_pids+=("$!")
     umzug_teile+=("$t")
     umzug_ordner+=("$o")

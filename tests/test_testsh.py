@@ -11,8 +11,8 @@ und mit welcher Umgebung «go test» lief. Dazu: mit ALPE_SKIP_GO übersprungen,
 Fehlschlag von go test zählt als Fehlschlag des Laufs.
 
 Dazu der Test des Umzugs in Teilen (Nachtlauf vom 07.12.2026, Teil 1): tools/test.sh startet tests/test_umzug_*.py im
-Hintergrund nebeneinander, jeden mit eigenem TMPDIR, HOME darunter und allen XDG-Ordnern im HOME, ohne Session-Bus und
-Display, und sammelt sie nach den übrigen Tests in fester Reihenfolge ein. Der Test schneidet die beiden Blöcke heraus
+Hintergrund nebeneinander, jeden mit eigenem TMPDIR, HOME darunter und den XDG-Ordnern ausserhalb dieses HOME (Nachtlauf
+vom 08.12.2026, 1.3; nur XDG_RUNTIME_DIR im HOME), ohne Session-Bus und Display, und sammelt sie nach den übrigen Tests in fester Reihenfolge ein. Der Test schneidet die beiden Blöcke heraus
 und führt sie mit zwei Attrappen-Teilen aus, die aufeinander warten (laufen sie nacheinander, bemerken sie es).
 """
 import json
@@ -168,6 +168,8 @@ while not os.path.exists(os.path.join(marken, anderer)) and time.time() - t0 < 3
 daten = dict(os.environ)
 daten["_gettempdir"] = tempfile.gettempdir()
 daten["_run_rechte"] = oct(os.stat(os.environ.get("XDG_RUNTIME_DIR", "/nirgends")).st_mode & 0o777)
+daten["_xdg_da"] = all(os.path.isdir(os.environ.get(k, "/nirgends"))
+                       for k in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"))
 daten["_nebeneinander"] = os.path.exists(os.path.join(marken, anderer))
 daten["_stdin_tty"] = sys.stdin.isatty()
 json.dump(daten, open(os.path.join(marken, name + ".json"), "w"))
@@ -207,17 +209,26 @@ sys.exit(int(os.environ.get("UMZUG_ATTRAPPE_RC_" + name, "0")))
         for n in "ab":
             d = daten[n]
             heim, tmpd = d.get("HOME", ""), d.get("TMPDIR", "")
+            # Nachtlauf vom 08.12.2026, 1.3 (Befund vom Mac): XDG_CONFIG/DATA/STATE/CACHE_HOME liegen ausserhalb des HOME
+            # des Teils, im Nachbarordner xdg/ seines Temp-Ordners (vorhanden); nur XDG_RUNTIME_DIR liegt im HOME
+            teil_ordner = os.path.dirname(tmpd)
             ok_umgebung = ok_umgebung and (
                 tmpd.startswith(mk2 + "/") and heim.startswith(tmpd + "/") and d.get("_gettempdir") == tmpd
-                and all(d.get(k) == heim + v for k, v in (("XDG_CONFIG_HOME", "/.config"), ("XDG_DATA_HOME", "/.local/share"),
-                                                         ("XDG_STATE_HOME", "/.local/state"), ("XDG_CACHE_HOME", "/.cache"),
-                                                         ("XDG_RUNTIME_DIR", "/run")))
-                and d.get("_run_rechte") == "0o700"
+                and all(d.get(k) == teil_ordner + v for k, v in (("XDG_CONFIG_HOME", "/xdg/config"),
+                                                                ("XDG_DATA_HOME", "/xdg/data"),
+                                                                ("XDG_STATE_HOME", "/xdg/state"),
+                                                                ("XDG_CACHE_HOME", "/xdg/cache")))
+                and not any(d.get(k, "").startswith(heim + "/") for k in ("XDG_CONFIG_HOME", "XDG_DATA_HOME",
+                                                                          "XDG_STATE_HOME", "XDG_CACHE_HOME"))
+                and d.get("_xdg_da") is True
+                and d.get("XDG_RUNTIME_DIR") == heim + "/run" and d.get("_run_rechte") == "0o700"
                 and not {"DBUS_SESSION_BUS_ADDRESS", "WAYLAND_DISPLAY", "DISPLAY"} & set(d) and not d.get("_stdin_tty"))
         check(ok_umgebung and daten["a"].get("TMPDIR") != daten["b"].get("TMPDIR"),
               "Umzug in Teilen: je Teil eigenes TMPDIR (verschieden, unter dem Temp-Ordner des Aufrufers), HOME darunter, "
-              "alle XDG-Ordner im HOME (run mit 700), ohne Session-Bus, Display und Terminal",
-              {n: {k: daten[n].get(k) for k in ("HOME", "TMPDIR", "_gettempdir", "XDG_RUNTIME_DIR", "_run_rechte")}
+              "XDG-Ordner ausserhalb dieses HOME im Nachbarordner xdg/ (vorhanden), XDG_RUNTIME_DIR im HOME (700), ohne "
+              "Session-Bus, Display und Terminal",
+              {n: {k: daten[n].get(k) for k in ("HOME", "TMPDIR", "_gettempdir", "XDG_CONFIG_HOME", "_xdg_da",
+                                                "XDG_RUNTIME_DIR", "_run_rechte")}
                for n in "ab"})
         z = aus.stdout
         i_mitte = z.find("MITTE")
