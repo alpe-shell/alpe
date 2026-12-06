@@ -236,8 +236,8 @@ die Liste stehen.
   Wird `alpe.conf` anders eingebunden, als `bootstrap.sh` von 1.0 es schrieb (genau `source = <Pfad>/hypr/alpe.conf`
   mit dem eigenen Pfad), bleiben Zeile und Datei und werden genannt; ebenso, wenn sie vom Nutzer erweitert oder ein
   Verweis ist – in beiden Welten. Liegt schon eine abweichende `<datei>.vor-undo`, hält es dort an und nennt, wann sie
-  angelegt wurde und welchen Stand sie hält; die Sicherung von `hyprland.conf` entsteht erst unmittelbar vor dem Umbenennen, ein abgebrochener
-  Lauf lässt sich fortsetzen. `--undo --check` zeigt nur (auch, woran der echte Lauf anhielte). `alpe entfernen` hält
+  angelegt oder zuletzt verändert wurde und welchen Stand sie hält; die Sicherung von `hyprland.conf` entsteht erst
+  unmittelbar vor dem Umbenennen, ein abgebrochener Lauf lässt sich fortsetzen. `--undo --check` zeigt nur (auch, woran der echte Lauf anhielte). `alpe entfernen` hält
   bei einem offenen Umzug zu Beginn an (Rückgabewert 4, nichts geändert); es ruft `--undo`; hält das an oder lässt es
   etwas stehen (4 bzw. 1), bleiben mit `--alles` auch `~/alpe` und `~/.local/lib/alpe`, und es endet mit 1. Ohne
   `bootstrap.sh` (aus dem Paket) nennt `alpe entfernen` einen verbliebenen Drop-in nur und endet ebenfalls mit 1 –

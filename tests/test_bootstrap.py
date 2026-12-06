@@ -556,6 +556,29 @@ try:
     check(welt10 == [], "Nr. 156 (6): Welt von 1.0 – erweiterte bzw. verlinkte alpe.conf und eine fremde Einbindung "
                         "bleiben samt Zeile (genannt, Rückgabewert 1), der Drop-in von 1.0 geht", welt10)
 
+    # K2 der Prüfung zu 439e86d: ein HOME mit Zeichen, die in ERE bzw. für den sed-Trenner etwas bedeuten ([ ] { } + ( ) %)
+    # – die eigene Zeile wird erkannt und entfernt, grep warnt nicht («stray \»), eine fremde Einbindung bleibt erkannt
+    sonder = []
+    for fremd_s in (False, True):
+        h = baeume.neues_heim(PRAEFIX + "heim-s[o]n{d}e+r(x)%-")
+        heime.append(h)
+        baeume.baue_hyprland(h)
+        baeume.datei(h, ALPE_C, "# Alpe: die Shell aus %s/alpe/shell starten. Zurueck: bash %s/alpe/bootstrap.sh --undo\n"
+                                "env = DMS_SHELL_DIR,%s/alpe/shell\n" % (h, h, h))
+        baeume.datei(h, MAIN, "source = %s/.config/hypr/alpe.conf\nexec-once = dms run\n" % h)
+        if fremd_s:
+            baeume.datei(h, ".config/hypr/teile.conf", "source = ~/.config/hypr/alpe.conf\n")
+        rc, aus = lauf(h, w_paket, "--undo")
+        conf_s = lies_b(rel(h, MAIN)) or b""
+        if fremd_s:
+            ok_s = rc == 1 and "anders eingebunden" in aus and b"/hypr/alpe.conf" in conf_s
+        else:
+            ok_s = rc == 0 and conf_s == b"exec-once = dms run\n" and not os.path.lexists(rel(h, ALPE_C))
+        if not (ok_s and "stray" not in aus and "warning" not in aus):
+            sonder.append((fremd_s, rc, conf_s[:120], aus[-400:]))
+    check(sonder == [], "K2: HOME mit [ ] { } + ( ) % im Pfad – die eigene source-Zeile geht (Rest bytegleich), keine "
+                        "Warnung von grep; eine fremde Einbindung bleibt erkannt", sonder)
+
     # --- tools/umzug.py: die neuen Auskünfte ------------------------------------------------------------------------
     leer = heim_neu()
     env = baeume.umgebung(leer, "Hyprland", pfad_vorne=[fallen],

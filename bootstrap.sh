@@ -113,9 +113,11 @@ reste_aufraeumen() {
 }
 vor_undo_herkunft() {   # vor_undo_herkunft PFAD – Satz zur Herkunft einer vorhandenen, abweichenden .vor-undo (NA1)
     # Befund 2 der Prüfung zu c4fc74f: die Änderungszeit der Sicherung ist die des Originals (touch -r); angelegt bzw.
-    # verknüpft wurde sie zur Statusänderungszeit (ctime). Woher sie stammt, ist nicht geprüft – nur «womöglich»
-    printf 'angelegt %s, Stand vom %s – womöglich von einem früheren «bootstrap.sh --undo»; seither wurde %s geändert' \
-        "$(stat -c %z -- "$1.vor-undo" 2>/dev/null | cut -c1-16 || echo '?')" \
+    # verknüpft wurde sie zur Statusänderungszeit (ctime) – die ändern auch chmod, chown oder ein weiterer Link, darum
+    # «angelegt oder zuletzt verändert» (T-b der Prüfung zu 439e86d, beide Zeiten im selben Format). Woher sie stammt, ist
+    # nicht geprüft – nur «womöglich»
+    printf 'angelegt oder zuletzt verändert %s, Stand vom %s – womöglich von einem früheren «bootstrap.sh --undo»; seither wurde %s geändert' \
+        "$(date -d "@$(stat -c %Z -- "$1.vor-undo" 2>/dev/null)" '+%d.%m.%Y %H:%M' 2>/dev/null || echo '?')" \
         "$(date -r "$1.vor-undo" '+%d.%m.%Y %H:%M' 2>/dev/null || echo '?')" "$(zeig "$1")"
 }
 sicherung_vorbereiten() {   # sicherung_vorbereiten PFAD – .vor-undo zuerst nur als eigene Temp-Datei (umask 077); eine
@@ -175,7 +177,8 @@ source_zeile_entfernen() {   # source_zeile_entfernen SICHERN(0|1) – über Tem
         return 1
     fi
     if [ "$CHECK" = 1 ]; then
-        # NA4: der Probelauf nennt auch, woran der echte Lauf anhielte (vorhandene, abweichende Sicherung)
+        # NA4: der Probelauf nennt auch, woran der echte Lauf anhielte (vorhandene, abweichende Sicherung) – nur eine
+        # zweite Absicherung: in der Welt von 1.1 hält hypr_teil an dieser Stelle schon vorher an (T6/T-a der Prüfung)
         if [ "$1" = 1 ] && { [ -L "$HYPR_MAIN.vor-undo" ] || { [ -e "$HYPR_MAIN.vor-undo" ] && ! cmp -s -- "$HYPR_MAIN" "$HYPR_MAIN.vor-undo"; }; }; then
             say "   hielte an: $(zeig "$HYPR_MAIN.vor-undo") gibt es schon (anderer Inhalt oder ein Verweis)"; return 1
         fi

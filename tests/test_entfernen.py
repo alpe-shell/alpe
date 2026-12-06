@@ -802,7 +802,11 @@ try:
     # geparkt, bis zum Entscheid Weg (a)) – kein Halt mit 4, die Meldung des Umzugs steht mit in der Ausgabe
     schreiben(os.path.join(heim, ".config/alpe/umzug-1.1/protokoll.json"), "{kaputt\n")
     aus_u, _a = entfernen("--ja", "--check", **env_k)
+    # K1 der Prüfung zu 439e86d: auch die Meldung des Umzugs selbst steht in der Ausgabe – und zwar im Hinweis zu Beginn,
+    # vor «Probelauf – nichts wird verändert.» (später nennt sie auch bootstrap.sh --undo --check)
+    kopf_u = aus_u.stdout.split("Probelauf – nichts wird verändert.", 1)[0]
     check(aus_u.returncode != 4 and "Stand des Umzugs nicht lesbar (Rückgabewert" in aus_u.stdout
+          and "alpe umzug --auskunft: Stand nicht lesbar" in kopf_u
           and "ob ein Umzug offen ist, lässt sich nicht sagen" in aus_u.stdout and "Probelauf – nichts" in aus_u.stdout,
           "Nr. 156 (6), unlesbarer Stand: «alpe entfernen --check» nennt ihn (Hinweis) und läuft weiter, kein Halt mit 4",
           "rc %s\n%s" % (aus_u.returncode, aus_u.stdout[-500:]))
