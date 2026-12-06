@@ -42,8 +42,15 @@ try:
     with open(os.path.join(repo, "tools", "test.sh"), "w", encoding="utf-8") as handle:
         handle.write(ERSATZ)
     umgebung = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    # TZ: eine Zone drei Stunden östlich von UTC als POSIX-Angabe (ohne tzdata gültig) – sonst wäre die Prüfung «Zeit im
+    # Namen ist UTC» unter TZ=UTC (GitHub Actions) blind (B3 der Prüfung zu Teil 3 vom 08.12.2026; Teil 1.3 vom 09.12.)
     umgebung.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null", GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="test@example.org",
-                    GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.org", ALPE_TEST_PROTOKOLLE=protokolle, TMPDIR=arbeit)
+                    GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.org", ALPE_TEST_PROTOKOLLE=protokolle, TMPDIR=arbeit,
+                    TZ="ALPE-3")
+    ortszeit = subprocess.run(["date", "+%H%M"], capture_output=True, text=True, env=umgebung).stdout.strip()
+    utc = subprocess.run(["date", "-u", "+%H%M"], capture_output=True, text=True, env=umgebung).stdout.strip()
+    check(bool(ortszeit) and bool(utc) and ortszeit != utc,
+          "Selbstprobe: die Ortszeit der Läufe (TZ=ALPE-3) weicht von UTC ab", "%s %s" % (ortszeit, utc))
 
     def git(*args):
         return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, env=umgebung, check=True).stdout.strip()
