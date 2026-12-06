@@ -121,7 +121,9 @@ hypr_zeilen() {
 # angehalten; --auskunft laeuft = 0), hält «alpe entfernen» vor jeder Änderung an (4) – auch im Probelauf, wie
 # «bootstrap.sh --undo». Plan 0.8 Nr. 157 (8): Ist sein Stand nicht lesbar, ebenso Halt mit 4 vor jeder Änderung (auch
 # im Probelauf; mit unlesbarem Protokoll geht auch «alpe umzug --zurueck» nicht) – die Meldung nennt den Ordner des Umzugs
-# samt Archiv, die Sicherungen von 1.0 (wie CF3 zu F1.13b) und den Ausweg.
+# samt Archiven (auch die Generationen darunter), die Sicherungen von 1.0 (wie CF3 zu F1.13b) und den Ausweg. Den Ordner
+# beiseitezulegen, nennt sie nicht: ein solcher Name stünde in keiner Schutzliste, und «alpe entfernen --alles» entfernte
+# ihn samt Archiv (Befund 1 der Prüfung zu Teil 2 vom 09.12.2026; Wahl des Auswegs beim Maintainer geparkt).
 if [ -f "$HERE/tools/umzug.py" ]; then
     u_rc=0; u_aus="$(python3 "$HERE/tools/umzug.py" --auskunft laeuft 2>&1)" || u_rc=$?
     u_ordner="$CONFIG/alpe/umzug-1.1"
@@ -136,14 +138,15 @@ if [ -f "$HERE/tools/umzug.py" ]; then
         printf '\n'
         [ -n "$u_aus" ] && printf '%s\n' "$u_aus" | sed 's/^/   /'
         say "Stand des Umzugs nicht lesbar (Rückgabewert $u_rc) – ob ein Umzug offen ist, lässt sich nicht sagen."
-        say "alpe entfernen hält an – nichts geändert. Die Sicherungen bleiben, wo sie sind: Protokoll und Archiv des"
-        say "Umzugs unter ${u_ordner/#"$HOME"/\~}/ (sicherung.tar.gz), die Sicherungen von Alpe 1.0 unter"
+        say "alpe entfernen hält an – nichts geändert. Die Sicherungen bleiben, wo sie sind: Protokolle und Archive des"
+        say "Umzugs unter ${u_ordner/#"$HOME"/\~}/ (protokoll.json und sicherung.tar.gz, weitere Generationen in den"
+        say "Unterordnern mit Zeitstempel), die Sicherungen von Alpe 1.0 unter"
         # alpe-namen-ausnahme: umzug-ende – Sicherungsordner von 1.0
         say "~/.config/hypr/.dms-backups/."
         # alpe-namen-ausnahme: umzug-ende
-        say "Ausweg: ${u_ordner/#"$HOME"/\~}/protokoll.json ansehen (alpe doctor nennt den Stand). Lässt es sich nicht"
-        say "retten, den Ordner beiseitelegen – mv ${u_ordner/#"$HOME"/\~} ${u_ordner/#"$HOME"/\~}.beiseite – und dann"
-        say "nochmals «alpe entfernen»; das Archiv darin bleibt erhalten."
+        say "Ausweg: «alpe umzug --offen» und «alpe doctor» nennen, was nicht lesbar ist; das Protokoll von Hand prüfen und"
+        say "richten (nichts darunter löschen oder verschieben). Erst wenn «alpe umzug --offen» wieder 0 oder 1 liefert,"
+        say "nochmals «alpe entfernen»."
         exit 4
     fi
 fi
@@ -438,7 +441,9 @@ if [ "$ALL" = 1 ]; then
     hl_10="$(python3 "$HERE/tools/umzug.py" --auskunft hyprland-sicherung 2>/dev/null)"
     case "$?" in
         0) say "älteste hyprland.lua vor Alpe (Sicherung, laut Umzug): $hl_10 – zurückspielen von Hand: cp $hl_10 ~/.config/hypr/hyprland.lua" ;;
-        3)  # CF3 zu F1.13b: Protokoll unlesbar – den Ordner nennen, nicht raten
+        3)  # CF3 zu F1.13b: Protokoll unlesbar – den Ordner nennen, nicht raten. Seit Nr. 157 (8) hält ein ganz unlesbarer
+            # Stand schon zu Beginn an; dieser Zweig greift nur noch, wenn «--auskunft laeuft» lesbar war, die Suche nach
+            # der ältesten hyprland.lua (über alle Generationen) aber an einem unlesbaren älteren Protokoll scheitert
             # alpe-namen-ausnahme: umzug-ende – Sicherungsordner von 1.0
             say "Protokoll des Umzugs nicht lesbar – die älteste hyprland.lua vor Alpe von Hand unter ~/.config/hypr/.dms-backups/ suchen" ;;
             # alpe-namen-ausnahme: umzug-ende

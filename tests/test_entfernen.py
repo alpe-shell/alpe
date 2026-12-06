@@ -813,10 +813,14 @@ try:
                 and "alpe umzug --auskunft: Stand nicht lesbar" in aus_u.stdout
                 and "alpe entfernen hält an – nichts geändert" in aus_u.stdout
                 # alpe-namen-ausnahme: umzug-ende – Sicherungsordner von 1.0 in der Haltmeldung
-                and "~/.config/alpe/umzug-1.1/ (sicherung.tar.gz)" in flach_u and "~/.config/hypr/.dms-backups/" in flach_u
+                and "~/.config/alpe/umzug-1.1/ (protokoll.json und sicherung.tar.gz, weitere Generationen in den "
+                    "Unterordnern mit Zeitstempel)" in flach_u and "~/.config/hypr/.dms-backups/" in flach_u
                 # alpe-namen-ausnahme: umzug-ende
-                and "Ausweg: ~/.config/alpe/umzug-1.1/protokoll.json ansehen" in flach_u
-                and "mv ~/.config/alpe/umzug-1.1 ~/.config/alpe/umzug-1.1.beiseite" in flach_u
+                and "Ausweg: «alpe umzug --offen» und «alpe doctor» nennen, was nicht lesbar ist" in flach_u
+                and "nichts darunter löschen oder verschieben" in flach_u
+                # Befund 1 der Prüfung zu Teil 2: kein Ausweg, der den Ordner des Umzugs verschiebt (ausserhalb jeder
+                # Schutzliste nähme «--alles» ihn samt Archiv weg) – Wahl des Auswegs beim Maintainer geparkt
+                and " mv " not in flach_u and "beiseite" not in flach_u
                 and "Probelauf – nichts" not in aus_u.stdout and heim_stand() == st_u
                 and not [a for a in aufrufe_u if a.startswith(("systemctl", "kwriteconfig6", "bootstrap"))]):
             unlesbar.append((args_u, aus_u.returncode, aus_u.stdout[-700:], aufrufe_u))
