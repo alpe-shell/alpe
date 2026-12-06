@@ -946,7 +946,7 @@ try:
           and "keine einzelne Anweisung – bitte von Hand auskommentieren" in aus,
           "Nachtrag F2.4 (6, 8): in Lua nur hl.exec_cmd(\"…\") allein in der Zeile (auch «alpe-dienst run») auskommentiert; "
           "Aufrufe mitten in einer Zeile oder über mehrere Zeilen nur genannt, Rückgabewert 1", nach_lua + aus[-500:])
-    # (9) KDE «n» und scheiternder Befehl – Rückgabewert 0, der Schluss nennt die offenen Befehle
+    # (9) KDE «n» (Rückgabewert 0) und scheiternder Befehl (1, Frage B Weg b) – der Schluss nennt die offenen Befehle
     h = baeume.neues_heim(PRAEFIX + "heim-")
     heime.append(h)
     rc_n, aus_n = lauf(h, "KDE", w4, tty="n\nn\nn")
@@ -1080,6 +1080,87 @@ try:
           and "dann läuft Alpe vollständig" not in aus,
           "C3 (7): unbekannte Sitzung – nur gezeigt (kein einrichten, kein Design, kein --variante), der Schluss nennt "
           "die offenen Befehle", "%s\n%s" % (aufrufe(a0), aus[-700:]))
+
+    # ---- Auflagen der Prüfung zu 282d4db (K1–K5) ---------------------------------------------------------------------
+    # K1: ~/.config/hypr als Verweis auf ~/dotfiles/hypr (stow) – im Ziel auskommentiert, Sicherung dort mit Rechten und
+    # Zeit des Originals, keine Reste, Hinweis auf das Verweisziel, Rückweg bytegleich; ein Ordner-Verweis darunter zurück
+    # nach hypr stellt nichts doppelt um
+    def stow_heim():
+        h_ = baeume.neues_heim(PRAEFIX + "heim-")
+        heime.append(h_)
+        baeume.datei(h_, "dotfiles/hypr/hyprland.conf", konf_h)
+        os.chmod(os.path.join(h_, "dotfiles/hypr/hyprland.conf"), 0o640)
+        os.symlink(os.path.join(h_, "dotfiles/hypr"), os.path.join(h_, ".config/hypr"))
+        os.symlink(os.path.join(h_, "dotfiles/hypr"), os.path.join(h_, "dotfiles/hypr/zurueck"))
+        return h_
+    h = stow_heim()
+    ziel = os.path.join(h, "dotfiles/hypr/hyprland.conf")
+    st_o = os.stat(ziel)
+    rc, aus = lauf(h, "Hyprland", w4, tty="j")
+    st_s = os.stat(ziel + ".vor-alpe-get") if os.path.exists(ziel + ".vor-alpe-get") else None
+    zwischen = lies_bytes(ziel)
+    rc_z, aus_z = lauf(h, "Hyprland", w4, "--zurueck-start")
+    check(rc == 0 and zwischen == konf_aus.encode() and os.path.islink(os.path.join(h, ".config/hypr"))
+          and st_s is not None and (st_s.st_mode & 0o7777) == 0o640 and st_s.st_mtime_ns == st_o.st_mtime_ns
+          and lies_bytes(ziel + ".vor-alpe-get") == konf_h.encode()
+          and not [n for n in os.listdir(os.path.join(h, "dotfiles/hypr")) if n.endswith(".alpe-get.neu")]
+          and "die Datei liegt im Verweisziel ~/dotfiles/hypr/hyprland.conf" in aus and aus.count("auskommentiert (Sicherung") == 1
+          and rc_z == 0 and lies_bytes(ziel) == konf_h.encode(),
+          "K1: ~/.config/hypr als Verweis – im Ziel auskommentiert (Hinweis), Sicherung dort mit Rechten und Zeit, keine "
+          "Reste, der Ordner-Verweis zurück nach hypr stellt nichts doppelt um, Rückweg bytegleich", aus[-700:] + aus_z[-300:])
+    h = stow_heim()
+    ziel = os.path.join(h, "dotfiles/hypr/hyprland.conf")
+    rc1, _a = lauf(h, "Hyprland", w4, tty="j", extra={"ALPE_GET_ABBRUCH": "3"})
+    rc2, aus2 = lauf(h, "Hyprland", w4, tty="j")
+    check(rc1 == 99 and rc2 == 0 and lies_bytes(ziel) == konf_aus.encode()
+          and lies_bytes(ziel + ".vor-alpe-get") == konf_h.encode()
+          and not [n for n in os.listdir(os.path.join(h, "dotfiles/hypr")) if n.endswith(".alpe-get.neu")],
+          "K1: hypr als Verweis – Abbruch vor dem Umbenennen, dann fortgesetzt: vollständig, keine Reste", aus2[-500:])
+    # K1: hypr ohne .conf/.lua, nur mit .dms-backups – Rückgabewert 0, keine Meldung zu Startzeilen
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    baeume.datei(h, ".config/hypr/.dms-backups/2026-01-01/hyprland.lua", 'hl.exec_cmd("dms run")\n')
+    rc, aus = lauf(h, "Hyprland", w4, tty="j")
+    check(rc == 0 and "Diese Zeilen starten die Shell" not in aus and "bitte von Hand umstellen" not in aus
+          and "zurück: curl" not in aus
+          and lies_bytes(os.path.join(h, ".config/hypr/.dms-backups/2026-01-01/hyprland.lua")) == b'hl.exec_cmd("dms run")\n',
+          "K1: hypr ohne .conf/.lua (nur .dms-backups) – Rückgabewert 0, keine Meldung zu Startzeilen, Sicherung unberührt",
+          aus[-500:])
+    # K2: «zurück: …» nur, wenn etwas geschrieben wurde
+    h = hypr_heim()
+    rc_n, aus_n = lauf(h, "Hyprland", w4, tty="j")
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    baeume.datei(h, ".config/hypr/start.conf", "exec-once = alpe start\n", 0o444)
+    rc_r, aus_r = lauf(h, "Hyprland", w4, tty="j")
+    check("zurück: curl -fsSL" in aus_n and rc_r == 1 and "zurück: curl" not in aus_r,
+          "K2: «zurück: …» steht nach dem Auskommentieren, nicht, wenn nichts geschrieben wurde", aus_r[-500:])
+    # K3: ein Datei-Verweis im Ziel eines Ordner-Verweises wird genannt (nicht geschrieben)
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    baeume.datei(h, "dotfiles/echt.conf", "exec-once = dms run\n")
+    baeume.verweis(h, "dotfiles/teile/start.conf", os.path.join(h, "dotfiles/echt.conf"))
+    baeume.datei(h, ".config/hypr/hyprland.conf", "monitor = , preferred, auto, 1\n")
+    baeume.verweis(h, ".config/hypr/teile", os.path.join(h, "dotfiles/teile"))
+    rc, aus = lauf(h, "Hyprland", w4, tty="j")
+    check(rc == 1 and "teile/start.conf ist ein Verweis" in aus
+          and lies_bytes(os.path.join(h, "dotfiles/echt.conf")) == b"exec-once = dms run\n"
+          and os.path.islink(os.path.join(h, "dotfiles/teile/start.conf")),
+          "K3: ein Datei-Verweis im Ziel eines Ordner-Verweises wird gefunden und nur genannt, Rückgabewert 1", aus[-500:])
+    # K4: eine Datei «*.alpe-get.neu» in einem Sicherungsordner bleibt beim Aufräumen bytegleich
+    h = hypr_heim()
+    baeume.datei(h, ".config/hypr/.dms-backups/x.alpe-get.neu", "fremd (Testbaum)\n")
+    baeume.datei(h, ".config/hypr/rest.alpe-get.neu", "Rest eines Abbruchs (Testbaum)\n")
+    st_k4 = baeume.stand(h, [".config/hypr/.dms-backups"])
+    rc, aus = lauf(h, "Hyprland", w4, tty="j")
+    check(rc == 0 and baeume.unterschiede(st_k4, baeume.stand(h, [".config/hypr/.dms-backups"])) == []
+          and not os.path.exists(os.path.join(h, ".config/hypr/rest.alpe-get.neu")),
+          "K4: das Aufräumen nimmt eigene Reste weg, lässt «*.alpe-get.neu» in .dms-backups bytegleich", aus[-400:])
+    # K5: gestörte Datei (zwei Shells) und «n» beim Design – der Schluss nennt auch die offenen Befehle
+    h = hypr_heim()
+    rc, aus = lauf(h, "Hyprland", w4, tty="j\nn", extra={"ALPE_GET_STOEREN": "# fremd"})
+    check(rc == 1 and "laufen bis dahin zwei" in aus and "Noch nicht getan" in aus and "design apply" in aus.split("Fertig")[-1],
+          "K5: im Zweig «zwei Shells» nennt der Schluss auch die offenen Befehle («n» beim Design)", aus[-700:])
 
     check(not os.path.exists(fallen_protokoll), "test_get.py: keine Falle",
           open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")

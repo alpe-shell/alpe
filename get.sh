@@ -262,15 +262,17 @@ startzeilen_dateien() {   # startzeilen_dateien aus|ein
     [ -d "$CONFIG/hypr" ] || return 0
     local muster="$START_RE" f d
     [ "$1" = ein ] && muster="^[[:space:]]*(#|--) ${MARKE}"
-    # C1 der Prüfung zu 435f883: find -H folgt nur ~/.config/hypr selbst (ist es ein Verweis), sonst keinem Verweis –
-    # Datei-Verweise kommen als Pfad mit (sie werden nur genannt); Ordner-Verweise darunter eine Ebene tief über grep -r
-    # (folgt nur dem genannten Verweis), was darin liegt, wird ebenso nur genannt (realpath ausserhalb, unten)
+    # C1 der Prüfung zu 435f883: find -H folgt nur ~/.config/hypr selbst (ist es ein Verweis, etwa von stow), sonst keinem
+    # Verweis – Datei-Verweise kommen als Pfad mit. Ein Ordner-Verweis darunter wird einmal betreten (find -H auf ihn: eine
+    # Verweis-Ebene, darin jede Tiefe, auch Datei-Verweise – K3 zu 282d4db), weiteren Ordner-Verweisen folgt es nicht.
+    # Geschrieben wird später nur eine Datei, die kein Verweis ist und deren realpath unter realpath ~/.config/hypr liegt
+    # (unter_hypr); alles andere wird nur genannt.
     {
         find -H "$CONFIG/hypr" \( -name .dms-backups -o -name .alpe-backups \) -prune \
             -o \( -type f -o -type l \) \( -name '*.conf' -o -name '*.lua' \) -print 2>/dev/null
         find -H "$CONFIG/hypr" -mindepth 1 \( -name .dms-backups -o -name .alpe-backups \) -prune \
             -o -type l -xtype d -print 2>/dev/null | while IFS= read -r d; do
-                grep -rlE --include='*.conf' --include='*.lua' -- "$muster" "$d" 2>/dev/null || true
+                find -H "$d" \( -type f -o -type l \) \( -name '*.conf' -o -name '*.lua' \) -print 2>/dev/null || true
             done
     } | grep -vE '\.vor-|/\.dms-backups/|/\.alpe-backups/' | sort -u \
       | while IFS= read -r f; do
@@ -312,12 +314,16 @@ unsichere_zeilen() {   # Startzeilen, die keine vollständige Anweisung in einer
     [ "$2" = "--" ] && sicher="$SICHER_LUA"
     grep -nE -- "$START_RE" "$1" | grep -vE '^[0-9]+:[[:space:]]*(#|--)' | grep -vE "^[0-9]+:${sicher#^}" || true
 }
+temp_aufraeumen() {   # eigene Temp-Dateien eines abgebrochenen Laufs: nur dieser Name, nur unter ~/.config/hypr (-H wie
+                      # bei der Suche), nie in den Sicherungsordnern (K4 zu 282d4db: -delete schaltet -depth ein, dann
+                      # wirkt -prune nicht – darum -print und rm je Pfad)
+    if [ "$CHECK" = 1 ] || [ ! -d "$CONFIG/hypr" ]; then return 0; fi
+    find -H "$CONFIG/hypr" \( -name .dms-backups -o -name .alpe-backups \) -prune \
+        -o -name '*.alpe-get.neu' -type f -print 2>/dev/null | while IFS= read -r t; do rm -f -- "$t"; done || true
+}
 startzeilen_umstellen() {   # startzeilen_umstellen aus|ein   (Rückgabewert 1: etwas nicht umgestellt – von Hand)
-    local richtung="$1" f kom summe tmpf rc=0 unsicher geschrieben=0
-    # eigene Temp-Dateien eines abgebrochenen Laufs (nur dieser Name, nur unter ~/.config/hypr; -H wie bei der Suche)
-    if [ "$CHECK" = 0 ] && [ -d "$CONFIG/hypr" ]; then
-        find -H "$CONFIG/hypr" -name '*.alpe-get.neu' -type f -delete 2>/dev/null || true
-    fi
+    local richtung="$1" f kom summe tmpf rc=0 unsicher geschrieben=0 real
+    temp_aufraeumen
     while IFS= read -r f; do
         [ -n "$f" ] || continue
         kom="#"; case "$f" in *.lua) kom="--" ;; esac
@@ -362,6 +368,9 @@ startzeilen_umstellen() {   # startzeilen_umstellen aus|ein   (Rückgabewert 1: 
         geschrieben=1
         if [ "$richtung" = aus ]; then
             say "${f/#"$HOME"/\~}: Startzeile(n) der Shell auskommentiert (Sicherung: .vor-alpe-get)"
+            # Frage zu C1 (Weg a): ist ~/.config/hypr ein Verweis (Dotfiles), liegen Marke und Sicherung im Verweisziel
+            real="$(realpath -e -- "$f" 2>/dev/null || true)"
+            if [ -n "$real" ] && [ "$real" != "$f" ]; then say "   (die Datei liegt im Verweisziel ${real/#"$HOME"/\~})"; fi
         else
             say "${f/#"$HOME"/\~}: Startzeile(n) wieder eingesetzt"
         fi
@@ -377,9 +386,7 @@ RUECKWEG_START="curl -fsSL https://raw.githubusercontent.com/alpe-shell/alpe/mai
 if [ "$ZURUECK_START" = 1 ]; then
     bold "Startzeilen unter ${CONFIG/#"$HOME"/\~}/hypr wieder einsetzen"
     if [ -z "$(startzeilen_dateien ein)" ]; then
-        if [ "$CHECK" = 0 ] && [ -d "$CONFIG/hypr" ]; then
-            find -H "$CONFIG/hypr" -name '*.alpe-get.neu' -type f -delete 2>/dev/null || true
-        fi
+        temp_aufraeumen
         say "keine Zeilen mit der Marke «alpe-get:» – nichts zu tun"
         exit 0
     fi
@@ -695,8 +702,9 @@ case "$session" in
                                                     offene_befehle+=("$alpe_bin einrichten"); schritt4_fehler=1; }; fi
         say "Hyprland startet Alpe über alpe.service (hyprland-session.target; zurück: alpe-dienst systemd disable)."
         if [ -n "$(startzeilen_dateien aus)" ]; then
-            say "Diese Zeilen starten die Shell schon selbst (sonst liefen zwei Shells); auskommentiert werden einzelne"
-            say "Anweisungen in einer Zeile, die übrigen nennt get.sh nur:"
+            say "Diese Zeilen starten die Shell schon selbst; neben alpe.service liefen sonst zwei Shells. Auskommentiert"
+            say "werden einzelne Anweisungen in einer Zeile; andere Zeilen sowie Dateien, die Verweise, Hardlinks oder"
+            say "schreibgeschützt sind, nennt get.sh nur:"
             startzeilen_dateien aus | while IFS= read -r f; do
                 grep -nE -- "$START_RE" "$f" | grep -vE '^[0-9]+:[[:space:]]*(#|--)' | sed "s|^|      ${f/#"$HOME"/\~}:|" || true
             done
@@ -732,6 +740,14 @@ if [ "$CHECK" = 1 ]; then
 elif [ "$startzeilen_fehler" = 1 ]; then
     say "alpe.service ist eingeschaltet, aber nicht alle Startzeilen unter ~/.config/hypr sind auskommentiert (Ausgabe"
     say "oben) – starten sie die Shell, laufen bis dahin zwei. Die genannten Zeilen von Hand prüfen und auskommentieren."
+    # K5 zu 282d4db: auch hier die offenen Befehle nennen
+    if [ "${#offene_befehle[@]}" -gt 0 ]; then
+        say "Noch nicht getan (später von Hand):"
+        for b in "${offene_befehle[@]}"; do
+            if [ -n "$W" ]; then b="${b//"$W"/}"; fi
+            say "   $b"
+        done
+    fi
     exit 1
 elif [ "$optional_offen" = 1 ] || [ "$schritt4_offen" = 1 ]; then
     say "Ohne Terminal nicht alles getan – die Befehle stehen oben; an einem Terminal wiederholen."
