@@ -133,7 +133,8 @@ try:
             return p.returncode, p.stdout + p.stderr
         master, slave = os.openpty()
         env["ALPE_TTY"] = os.ttyname(slave)
-        os.write(master, tty.encode() + b"\n")
+        # die vorgegebenen Antworten, dann «n» für jede weitere Frage (seit F2.4 fragt Schritt 4 am Terminal)
+        os.write(master, tty.encode() + b"\n" + b"n\n" * 12)
         try:
             p = subprocess.run(["bash", GET] + list(args), capture_output=True, text=True, timeout=60, env=env,
                                stdin=subprocess.DEVNULL, cwd=heim)
@@ -313,7 +314,7 @@ try:
     rc, aus = lauf(heim, "KDE", w_paru, tty="j\nn\nn\nn")
     ist = aufrufe(a0)
     check(rc == 0 and ist == ["paru -S --needed alpe-shell", "alpe umzug --offen WURZEL=%s" % w_paru]
-          and "Weiter mit: alpe einrichten" in aus
+          and "Einmal ab- und wieder anmelden" in aus
           and not os.path.exists(fallen_protokoll),
           "F2.1: am Terminal «j» – genau «paru -S --needed alpe-shell» über die Attrappe, dann der Hinweis auf «alpe "
           "einrichten»", "rc %s\n%s\n%s" % (rc, ist, aus[-1000:]))
@@ -377,8 +378,9 @@ try:
     rc, aus = lauf(heim, "Hyprland", w_fedora, tty="j\nn\nn", extra={"ATTRAPPE_RPM_RC": "1"})
     ist = [a for a in aufrufe(a0) if not a.startswith("rpm -q ")]
     check(rc == 0 and ist == ["sudo %s copr enable alpe-shell/alpe" % dnf, "sudo %s install alpe-shell" % dnf,
-                              "alpe umzug --offen WURZEL=%s" % w_fedora]
-          and "Weiter mit: alpe einrichten" in aus and not os.path.exists(fallen_protokoll),
+                              "alpe umzug --offen WURZEL=%s" % w_fedora,
+                              "alpe einrichten WURZEL="]          # F2.4: unter Hyprland ohne Rückfrage
+          and "Einmal ab- und wieder anmelden" in aus and not os.path.exists(fallen_protokoll),
           "K1 zu F2.1 (Fedora): am Terminal «j» – genau copr enable, dann install über sudo und dnf (Attrappen)",
           "rc %s\n%s\n%s" % (rc, ist, aus[-800:]))
     a0 = stand_attrappen()
@@ -461,7 +463,9 @@ try:
     os.chmod(os.path.join(w_alpe, "usr/bin/alpe"), 0o755)
     for rc_soll_offen, rc_soll, text in ((0, 1, "Alpe 1.0 ist eingerichtet und noch nicht auf 1.1 umgezogen – weiter mit: "
                                                 "alpe umzug"),
-                                         (1, 0, "Weiter mit: alpe einrichten"),
+                                         # 1: weiter – seit F2.4 zeigt Schritt 4 ohne Terminal nur (Rückgabewert 1)
+                                         (1, 1, "kein Terminal – nicht ausgeführt: %s einrichten" % os.path.join(
+                                             w_alpe, "usr/bin/alpe")),
                                          (3, 1, "Stand des Umzugs nicht lesbar («alpe umzug --offen» endete mit 3)")):
         h = baeume.neues_heim(PRAEFIX + "heim-")
         heime.append(h)
@@ -616,7 +620,7 @@ try:
     for zusatz_arg in ((), ("--ja",)):
         a0 = stand_attrappen()
         rc, aus = lauf(h, "KDE", w_opt, *zusatz_arg, extra={"ALPE_SUDO": sudo_inst, "ALPE_PARU": paru_inst})
-        check(rc == 1 and "Ohne Terminal nichts installiert" in aus and aufrufe(a0) == ["alpe umzug --offen WURZEL=%s" % w_opt]
+        check(rc == 1 and "Ohne Terminal nicht alles getan" in aus and aufrufe(a0) == ["alpe umzug --offen WURZEL=%s" % w_opt]
               and baeume.unterschiede(st0, baeume.stand(h)) == []
               # KB1: die Befehle stehen in der Ausgabe
               and "kein Terminal – nicht ausgeführt: %s %s -S --needed python-h5py ffmpeg" % (sudo_inst, attrappen["ALPE_PACMAN"]) in aus
@@ -637,10 +641,10 @@ try:
     st_c = baeume.stand(h)
     rc_c, _aus = lauf(h, "KDE", w_nach, "--check")
     unveraendert_c = baeume.unterschiede(st_c, baeume.stand(h)) == []
-    rc1, aus1 = lauf(h, "KDE", w_nach)
+    rc1, aus1 = lauf(h, "KDE", w_nach, tty="n")            # seit F2.4: Schritt 4 fragt am Terminal («n»)
     nach1 = lies_text(os.path.join(h, merk))
     baeume.datei(h, merk + ".offen", "ffmpeg\n")
-    rc2, aus2 = lauf(h, "KDE", w_nach)
+    rc2, aus2 = lauf(h, "KDE", w_nach, tty="n")
     check(rc_c == 0 and unveraendert_c and rc1 == 0 and rc2 == 0 and nach1 == "ffmpeg\n"
           and lies_text(os.path.join(h, merk)) == "ffmpeg\n" and not os.path.exists(os.path.join(h, merk + ".offen")),
           "F2.3: ein abgebrochener Lauf wird nachgetragen – nur installierte Pakete, nie doppelt; der Probelauf schreibt "
@@ -770,6 +774,100 @@ try:
                             "sudo %s install -y kitty fastfetch" % attrappen["ALPE_DNF"]],
           "KB5 zu F2.3 (Fedora): «j» – dnf install -y der empfohlenen Pakete, danach genau diese in der Merkliste",
           "%s\n%s\n%s" % (befehle_f, lies_text(os.path.join(h, merk)), aus[-500:]))
+
+    # ==== F2.4: Einrichten, Umschalten, Design; Startzeilen unter Hyprland mit Marke, Sicherung und Rückweg =========
+    w4 = os.path.join(tmp, "wurzel-arch-einrichten")
+    shutil.copytree(w_voll, w4, symlinks=True)
+    baeume.datei(w4, "usr/bin/alpe-dienst", '#!/bin/sh\necho "alpe-dienst $*" >>"%s"\nexit 0\n' % attrappen_protokoll, 0o755)
+    alpe4 = os.path.join(w4, "usr/bin/alpe")
+    # KDE, «j» bei allen drei Fragen: einrichten, kde ein --jetzt, design apply – in dieser Folge über /usr/bin/alpe
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    a0 = stand_attrappen()
+    rc, aus = lauf(h, "KDE", w4, tty="j\nj\nj")
+    check(rc == 0 and aufrufe(a0) == ["alpe umzug --offen WURZEL=%s" % w4, "alpe einrichten WURZEL=",
+                                      "alpe kde ein --jetzt WURZEL=", "alpe design apply --ja --variante kde WURZEL="]
+          and "Einmal ab- und wieder anmelden" in aus and not os.path.exists(fallen_protokoll),
+          "F2.4 (KDE): «j» – alpe einrichten, alpe kde ein --jetzt, alpe design apply über den festen Pfad, dann der Schluss",
+          "rc %s\n%s\n%s" % (rc, aufrufe(a0), aus[-600:]))
+    # ohne Terminal: nur gezeigt, Rückgabewert 1; --ohne-design: kein Design
+    a0 = stand_attrappen()
+    rc, aus = lauf(h, "KDE", w4)
+    check(rc == 1 and aufrufe(a0) == ["alpe umzug --offen WURZEL=%s" % w4]
+          and all("kein Terminal – nicht ausgeführt: %s %s" % (alpe4, b) in aus
+                  for b in ("einrichten", "kde ein --jetzt", "design apply --ja --variante kde")),
+          "F2.4 (KDE): ohne Terminal werden Einrichten, Umschalten und Design nur gezeigt, Rückgabewert 1", aus[-800:])
+    a0 = stand_attrappen()
+    rc, aus = lauf(h, "KDE", w4, "--ohne-design", tty="j\nj")
+    check(rc == 0 and "alpe design apply --ja --variante kde WURZEL=" not in aufrufe(a0) and "übersprungen (--ohne-design)" in aus,
+          "F2.4: --ohne-design – kein Design", "%s\n%s" % (aufrufe(a0), aus[-400:]))
+
+    # Hyprland: Startzeilen in hyprland.conf und Lua, eine Kommentarzeile und eine Sicherung bleiben
+    konf_h = "monitor = , preferred, auto, 1\nexec-once = dms run\n# exec-once = dms run (Kommentar)\nbind = SUPER, Q, exec, kitty\n"
+    lua_h = '-- Autostart (Testbaum)\nhl.exec_cmd("dms run")\nhl.exec_cmd("alpe start")\n'
+
+    def hypr_heim():
+        h_ = baeume.neues_heim(PRAEFIX + "heim-")
+        heime.append(h_)
+        baeume.datei(h_, ".config/hypr/hyprland.conf", konf_h)
+        baeume.datei(h_, ".config/hypr/autostart.lua", lua_h)
+        baeume.datei(h_, ".config/hypr/hyprland.conf.vor-alpe", "exec-once = dms run\n")
+        return h_
+    konf_aus = konf_h.replace("\nexec-once = dms run\n", "\n# alpe-get: exec-once = dms run\n")
+    lua_aus = '-- Autostart (Testbaum)\n-- alpe-get: hl.exec_cmd("dms run")\n-- alpe-get: hl.exec_cmd("alpe start")\n'
+
+    def hypr_lies(h_):
+        return tuple(lies_text(os.path.join(h_, ".config/hypr", n)) for n in (
+            "hyprland.conf", "autostart.lua", "hyprland.conf.vor-alpe", "hyprland.conf.vor-alpe-get", "autostart.lua.vor-alpe-get"))
+
+    def reste(h_):
+        return [n for n in os.listdir(os.path.join(h_, ".config/hypr")) if n.endswith(".alpe-get.neu")]
+    h = hypr_heim()
+    st0 = baeume.stand(h)
+    rc_c, aus_c = lauf(h, "Hyprland", w4, "--check")
+    unveraendert = baeume.unterschiede(st0, baeume.stand(h)) == []
+    a0 = stand_attrappen()
+    rc, aus = lauf(h, "Hyprland", w4, tty="j")
+    nach = hypr_lies(h)
+    check(rc_c == 0 and unveraendert and "würde in ~/.config/hypr/hyprland.conf auskommentieren:" in aus_c
+          and rc == 0 and aufrufe(a0) == ["alpe umzug --offen WURZEL=%s" % w4, "alpe einrichten WURZEL=",
+                                          "alpe-dienst systemd enable"]
+          and nach == (konf_aus, lua_aus, "exec-once = dms run\n", konf_h, lua_h) and reste(h) == [],
+          "F2.4 (Hyprland): Probelauf zeigt die Startzeilen und ändert nichts; «j» – alpe-dienst systemd enable, die "
+          "Startzeilen (conf und Lua, auch «alpe start») mit Marke auskommentiert, Kommentar und Sicherung .vor-alpe "
+          "unberührt, Sicherungen .vor-alpe-get gleich dem Stand vorher", "rc %s\n%s\n%s\n%s" % (
+              rc, aufrufe(a0), nach, aus[-800:]))
+    rc_z, aus_z = lauf(h, "Hyprland", w4, "--zurueck-start")
+    nach_z = hypr_lies(h)
+    rc_2, aus_2 = lauf(h, "Hyprland", w4, tty="j")
+    check(rc_z == 0 and nach_z[:2] == (konf_h, lua_h) and nach_z[3:] == (konf_h, lua_h)
+          and rc_2 == 0 and hypr_lies(h) == (konf_aus, lua_aus, "exec-once = dms run\n", konf_h, lua_h),
+          "F2.4: --zurueck-start setzt genau die Zeilen mit der Marke wieder ein; ein zweiter Lauf kommentiert erneut aus, "
+          "die vorhandene Sicherung bleibt", "%s\n%s\n%s" % (nach_z, aus_z[-400:], aus_2[-400:]))
+    # Datei zwischen Lesen und Schreiben geändert: nichts geschrieben (Rückgabewert 0, Warnung), die fremde Zeile bleibt
+    h = hypr_heim()
+    rc, aus = lauf(h, "Hyprland", w4, tty="j", extra={"ALPE_GET_STOEREN": "# fremd"})
+    check("wurde seit dem Lesen geändert – nichts geschrieben" in aus and lies_text(os.path.join(h, ".config/hypr/hyprland.conf"))
+          == konf_h + "# fremd\n" and reste(h) == [],
+          "F2.4: ändert sich die Datei zwischen Lesen und Umbenennen, schreibt get.sh nichts (die fremde Änderung bleibt)",
+          aus[-500:])
+    # erzwungene Abbrüche an jeder Stelle der Startzeilen: fortgesetzt bzw. zurückgenommen – keine Reste, kein doppeltes
+    # Auskommentieren
+    fehler4 = []
+    for stelle in (1, 2, 3, 4):
+        for weiter in ("fortsetzen", "zurueck"):
+            h = hypr_heim()
+            rc1, aus1 = lauf(h, "Hyprland", w4, tty="j", extra={"ALPE_GET_ABBRUCH": str(stelle)})
+            if weiter == "fortsetzen":
+                rc2, aus2 = lauf(h, "Hyprland", w4, tty="j")
+                ok = rc2 == 0 and hypr_lies(h)[:2] == (konf_aus, lua_aus)
+            else:
+                rc2, aus2 = lauf(h, "Hyprland", w4, "--zurueck-start")
+                ok = rc2 == 0 and hypr_lies(h)[:2] == (konf_h, lua_h)
+            if not (rc1 == 99 and ok and reste(h) == [] and hypr_lies(h)[2] == "exec-once = dms run\n"):
+                fehler4.append((stelle, weiter, rc1, rc2, hypr_lies(h)[:2], reste(h), aus2[-400:]))
+    check(fehler4 == [], "F2.4: Abbruch an jeder Stelle (Sicherung, Temp-Datei; beide Dateien) – fortgesetzt bzw. "
+                         "zurückgenommen, keine Reste, nichts doppelt", fehler4)
 
     check(not os.path.exists(fallen_protokoll), "test_get.py: keine Falle",
           open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")

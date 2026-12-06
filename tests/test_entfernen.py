@@ -392,6 +392,16 @@ try:
           and "vor-alpe" not in aus.stdout and ".alpe-backups" not in aus.stdout,
           "E4.15c: Zeilen aus 1.0 in hyprland.conf, eingebundener Datei (mit Option) und Lua genannt, Sicherungen nicht",
           aus.stdout[-700:])
+    # F2.4: Zeilen, die get.sh mit der Marke «alpe-get:» auskommentiert hat, nennt es samt Rückweg (Sicherungen nicht)
+    schreiben(os.path.join(hypr, "hyprland.conf"), "monitor = , preferred, auto, 1\n# alpe-get: exec-once = dms run\n")
+    schreiben(os.path.join(hypr, "start.lua"), '-- alpe-get: hl.exec_cmd("dms run")\n')
+    schreiben(os.path.join(hypr, "hyprland.conf.vor-alpe-get"), "# alpe-get: exec-once = dms run\n")
+    aus, aufrufe = entfernen("--ja")
+    check("diese Startzeilen hat get.sh auskommentiert (wieder einsetzen: bash get.sh --zurueck-start):" in aus.stdout
+          and "~/.config/hypr/hyprland.conf:2:# alpe-get: exec-once = dms run" in aus.stdout
+          and '~/.config/hypr/start.lua:1:-- alpe-get: hl.exec_cmd("dms run")' in aus.stdout
+          and "vor-alpe-get" not in aus.stdout,
+          "F2.4: Startzeilen mit der Marke «alpe-get:» genannt, samt Rückweg; die Sicherung nicht", aus.stdout[-700:])
     # alpe-namen-ausnahme: umzug-ende
     shutil.rmtree(hypr)
 

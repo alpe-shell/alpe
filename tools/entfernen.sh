@@ -427,6 +427,16 @@ else
             say "Hyprland: diese Zeilen mit «dms run» bleiben, das gehört zu DMS:"
             printf '      %s\n' "${starts[@]}"
         fi
+        # F2.4 (Plan 6.4): Startzeilen, die get.sh mit der Marke «alpe-get:» auskommentiert hat – nennen, mit dem Rückweg
+        markiert=()
+        while IFS= read -r z; do
+            in_sicherung "${z%%:*}" && continue
+            markiert+=("${z/#"$HOME"/\~}")
+        done < <(grep -sRnE '^[[:space:]]*(#|--) alpe-get: ' "$CONFIG/hypr")
+        if [ "${#markiert[@]}" -gt 0 ]; then
+            say "Hyprland: diese Startzeilen hat get.sh auskommentiert (wieder einsetzen: bash get.sh --zurueck-start):"
+            printf '      %s\n' "${markiert[@]}"
+        fi
     fi
 fi
 # E4.15a: alpe.service als Letztes anhalten – danach kann dieses Skript selbst enden (siehe oben).
