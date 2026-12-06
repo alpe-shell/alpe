@@ -637,14 +637,16 @@ try:
               "~/.config/hypr/hyprland.lua" % (hl_rel, hl_rel) in aus.stdout and summe(hl_voll) == hl_summe,
           "F1.13b: «alpe entfernen --alles» nennt die älteste hyprland.lua vor Alpe aus dem Protokoll des Umzugs (Nr. 152 "
           "(10)) und spielt sie nicht zurück; ohne Protokoll keine Zeile", aus.stdout[-600:])
-    # CF3 zu F1.13b: Protokoll unlesbar – der Ordner der Sicherungen von 1.0 wird zum Nachsehen genannt
+    # CF3 zu F1.13b: Protokoll unlesbar – der Ordner der Sicherungen von 1.0 wird zum Nachsehen genannt; seit Plan 0.8
+    # Nr. 157 (8) in der Haltmeldung zu Beginn (Rückgabewert 4, vor jeder Änderung)
     with open(proto, "w", encoding="utf-8") as handle:
         handle.write("{kaputt\n")
     aus_k, _a = entfernen("--alles", "--check")
-    check("Protokoll des Umzugs nicht lesbar – die älteste hyprland.lua vor Alpe von Hand unter ~/.config/hypr/.dms-backups/ "
-          "suchen" in aus_k.stdout and "laut Umzug" not in aus_k.stdout,
-          "CF3 zu F1.13b: «alpe entfernen --alles» mit unlesbarem Protokoll nennt den Ordner der Sicherungen von 1.0",
-          aus_k.stdout[-600:])
+    flach_k = " ".join(aus_k.stdout.split())
+    check(aus_k.returncode == 4 and "alpe entfernen hält an – nichts geändert" in aus_k.stdout
+          and "~/.config/hypr/.dms-backups/" in flach_k and "laut Umzug" not in aus_k.stdout,
+          "CF3 zu F1.13b, Nr. 157 (8): «alpe entfernen --alles» mit unlesbarem Protokoll hält an (4) und nennt den Ordner "
+          "der Sicherungen von 1.0", aus_k.stdout[-600:])
     if proto_vorher is None:
         os.remove(proto)
     else:
@@ -798,19 +800,31 @@ try:
               "N5 k, Nr. 156 (6) Frage 7 (b): offener Umzug – «alpe entfernen %s» hält zu Beginn an (4), nichts geändert "
               "(Temp-HOME samt Zeiten gleich), kein Aufruf" % " ".join(args_k),
               aus.stdout[-600:] + str(aufrufe))
-    # Befund 5 der Prüfung zu c4fc74f: ist der Stand des Umzugs nicht lesbar, nur ein Hinweis (Frage 1 der Prüfung
-    # geparkt, bis zum Entscheid Weg (a)) – kein Halt mit 4, die Meldung des Umzugs steht mit in der Ausgabe
+    # Plan 0.8 Nr. 157 (8): ist der Stand des Umzugs nicht lesbar, hält «alpe entfernen» ebenfalls vor jeder Änderung an
+    # (4), im Probelauf wie ohne – die Meldung des Umzugs steht in der Ausgabe (K1 der Prüfung zu 439e86d), dazu der Ordner
+    # des Umzugs samt Archiv, die Sicherungen von 1.0 (CF3) und der Ausweg; nichts geändert, kein Aufruf
     schreiben(os.path.join(heim, ".config/alpe/umzug-1.1/protokoll.json"), "{kaputt\n")
-    aus_u, _a = entfernen("--ja", "--check", **env_k)
-    # K1 der Prüfung zu 439e86d: auch die Meldung des Umzugs selbst steht in der Ausgabe – und zwar im Hinweis zu Beginn,
-    # vor «Probelauf – nichts wird verändert.» (später nennt sie auch bootstrap.sh --undo --check)
-    kopf_u = aus_u.stdout.split("Probelauf – nichts wird verändert.", 1)[0]
-    check(aus_u.returncode != 4 and "Stand des Umzugs nicht lesbar (Rückgabewert" in aus_u.stdout
-          and "alpe umzug --auskunft: Stand nicht lesbar" in kopf_u
-          and "ob ein Umzug offen ist, lässt sich nicht sagen" in aus_u.stdout and "Probelauf – nichts" in aus_u.stdout,
-          "Nr. 156 (6), unlesbarer Stand: «alpe entfernen --check» nennt ihn (Hinweis) und läuft weiter, kein Halt mit 4",
-          "rc %s\n%s" % (aus_u.returncode, aus_u.stdout[-500:]))
-    shutil.rmtree(os.path.join(heim, ".config/alpe/umzug-1.1"))
+    unlesbar = []
+    for args_u in (("--ja", "--check"), ("--ja",), ("--alles", "--ja")):
+        st_u = heim_stand()
+        aus_u, aufrufe_u = entfernen(*args_u, **env_k)
+        flach_u = " ".join(aus_u.stdout.split())
+        if not (aus_u.returncode == 4 and "Stand des Umzugs nicht lesbar (Rückgabewert" in aus_u.stdout
+                and "alpe umzug --auskunft: Stand nicht lesbar" in aus_u.stdout
+                and "alpe entfernen hält an – nichts geändert" in aus_u.stdout
+                # alpe-namen-ausnahme: umzug-ende – Sicherungsordner von 1.0 in der Haltmeldung
+                and "~/.config/alpe/umzug-1.1/ (sicherung.tar.gz)" in flach_u and "~/.config/hypr/.dms-backups/" in flach_u
+                # alpe-namen-ausnahme: umzug-ende
+                and "Ausweg: ~/.config/alpe/umzug-1.1/protokoll.json ansehen" in flach_u
+                and "mv ~/.config/alpe/umzug-1.1 ~/.config/alpe/umzug-1.1.beiseite" in flach_u
+                and "Probelauf – nichts" not in aus_u.stdout and heim_stand() == st_u
+                and not [a for a in aufrufe_u if a.startswith(("systemctl", "kwriteconfig6", "bootstrap"))]):
+            unlesbar.append((args_u, aus_u.returncode, aus_u.stdout[-700:], aufrufe_u))
+    check(unlesbar == [],
+          "Nr. 157 (8), unlesbarer Stand: «alpe entfernen» (--check, ohne, --alles) hält zu Beginn an (4), nennt den Ordner "
+          "des Umzugs, die Sicherungen von 1.0 und den Ausweg; nichts geändert, kein Aufruf", unlesbar)
+    # robust für Gegenproben: auf einem alten Stand ohne Halt kann «--ja»/«--alles» den Ordner schon entfernt haben
+    shutil.rmtree(os.path.join(heim, ".config/alpe/umzug-1.1"), ignore_errors=True)
     # robust für Gegenproben: auf einem alten Stand (N1) kann «--alles» den Baum schon gelöscht haben
     for weg_k in (os.path.join(baum, "tools", "umzug.py"), boot):
         if os.path.lexists(weg_k):

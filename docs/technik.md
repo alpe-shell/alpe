@@ -243,7 +243,8 @@ zum Abmelden weiter. `alpe entfernen` lässt die Liste stehen.
   angelegt oder zuletzt verändert wurde und welchen Stand sie hält; die Sicherung von `hyprland.conf` entsteht erst
   unmittelbar vor dem Umbenennen, ein abgebrochener Lauf lässt sich fortsetzen. `--undo --check` zeigt nur (auch, woran
   der echte Lauf anhielte). `alpe entfernen` hält bei einem offenen Umzug zu Beginn an (Rückgabewert 4, nichts
-  geändert); es ruft `--undo`; hält das an oder lässt es etwas stehen (4 bzw. 1), bleiben mit `--alles` auch `~/alpe`
+  geändert), ebenso, wenn der Stand des Umzugs nicht lesbar ist – dann nennt es den Ordner des Umzugs samt Archiv,
+  `~/.config/hypr/.dms-backups/` und den Ausweg (den Ordner `umzug-1.1` beiseitelegen); es ruft `--undo`; hält das an oder lässt es etwas stehen (4 bzw. 1), bleiben mit `--alles` auch `~/alpe`
   und `~/.local/lib/alpe`, und es endet mit 1. Ohne
   `bootstrap.sh` (aus dem Paket) nennt `alpe entfernen` einen verbliebenen Drop-in nur und endet ebenfalls mit 1 –
   der Schluss sagt dann, dass etwas liegen blieb.

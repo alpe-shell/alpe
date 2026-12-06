@@ -119,10 +119,12 @@ hypr_zeilen() {
 
 # Plan 0.8 Nr. 156 (6), Frage 7 (b): Ist ein Umzug offen (Sperre gehalten, jüngste Generation läuft, wartet oder ist
 # angehalten; --auskunft laeuft = 0), hält «alpe entfernen» vor jeder Änderung an (4) – auch im Probelauf, wie
-# «bootstrap.sh --undo». Ist sein Stand nicht lesbar, nur ein Hinweis: dann gilt der Weg aus CF3 zu F1.13b (Ordner der
-# Sicherungen von 1.0 nennen), und den Start der Shell schützt der Halt von «bootstrap.sh --undo» unten.
+# «bootstrap.sh --undo». Plan 0.8 Nr. 157 (8): Ist sein Stand nicht lesbar, ebenso Halt mit 4 vor jeder Änderung (auch
+# im Probelauf; mit unlesbarem Protokoll geht auch «alpe umzug --zurueck» nicht) – die Meldung nennt den Ordner des Umzugs
+# samt Archiv, die Sicherungen von 1.0 (wie CF3 zu F1.13b) und den Ausweg.
 if [ -f "$HERE/tools/umzug.py" ]; then
     u_rc=0; u_aus="$(python3 "$HERE/tools/umzug.py" --auskunft laeuft 2>&1)" || u_rc=$?
+    u_ordner="$CONFIG/alpe/umzug-1.1"
     if [ "$u_rc" = 0 ]; then
         printf '\n'
         [ -n "$u_aus" ] && printf '%s\n' "$u_aus" | sed 's/^/   /'
@@ -130,11 +132,19 @@ if [ -f "$HERE/tools/umzug.py" ]; then
         say "zurücknehmen («alpe umzug --zurueck»), dann nochmals «alpe entfernen»."
         exit 4
     elif [ "$u_rc" != 1 ]; then
-        # Befund 5 der Prüfung zu c4fc74f: die Meldung des Umzugs mit ausgeben (wie bootstrap.sh); ob hier angehalten
-        # wird, ist geparkt (Frage 1 der Prüfung zu c4fc74f), bis zum Entscheid nur der Hinweis
+        # Befund 5 der Prüfung zu c4fc74f: die Meldung des Umzugs mit ausgeben (wie bootstrap.sh)
         printf '\n'
         [ -n "$u_aus" ] && printf '%s\n' "$u_aus" | sed 's/^/   /'
         say "Stand des Umzugs nicht lesbar (Rückgabewert $u_rc) – ob ein Umzug offen ist, lässt sich nicht sagen."
+        say "alpe entfernen hält an – nichts geändert. Die Sicherungen bleiben, wo sie sind: Protokoll und Archiv des"
+        say "Umzugs unter ${u_ordner/#"$HOME"/\~}/ (sicherung.tar.gz), die Sicherungen von Alpe 1.0 unter"
+        # alpe-namen-ausnahme: umzug-ende – Sicherungsordner von 1.0
+        say "~/.config/hypr/.dms-backups/."
+        # alpe-namen-ausnahme: umzug-ende
+        say "Ausweg: ${u_ordner/#"$HOME"/\~}/protokoll.json ansehen (alpe doctor nennt den Stand). Lässt es sich nicht"
+        say "retten, den Ordner beiseitelegen – mv ${u_ordner/#"$HOME"/\~} ${u_ordner/#"$HOME"/\~}.beiseite – und dann"
+        say "nochmals «alpe entfernen»; das Archiv darin bleibt erhalten."
+        exit 4
     fi
 fi
 
