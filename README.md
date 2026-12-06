@@ -33,12 +33,15 @@ Paketbefehle und Eingriffe in die laufende Sitzung macht der Installer nur nach 
 Terminal zeigt er die Befehle nur:
 
 1. prüft Rechner und Sitzung (KDE Plasma oder Hyprland, Arch/CachyOS oder Fedora/Asahi); ist Alpe 1.0 eingerichtet,
-   hält er an und nennt den Umzug (`alpe update` von 1.0),
+   hält er an und nennt den Umzug (mit `~/alpe` als Repository `alpe update` dort, sonst den Paketbefehl und danach
+   `alpe umzug --check`),
 2. installiert das Paket `alpe-shell` – unter Arch/CachyOS aus dem AUR (mit paru oder yay, sonst mit `makepkg`), unter
-   Fedora/Asahi aus dem COPR `alpe-shell/alpe`; das Symbolthema kora kommt als Abhängigkeit mit,
+   Fedora/Asahi aus dem COPR `alpe-shell/alpe`; das Symbolthema kora kommt als Abhängigkeit mit (ohne paru oder yay
+   vorher über `makepkg` aus dem AUR),
 3. installiert auf Wunsch kitty und fastfetch (beide im Alpe-Design) und unter KDE die KWin-Effekte für Unschärfe und runde Ecken (Better Blur DX, KDE-Rounded-Corners; aus dem AUR mit paru oder yay),
 4. richtet Alpe ein (`alpe einrichten`), ersetzt unter KDE Plasmas Leiste und Desktop durch Alpe (KWin,
-   Systemeinstellungen und alle KDE-Programme bleiben; zurück: `alpe kde aus`) bzw. startet Alpe unter Hyprland über
+   Systemeinstellungen und alle KDE-Programme bleiben; zurück: `alpe kde aus`; danach nochmals `alpe einrichten` für
+   die Tastenkürzel) bzw. startet Alpe unter Hyprland über
    `alpe.service` (eine eigene Startzeile der Shell in `~/.config/hypr` wird dafür mit Sicherung auskommentiert),
 5. spielt das Alpe-Design ein: Leiste, Dock, Dash, Farben, Effekte, Sperrbildschirm, kitty und fastfetch wie auf den Bildern.
 

@@ -338,6 +338,18 @@ try:
     for prog in ("git", "curl", "makepkg"):
         baeume.datei(w_ohne, "usr/bin/" + prog, "#!/bin/sh\nexit 0\n", 0o755)
     alpe_attrappe(w_ohne)
+    # Auftrag vom 08.12.2026, Teil 3: der Probelauf ohne AUR-Helfer und ohne kora nennt kora über makepkg und nicht
+    # zugleich «kora kommt mit dem Paket»; mit paru, aber ohne kora, kommt kora mit dem Paket (keine makepkg-Zeile)
+    w_paru_ohne_kora = os.path.join(tmp, "wurzel-arch-paru-ohne-kora")
+    shutil.copytree(w_paru, w_paru_ohne_kora, symlinks=True)
+    os.remove(os.path.join(w_paru_ohne_kora, "usr/share/icons/kora/index.theme"))
+    _rc_k1, aus_k1 = lauf(heim, "KDE", w_ohne, "--check", extra={"ALPE_PKGBUILD_URL": "https://example.invalid/PKGBUILD"})
+    _rc_k2, aus_k2 = lauf(heim, "KDE", w_paru_ohne_kora, "--check")
+    check("git clone https://aur.archlinux.org/kora-icon-theme.git" in aus_k1
+          and "kora fehlt – kommt zuerst über makepkg" in aus_k1 and "kora kommt mit dem Paket" not in aus_k1
+          and "kora kommt mit dem Paket" in aus_k2 and "kora-icon-theme.git" not in aus_k2,
+          "Teil 3 (08.12.): der Probelauf unter Arch widerspricht sich bei kora nicht – ohne AUR-Helfer über makepkg, mit "
+          "paru als Abhängigkeit des Pakets", "%s\n---\n%s" % (aus_k1[-700:], aus_k2[-500:]))
     a0 = stand_attrappen()
     rc, aus = lauf(heim, "KDE", w_ohne, tty="j\nn\nn\nn", extra={"ALPE_GIT": klon,
                                                                  "ALPE_PKGBUILD_URL": "https://example.invalid/PKGBUILD"})
@@ -652,23 +664,70 @@ try:
           "F2.3: ein abgebrochener Lauf wird nachgetragen – nur installierte Pakete, nie doppelt; der Probelauf schreibt "
           "nichts", "%s\n%s\n%s" % (nach1, aus1[-400:], aus2[-300:]))
 
-    # ---- KA1 der Prüfung zum Nachtrag F2.2: Weg (c) – 1.1 installiert, Reste von 1.0 – Halt mit «alpe doctor» und dem
-    # Befehl zum Entfernen der Pakete von 1.0; kein Paketbefehl, kein «alpe umzug --offen»
+    # ---- KA1 der Prüfung zum Nachtrag F2.2, Nr. 156 (2): Weg (c) – 1.1 installiert, von 1.0 liegt noch, was befund() als
+    # erkannt zählt – Halt mit «alpe doctor» und dem Befehl zum Entfernen der Pakete von 1.0; kein Paketbefehl, kein «alpe
+    # umzug --offen». Liegen nur Pakete von 1.0: kein Halt, ein Hinweis mit dem Befehl, get.sh läuft weiter
     w_c = os.path.join(tmp, "wurzel-arch-weg-c")
     shutil.copytree(w_opt, w_c, symlinks=True)
     baeume.datei(w_c, "var/lib/pacman/local/dux-shell-1.0-1/desc", "%NAME%\ndux-shell\n")
-    halt_fall("Weg (c) Arch", "KDE", w_c, lambda h: None,
-              erwartet="Alpe 1.1 (alpe-shell) ist installiert; von Alpe 1.0 liegt noch: Paket dux-shell")
+    halt_fall("Weg (c) Arch", "KDE", w_c, lambda h: baeume.datei(h, ".config/dms/settings.json", "{}\n"),
+              erwartet="Alpe 1.1 (alpe-shell) ist installiert; von Alpe 1.0 liegt noch: ~/.config/dms/settings.json, "
+                       "Paket dux-shell")
     h = baeume.neues_heim(PRAEFIX + "heim-")
     heime.append(h)
+    baeume.datei(h, ".config/dms/settings.json", "{}\n")
     a0 = stand_attrappen()
     rc, aus = lauf(h, "KDE", w_c)
     check(rc == 1 and "alpe doctor" in aus and "pacman -Rs --print dux-shell, dann: sudo pacman -Rns dux-shell" in aus
           and aufrufe(a0) == [],
           "KA1: Weg (c) unter Arch nennt «alpe doctor» und den Befehl zum Entfernen (zuerst anzeigen)", aus[-600:])
-    halt_fall("Weg (c) Fedora", "Hyprland", w_fedora, lambda h: None,
+    halt_fall("Weg (c) Fedora", "Hyprland", w_fedora,
+              lambda h: baeume.verweis(h, ".config/systemd/user/graphical-session.target.wants/dms.service",
+                                       "/usr/lib/systemd/user/dms.service"),
               extra={"ATTRAPPE_RPM_RC": "1", "ATTRAPPE_RPM_RC_DMS": "0", "ATTRAPPE_RPM_RC_ALPE_SHELL": "0"},
-              erwartet="Alpe 1.1 (alpe-shell) ist installiert; von Alpe 1.0 liegt noch: Paket dms")
+              erwartet="Alpe 1.1 (alpe-shell) ist installiert; von Alpe 1.0 liegt noch: Paket dms, dms.service eingeschaltet")
+    # Nr. 156 (2): nur Pakete von 1.0 – Hinweis mit dem Befehl, kein Halt; weiter mit «alpe umzug --offen» des Pakets
+    nur_pakete = []
+    for name, desktop, w, extra in (("Arch", "KDE", w_c, {}),
+                                    ("Fedora", "Hyprland", w_fedora,
+                                     {"ATTRAPPE_RPM_RC": "1", "ATTRAPPE_RPM_RC_DMS": "0",
+                                      "ATTRAPPE_RPM_RC_ALPE_SHELL": "0"})):
+        h = baeume.neues_heim(PRAEFIX + "heim-")
+        heime.append(h)
+        a0 = stand_attrappen()
+        rc_c, aus_c = lauf(h, desktop, w, "--check", extra=extra)
+        rc, aus = lauf(h, desktop, w, extra=extra)
+        befehl = ("pacman -Rs --print dux-shell, dann: sudo pacman -Rns dux-shell" if name == "Arch"
+                  else "sudo dnf remove dms")
+        ok = (rc_c == 0 and "von Alpe 1.0 liegen nur noch Pakete" in aus_c and befehl in aus_c
+              and "Probelauf: get.sh hielte hier an" not in aus_c
+              and "von Alpe 1.0 liegen nur noch Pakete" in aus and befehl in aus and "Nichts installiert, nichts eingerichtet" not in aus
+              and "alpe umzug --offen WURZEL=%s" % w in aufrufe(a0))
+        if not ok:
+            nur_pakete.append((name, rc_c, rc, aufrufe(a0), aus_c[-500:], aus[-500:]))
+    check(nur_pakete == [], "Nr. 156 (2): 1.1 installiert, von 1.0 nur Pakete – Hinweis mit dem Befehl (Arch zuerst anzeigen), "
+                            "kein Halt; get.sh fragt weiter «alpe umzug --offen»", nur_pakete)
+
+    # ---- Nr. 156 (1), B7 Weg (b): Alpe 1.0 ohne 1.1 – mit ~/alpe als Repository «alpe update» dort; sonst der Paketbefehl
+    # des Systems und danach «alpe umzug --check»
+    halt_fall("1.0 mit ~/alpe als Repository", "KDE", w_paru,
+              lambda h: (baeume.datei(h, ".config/dms/settings.json", "{}\n"),
+                         baeume.datei(h, "alpe/.git/HEAD", "ref: refs/heads/main\n")) and None,
+              erwartet="Der Weg auf 1.1 ist der Umzug: «alpe update» in ~/alpe")
+    halt_fall("1.0 ohne Repository (Arch)", "KDE", w_paru,
+              lambda h: baeume.datei(h, ".config/dms/settings.json", "{}\n"),
+              erwartet="paru -S --needed alpe-shell (bzw. yay; ohne AUR-Helfer: PKGBUILD von")
+    halt_fall("1.0 ohne Repository (Fedora)", "Hyprland", w_fedora, lambda h: None,
+              extra={"ATTRAPPE_RPM_RC": "1", "ATTRAPPE_RPM_RC_DMS": "0"},
+              erwartet="sudo dnf copr enable alpe-shell/alpe, dann: sudo dnf install alpe-shell")
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    baeume.datei(h, ".config/dms/settings.json", "{}\n")
+    _rc, aus = lauf(h, "KDE", w_paru)
+    check("Ohne Repository von 1.0 unter ~/alpe: zuerst das Paket alpe-shell installieren:" in aus
+          and "danach zeigt «alpe umzug --check», was der Umzug täte" in aus and "alpe update" not in aus,
+          "Nr. 156 (1): ohne Repository von 1.0 nennt der Halt nach dem Paketbefehl «alpe umzug --check», nicht «alpe "
+          "update»", aus[-600:])
 
     # ---- KB2: Abbruch nach kora (Weg ohne AUR-Helfer), der nächste Lauf antwortet «n» beim Paket – kora steht danach in
     # der Merkliste (nachgetragen zu Beginn des Laufs, vor jedem Halt)
@@ -760,7 +819,7 @@ try:
     sudo_dnf = os.path.join(tmp, "attrappen", "attrappe-sudo-dnf")
     with open(sudo_dnf, "w", encoding="utf-8") as handle:
         handle.write('#!/bin/bash\necho "sudo $*" >>"%s"\nnach=0\nfor a in "$@"; do\n'
-                     '    [ "$nach" = 1 ] && echo "$a" >>"$ALPE_GET_WURZEL/rpm-db"\n    [ "$a" = -y ] && nach=1\ndone\nexit 0\n'
+                     '    [ "$nach" = 1 ] && echo "$a" >>"$ALPE_GET_WURZEL/rpm-db"\n    [ "$a" = install ] && nach=1\ndone\nexit 0\n'
                      % attrappen_protokoll)
     os.chmod(sudo_dnf, 0o755)
     w_f = os.path.join(tmp, "wurzel-fedora-optional")
@@ -772,9 +831,10 @@ try:
     rc, aus = lauf(h, "Hyprland", w_f, tty="j\nj", extra={"ALPE_RPM": rpm_db, "ALPE_SUDO": sudo_dnf})
     befehle_f = [a for a in aufrufe(a0) if a.startswith("sudo ")]
     check(rc == 0 and lies_text(os.path.join(h, merk)) == "python3-h5py\nffmpeg-free\nslurp\nkitty\nfastfetch\n"
-          and befehle_f == ["sudo %s install -y python3-h5py ffmpeg-free slurp" % attrappen["ALPE_DNF"],
-                            "sudo %s install -y kitty fastfetch" % attrappen["ALPE_DNF"]],
-          "KB5 zu F2.3 (Fedora): «j» – dnf install -y der empfohlenen Pakete, danach genau diese in der Merkliste",
+          and befehle_f == ["sudo %s install python3-h5py ffmpeg-free slurp" % attrappen["ALPE_DNF"],
+                            "sudo %s install kitty fastfetch" % attrappen["ALPE_DNF"]],
+          "KB5 zu F2.3 (Fedora), Nr. 156 (4): «j» – dnf install der empfohlenen Pakete ohne -y (dnf fragt selbst), danach "
+          "genau diese in der Merkliste",
           "%s\n%s\n%s" % (befehle_f, lies_text(os.path.join(h, merk)), aus[-500:]))
 
     # ==== F2.4: Einrichten, Umschalten, Design; Startzeilen unter Hyprland mit Marke, Sicherung und Rückweg =========
@@ -788,10 +848,22 @@ try:
     a0 = stand_attrappen()
     rc, aus = lauf(h, "KDE", w4, tty="j\nj\nj")
     check(rc == 0 and aufrufe(a0) == ["alpe umzug --offen WURZEL=%s" % w4, "alpe einrichten WURZEL=",
-                                      "alpe kde ein --jetzt WURZEL=", "alpe design apply --ja --variante kde WURZEL="]
-          and "Einmal ab- und wieder anmelden" in aus and not os.path.exists(fallen_protokoll),
-          "F2.4 (KDE): «j» – alpe einrichten, alpe kde ein --jetzt, alpe design apply über den festen Pfad, dann der Schluss",
+                                      "alpe kde ein --jetzt WURZEL=", "alpe einrichten WURZEL=",
+                                      "alpe design apply --ja --variante kde WURZEL="]
+          and "Einmal ab- und wieder anmelden" in aus and "Tastenkürzel: nach dem Anmelden" not in aus
+          and not os.path.exists(fallen_protokoll),
+          "F2.4 (KDE), Nr. 156 (5) B-1 (a): «j» – alpe einrichten, alpe kde ein --jetzt, danach nochmals alpe einrichten "
+          "(Tastenkürzel), alpe design apply über den festen Pfad, dann der Schluss ohne den Hinweis auf die Tastenkürzel",
           "rc %s\n%s\n%s" % (rc, aufrufe(a0), aus[-600:]))
+    # B-1 (a): scheitert das Umschalten, kein zweites «alpe einrichten»; der Schluss nennt beide als offen, Rückgabewert 1
+    a0 = stand_attrappen()
+    rc, aus = lauf(h, "KDE", w4, "--ohne-design", tty="n\nj", extra={"ATTRAPPE_ALPE_RC_SONST": "1"})
+    schluss = aus.split("Noch nicht getan (später von Hand):", 1)[-1]
+    check(rc == 1 and aufrufe(a0) == ["alpe umzug --offen WURZEL=%s" % w4, "alpe kde ein --jetzt WURZEL="]
+          and "Noch nicht getan (später von Hand):" in aus and "/usr/bin/alpe einrichten" in schluss
+          and "/usr/bin/alpe kde ein --jetzt" in schluss,
+          "Nr. 156 (5), B-1 (a): scheitert «alpe kde ein --jetzt», ruft get.sh «alpe einrichten» nicht nochmals; der "
+          "Schluss nennt Einrichten und Umschalten als offen, Rückgabewert 1", "rc %s\n%s\n%s" % (rc, aufrufe(a0), aus[-600:]))
     # ohne Terminal: nur gezeigt, Rückgabewert 1; --ohne-design: kein Design
     a0 = stand_attrappen()
     rc, aus = lauf(h, "KDE", w4)
@@ -1066,12 +1138,17 @@ try:
                 and lies_bytes(os.path.join(h, ".config/hypr/hyprland.conf")) == inhalt):
             crlf.append((inhalt, r1, r2, zwischen, lies_bytes(os.path.join(h, ".config/hypr/hyprland.conf"))))
     check(crlf == [], "C4: Hin- und Rückweg bytegleich (rb), auch mit CRLF und ohne Zeilenende", crlf)
-    # C4: Hinweis zu B-1 im Schluss unter KDE, wenn alles getan ist
+    # C4, Nr. 156 (5) B-1 (a): ist alles getan, ruft get.sh «alpe einrichten» nach dem Umschalten selbst – der Schluss
+    # nennt die Tastenkürzel nicht mehr; ist das Umschalten offen, nennt er sie bei den offenen Befehlen
     h = baeume.neues_heim(PRAEFIX + "heim-")
     heime.append(h)
     rc, aus = lauf(h, "KDE", w4, tty="j\nj\nj")
-    check(rc == 0 and "dann läuft Alpe vollständig" in aus and "nach dem Anmelden «alpe einrichten» nochmals" in aus,
-          "C4 (B-1, Weg b): unter KDE nennt der Schluss «alpe einrichten» nach dem Anmelden für die Tastenkürzel", aus[-500:])
+    rc_n, aus_n = lauf(h, "KDE", w4, "--ohne-design", tty="j\nn")
+    check(rc == 0 and "dann läuft Alpe vollständig" in aus and "«alpe einrichten» nochmals ausführen" not in aus
+          and "Alpe läuft – «alpe einrichten» nochmals" in aus
+          and rc_n == 0 and "Tastenkürzel: nach dem Umschalten «alpe einrichten» nochmals ausführen" in aus_n,
+          "C4, Nr. 156 (5) B-1 (a): unter KDE ruft get.sh «alpe einrichten» nach dem Umschalten nochmals; nur wenn das "
+          "Umschalten offen bleibt, nennt der Schluss die Tastenkürzel", "%s\n---\n%s" % (aus[-500:], aus_n[-500:]))
     # C3: unbekannte Sitzung – nach «Trotzdem weiter?» «j»: nichts eingerichtet, kein Design, der Schluss nennt die Befehle
     h = baeume.neues_heim(PRAEFIX + "heim-")
     heime.append(h)
@@ -1610,7 +1687,7 @@ try:
     rc, aus = lauf(h, "KDE", w_fedora, "--aus-quelle", tty="j\nn", extra=dict(MAKE_X, ATTRAPPE_RPM_RC="1"))
     ist = [a for a in aufrufe(a0) if not a.startswith("rpm")]
     check(rc == 1 and len(ist) == 2 and ist[0].endswith("attrappe-dnf copr enable alpe-shell/alpe")
-          and "install -y golang make git quickshell breeze-icon-theme kora-icon-theme" in ist[1]
+          and ist[1].endswith("attrappe-dnf install golang make git quickshell breeze-icon-theme kora-icon-theme")
           and not [a for a in ist if a.startswith("make")],
           "K5: Abhängigkeiten unter Fedora – «j»: copr enable, dann dnf install; «n» beim Bauen: nichts gebaut", ist)
     # K5: make scheitert; kein Git-Repository; Halt bei fremder Unit in einer Wurzel mit fehlenden Abhängigkeiten

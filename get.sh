@@ -159,7 +159,8 @@ say "${PRETTY_NAME:-unbekanntes System}, $(uname -m), Sitzung: ${XDG_CURRENT_DES
 PKG=(); H5=""; FF=""; GO=(); EXTRA=()
 case "$family" in
     arch) PKG=("$SUDO" "$PACMAN" -S --needed); H5=python-h5py; FF=ffmpeg; GO=(go make); EXTRA=() ;;
-    fedora) PKG=("$SUDO" "$DNF" install -y); H5=python3-h5py; FF=ffmpeg-free; GO=(golang make); EXTRA=(slurp) ;;
+    # Nr. 156 (4), B2 zu F2.3: ohne -y – dnf zeigt die Transaktion und fragt selbst (wie pacman ohne --noconfirm)
+    fedora) PKG=("$SUDO" "$DNF" install); H5=python3-h5py; FF=ffmpeg-free; GO=(golang make); EXTRA=(slurp) ;;
     *) warn "Alpe ist für Arch/CachyOS und Fedora (auch Asahi) gebaut. Hier fehlen die Paketnamen – Pakete bitte selbst installieren." ;;
 esac
 case "$session" in
@@ -563,13 +564,14 @@ if [ "$AUS_QUELLE" = 1 ] && [ "$ZURUECK" = 1 ]; then
 fi
 
 # ---------------------------------------------------------------- Alpe 1.0 und XDG-Ordner (F2.2)
-# F2.2 (Plan 6.4, Nachtrag PA3; bis zum Entscheid über Frage B7 des Nachtlaufs vom 07.12.2026 Weg (b)): Ist Alpe 1.0
-# eingerichtet – Einstellungen unter ~/.config/dms, ein Paket von 1.0 (dieselbe Liste wie PAKETE_10 in tools/umzug.py),
-# die Unit dms.service eingeschaltet oder Drop-ins an ihr (wie befund()) – oder liegt ein XDG-Ordner ausserhalb von HOME
-# (dieselbe Regel wie xdg_ausserhalb() in tools/umzug.py, Nr. 155 (7)), hält get.sh vor dem Paket an: nichts installiert,
-# nichts eingerichtet. Der Weg von 1.0 auf 1.1 ist der Umzug über «alpe update» im Repository von 1.0 (Plan 7.1). Ist 1.1
-# schon installiert und liegen nur Reste von 1.0 (Weg (c) der Prüfung zu F2.2, bis zum Entscheid über B7), nennt der
-# Halt «alpe doctor»; liegen nur noch Pakete von 1.0, den Befehl zum Entfernen (Frage B1, bis zum Entscheid Weg (a)).
+# F2.2 (Plan 6.4, Nachtrag PA3; Frage B7 entschieden Weg (b), Plan 0.8 Nr. 156 (1)): Ist Alpe 1.0 eingerichtet –
+# Einstellungen unter ~/.config/dms, ein Paket von 1.0 (dieselbe Liste wie PAKETE_10 in tools/umzug.py), die Unit
+# dms.service eingeschaltet oder Drop-ins an ihr (wie befund()) – oder liegt ein XDG-Ordner ausserhalb von HOME (dieselbe
+# Regel wie xdg_ausserhalb() in tools/umzug.py, Nr. 155 (7)), hält get.sh vor dem Paket an: nichts installiert, nichts
+# eingerichtet. Der Text nennt mit ~/alpe als Repository «alpe update» dort (Plan 7.1), sonst den Paketbefehl des Systems
+# und danach «alpe umzug --check». Ist 1.1 schon installiert (Weg (c)), hält get.sh nur bei dem an, was befund() als
+# erkannt zählt, und nennt «alpe doctor»; liegen nur noch Pakete von 1.0, ist das ein Hinweis mit dem Befehl zum
+# Entfernen, kein Halt (Frage B1, entschieden Weg (c), Nr. 156 (2)).
 xdg_aussen=()
 for name in XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_DATA_HOME; do
     wert="${!name:-}"
@@ -596,6 +598,9 @@ done
 for dropin in "$CONFIG"/systemd/user/dms.service.d/*.conf; do
     if [ -e "$dropin" ] || [ -L "$dropin" ]; then zeichen_10+=("Drop-ins an dms.service"); break; fi
 done
+# Entscheid Nr. 156 (2): was befund() als «erkannt» zählt – alles ausser den Paketen
+befund_10=()
+for z in "${zeichen_10[@]}"; do case "$z" in "Paket "*) ;; *) befund_10+=("$z") ;; esac; done
 # KB2 der Prüfung zu F2.3: ein früherer Lauf brach zwischen Paketbefehl und Merkliste ab – jetzt nachtragen, vor den
 # Halten (nicht im Probelauf)
 nachtragen || true
@@ -613,24 +618,45 @@ if [ "${#xdg_aussen[@]}" -gt 0 ]; then
     halt_vor_paket "$(IFS=,; printf '%s' "${xdg_aussen[*]}" | sed 's/,/, /g') ausserhalb von HOME – diesen Aufbau bitte" \
         "von Hand umziehen bzw. einrichten (der Umzug und get.sh kennen nur Ordner unter HOME)."
 fi
-if [ "${#zeichen_10[@]}" -gt 0 ] && [ "$alpe_11_da" = 1 ]; then
-    # Frage B der Prüfung zu F2.2, bis zum Entscheid über B7 Weg (c): 1.1 ist installiert, Reste von 1.0 liegen noch
-    zeilen_c=("Alpe 1.1 (alpe-shell) ist installiert; von Alpe 1.0 liegt noch: $(IFS=,; printf '%s' "${zeichen_10[*]}" \
-        | sed 's/,/, /g')." "Zustand prüfen: alpe doctor; ist der Umzug fertig: alpe umzug aufraeumen --check.")
-    if [ "${#pakete_10_da[@]}" -gt 0 ]; then
-        if [ "$family" = fedora ]; then
-            # K-b der Prüfung zu F2.4: ob «dnf remove --assumeno» ohne root läuft, ist unbelegt – nur der Befehl mit sudo
-            # (dnf zeigt die Transaktion und fragt)
-            zeilen_c+=("Pakete von 1.0 entfernen (dnf zeigt vorher, was es entfernt, und fragt): sudo dnf remove ${pakete_10_da[*]}")
-        else
-            zeilen_c+=("Pakete von 1.0 entfernen – zuerst anzeigen: pacman -Rs --print ${pakete_10_da[*]}, dann: sudo pacman -Rns ${pakete_10_da[*]}")
-        fi
+pakete_zeile=()
+if [ "${#pakete_10_da[@]}" -gt 0 ]; then
+    if [ "$family" = fedora ]; then
+        # K-b der Prüfung zu F2.4: ob «dnf remove --assumeno» ohne root läuft, ist unbelegt – nur der Befehl mit sudo
+        # (dnf zeigt die Transaktion und fragt)
+        pakete_zeile=("Pakete von 1.0 entfernen (dnf zeigt vorher, was es entfernt, und fragt): sudo dnf remove ${pakete_10_da[*]}")
+    else
+        pakete_zeile=("Pakete von 1.0 entfernen – zuerst anzeigen: pacman -Rs --print ${pakete_10_da[*]}, dann: sudo pacman -Rns ${pakete_10_da[*]}")
     fi
-    halt_vor_paket "${zeilen_c[@]}"
+fi
+if [ "${#befund_10[@]}" -gt 0 ] && [ "$alpe_11_da" = 1 ]; then
+    # Weg (c) der Prüfung zu F2.2 (bestätigt mit Nr. 156 (1), (2)): 1.1 ist installiert, von 1.0 liegt noch, was befund()
+    # als erkannt zählt – Halt mit «alpe doctor»; liegen auch Pakete von 1.0, dazu der Befehl zum Entfernen
+    halt_vor_paket "Alpe 1.1 (alpe-shell) ist installiert; von Alpe 1.0 liegt noch: $(IFS=,; printf '%s' "${zeichen_10[*]}" \
+        | sed 's/,/, /g')." "Zustand prüfen: alpe doctor; ist der Umzug fertig: alpe umzug aufraeumen --check." \
+        "${pakete_zeile[@]}"
+elif [ "${#pakete_10_da[@]}" -gt 0 ] && [ "$alpe_11_da" = 1 ]; then
+    # Nr. 156 (2): 1.1 installiert, von 1.0 nur noch Pakete – kein Halt, nur ein Hinweis mit dem Befehl
+    bold "Hinweis"
+    say "Alpe 1.1 (alpe-shell) ist installiert; von Alpe 1.0 liegen nur noch Pakete: ${pakete_10_da[*]}."
+    say "${pakete_zeile[0]}"
 elif [ "${#zeichen_10[@]}" -gt 0 ]; then
-    halt_vor_paket "Alpe 1.0 ist eingerichtet ($(IFS=,; printf '%s' "${zeichen_10[*]}" | sed 's/,/, /g'))." \
-        "Der Weg auf 1.1 ist der Umzug: «alpe update» von 1.0 – es holt den neuen Stand (git pull), installiert das" \
-        "Paket alpe-shell nach Rückfrage und zieht dann um."
+    # Nr. 156 (1), B7 Weg (b): Halt vor dem Paket; mit ~/alpe als Repository «alpe update» dort, sonst der Paketbefehl
+    # des Systems und danach «alpe umzug --check»
+    if [ -e "$DIR/.git" ]; then
+        halt_vor_paket "Alpe 1.0 ist eingerichtet ($(IFS=,; printf '%s' "${zeichen_10[*]}" | sed 's/,/, /g'))." \
+            "Der Weg auf 1.1 ist der Umzug: «alpe update» in ${DIR/#"$HOME"/\~} – es holt den neuen Stand (git pull)," \
+            "installiert das Paket alpe-shell nach Rückfrage und zieht dann um."
+    else
+        case "$family" in
+            fedora) paket_cmd="sudo dnf copr enable alpe-shell/alpe, dann: sudo dnf install alpe-shell" ;;
+            arch) paket_cmd="paru -S --needed alpe-shell (bzw. yay; ohne AUR-Helfer: PKGBUILD von $PKGBUILD_URL, dann makepkg -si)" ;;
+            *) paket_cmd="(für dieses System gibt es kein Paket alpe-shell – Arch/CachyOS oder Fedora/Asahi)" ;;
+        esac
+        halt_vor_paket "Alpe 1.0 ist eingerichtet ($(IFS=,; printf '%s' "${zeichen_10[*]}" | sed 's/,/, /g'))." \
+            "Ohne Repository von 1.0 unter ${DIR/#"$HOME"/\~}: zuerst das Paket alpe-shell installieren:" \
+            "   $paket_cmd" \
+            "danach zeigt «alpe umzug --check», was der Umzug täte (dann: alpe umzug)."
+    fi
 fi
 
 # ---------------------------------------------------------------- 2. Aus der Quelle (F2.6)
@@ -919,7 +945,15 @@ else
             say "   sudo dnf install alpe-shell" ;;
         *) warn "Für dieses System gibt es kein Paket alpe-shell – Arch/CachyOS oder Fedora/Asahi." ;;
     esac
-    if [ -f "$W/usr/share/icons/kora/index.theme" ]; then say "kora vorhanden"; else say "kora kommt mit dem Paket"; fi
+    # Auftrag vom 08.12.2026, Teil 3: nur nennen, was der Weg wirklich tut – ohne AUR-Helfer kommt kora über makepkg
+    # (Zeile oben), mit AUR-Helfer bzw. unter Fedora als Abhängigkeit des Pakets
+    if [ -f "$W/usr/share/icons/kora/index.theme" ] || { [ "$family" = arch ] && installed_pkg kora-icon-theme; }; then
+        say "kora vorhanden"
+    elif [ "$family" = arch ] && [ -z "$aur_name" ]; then
+        say "kora fehlt – kommt zuerst über makepkg (oben), dann das Paket"
+    elif [ -n "$family" ]; then
+        say "kora kommt mit dem Paket"
+    fi
     if [ -z "$family" ]; then
         paket_fehlt=1
     elif ask_paket "Paket alpe-shell jetzt installieren (sudo fragt nach dem Passwort)?"; then
@@ -941,7 +975,7 @@ if [ "$paket_fehlt" = 1 ] && [ "$CHECK" = 0 ]; then
 fi
 # F2.2 (PA3): nach dem Paket entscheidet «alpe umzug --offen» des Pakets (fester Pfad unter der Wurzel, nie über den
 # PATH): 0 – ein Umzug steht an, anhalten mit dem Hinweis auf «alpe umzug»; 1 – weiter; jeder andere Rückgabewert –
-# anhalten, nichts einrichten. Bis zum Entscheid über B7 ruft get.sh «alpe umzug» nicht selbst auf.
+# anhalten, nichts einrichten. get.sh ruft «alpe umzug» nicht selbst auf (B7 Weg (b), Nr. 156 (1)).
 halt_nach_paket() {   # K3 der Prüfung zu F2.2: eigener Halt nach dem Paket, mit eigener Meldung
     bold "Halt"
     local z
@@ -1058,9 +1092,10 @@ alpe_bin="$W/usr/bin/alpe"
 dienst_bin="$W/usr/bin/alpe-dienst"
 schritt4_offen=0
 startzeilen_fehler=0
-# Frage B der Prüfung zu 435f883, bis zum Entscheid Weg (b): scheitert ein Befehl in Schritt 4, endet get.sh mit 1 (das
-# System kann halb umgeschaltet sein); nach «n» bleibt es bei 0
+# Frage B der Prüfung zu 435f883 (Rückgabewert, entschieden (b), Nr. 156 (5)): scheitert ein Befehl in Schritt 4, endet
+# get.sh mit 1 (das System kann halb umgeschaltet sein); nach «n» bleibt es bei 0
 schritt4_fehler=0
+kuerzel_gesetzt=0
 offene_befehle=()
 eingriff() {   # eingriff FRAGE BEFEHL…   – Probelauf: zeigen; ohne Terminal: zeigen, merken; sonst nach Rückfrage
     local frage="$1"
@@ -1075,9 +1110,17 @@ case "$session" in
         say "«alpe einrichten» richtet Alpe 1.1 ein und setzt unter KDE die Tastenkürzel (kglobalaccel)."
         eingriff "Alpe jetzt einrichten?" "$alpe_bin" einrichten || true
         say "Plasmas Leiste und Desktop durch Alpe ersetzen (zurück: alpe kde aus)."
-        eingriff "Jetzt umschalten?" "$alpe_bin" kde ein --jetzt || true ;;
+        if eingriff "Jetzt umschalten?" "$alpe_bin" kde ein --jetzt; then
+            # Nr. 156 (5), B-1 (a): Alpe läuft jetzt – «alpe einrichten» nochmals, es setzt die Tastenkürzel erst, wenn
+            # alpe.service läuft
+            say "Alpe läuft – «alpe einrichten» nochmals (setzt jetzt die Tastenkürzel):"
+            if run_tty "$alpe_bin" einrichten; then kuerzel_gesetzt=1
+            else warn "«$alpe_bin einrichten» ging nicht ganz durch – Ausgabe oben"
+                offene_befehle+=("$alpe_bin einrichten"); schritt4_fehler=1
+            fi
+        fi ;;
     hyprland)
-        # Frage B-2 der Prüfung zu F2.4, bis zum Entscheid Weg (b): ohne Terminal auch «alpe einrichten» nur zeigen
+        # Frage B-2 der Prüfung zu F2.4 (entschieden (b), Nr. 156 (5)): ohne Terminal auch «alpe einrichten» nur zeigen
         if [ "$CHECK" = 1 ]; then say "würde: $alpe_bin einrichten"
         elif kein_terminal; then say "kein Terminal – nicht ausgeführt: $alpe_bin einrichten"; schritt4_offen=1
         else "$alpe_bin" einrichten </dev/null || { warn "«alpe einrichten» ging nicht ganz durch – Ausgabe oben"
@@ -1142,12 +1185,15 @@ elif [ "${#offene_befehle[@]}" -gt 0 ]; then
         if [ -n "$W" ]; then b="${b//"$W"/}"; fi
         say "   $b"
     done
+    # Frage B-1 der Prüfung zu F2.4 (entschieden (a), Nr. 156 (5)): unter KDE setzt «alpe einrichten» die Tastenkürzel
+    # erst, wenn alpe.service läuft – nach einem gelungenen Umschalten ruft get.sh es nochmals (oben); ist das nicht
+    # geschehen, dieser Hinweis
+    if [ "$session" = kde ] && [ "$kuerzel_gesetzt" != 1 ]; then
+        say "Tastenkürzel: nach dem Umschalten «alpe einrichten» nochmals ausführen (setzt sie, sobald Alpe läuft)."
+    fi
     say "Hilfe: alpe help     Zustand prüfen: alpe doctor"
     if [ "$schritt4_fehler" = 1 ]; then exit 1; fi
 else
     say "Einmal ab- und wieder anmelden, dann läuft Alpe vollständig."
-    # Frage B-1 der Prüfung zu F2.4, bis zum Entscheid Weg (b): unter KDE setzt «alpe einrichten» die Tastenkürzel erst,
-    # wenn alpe.service läuft
-    [ "$session" = kde ] && say "Tastenkürzel: nach dem Anmelden «alpe einrichten» nochmals ausführen (setzt sie, sobald Alpe läuft)."
     say "Hilfe: alpe help     Zustand prüfen: alpe doctor"
 fi
