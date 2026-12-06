@@ -1028,10 +1028,12 @@ try:
     os.chmod(os.path.join(h, ".config/hypr/hyprland.conf"), 0o640)
     st_o = os.stat(os.path.join(h, ".config/hypr/hyprland.conf"))
     lauf(h, "Hyprland", w4, tty="j")
-    st_s = os.stat(os.path.join(h, ".config/hypr/hyprland.conf.vor-alpe-get"))
-    check((st_s.st_mode & 0o7777) == 0o640 and st_s.st_mtime_ns == st_o.st_mtime_ns,
+    # fehlt die Sicherung, ist die Prüfung rot statt eines Abbruchs des ganzen Tests (Mutation zu K1)
+    pfad_s = os.path.join(h, ".config/hypr/hyprland.conf.vor-alpe-get")
+    st_s = os.stat(pfad_s) if os.path.exists(pfad_s) else None
+    check(st_s is not None and (st_s.st_mode & 0o7777) == 0o640 and st_s.st_mtime_ns == st_o.st_mtime_ns,
           "C4: die neue Sicherung .vor-alpe-get hat Rechte und Änderungszeit des Originals",
-          (oct(st_s.st_mode), st_s.st_mtime_ns, st_o.st_mtime_ns))
+          (oct(st_s.st_mode), st_s.st_mtime_ns, st_o.st_mtime_ns) if st_s else "keine Sicherung")
     # C4: Hardlink nur genannt; conf-Zeile ohne exec(-once) = nur genannt; «alpe-dienst -c PFAD run» erkannt
     h = baeume.neues_heim(PRAEFIX + "heim-")
     heime.append(h)
