@@ -435,9 +435,44 @@ aq_eintrag() {   # aq_eintrag PFAD – «<sha256>» bzw. «verweis:<Ziel>»; lee
     fi
 }
 aq_gleich() { [ -n "$1" ] && [ "$(aq_eintrag "$2")" = "$1" ]; }   # aq_gleich EINTRAG PFAD
-aq_alt() {   # aq_alt REL – der Eintrag der vorhandenen Liste für REL (leer, wenn keiner)
-    [ -f "$AQ_LISTE" ] || return 0
-    awk -F'\t' -v r="$1" '$2 == r { print $1; exit }' "$AQ_LISTE" 2>/dev/null || true
+# F2.6-1 (offen notiert am 07.12.): während eines Laufs gilt neben der Liste auch die vorige weiter (AQ_VORHER, angelegt
+# vor dem Schreiben der neuen, entfernt erst am Ende eines vollständigen Laufs). Bricht ein zweiter Lauf ab (Abbruch,
+# Ctrl-C, scheiterndes make install), stimmt jede Datei mit einer der beiden Listen – der nächste Hinweg setzt fort, der
+# Rückweg entfernt sie.
+AQ_VORHER="$AQ_LISTE.vorher"
+aq_alle() {   # aq_alle REL – alle Einträge der Liste und der vorigen Liste für REL (je eine Zeile)
+    local f
+    for f in "$AQ_LISTE" "$AQ_VORHER"; do
+        [ -f "$f" ] || continue
+        awk -F'\t' -v r="$1" '$2 == r { print $1 }' "$f" 2>/dev/null || true
+    done
+}
+aq_gleich_alt() {   # aq_gleich_alt REL PFAD – stimmt PFAD mit einem Eintrag für REL (Liste oder vorige Liste)?
+    local e
+    while IFS= read -r e; do aq_gleich "$e" "$2" && return 0; done < <(aq_alle "$1")
+    return 1
+}
+aq_alt() {   # aq_alt REL PFAD – der Eintrag für REL, mit dem PFAD stimmt (sonst der erste; leer, wenn keiner)
+    local e erst=""
+    while IFS= read -r e; do
+        [ -n "$erst" ] || erst="$e"
+        if [ -n "${2:-}" ] && aq_gleich "$e" "$2"; then printf '%s' "$e"; return 0; fi
+    done < <(aq_alle "$1")
+    printf '%s' "$erst"
+}
+aq_laufzeit() {   # Entscheid Nr. 156 (7), B-5 (b): die Laufzeit-Abhängigkeiten aus PKGBUILD bzw. Spec im Checkout
+    local f
+    case "$family" in
+        arch)
+            f="$DIR/packaging/arch/PKGBUILD"
+            [ -f "$f" ] && awk '/^depends=\(/ { an = 1 } an { print } an && /\)/ { exit }' "$f" \
+                | sed -e 's/^depends=(//' -e 's/)$//' -e "s/'//g" | tr -s ' \n' ' ' | sed 's/^ //; s/ $//' ;;
+        fedora)
+            f="$DIR/packaging/fedora/alpe-shell.spec"
+            [ -f "$f" ] && sed -n 's/^Requires:[[:space:]]*//p' "$f" | sed 's/[[:space:]]*$//' | paste -sd ',' - \
+                | sed 's/,/, /g' ;;
+    esac
+    return 0   # ohne PKGBUILD bzw. Spec im Checkout leer – nie ein Fehler (set -e)
 }
 aq_eingerichtet() {   # K1 der Prüfung zu 64f0608, nur lesend: ist Alpe eingerichtet bzw. eingeschaltet?
     local w
@@ -452,39 +487,49 @@ aq_eingerichtet() {   # K1 der Prüfung zu 64f0608, nur lesend: ist Alpe eingeri
         fi
     done
     if grep -qs '^ShellPackage=org\.alpe\.desktop' "$CONFIG/plasmashellrc"; then
-        echo "die Sperre von Alpe ist eingestellt (plasmashellrc) – zurück: ~/.local/bin/alpe entfernen (lässt die Dateiliste stehen)"
+        # F2.6-5: gezielt die Sperre zurück, statt des grossen Eingriffs «alpe entfernen»
+        echo "die Sperre von Alpe ist eingestellt (plasmashellrc) – zurück: bash ~/.local/share/alpe/tools/lockscreen.sh use kde"
     fi
 }
 if [ "$AUS_QUELLE" = 1 ] && [ "$ZURUECK" = 1 ]; then
     bold "Aus der Quelle: zurück"
     # K1 (Frage B-1, Weg (a)): ist Alpe noch eingerichtet, bliebe die Sitzung ohne Oberfläche bzw. Sperre – anhalten
     eingerichtet="$(aq_eingerichtet)"
-    if [ -n "$eingerichtet" ]; then
+    # F2.6-5: angehalten wird nur, wenn der Rückweg etwas zu entfernen hätte (eine Liste oder eine eigene Unit-Kopie) –
+    # bei einem Alpe aus dem Paket ohne Liste wäre der Halt irreführend
+    aq_etwas=0
+    if [ -f "$AQ_LISTE" ] || [ -f "$AQ_VORHER" ] || aq_eigene_unit; then aq_etwas=1; fi
+    if [ -n "$eingerichtet" ] && [ "$aq_etwas" = 1 ]; then
         say "Alpe aus der Quelle ist noch eingerichtet – der Rückweg hält an, nichts entfernt:"
         while IFS= read -r z; do say "   $z"; done <<< "$eingerichtet"
         say "Danach nochmals: get.sh --aus-quelle --zurueck"
         exit 4
     fi
     aq_rc=0
-    if [ "$CHECK" = 0 ]; then rm -f -- "$AQ_UNIT.alpe-get.neu" "$AQ_LISTE.alpe-get.neu"; fi
-    if [ -f "$AQ_LISTE" ]; then
-        [ -r "$AQ_LISTE" ] || { warn "Dateiliste ${AQ_LISTE/#"$HOME"/\~} nicht lesbar – nichts entfernt"; exit 1; }
-        while IFS=$'\t' read -r art rel; do
+    if [ "$CHECK" = 0 ]; then rm -f -- "$AQ_UNIT.alpe-get.neu" "$AQ_LISTE.alpe-get.neu" "$AQ_VORHER.alpe-get.neu"; fi
+    if [ -f "$AQ_LISTE" ] || [ -f "$AQ_VORHER" ]; then
+        for f in "$AQ_LISTE" "$AQ_VORHER"; do
+            if [ -f "$f" ] && [ ! -r "$f" ]; then warn "Dateiliste ${f/#"$HOME"/\~} nicht lesbar – nichts entfernt"; exit 1; fi
+        done
+        # F2.6-1: jeder Pfad aus der Liste und der vorigen Liste einmal; eine Datei geht, wenn sie mit einem der Einträge
+        # stimmt (ein abgebrochener zweiter Lauf hinterlässt Dateien beider Stände)
+        while IFS= read -r rel; do
             [ -n "$rel" ] || continue
             if [ "$rel" = @unit ]; then p="$AQ_UNIT"; else p="$AQ_PREFIX/$rel"; fi
             if [ ! -e "$p" ] && [ ! -L "$p" ]; then continue; fi
             if [ "$rel" = @unit ] && ! aq_eigene_unit; then
                 say "bleibt: ${p/#"$HOME"/\~} (nicht von get.sh --aus-quelle)"; aq_rc=1; continue
             fi
-            if ! aq_gleich "$art" "$p"; then
+            if ! aq_gleich_alt "$rel" "$p"; then
                 say "bleibt (seit der Installation geändert): ${p/#"$HOME"/\~}"; aq_rc=1; continue
             fi
             if [ "$CHECK" = 1 ]; then say "würde entfernen: ${p/#"$HOME"/\~}"; continue; fi
             abbruchstelle "Rückweg: vor dem Entfernen von $rel"
             rm -f -- "$p" || { warn "nicht entfernt: ${p/#"$HOME"/\~}"; aq_rc=1; continue; }
             if [ "$rel" = @unit ]; then say "entfernt: ${p/#"$HOME"/\~} – danach: systemctl --user daemon-reload"; fi
-        done < "$AQ_LISTE"
-        if aq_eigene_unit && ! grep -q $'\t@unit$' "$AQ_LISTE"; then
+        done < <(for f in "$AQ_LISTE" "$AQ_VORHER"; do [ -f "$f" ] && cut -f2 -- "$f"; done | awk '!g[$0]++')
+        if aq_eigene_unit && ! { [ -f "$AQ_LISTE" ] && grep -q $'\t@unit$' "$AQ_LISTE"; } \
+            && ! { [ -f "$AQ_VORHER" ] && grep -q $'\t@unit$' "$AQ_VORHER"; }; then
             say "bleibt: ${AQ_UNIT/#"$HOME"/\~} (Kopie von get.sh --aus-quelle ohne Eintrag in der Liste – von Hand)"; aq_rc=1
         fi
     else
@@ -496,7 +541,9 @@ if [ "$AUS_QUELLE" = 1 ] && [ "$ZURUECK" = 1 ]; then
     if [ "$CHECK" = 1 ]; then say "Das war ein Probelauf, verändert wurde nichts."; exit "$aq_rc"; fi
     # die Liste geht zuletzt und nur, wenn alles weg ist – sonst setzt ein zweiter Lauf fort
     if [ "$aq_rc" = 0 ]; then
-        if [ -f "$AQ_LISTE" ]; then
+        if [ -f "$AQ_LISTE" ] || [ -f "$AQ_VORHER" ]; then
+            # F2.6-1: zuerst die vorige, dann die Liste – ein Abbruch dazwischen lässt die Liste für einen zweiten Lauf
+            rm -f -- "$AQ_VORHER" || { warn "vorige Dateiliste nicht entfernt"; exit 1; }
             rm -f -- "$AQ_LISTE" || { warn "Dateiliste nicht entfernt"; exit 1; }
             say "Dateien aus der Liste entfernt (leere Ordner unter ~/.local bleiben)"
         fi
@@ -504,6 +551,9 @@ if [ "$AUS_QUELLE" = 1 ] && [ "$ZURUECK" = 1 ]; then
         say "Bis auf die genannten Dateien entfernt; die Liste bleibt – ein zweiter Lauf setzt fort."
     fi
     say "~/alpe bleibt (eigener Ordner)."
+    # Entscheid Nr. 156 (7), B-7 (c): ein nur ausgeschaltetes, noch laufendes alpe.service läuft bis zum Abmelden weiter
+    # (aus ~/.local) – nur ein Hinweis, nichts abgefragt
+    say "Läuft Alpe noch (nur ausgeschaltet, nicht angehalten), läuft es bis zum Abmelden weiter – danach ist es weg."
     exit "$aq_rc"
 fi
 
@@ -647,10 +697,14 @@ if [ "$AUS_QUELLE" = 1 ]; then
     "$MAKE" -C "$DIR" build </dev/null || die "make build scheiterte – nichts installiert."
     aq_tmp="$(mktemp -d)" || die "kein Temp-Ordner – nichts installiert."
     trap 'rm -rf "$aq_tmp"; exit 130' INT TERM
+    # F2.6-4: der Temp-Ordner geht bei jedem Ausstieg (auch bei einem erzwungenen Abbruch mit 99 und bei die)
+    trap 'rm -rf "$aq_tmp"' EXIT
     "$MAKE" -C "$DIR" install DESTDIR="$aq_tmp" PREFIX="$AQ_PREFIX" </dev/null >/dev/null \
         || { rm -rf "$aq_tmp"; die "make install in den Temp-Ordner scheiterte – nichts installiert."; }
     aq_abbruch() { rm -rf "$aq_tmp"; die "$1"; }
-    # die Einträge des neuen Baus (K6: jede Prüfsumme 64 Hex-Zeichen, sonst Abbruch; keine leere Liste)
+    # die Einträge des neuen Baus (K6: jede Prüfsumme 64 Hex-Zeichen, sonst Abbruch; keine leere Liste). F2.6-6: legte
+    # make install gar nichts an, fehlt schon der Ordner – dann diese Meldung, nicht die zur Prüfsumme (find scheiterte)
+    [ -d "$aq_tmp$AQ_PREFIX" ] || aq_abbruch "make install legte nichts an – nichts installiert."
     find "$aq_tmp$AQ_PREFIX" \( -type f -o -type l \) -print 2>/dev/null | sort | while IFS= read -r q; do
         e="$(aq_eintrag "$q")"
         case "$e" in
@@ -672,7 +726,7 @@ if [ "$AUS_QUELLE" = 1 ]; then
     while IFS=$'\t' read -r art rel; do
         p="$AQ_PREFIX/$rel"
         if [ ! -e "$p" ] && [ ! -L "$p" ]; then continue; fi
-        if aq_gleich "$(aq_alt "$rel")" "$p"; then continue; fi
+        if aq_gleich_alt "$rel" "$p"; then continue; fi
         aq_fremd+=("${p/#"$HOME"/\~}")
     done < "$aq_tmp/liste.neu"
     if [ "${#aq_fremd[@]}" -gt 0 ]; then
@@ -685,21 +739,43 @@ if [ "$AUS_QUELLE" = 1 ]; then
     fi
     # B-3, Weg (b): eine eigene Unit-Kopie, die seit der Installation geändert wurde, bleibt (ihr alter Eintrag auch)
     aq_unit_bleibt=0
-    if aq_eigene_unit && ! aq_gleich "$(aq_alt @unit)" "$AQ_UNIT"; then aq_unit_bleibt=1; fi
-    # K3 (Frage B-2, Weg (b)): die neue Liste behält die Einträge der vorigen, die nicht mehr gebaut werden
+    if aq_eigene_unit && ! aq_gleich_alt @unit "$AQ_UNIT"; then aq_unit_bleibt=1; fi
     mkdir -p "$(dirname "$AQ_LISTE")" || aq_abbruch "Ordner für die Dateiliste nicht angelegt – nichts installiert."
-    {
-        cat -- "$aq_tmp/liste.neu"
-        if [ -f "$AQ_LISTE" ]; then
-            awk -F'\t' 'NR == FNR { neu[$2] = 1; next } !($2 in neu) && $2 != "@unit"' "$aq_tmp/liste.neu" "$AQ_LISTE"
-        fi
+    # F2.6-1: vor dem Ersetzen der Liste die vorige festhalten (über Temp-Datei und Umbenennen); gibt es schon eine
+    # vorige (ein abgebrochener Lauf), bleibt sie – sie beschreibt den letzten vollständigen Stand
+    if [ -f "$AQ_LISTE" ] && [ ! -e "$AQ_VORHER" ]; then
+        cp -p -- "$AQ_LISTE" "$AQ_VORHER.alpe-get.neu" && mv -f -- "$AQ_VORHER.alpe-get.neu" "$AQ_VORHER" \
+            || { rm -f -- "$AQ_VORHER.alpe-get.neu"; aq_abbruch "vorige Dateiliste nicht festgehalten – nichts installiert."; }
+    fi
+    abbruchstelle "Aus der Quelle: vorige Liste festgehalten, vor der neuen Liste"
+    # K3 (Frage B-2, Weg (b)): die neue Liste behält die Einträge der vorigen, die nicht mehr gebaut werden (aus der
+    # Liste und der vorigen Liste, je einmal). F2.6-3: jeder Teil einzeln geprüft – ein scheiterndes cat oder awk ergäbe
+    # sonst eine gekürzte Liste ohne Meldung (errexit wirkt in der Gruppe nicht)
+    aq_neu="$AQ_LISTE.alpe-get.neu"
+    aq_liste_ok=1
+    cat -- "$aq_tmp/liste.neu" > "$aq_neu" || aq_liste_ok=0
+    if [ "$aq_liste_ok" = 1 ] && { [ -f "$AQ_LISTE" ] || [ -f "$AQ_VORHER" ]; }; then
+        aq_alte=()
+        for f in "$AQ_LISTE" "$AQ_VORHER"; do [ -f "$f" ] && aq_alte+=("$f"); done
+        awk -F'\t' 'NR == FNR { neu[$2] = 1; next } !($2 in neu) && $2 != "@unit" && !(($1 "\t" $2) in gesehen) {
+                        gesehen[$1 "\t" $2] = 1; print }' "$aq_tmp/liste.neu" "${aq_alte[@]}" >> "$aq_neu" || aq_liste_ok=0
+    fi
+    if [ "$aq_liste_ok" = 1 ]; then
         if [ "$aq_unit_bleibt" = 1 ]; then
-            u="$(aq_alt @unit)"; [ -z "$u" ] || printf '%s\t@unit\n' "$u"
+            u="$(aq_alt @unit "$AQ_UNIT")"; [ -z "$u" ] || printf '%s\t@unit\n' "$u" >> "$aq_neu" || aq_liste_ok=0
         elif [ -n "$aq_unit_neu" ]; then
-            printf '%s\t@unit\n' "$(aq_eintrag "$aq_unit_neu")"
+            printf '%s\t@unit\n' "$(aq_eintrag "$aq_unit_neu")" >> "$aq_neu" || aq_liste_ok=0
+        elif aq_eigene_unit && aq_gleich_alt @unit "$AQ_UNIT"; then
+            # F2.6-2: liefert der Bau keine Unit, behält eine unveränderte eigene Kopie ihren Eintrag
+            printf '%s\t@unit\n' "$(aq_alt @unit "$AQ_UNIT")" >> "$aq_neu" || aq_liste_ok=0
         fi
-    } > "$AQ_LISTE.alpe-get.neu" && mv -f -- "$AQ_LISTE.alpe-get.neu" "$AQ_LISTE" \
-        || { rm -f -- "$AQ_LISTE.alpe-get.neu"; aq_abbruch "Dateiliste nicht geschrieben – nichts installiert."; }
+    fi
+    if [ "$aq_liste_ok" = 1 ] && [ "${ALPE_GET_NUR_TEMP:-}" = 1 ] && [ -n "${ALPE_GET_LISTE_SCHEITERT:-}" ]; then
+        aq_liste_ok=0   # Testhaken (F2.6-3): ein scheiternder Teil beim Schreiben der Liste
+    fi
+    if [ "$aq_liste_ok" != 1 ] || ! mv -f -- "$aq_neu" "$AQ_LISTE"; then
+        rm -f -- "$aq_neu"; aq_abbruch "Dateiliste nicht geschrieben – nichts installiert."
+    fi
     say "Dateiliste: ${AQ_LISTE/#"$HOME"/\~} ($(wc -l < "$AQ_LISTE") Einträge)"
     abbruchstelle "Aus der Quelle: Dateiliste geschrieben, vor make install"
     "$MAKE" -C "$DIR" install PREFIX="$AQ_PREFIX" </dev/null \
@@ -731,7 +807,9 @@ if [ "$AUS_QUELLE" = 1 ]; then
         fi
     fi
     rm -rf "$aq_tmp"
-    trap - INT TERM
+    trap - INT TERM EXIT
+    # F2.6-1: der Lauf ist vollständig – die vorige Liste gilt nicht mehr
+    rm -f -- "$AQ_VORHER" || { warn "vorige Dateiliste ${AQ_VORHER/#"$HOME"/\~} nicht entfernt"; aq_rc=1; }
     bold "Fertig"
     say "Alpe aus ${DIR/#"$HOME"/\~} liegt unter ~/.local. Danach: systemctl --user daemon-reload, dann"
     say "~/.local/bin/alpe einrichten (unter KDE: ~/.local/bin/alpe kde ein; unter Hyprland: ~/.local/bin/alpe-dienst systemd enable)."
@@ -741,12 +819,17 @@ if [ "$AUS_QUELLE" = 1 ]; then
         *) say "~/.local/bin steht nicht im PATH dieser Sitzung – Notizblock und «Öffnen mit» rufen alpe-dienst über den PATH;"
            say "bitte ~/.local/bin in den PATH der Sitzung aufnehmen (etwa in ~/.config/environment.d)." ;;
     esac
-    # Frage B-5, bis zum Entscheid Weg (a): geprüft sind nur die Pakete für den Bau
-    say "Für den Betrieb braucht Alpe ausserdem die Laufzeit-Abhängigkeiten des Pakets (PKGBUILD depends bzw. Spec Requires,"
-    say "etwa matugen ≥ 4.1 und quickshell ≥ 0.3.2) – get.sh prüft sie hier nicht."
+    # Frage B-5, entschieden (b) als Text im Schluss (Plan 0.8 Nr. 156 (7)): die Laufzeit-Abhängigkeiten aus PKGBUILD
+    # bzw. Spec dieses Checkouts nennen; geprüft werden sie nicht
+    aq_lz="$(aq_laufzeit)"
+    say "Für den Betrieb braucht Alpe ausserdem die Laufzeit-Abhängigkeiten des Pakets – get.sh prüft sie hier nicht:"
+    if [ -n "$aq_lz" ]; then say "   $aq_lz"
+    else say "   (siehe PKGBUILD depends bzw. Spec Requires im Repository; mindestens quickshell >= 0.3.2, matugen >= 4.1)"; fi
     say "Die Kopie der Unit verdeckt später die eines Pakets – alpe doctor nennt sie. Unter KDE liegt die Sperre jetzt als"
     say "Nutzerkopie unter ~/.local/share/plasma/shells/org.alpe.desktop (ein späteres Paket nimmt seine erst ohne sie)."
-    say "Rückweg: zuerst ~/.local/bin/alpe kde aus bzw. ~/.local/bin/alpe-dienst systemd disable, dann"
+    # F2.6-5: der Rückweg nennt auch die Sperre unter KDE (alpe einrichten stellt sie ein)
+    say "Rückweg: zuerst ~/.local/bin/alpe kde aus bzw. ~/.local/bin/alpe-dienst systemd disable, unter KDE dazu die"
+    say "Sperre zurück (bash ~/.local/share/alpe/tools/lockscreen.sh use kde), dann"
     say "get.sh --aus-quelle --zurueck (entfernt genau die installierten Dateien, soweit unverändert)."
     exit "$aq_rc"
 fi

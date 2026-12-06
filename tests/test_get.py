@@ -1203,6 +1203,12 @@ try:
                      # Rückgabewert je Ziel: build, install ohne DESTDIR (das echte)
                      'case "$*" in *" build"*) [ -n "${ATTRAPPE_MAKE_RC_BUILD:-}" ] && exit "$ATTRAPPE_MAKE_RC_BUILD" ;; esac\n'
                      '[ "$inst" = 1 ] && [ -z "$d" ] && [ -n "${ATTRAPPE_MAKE_RC_INSTALL:-}" ] && exit "$ATTRAPPE_MAKE_RC_INSTALL"\n'
+                     # K6 (F2.6-6): make install in den Temp-Ordner legt nichts an
+                     '[ "$inst" = 1 ] && [ -n "$d" ] && [ -n "${ATTRAPPE_MAKE_LEER:-}" ] && exit 0\n'
+                     # F2.6-1: ein halbes make install – nur das Werkzeug des Satzes, dann Fehler
+                     'if [ "$inst" = 1 ] && [ -z "$d" ] && [ -n "${ATTRAPPE_MAKE_HALB:-}" ]; then\n'
+                     '  mkdir -p "$p/share/alpe/tools"; printf "alpe (Attrappe %%s)\\n" "${ATTRAPPE_MAKE_SATZ:-1}" '
+                     '> "$p/share/alpe/tools/alpe"; exit 2\nfi\n'
                      'if [ "$inst" = 1 ]; then\n'
                      '  r="$d$p"; satz="${ATTRAPPE_MAKE_SATZ:-1}"\n'
                      '  mkdir -p "$r/bin" "$r/share/alpe/tools" "$r/lib/systemd/user"\n'
@@ -1288,8 +1294,9 @@ try:
           and "bleibt (seit der Installation geändert): ~/.local/share/alpe/tools/alpe" in aus,
           "F2.6: eine seit der Installation geänderte Datei bleibt (genannt), die Liste bleibt, Rückgabewert 1", aus[-500:])
     # Abbruch vor dem Verknüpfen der Unit-Kopie bzw. im Rückweg – fortgesetzt vollständig, keine Reste
+    # seit 2.2 (08.12.2026) ist die Unit-Kopie Stelle 3 (davor: vorige Liste festgehalten, Liste vor make install)
     h = aq_heim()
-    rc1, _a = lauf(h, "KDE", w_aq, "--aus-quelle", tty="j", extra=dict(MAKE_X, ALPE_GET_ABBRUCH="2"))
+    rc1, _a = lauf(h, "KDE", w_aq, "--aus-quelle", tty="j", extra=dict(MAKE_X, ALPE_GET_ABBRUCH="3"))
     zwischen = (not os.path.lexists(os.path.join(h, unit_aq)) and os.path.isfile(os.path.join(h, unit_aq + ".alpe-get.neu")))
     rc2, aus2 = lauf(h, "KDE", w_aq, "--aus-quelle", tty="j", extra=MAKE_X)
     ok_hin = (rc1 == 99 and zwischen and rc2 == 0 and (lies_text(os.path.join(h, unit_aq)) or "").startswith(kopf_aq)
@@ -1345,14 +1352,27 @@ try:
         anlegen(h)
         st = baeume.stand(h)
         rc, aus = lauf(h, "KDE", w_aq, "--aus-quelle", "--zurueck", extra=MAKE_X)
-        if not (rc == 4 and baeume.unterschiede(st, baeume.stand(h)) == [] and "der Rückweg hält an, nichts entfernt" in aus):
+        # F2.6-6: der Halt nennt den passenden Befehl (F2.6-5: für die Sperre gezielt lockscreen.sh use kde)
+        befehl = {"Maske": "zurück: ~/.local/bin/alpe kde aus",
+                  "eingeschaltet": "zurück: ~/.local/bin/alpe-dienst systemd disable",
+                  "Sperre": "zurück: bash ~/.local/share/alpe/tools/lockscreen.sh use kde"}[name]
+        if not (rc == 4 and baeume.unterschiede(st, baeume.stand(h)) == [] and "der Rückweg hält an, nichts entfernt" in aus
+                and befehl in aus):
             k1.append((name, rc, aus[-300:]))
+    # F2.6-5: ohne Liste und ohne eigene Unit-Kopie (etwa Alpe aus dem Paket) kein irreführender Halt – nichts zu entfernen
+    h = aq_heim()
+    baeume.verweis(h, ".config/systemd/user/plasma-plasmashell.service", "/dev/null")
+    st = baeume.stand(h)
+    rc, aus = lauf(h, "KDE", w_aq, "--aus-quelle", "--zurueck", extra=MAKE_X)
+    if not (rc == 0 and "hält an" not in aus and "keine Dateiliste" in aus and baeume.unterschiede(st, baeume.stand(h)) == []):
+        k1.append(("ohne Liste", rc, aus[-300:]))
     check(k1 == [], "K1: Rückweg bei eingerichtetem Alpe (Maske von plasmashell, eingeschaltete Unit, Sperre) – Halt mit 4, "
-                    "nichts entfernt, die Befehle genannt", k1)
+                    "nichts entfernt, der jeweilige Befehl genannt; ohne Liste und eigene Unit kein Halt (F2.6-5)", k1)
     # K5: Abbruch an jeder Stelle, in beide Richtungen, dann fortgesetzt – vollständig, keine Reste; eine Sicherung der
     # Schutzliste im Baum bleibt bytegleich
     k5_ab = []
-    for stelle in (1, 2):
+    # erster Lauf: drei Stellen (vorige Liste festgehalten – hier gibt es keine –, Liste vor make install, Unit-Kopie)
+    for stelle in (1, 2, 3):
         h = aq_heim()
         baeume.datei(h, ".local/bin/alpe.vorher", "#!/bin/sh\necho vorher (Testbaum)\n", 0o755)
         st_s = baeume.stand(h, [".local/bin/alpe.vorher"])
@@ -1375,6 +1395,89 @@ try:
             k5_ab.append(("zurück", stelle, r1, r2, rest, a2[-300:]))
     check(k5_ab == [], "K5: Abbruch an jeder Stelle (Liste vor make install, Unit-Kopie; im Rückweg jede Datei und die "
                        "Unit-Kopie) – fortgesetzt vollständig, keine Reste, eine Sicherung der Schutzliste bytegleich", k5_ab)
+
+    # ---- Teil 2.2 des Nachtlaufs vom 08.12.2026: F2.6-1 bis F2.6-6, Entscheide Plan 0.8 Nr. 156 (7) --------------------
+    vorher_aq = liste_aq + ".vorher"
+
+    def aq_zweiter(h_, extra2):
+        return lauf(h_, "KDE", w_aq, "--aus-quelle", tty="j", extra=dict(MAKE_X, ATTRAPPE_MAKE_SATZ="2", **extra2))
+
+    def temp_ordner():
+        return {n for n in os.listdir(baeume.TEMP) if n.startswith("tmp.")}
+
+    # F2.6-1: ein zweiter Lauf (anderer Satz) bricht an jeder Stelle ab bzw. make install scheitert ganz oder halb – danach
+    # lässt er sich fortsetzen (vollständig, ohne vorige Liste) und zurücknehmen (nichts bleibt); F2.6-4: kein Temp-Ordner
+    f261 = []
+    faelle = ([("Abbruch an Stelle %d" % s, {"ALPE_GET_ABBRUCH": str(s)}, 99) for s in (1, 2, 3)]
+              + [("make install scheitert", {"ATTRAPPE_MAKE_RC_INSTALL": "2"}, 1),
+                 ("halbes make install", {"ATTRAPPE_MAKE_HALB": "1"}, 1)])
+    for name, extra2, rc_soll in faelle:
+        for weiter in ("fortsetzen", "zurück"):
+            h = aq_fertig(None)
+            t_vor = temp_ordner()
+            r2, a2 = aq_zweiter(h, extra2)
+            t_rest = sorted(temp_ordner() - t_vor)
+            if weiter == "fortsetzen":
+                r3, a3 = aq_zweiter(h, {})
+                unit3 = lies_text(os.path.join(h, unit_aq)) or ""
+                ok = (r2 == rc_soll and t_rest == [] and r3 == 0
+                      and os.path.isfile(os.path.join(h, ".local/share/alpe/neu.qml")) and "Attrappe 2" in unit3
+                      and not os.path.lexists(os.path.join(h, vorher_aq))
+                      and not [n for n in os.listdir(os.path.join(h, ".local/share/alpe")) if n.endswith(".alpe-get.neu")])
+                r4, a4 = lauf(h, "KDE", w_aq, "--aus-quelle", "--zurueck", extra=MAKE_X)
+                ok = ok and r4 == 0 and aq_dateien(h) == [] and not os.path.lexists(os.path.join(h, unit_aq))
+                detail = (r2, t_rest, r3, r4, a3[-300:], a4[-300:])
+            else:
+                r3, a3 = lauf(h, "KDE", w_aq, "--aus-quelle", "--zurueck", extra=MAKE_X)
+                ok = (r2 == rc_soll and t_rest == [] and r3 == 0 and aq_dateien(h) == []
+                      and not os.path.lexists(os.path.join(h, unit_aq)))
+                detail = (r2, t_rest, r3, aq_dateien(h), a3[-300:])
+            if not ok:
+                f261.append((name, weiter) + detail)
+    check(f261 == [], "F2.6-1, F2.6-4: zweiter Lauf, abgebrochen an jeder Stelle (vorige Liste festgehalten, Liste vor make "
+                      "install, Unit-Kopie) bzw. mit scheiterndem oder halbem make install – kein Temp-Ordner bleibt; fortgesetzt "
+                      "vollständig (keine vorige Liste mehr), zurückgenommen bleibt nichts", f261)
+
+    # F2.6-2: liefert der Bau keine Unit, behält eine unveränderte eigene Kopie ihren Eintrag – der Rückweg entfernt sie
+    h = aq_fertig(None)
+    r2, a2 = aq_zweiter(h, {"ATTRAPPE_MAKE_OHNE_UNIT": "1"})
+    liste2 = lies_text(os.path.join(h, liste_aq)) or ""
+    r3, a3 = lauf(h, "KDE", w_aq, "--aus-quelle", "--zurueck", extra=MAKE_X)
+    check(r2 == 1 and "keine Unit unter" in a2 and liste2.rstrip("\n").endswith("\t@unit") and r3 == 0
+          and not os.path.lexists(os.path.join(h, unit_aq)) and "ohne Eintrag in der Liste" not in a3,
+          "F2.6-2: Bau ohne Unit (Rückgabewert 1, genannt) – die unveränderte eigene Kopie behält ihren Eintrag, der Rückweg "
+          "entfernt sie", "%s\n%s\n%s" % (liste2[-200:], a2[-300:], a3[-300:]))
+
+    # F2.6-3: scheitert ein Teil beim Schreiben der Liste (Testhaken), bleibt die vorhandene Liste unverändert, Meldung, 1
+    h = aq_fertig(None)
+    liste_vor = lies_text(os.path.join(h, liste_aq))
+    r2, a2 = aq_zweiter(h, {"ALPE_GET_LISTE_SCHEITERT": "1"})
+    check(r2 == 1 and "Dateiliste nicht geschrieben – nichts installiert" in a2
+          and lies_text(os.path.join(h, liste_aq)) == liste_vor
+          and not os.path.lexists(os.path.join(h, liste_aq + ".alpe-get.neu"))
+          and not os.path.isfile(os.path.join(h, ".local/share/alpe/neu.qml")),
+          "F2.6-3: ein scheiternder Teil beim Schreiben der Liste – Meldung, Rückgabewert 1, die Liste bleibt unverändert, "
+          "keine Temp-Datei, nichts installiert", a2[-400:])
+
+    # F2.6-6 (K6-Fehlerwege): make install in den Temp-Ordner legt nichts an – Meldung, 1, keine Liste, nichts installiert
+    h = aq_heim()
+    r2, a2 = lauf(h, "KDE", w_aq, "--aus-quelle", tty="j", extra=dict(MAKE_X, ATTRAPPE_MAKE_LEER="1"))
+    check(r2 == 1 and "make install legte nichts an – nichts installiert" in a2
+          and not os.path.lexists(os.path.join(h, liste_aq)) and aq_dateien(h) == [],
+          "F2.6-6 (K6): make install legt in den Temp-Ordner nichts an – Meldung statt stummem Abbruch, Rückgabewert 1, keine "
+          "Liste", a2[-400:])
+
+    # Nr. 156 (7), B-5 (b): der Schluss nennt die Laufzeit-Abhängigkeiten aus dem PKGBUILD des Checkouts; F2.6-5: unter KDE
+    # nennt der Rückweg die Sperre; B-7 (c): der Rückweg nennt, dass ein noch laufendes Alpe bis zum Abmelden läuft
+    h = aq_heim()
+    with open(os.path.join(REPO, "packaging/arch/PKGBUILD"), encoding="utf-8") as handle:
+        baeume.datei(h, "alpe/packaging/arch/PKGBUILD", handle.read())
+    r1, a1 = lauf(h, "KDE", w_aq, "--aus-quelle", tty="j", extra=MAKE_X)
+    r2, a2 = lauf(h, "KDE", w_aq, "--aus-quelle", "--zurueck", extra=MAKE_X)
+    check(r1 == 0 and "quickshell>=0.3.2 qt6-base" in a1 and "matugen>=4.1" in a1 and "sound-theme-freedesktop" in a1
+          and "lockscreen.sh use kde" in a1 and r2 == 0 and "läuft es bis zum Abmelden weiter" in a2,
+          "Nr. 156 (7): Schluss mit den Laufzeit-Abhängigkeiten aus dem PKGBUILD (B-5) und dem Rückweg der Sperre (F2.6-5); "
+          "der Rückweg nennt ein bis zum Abmelden laufendes Alpe (B-7)", a1[-700:] + a2[-300:])
     # K5: Abhängigkeiten unter Arch – «j» installiert die Pakete für den Bau (kora nur genannt), «n» und ohne Terminal nichts
     h = aq_heim()
     a0 = stand_attrappen()
@@ -1427,9 +1530,12 @@ try:
                       "Git-Repository (Halt), fremde Unit hält vor jedem Paketbefehl an", fehl)
     # K5: Rückweg mit fremder Unit und geändertem Verweis – beide bleiben, genannt, Rückgabewert 1
     h = aq_fertig(None)
-    os.remove(os.path.join(h, unit_aq))
+    # F2.6-6: robust für Gegenproben – fehlt eine Datei auf einem alten Stand, ist die Prüfung rot statt eines Abbruchs
+    for weg_x in (os.path.join(h, unit_aq), os.path.join(h, ".local/bin/alpe")):
+        if os.path.lexists(weg_x):
+            os.remove(weg_x)
     baeume.datei(h, unit_aq, "[Unit]\nDescription=fremd (Testbaum)\n")
-    os.remove(os.path.join(h, ".local/bin/alpe"))
+    os.makedirs(os.path.join(h, ".local/bin"), exist_ok=True)
     os.symlink("/usr/bin/true", os.path.join(h, ".local/bin/alpe"))
     rc, aus = lauf(h, "KDE", w_aq, "--aus-quelle", "--zurueck", extra=MAKE_X)
     check(rc == 1 and os.path.islink(os.path.join(h, ".local/bin/alpe"))
