@@ -815,6 +815,20 @@ try:
           and not os.path.exists(os.path.join(h, merk + ".offen")),
           "KB2 zu F2.3: Abbruch nach kora – der nächste Lauf (Antwort «n» beim Paket) trägt kora zu Beginn in die Merkliste "
           "nach", "%s\n---\n%s\n%s" % (aus1[-400:], aus2[-400:], (offen1, lies_text(os.path.join(h, merk)))))
+    # Prüfung zu Teil 2 vom 09.12.2026 (Befund 2): ein Abbruch im Weg ohne AUR-Helfer lässt den Temp-Ordner mit kora nicht
+    # liegen – TMPDIR ist dafür der eigene Temp-Ordner des Tests (HOME und Wurzel liegen darunter, ALPE_GET_NUR_TEMP)
+    w_kt = os.path.join(tmp, "wurzel-arch-kora-temp")
+    shutil.copytree(w_ohne, w_kt, symlinks=True)
+    h_kt = tempfile.mkdtemp(prefix="heim-", dir=tmp)
+    for sub in (".config", ".local/share", ".local/state", ".cache", "run"):
+        os.makedirs(os.path.join(h_kt, sub), exist_ok=True)
+    os.chmod(os.path.join(h_kt, "run"), 0o700)
+    tmp_vor = {n for n in os.listdir(tmp) if n.startswith("tmp.")}
+    rc_kt, aus_kt = lauf(h_kt, "KDE", w_kt, tty="j", extra=dict(extra_k, ALPE_GET_ABBRUCH="2", TMPDIR=tmp))
+    tmp_neu_kt = sorted({n for n in os.listdir(tmp) if n.startswith("tmp.")} - tmp_vor)
+    check(rc_kt == 99 and "ABBRUCH (erzwungen) an Stelle 2: nach dem Paketbefehl (kora)" in aus_kt and tmp_neu_kt == [],
+          "Abbruch nach kora (Weg ohne AUR-Helfer): kein Temp-Ordner tmp.* bleibt unter TMPDIR", "%s\n%s" % (tmp_neu_kt,
+                                                                                                        aus_kt[-400:]))
 
     # ---- KB3: Abbruch an jeder Stelle der Merkliste (nach dem Vermerk, nach dem Paketbefehl, zwischen pakete.neu und
     # Umbenennen, zwischen Umbenennen und Entfernen von pakete.offen) – der nächste Lauf trägt nach, nie doppelt, keine Reste

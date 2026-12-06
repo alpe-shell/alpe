@@ -931,8 +931,10 @@ paket_installieren() {
             for p in git curl makepkg; do have "$p" || { warn "fehlt: $p (base-devel, git, curl)"; return 1; }; done
             tmp="$(mktemp -d)" || return 1
             # K3 der Prüfung zu F2.1: der Temp-Ordner geht auch bei Ctrl-C weg (nur dieser Ordner); Baureste ausserhalb
-            # bleiben, wenn makepkg.conf BUILDDIR, PKGDEST oder SRCDEST setzt
+            # bleiben, wenn makepkg.conf BUILDDIR, PKGDEST oder SRCDEST setzt. Prüfung zu Teil 2 vom 09.12.2026: auch bei
+            # jedem anderen vorzeitigen Ende (exit, set -e) – vorher blieb er dann liegen (tmp.*/kora)
             trap 'rm -rf "$tmp"; exit 130' INT TERM
+            trap 'rm -rf "$tmp"' EXIT
             if ! installed_pkg kora-icon-theme; then
                 # F2.3: auch kora vom Weg ohne AUR-Helfer kommt in die Merkliste; ohne Vermerk kein Paketbefehl (KB4)
                 if merken_vorher kora-icon-theme; then
@@ -950,7 +952,7 @@ paket_installieren() {
                     && (cd "$tmp/alpe-shell" && run_tty "$MAKEPKG" -si) || rc=1
             fi
             rm -rf "$tmp"
-            trap - INT TERM
+            trap - INT TERM EXIT
             return "$rc" ;;
         *) return 1 ;;
     esac
