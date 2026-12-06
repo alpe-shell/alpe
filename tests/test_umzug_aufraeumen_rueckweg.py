@@ -1403,6 +1403,23 @@ try:
                                 "anzeigen: «dnf remove --assumeno dms dms-cli dgop», dann: «sudo dnf remove dms dms-cli dgop»."),
                   "Nr. 155 (Durchsicht): «Nächste Handgriffe» nennt die Pakete von 1.0 mit dem Befehl des Systems – Arch "
                   "nur installierte (keines: kein Punkt), Fedora dms, dms-cli, dgop", str(pp) + tp.stderr[-400:])
+            # Nr. 156 (3): _pacman_installiert() wie installed_pkg() in get.sh – auch über %PROVIDES% (NAME, NAME=Fassung);
+            # ein Paket, das nur einen ähnlichen Namen liefert, zählt nicht
+            baeume.datei(w_p, "arch-provides/etc/os-release", "ID=cachyos\n")
+            baeume.datei(w_p, "arch-provides/var/lib/pacman/local/dux-shell-git-1.0-1/desc",
+                         "%NAME%\ndux-shell-git\n\n%PROVIDES%\ndux-shell=1.0\n\n%DEPENDS%\ndux-gop\n")
+            baeume.datei(w_p, "arch-provides/var/lib/pacman/local/dgop-bin-1-1/desc",
+                         "%NAME%\ndgop-bin\n\n%PROVIDES%\ndux-gop\ndux-gop-extras=2\n")
+            baeume.datei(w_p, "arch-aehnlich/etc/os-release", "ID=cachyos\n")
+            baeume.datei(w_p, "arch-aehnlich/var/lib/pacman/local/x-1-1/desc",
+                         "%NAME%\nx\n\n%PROVIDES%\ndux-shellx\ndux-shell-extras=1\n\n%REPLACES%\ndux-gop\n")
+            tq = werkzeug_code(heim, "aus = []\nfor w in %r:\n    u.WURZEL = w\n"
+                                     "    aus.append([u._pacman_installiert(p) for p in ('dux-shell', 'dux-gop')])\n"
+                                     "print(json.dumps(aus))\n" % [os.path.join(w_p, n) for n in ("arch-provides", "arch-aehnlich")])
+            pq = json.loads(tq.stdout.strip().splitlines()[-1]) if tq.returncode == 0 and tq.stdout.strip() else None
+            check(pq == [[True, True], [False, False]],
+                  "Nr. 156 (3): der Umzug erkennt ein Paket von 1.0 auch über %PROVIDES% (dux-shell=1.0, dux-gop) wie "
+                  "get.sh; ähnliche Namen, %DEPENDS% und %REPLACES% zählen nicht", str(pq) + tq.stderr[-400:])
         # e): jede Plugin-ID höchstens einmal je Liste, zwei Ordner derselben ID in einer Zeile
         liegen = [zeile for zeile in pr.stdout.splitlines() if "bleiben liegen (IDs im Protokoll" in zeile]
         check(len(liegen) == 1 and liegen[0].endswith("alpeMeteoSwiss, alpeRadar, alpeSport (Ordner alpeSport, sport-kopie), "

@@ -3440,6 +3440,11 @@ def einbindungen_probe(ctx):
     for l in bf["links"]:
         zeilen.append("~/%s: Verweis %s → %s" % (l["datei"], l["vorher"], l["nachher"]))
     zeilen += ["Hinweis: %s" % h for h in bf["hinweise"]]
+    # Plan 0.8 Nr. 156 (9), Weg (b): eine eigene Hinweiszeile, sobald «Einbindungen» dank16 → palette16 umschreibt
+    if any(e.get("art") == "matugen_konfig" for e in bf["neue"]) or any(
+            "dank16" in a for d in bf["dateien"] for a, _n in d["ersetzungen"]):
+        zeilen.append("Hinweis: bis zum Neustart kennt eine noch laufende Alpe 1.0 nur «dank16» – die auf «palette16» "
+                      "umgeschriebenen matugen-Vorlagen greifen erst mit Alpe 1.1")
     return zeilen or ["keine alten Einbindungen gefunden"]
 
 
@@ -4156,7 +4161,8 @@ def _aufraeumen_wege(weg, lib):
 
 def _pacman_installiert(name):
     """Nur lesend: steht NAME in der Datenbank von pacman unter der Wurzel (local/<name>-<Fassung>/desc)? None, wenn es
-    die Datenbank nicht gibt. Keine Paketverwaltung gefragt."""
+    die Datenbank nicht gibt. Keine Paketverwaltung gefragt. Wie «pacman -Q NAME» und installed_pkg() in get.sh zählt
+    auch ein Paket, das NAME über %PROVIDES% liefert (NAME oder NAME=Fassung; Plan 0.8 Nr. 156 (3))."""
     db = os.path.join(WURZEL, "var", "lib", "pacman", "local")
     if not os.path.isdir(db):
         return None
@@ -4164,6 +4170,15 @@ def _pacman_installiert(name):
         zeilen = _lies(os.path.join(d, "desc")).splitlines()
         if "%NAME%" in zeilen[:-1] and zeilen[zeilen.index("%NAME%") + 1] == name:
             return True
+    for d in sorted(glob.glob(os.path.join(glob.escape(db), "*", "desc"))):
+        liefert = False
+        for z in _lies(d).splitlines():
+            if z == "%PROVIDES%":
+                liefert = True
+            elif z.startswith("%"):
+                liefert = False
+            elif liefert and (z == name or z.startswith(name + "=")):
+                return True
     return False
 
 

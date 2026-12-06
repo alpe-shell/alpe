@@ -93,6 +93,16 @@ try:
     check(pr.returncode == 0 and gleich_probe and "KDE-Farbschema, ~/.config/kdeglobals: «ColorScheme=DankMatugen» → "
           "«ColorScheme=AlpeMatugen»" in pr.stdout and "matugen, ~/.config/matugen/templates/eigene.conf" in pr.stdout,
           "F1.9b: Probelauf nennt die Einbindungen mit Namen und die matugen-Vorlage; ändert nichts", pr.stdout[-2500:])
+    # Plan 0.8 Nr. 156 (9), Weg (b): eine eigene Hinweiszeile, dass eine noch laufende 1.0 nur dank16 kennt – nur, wenn
+    # «Einbindungen» dank16 → palette16 umschreibt
+    HINWEIS16 = "Hinweis: bis zum Neustart kennt eine noch laufende Alpe 1.0 nur «dank16»"
+    heim16, _sich16 = baum("kde")
+    baeume.datei(heim16, ".config/matugen/templates/eigene.conf", "akzent = {{palette16.color4}}\n")
+    pr16 = lauf(heim16, "KDE", "--check")
+    check(pr.stdout.count(HINWEIS16) == 1 and pr16.returncode == 0 and HINWEIS16 not in pr16.stdout
+          and "Schritt" in pr16.stdout,
+          "Nr. 156 (9): «Einbindungen» nennt in einer eigenen Hinweiszeile, dass eine laufende 1.0 nur «dank16» kennt – "
+          "nur, wenn es dank16 → palette16 umschreibt", "%s\n---\n%s" % (pr.stdout[-1500:], pr16.stdout[-1500:]))
     check(r.returncode == 0 and "ColorScheme=AlpeMatugen\n" in lies(heim, ".config/kdeglobals")
           and lies(heim, ".local/share/color-schemes/AlpeMatugen.colors") == "[General]\nColorScheme=AlpeMatugen\nName=Alpe (matugen)\n"
           and "AlpeMatugen.colors" in lies(heim, ".config/qt5ct/qt5ct.conf")
