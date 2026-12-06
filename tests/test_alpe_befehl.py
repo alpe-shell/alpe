@@ -63,8 +63,10 @@ try:
     os.makedirs(fallen)
 
     def skript(pfad, rumpf):
+        # bash statt /bin/sh: die Attrappen protokollieren mit «echo … $*»; das echo von dash (/bin/sh unter Ubuntu, CI)
+        # wandelt «\n» in den Argumenten um (Nachtlauf vom 08.12.2026, Teil 5: «--qf %{from_repo}\n» kam zerteilt an)
         with open(pfad, "w", encoding="utf-8") as handle:
-            handle.write("#!/bin/sh\n" + rumpf)
+            handle.write("#!/bin/bash\n" + rumpf)
         os.chmod(pfad, 0o755)
 
     # Attrappen: Aufruf protokollieren. systemctl: «show -p ActiveState --value alpe.service» gibt $ATTRAPPE_ZUSTAND aus

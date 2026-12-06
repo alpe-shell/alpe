@@ -128,8 +128,10 @@ def attrappen_anlegen(ordner, protokoll):
         pfad = os.path.join(ordner, "attrappe-" + name)
         # Rückgabewert je Wort der Befehlszeile (D1 zu F1.7): ATTRAPPE_<NAME>_RC_<WORT> (Wort gross, Sonderzeichen «_»)
         # geht vor ATTRAPPE_<NAME>_RC – etwa ATTRAPPE_SYSTEMCTL_RC_START=1 nur für «systemctl … start …»
+        # Protokoll mit printf, nicht echo: das echo von dash (/bin/sh unter Ubuntu, CI) wandelt «\n» und «\\» in den
+        # Argumenten um (Nachtlauf vom 08.12.2026, Teil 5: «Meta+\» der Kürzel kam verkürzt an)
         with open(pfad, "w", encoding="utf-8") as handle:
-            handle.write('#!/bin/sh\necho "%s $*" >>"%s"\n'
+            handle.write('#!/bin/sh\nprintf "%%s\\n" "%s $*" >>"%s"\n'
                          '[ -n "${ATTRAPPE_%s_AUSGABE-}" ] && printf "%%b\\n" "$ATTRAPPE_%s_AUSGABE"\n'
                          'for wort in "$@"; do\n'
                          '    v="$(printf "%%s" "$wort" | tr "a-z" "A-Z" | tr -c "A-Z0-9" "_")"\n'
@@ -147,8 +149,8 @@ def fallen_anlegen(ordner, protokoll):
     for name in FALLEN_NAMEN:
         pfad = os.path.join(ordner, name)
         with open(pfad, "w", encoding="utf-8") as handle:
-            handle.write('#!/bin/sh\necho "FALLE: %s $*" >>"%s"\necho "FALLE: %s $*" >&2\nexit 97\n'
-                         % (name, protokoll, name))
+            handle.write('#!/bin/sh\nprintf "%%s\\n" "FALLE: %s $*" >>"%s"\nprintf "%%s\\n" "FALLE: %s $*" >&2\n'
+                         'exit 97\n' % (name, protokoll, name))
         os.chmod(pfad, 0o755)
 
 
