@@ -90,7 +90,7 @@ cmd_version() {
     fi
     say "Alpe $(alpe_version || echo '?') «Zugerberg»"
     say "  Shell:     $SHELL_DIR"
-    git -C "$ALPE_DIR" rev-parse --short HEAD >/dev/null 2>&1 && say "  Stand:     $(git -C "$ALPE_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null)@$(git -C "$ALPE_DIR" rev-parse --short HEAD 2>/dev/null)"
+    "$GIT" -C "$ALPE_DIR" rev-parse --short HEAD >/dev/null 2>&1 && say "  Stand:     $("$GIT" -C "$ALPE_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null)@$("$GIT" -C "$ALPE_DIR" rev-parse --short HEAD 2>/dev/null)"
     b="$(backend)" && say "  Dienst:    $b ($("$b" version 2>/dev/null | head -1))" || say "  Dienst:    nicht gefunden"
 }
 
@@ -323,8 +323,10 @@ cmd_doctor() {
     say "Shell-Code"
     if [ -f "$SHELL_DIR/shell.qml" ]; then
         ok "$SHELL_DIR"
-        if [ -d "$ALPE_DIR/.git" ]; then
-            [ -z "$(git -C "$ALPE_DIR" status --porcelain --untracked-files=no)" ] && ok "keine ungesicherten Änderungen" || warn "ungesicherte Änderungen in $ALPE_DIR (git -C $ALPE_DIR status)"
+        # Repository: .git ist im Klon ein Ordner, in einem Worktree eine Datei; git wie überall hier über ALPE_GIT
+        # (Nachtlauf vom 08.12.2026, Teil 5: in der CI – echter Klon – erreichte der Aufruf die Falle «git»)
+        if [ -e "$ALPE_DIR/.git" ]; then
+            [ -z "$("$GIT" -C "$ALPE_DIR" status --porcelain --untracked-files=no)" ] && ok "keine ungesicherten Änderungen" || warn "ungesicherte Änderungen in $ALPE_DIR (git -C $ALPE_DIR status)"
         fi
     else
         bad "$SHELL_DIR/shell.qml fehlt – Alpe ist unvollständig"

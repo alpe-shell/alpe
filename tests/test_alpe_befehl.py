@@ -93,14 +93,16 @@ try:
     antwort_rpm = 'case " ${ATTRAPPE_RPM_ALT-} " in *" $2 "*) exit 0 ;; esac\nexit 1\n'
     antwort_pgrep = 'exit "${ATTRAPPE_PGREP:-1}"\n'
     # alpe-namen-ausnahme: umzug-ende
-    for name in ("systemctl", "journalctl", "loginctl", "alpe-dienst", "pacman", "pgrep", "rpm", "dnf"):
+    # Teil 5 vom 08.12.2026: git als Attrappe (ALPE_GIT) und als Falle – «alpe doctor» fragt das Repository über ALPE_GIT
+    for name in ("systemctl", "journalctl", "loginctl", "alpe-dienst", "pacman", "pgrep", "rpm", "dnf", "git"):
         skript(os.path.join(stubs, name),
                'echo "%s $*" >> "%s"\n' % (name, liste)
                + {"systemctl": antwort_systemctl, "pacman": antwort_pacman, "pgrep": antwort_pgrep, "rpm": antwort_rpm,
                   "dnf": antwort_dnf}.get(name, "")
                + "exit 0\n")
     # alpe-namen-ausnahme: umzug-ende – Falle unter dem Namen des Dienstes von 1.0
-    for name in ("systemctl", "journalctl", "loginctl", "qdbus6", "pacman", "dnf", "sudo", "alpe-dienst", "dms", "pgrep", "rpm"):
+    for name in ("systemctl", "journalctl", "loginctl", "qdbus6", "pacman", "dnf", "sudo", "alpe-dienst", "dms", "pgrep", "rpm",
+                 "git"):
         skript(os.path.join(fallen, name), 'echo "FALLE %s $*" >> "%s"\nexit 1\n' % (name, liste))
     # alpe-namen-ausnahme: umzug-ende
 
@@ -112,6 +114,7 @@ try:
                  ALPE_SYSTEMCTL=os.path.join(stubs, "systemctl"), ALPE_JOURNALCTL=os.path.join(stubs, "journalctl"),
                  ALPE_LOGINCTL=os.path.join(stubs, "loginctl"), ALPE_PACMAN=os.path.join(stubs, "pacman"),
                  ALPE_PGREP=os.path.join(stubs, "pgrep"), ALPE_RPM=os.path.join(tmp, "kein-rpm"),
+                 ALPE_GIT=os.path.join(stubs, "git"),
                  # F1.1: «alpe start» ruft das echte tools/umzug.py – es bricht ab, wenn HOME nicht unter dem Temp-Ordner liegt
                  ALPE_UMZUG_NUR_TEMP="1")
 
@@ -591,6 +594,14 @@ try:
     check("dev.duxlabs.shell.desktop" not in rumpf and "backend.sh" not in rumpf and "install.sh" not in rumpf,
           "doctor: keine Prüfung auf die Desktop-Datei von 1.0, keine Verweise auf backend.sh oder install.sh")
     # alpe-namen-ausnahme: umzug-ende
+    # Teil 5 vom 08.12.2026 (CI: Falle «git -C … status» im echten Klon): doctor fragt das Repository über ALPE_GIT, im Klon
+    # (.git als Ordner) wie in einem Worktree (.git als Datei); kein git-Aufruf ohne "$GIT" in tools/alpe
+    git_ohne = [z.strip() for z in text.splitlines()
+                if re.search(r'(^\s*|[;&|]\s*|\$\(\s*|`\s*)git\s', z) and not z.lstrip().startswith("#")]
+    check('[ -e "$ALPE_DIR/.git" ]' in rumpf and '"$GIT" -C "$ALPE_DIR" status --porcelain --untracked-files=no' in rumpf
+          and not git_ohne,
+          "doctor: Repository über ALPE_GIT, im Klon wie im Worktree (-e .git); tools/alpe ruft git nie ohne \"$GIT\"",
+          git_ohne)
 
     # E4.14b (Plan 0.8 Nr. 91, 99, 105): «alpe doctor pakete» – kora und breeze da und woher, nur abgefragt
     aus, aufrufe = alpe("doctor", "pakete", ALPE_DIENST=doc_dienst)
