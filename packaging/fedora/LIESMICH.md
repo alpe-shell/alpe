@@ -13,7 +13,7 @@ Alpe hängt von keinem fremden COPR ab. Was Fedora nicht oder zu alt liefert, ba
 
 | Datei | Paket | Stand |
 |---|---|---|
-| `alpe-shell.spec` | `alpe-shell` (Dienst, Oberfläche, Werkzeuge, Design, KDE-Sperre, Benutzer-Unit) | vorhanden, in mock gebaut (`fedora-45-aarch64`) |
+| `alpe-shell.spec` | `alpe-shell` (Dienst, Oberfläche, Werkzeuge, Design, KDE-Sperre, Benutzer-Unit) | vorhanden, in mock ohne Netz gebaut (`fedora-45-aarch64`), zuletzt aus dem Stand nach F1 (Nachtlauf vom 07.12.2026; `%check` 11 s); vor dem ersten Hochladen fehlen noch zwei Lizenztexte (siehe «Lizenzen») |
 | `kora-icon-theme.spec` | `kora-icon-theme` (Symbolthema des ausgelieferten Designs) | vorhanden, in mock gebaut |
 | `quickshell.spec` | `quickshell` 0.3.2 (Fedora 45 liefert 0.2.1; alpe-shell verlangt ≥ 0.3.2), abgeleitet von der Fedora-Spec aus dist-git `rpms/quickshell`, Zweig `f45` | vorhanden, in mock gebaut |
 | `matugen.spec` | `matugen` 4.2.0 (Fedora 45 liefert nur 3.1.0 – Binärpaket `matugen` aus dem Quellpaket `rust-matugen` –; das ausgelieferte Design braucht `--prefer`, das es ab 4.1 gibt) | vorhanden, in mock ohne Netz gebaut; braucht das Crate-Archiv als `Source1` (siehe unten) |
@@ -139,6 +139,11 @@ Hyprland-Zeichen mehr (neutrales Symbol, Plan 0.8 Nr. 143). Seit das Snapcraft-Z
 03.12.2026, 2.1), steht `CC-BY-SA-3.0` nicht mehr im Feld (Nachtlauf vom 04.12.2026, 1.1). `matugen` legt die
 Lizenz jedes gelinkten Crates in `LICENSE.dependencies` ab; `%check` bricht den Bau, wenn das Lizenzfeld nicht mehr
 zu den Crates passt.
+
+Offen vor dem ersten Hochladen von `alpe-shell` (Nachtlauf vom 07.12.2026): `make install` legt die Lizenztexte von
+zwei Teilen des Dienstes noch nicht ab – `core/internal/highlight/COPYING` (MIT) und `core/pkg/ipp/LICENSE`
+(Apache-2.0), auf die `NOTICE` verweist. Sobald es sie unter `licenses/alpe-shell/core/…` ablegt, kommt
+`%license %{lizenzdir}/core/` in die Spec.
 
 Das Paket aktiviert und startet keine Unit; eingeschaltet wird Alpe pro Benutzer mit `alpe systemd enable` (Hyprland)
 bzw. `alpe kde ein` (KDE). `alpe einrichten` richtet ein, schaltet die Sitzung aber nie um (Plan 0.8 Nr. 151 (1)); es
