@@ -164,6 +164,13 @@ nie von Hand ändern, sondern mit `make -C core mocks` neu erzeugen: genau **moc
 (`MOCKERY_VERSION` im Makefile, das Ziel bricht bei einer anderen Version ab), Vorlage
 `core/.mockery/testify.templ` (Plan 0.8 Nr. 62, 66).
 
+**Zu jedem Halt gehört der Stand der CI des letzten gepushten Commits** (Plan 0.7 Nr. 6, Nachtrag vom 08.12.2026): lesend
+mit `gh run list --repo alpe-shell/alpe` und `gh run view <Lauf> --repo alpe-shell/alpe` (bei Rot auch `--log-failed`
+und `--job`), als eigene Zeile in der Haltprüfung mit dem Ergebnis je Job («tests», «arch-paket», «fedora»). Anlass: Der
+Job «tests» war seit `130c7d1` sieben Pushes lang rot, ohne dass es jemand bemerkte. Ein roter Job wird nicht hingenommen:
+Ursache, Nachstellung am PC und Behebung dort, wo der Fehler liegt – oder geparkt mit Logauszug und Vorschlag. Andere
+Befehle von `gh` (rerun, workflow run, api mit Schreibzugriff, Einstellungen) nicht.
+
 ## Projektregeln
 
 - Version und Codename: Alle Fassungen heissen «Zugerberg», gezählt wird nur die Nummer
