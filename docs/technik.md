@@ -218,7 +218,8 @@ dieser Pfade schon etwas Fremdes liegt; nach der Installation legt es eine Kopie
 `~/.config/systemd/user/alpe.service` an (sie verdeckt später die Unit eines Pakets; `alpe doctor` nennt sie). Nur ohne
 Alpe 1.0 und ohne Paket `alpe-shell`. `get.sh --aus-quelle --zurueck` entfernt genau diese Dateien und die Kopie der Unit,
 soweit unverändert; ist Alpe noch eingerichtet (`alpe kde ein`, eingeschaltete Unit, Sperre), hält es an – zuerst
-`~/.local/bin/alpe kde aus` bzw. `~/.local/bin/alpe-dienst systemd disable`. `alpe entfernen` lässt die Liste stehen.
+`~/.local/bin/alpe kde aus` bzw. `~/.local/bin/alpe-dienst systemd disable`, unter KDE dazu die Sperre zurück
+(`alpe einrichten` hat sie eingestellt). `alpe entfernen` lässt die Liste stehen.
 
 `bootstrap.sh` war der Weg von Alpe 1.0 (Shell-Code aus `~/alpe`, Start über einen Drop-in an `dms.service` bzw. über
 `~/.config/hypr/alpe.conf`). Es richtet nichts mehr ein:
