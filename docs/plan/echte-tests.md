@@ -154,7 +154,7 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
    `_QT6` (Nr. 152) – er wird nur genannt.
 5. Ein echter `makepkg`-Lauf mit `check()` des PKGBUILD (Plan 10): `makepkg -f` im Paketordner (ohne `-i`), Ausgabe von
    `check()` lesen.
-6. `get.sh` bei 1.0 (F2.2): `bash get.sh --check` – erwartet den Halt mit den Merkmalen von 1.0 (Einstellungen,
+5a. `get.sh` bei 1.0 (F2.2): `bash get.sh --check` – erwartet den Halt mit den Merkmalen von 1.0 (Einstellungen,
    `dux-shell`, `dms.service`, Drop-ins) und «alpe update»; `echo $status` 0; es installiert nichts.
 
 **Umzug, nach dem Umzug ohne Neustart**
