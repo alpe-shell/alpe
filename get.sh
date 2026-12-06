@@ -649,7 +649,16 @@ elif [ "${#zeichen_10[@]}" -gt 0 ]; then
     else
         case "$family" in
             fedora) paket_cmd="sudo dnf copr enable alpe-shell/alpe, dann: sudo dnf install alpe-shell" ;;
-            arch) paket_cmd="paru -S --needed alpe-shell (bzw. yay; ohne AUR-Helfer: PKGBUILD von $PKGBUILD_URL, dann makepkg -si)" ;;
+            # N2 der Prüfung zu 7556f88: wie der Weg in Schritt 2 – mit paru bzw. yay ein Befehl; ohne AUR-Helfer zuerst
+            # kora aus dem AUR (fehlt es), dann das PKGBUILD
+            arch)
+                if have paru; then paket_cmd="paru -S --needed alpe-shell"
+                elif have yay; then paket_cmd="yay -S --needed alpe-shell"
+                elif installed_pkg kora-icon-theme; then
+                    paket_cmd="ohne AUR-Helfer: das PKGBUILD von $PKGBUILD_URL, darin makepkg -si"
+                else
+                    paket_cmd="ohne AUR-Helfer: zuerst kora-icon-theme aus dem AUR (git clone https://aur.archlinux.org/kora-icon-theme.git, darin makepkg -si --asdeps), dann das PKGBUILD von $PKGBUILD_URL, darin makepkg -si"
+                fi ;;
             *) paket_cmd="(für dieses System gibt es kein Paket alpe-shell – Arch/CachyOS oder Fedora/Asahi)" ;;
         esac
         halt_vor_paket "Alpe 1.0 ist eingerichtet ($(IFS=,; printf '%s' "${zeichen_10[*]}" | sed 's/,/, /g'))." \
@@ -946,11 +955,14 @@ else
         *) warn "Für dieses System gibt es kein Paket alpe-shell – Arch/CachyOS oder Fedora/Asahi." ;;
     esac
     # Auftrag vom 08.12.2026, Teil 3: nur nennen, was der Weg wirklich tut – ohne AUR-Helfer kommt kora über makepkg
-    # (Zeile oben), mit AUR-Helfer bzw. unter Fedora als Abhängigkeit des Pakets
-    if [ -f "$W/usr/share/icons/kora/index.theme" ] || { [ "$family" = arch ] && installed_pkg kora-icon-theme; }; then
+    # (Zeile oben), mit AUR-Helfer bzw. unter Fedora als Abhängigkeit des Pakets. N2 der Prüfung zu 7556f88: unter Arch
+    # entscheidet wie der Weg selbst nur das Paket kora-icon-theme (ein von Hand abgelegtes Thema zählt dort nicht)
+    if [ "$family" = arch ]; then
+        if installed_pkg kora-icon-theme; then say "kora vorhanden (Paket kora-icon-theme)"
+        elif [ -z "$aur_name" ]; then say "kora fehlt – kommt zuerst über makepkg (oben), dann das Paket"
+        else say "kora kommt mit dem Paket"; fi
+    elif [ -f "$W/usr/share/icons/kora/index.theme" ]; then
         say "kora vorhanden"
-    elif [ "$family" = arch ] && [ -z "$aur_name" ]; then
-        say "kora fehlt – kommt zuerst über makepkg (oben), dann das Paket"
     elif [ -n "$family" ]; then
         say "kora kommt mit dem Paket"
     fi
@@ -1097,26 +1109,45 @@ startzeilen_fehler=0
 schritt4_fehler=0
 kuerzel_gesetzt=0
 offene_befehle=()
+eingriff_ja=0   # N1 der Prüfung zu 7556f88: hat der Nutzer beim letzten eingriff «j» gesagt (auch wenn der Befehl scheiterte)?
 eingriff() {   # eingriff FRAGE BEFEHL…   – Probelauf: zeigen; ohne Terminal: zeigen, merken; sonst nach Rückfrage
     local frage="$1"
     shift
+    eingriff_ja=0
     if [ "$CHECK" = 1 ]; then say "würde: $*"; return 1; fi
     if kein_terminal; then say "kein Terminal – nicht ausgeführt: $*"; schritt4_offen=1; return 1; fi
     ask_paket "$frage" || { offene_befehle+=("$*"); return 1; }
+    eingriff_ja=1
     run_tty "$@" || { warn "«$*» ging nicht ganz durch – Ausgabe oben"; offene_befehle+=("$*"); schritt4_fehler=1; return 1; }
 }
 case "$session" in
     kde)
         say "«alpe einrichten» richtet Alpe 1.1 ein und setzt unter KDE die Tastenkürzel (kglobalaccel)."
-        eingriff "Alpe jetzt einrichten?" "$alpe_bin" einrichten || true
+        einrichten_ok=0
+        eingriff "Alpe jetzt einrichten?" "$alpe_bin" einrichten && einrichten_ok=1
+        einrichten_ja="$eingriff_ja"
         say "Plasmas Leiste und Desktop durch Alpe ersetzen (zurück: alpe kde aus)."
         if eingriff "Jetzt umschalten?" "$alpe_bin" kde ein --jetzt; then
-            # Nr. 156 (5), B-1 (a): Alpe läuft jetzt – «alpe einrichten» nochmals, es setzt die Tastenkürzel erst, wenn
-            # alpe.service läuft
-            say "Alpe läuft – «alpe einrichten» nochmals (setzt jetzt die Tastenkürzel):"
-            if run_tty "$alpe_bin" einrichten; then kuerzel_gesetzt=1
-            else warn "«$alpe_bin einrichten» ging nicht ganz durch – Ausgabe oben"
-                offene_befehle+=("$alpe_bin einrichten"); schritt4_fehler=1
+            # Nr. 156 (5), B-1 (a): Alpe läuft jetzt – «alpe einrichten» erneut, es setzt die Tastenkürzel erst, wenn
+            # alpe.service läuft. N1 der Prüfung zu 7556f88: nur, wenn der Nutzer das Einrichten oben angenommen hat
+            # (ein Eingriff in die Sitzung nur nach Rückfrage); sonst bleibt es offen und der Schluss nennt es
+            if [ "$einrichten_ja" = 1 ]; then
+                say "Alpe läuft – «alpe einrichten» nochmals (setzt jetzt die Tastenkürzel):"
+                if run_tty "$alpe_bin" einrichten; then
+                    kuerzel_gesetzt=1
+                    if [ "$einrichten_ok" = 0 ]; then
+                        # der erste Aufruf scheiterte, der zweite ging durch: nicht mehr offen, kein Fehler (im Zweig für
+                        # KDE setzt nur eingriff schritt4_fehler – das Umschalten ging durch)
+                        rest=()
+                        for b in "${offene_befehle[@]}"; do [ "$b" = "$alpe_bin einrichten" ] || rest+=("$b"); done
+                        offene_befehle=("${rest[@]}")
+                        schritt4_fehler=0
+                    fi
+                else
+                    warn "«$alpe_bin einrichten» ging nicht ganz durch – Ausgabe oben"
+                    [ "$einrichten_ok" = 1 ] && offene_befehle+=("$alpe_bin einrichten")
+                    schritt4_fehler=1
+                fi
             fi
         fi ;;
     hyprland)

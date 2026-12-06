@@ -39,9 +39,9 @@ Terminal zeigt er die Befehle nur:
    Fedora/Asahi aus dem COPR `alpe-shell/alpe`; das Symbolthema kora kommt als Abhängigkeit mit (ohne paru oder yay
    vorher über `makepkg` aus dem AUR),
 3. installiert auf Wunsch kitty und fastfetch (beide im Alpe-Design) und unter KDE die KWin-Effekte für Unschärfe und runde Ecken (Better Blur DX, KDE-Rounded-Corners; aus dem AUR mit paru oder yay),
-4. richtet Alpe ein (`alpe einrichten`), ersetzt unter KDE Plasmas Leiste und Desktop durch Alpe (KWin,
-   Systemeinstellungen und alle KDE-Programme bleiben; zurück: `alpe kde aus`; danach nochmals `alpe einrichten` für
-   die Tastenkürzel) bzw. startet Alpe unter Hyprland über
+4. richtet Alpe ein (`alpe einrichten`; unter KDE nach dem Umschalten nochmals, dann setzt es die Tastenkürzel),
+   ersetzt unter KDE Plasmas Leiste und Desktop durch Alpe (KWin, Systemeinstellungen und alle KDE-Programme bleiben;
+   zurück: `alpe kde aus`) bzw. startet Alpe unter Hyprland über
    `alpe.service` (eine eigene Startzeile der Shell in `~/.config/hypr` wird dafür mit Sicherung auskommentiert),
 5. spielt das Alpe-Design ein: Leiste, Dock, Dash, Farben, Effekte, Sperrbildschirm, kitty und fastfetch wie auf den Bildern.
 

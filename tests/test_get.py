@@ -206,9 +206,14 @@ try:
         """Attrappe <Wurzel>/usr/bin/alpe: hält «alpe ARGS WURZEL=…» fest; Ausgabe ATTRAPPE_ALPE_AUSGABE, Rückgabewert
         ATTRAPPE_ALPE_RC (Vorgabe RC_VORGABE: 1 = «alpe umzug --offen»: nichts steht an)."""
         # «umzug --offen» mit ATTRAPPE_ALPE_RC (Vorgabe RC_VORGABE), jeder andere Befehl mit ATTRAPPE_ALPE_RC_SONST (0)
+        # ATTRAPPE_EINRICHTEN_ERST_MERK: der erste «alpe einrichten» scheitert (1) und legt diese Datei an, jeder
+        # weitere geht durch (N1 der Prüfung zu 7556f88)
         baeume.datei(w, "usr/bin/alpe", '#!/bin/sh\necho "alpe $* WURZEL=$ALPE_UMZUG_WURZEL" >>"%s"\n'
                                          '[ -n "${ATTRAPPE_ALPE_AUSGABE-}" ] && echo "$ATTRAPPE_ALPE_AUSGABE"\n'
                                          '[ "$1 $2" = "umzug --offen" ] && exit "${ATTRAPPE_ALPE_RC:-%d}"\n'
+                                         'if [ "$1" = einrichten ] && [ -n "${ATTRAPPE_EINRICHTEN_ERST_MERK-}" ] '
+                                         '&& [ ! -e "$ATTRAPPE_EINRICHTEN_ERST_MERK" ]; then\n'
+                                         '    : >"$ATTRAPPE_EINRICHTEN_ERST_MERK"; exit 1\nfi\n'
                                          'exit "${ATTRAPPE_ALPE_RC_SONST:-0}"\n' % (attrappen_protokoll, rc_vorgabe), 0o755)
 
     w_voll = os.path.join(tmp, "wurzel-arch-voll")
@@ -299,7 +304,8 @@ try:
         gezeigt = [z.strip().replace(" --needed", "") for z in aus.splitlines()
                    if z.strip().startswith(("paru -S", "sudo dnf copr", "sudo dnf install"))]
         check(rc == 0 and rc_p == 1 and befehle and gezeigt == befehle
-              and ("kora vorhanden" in aus if art == "arch" else "kora kommt mit dem Paket" in aus)
+              # N2 der Prüfung zu 7556f88: unter Arch zählt nur das Paket kora-icon-theme, nicht ein abgelegtes Thema
+              and "kora kommt mit dem Paket" in aus and "kora vorhanden" not in aus
               and "Paket alpe-shell jetzt installieren (sudo fragt nach dem Passwort)? [j/N] (Probelauf" in aus
               and all(a.startswith("rpm -q ") for a in neu) and (art == "fedora" or neu == [])
               and baeume.unterschiede(st0, baeume.stand(heim)) == [] and baeume.unterschiede(stw, baeume.stand(w)) == [],
@@ -345,11 +351,24 @@ try:
     os.remove(os.path.join(w_paru_ohne_kora, "usr/share/icons/kora/index.theme"))
     _rc_k1, aus_k1 = lauf(heim, "KDE", w_ohne, "--check", extra={"ALPE_PKGBUILD_URL": "https://example.invalid/PKGBUILD"})
     _rc_k2, aus_k2 = lauf(heim, "KDE", w_paru_ohne_kora, "--check")
+    # N2 der Prüfung zu 7556f88: ein von Hand abgelegtes Thema ohne Paket – der Weg baut kora trotzdem, der Probelauf
+    # sagt das und nicht «kora vorhanden»; mit Paket: keine makepkg-Zeile für kora, «vorhanden»
+    w_ohne_thema = os.path.join(tmp, "wurzel-arch-ohne-helfer-thema")
+    shutil.copytree(w_ohne, w_ohne_thema, symlinks=True)
+    baeume.datei(w_ohne_thema, "usr/share/icons/kora/index.theme", "[Icon Theme]\nName=kora\n")
+    w_ohne_paket = os.path.join(tmp, "wurzel-arch-ohne-helfer-kora-paket")
+    shutil.copytree(w_ohne, w_ohne_paket, symlinks=True)
+    baeume.datei(w_ohne_paket, "var/lib/pacman/local/kora-icon-theme-1.0-1/desc", "%NAME%\nkora-icon-theme\n")
+    _rc_k3, aus_k3 = lauf(heim, "KDE", w_ohne_thema, "--check", extra={"ALPE_PKGBUILD_URL": "https://example.invalid/PKGBUILD"})
+    _rc_k4, aus_k4 = lauf(heim, "KDE", w_ohne_paket, "--check", extra={"ALPE_PKGBUILD_URL": "https://example.invalid/PKGBUILD"})
     check("git clone https://aur.archlinux.org/kora-icon-theme.git" in aus_k1
           and "kora fehlt – kommt zuerst über makepkg" in aus_k1 and "kora kommt mit dem Paket" not in aus_k1
-          and "kora kommt mit dem Paket" in aus_k2 and "kora-icon-theme.git" not in aus_k2,
-          "Teil 3 (08.12.): der Probelauf unter Arch widerspricht sich bei kora nicht – ohne AUR-Helfer über makepkg, mit "
-          "paru als Abhängigkeit des Pakets", "%s\n---\n%s" % (aus_k1[-700:], aus_k2[-500:]))
+          and "kora kommt mit dem Paket" in aus_k2 and "kora-icon-theme.git" not in aus_k2
+          and "kora-icon-theme.git" in aus_k3 and "kora vorhanden" not in aus_k3 and "kora fehlt – kommt zuerst über makepkg" in aus_k3
+          and "kora-icon-theme.git" not in aus_k4 and "kora vorhanden (Paket kora-icon-theme)" in aus_k4,
+          "Teil 3 (08.12.), N2: der Probelauf unter Arch widerspricht sich bei kora nicht – ohne AUR-Helfer über makepkg "
+          "(auch mit einem von Hand abgelegten Thema), mit paru als Abhängigkeit des Pakets, mit dem Paket «vorhanden»",
+          "%s\n---\n%s\n---\n%s\n---\n%s" % (aus_k1[-700:], aus_k2[-500:], aus_k3[-500:], aus_k4[-500:]))
     a0 = stand_attrappen()
     rc, aus = lauf(heim, "KDE", w_ohne, tty="j\nn\nn\nn", extra={"ALPE_GIT": klon,
                                                                  "ALPE_PKGBUILD_URL": "https://example.invalid/PKGBUILD"})
@@ -716,7 +735,19 @@ try:
               erwartet="Der Weg auf 1.1 ist der Umzug: «alpe update» in ~/alpe")
     halt_fall("1.0 ohne Repository (Arch)", "KDE", w_paru,
               lambda h: baeume.datei(h, ".config/dms/settings.json", "{}\n"),
-              erwartet="paru -S --needed alpe-shell (bzw. yay; ohne AUR-Helfer: PKGBUILD von")
+              erwartet="Ohne Repository von 1.0 unter ~/alpe: zuerst das Paket alpe-shell installieren:")
+    # N2 der Prüfung zu 7556f88: der Paketbefehl im Halt wie der Weg in Schritt 2 – mit paru ein Befehl, ohne AUR-Helfer
+    # zuerst kora aus dem AUR
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    baeume.datei(h, ".config/dms/settings.json", "{}\n")
+    _rc, aus_p = lauf(h, "KDE", w_paru)
+    _rc, aus_o = lauf(h, "KDE", w_ohne, extra={"ALPE_PKGBUILD_URL": "https://example.invalid/PKGBUILD"})
+    check("      paru -S --needed alpe-shell\n" in aus_p and "makepkg" not in aus_p
+          and "ohne AUR-Helfer: zuerst kora-icon-theme aus dem AUR (git clone https://aur.archlinux.org/kora-icon-theme.git, "
+              "darin makepkg -si --asdeps), dann das PKGBUILD von https://example.invalid/PKGBUILD, darin makepkg -si" in aus_o,
+          "Nr. 156 (1), N2: der Halt bei 1.0 nennt unter Arch den Paketbefehl wie Schritt 2 – mit paru einen Befehl, ohne "
+          "AUR-Helfer zuerst kora aus dem AUR", "%s\n---\n%s" % (aus_p[-500:], aus_o[-600:]))
     halt_fall("1.0 ohne Repository (Fedora)", "Hyprland", w_fedora, lambda h: None,
               extra={"ATTRAPPE_RPM_RC": "1", "ATTRAPPE_RPM_RC_DMS": "0"},
               erwartet="sudo dnf copr enable alpe-shell/alpe, dann: sudo dnf install alpe-shell")
@@ -855,6 +886,27 @@ try:
           "F2.4 (KDE), Nr. 156 (5) B-1 (a): «j» – alpe einrichten, alpe kde ein --jetzt, danach nochmals alpe einrichten "
           "(Tastenkürzel), alpe design apply über den festen Pfad, dann der Schluss ohne den Hinweis auf die Tastenkürzel",
           "rc %s\n%s\n%s" % (rc, aufrufe(a0), aus[-600:]))
+    # N1 der Prüfung zu 7556f88: «n» beim Einrichten, das Umschalten gelingt – kein «alpe einrichten» ohne Rückfrage; der
+    # Schluss nennt es als offen samt den Tastenkürzeln, Rückgabewert 0 («n» ist kein Fehler)
+    a0 = stand_attrappen()
+    rc, aus = lauf(h, "KDE", w4, "--ohne-design", tty="n\nj")
+    schluss = aus.split("Noch nicht getan (später von Hand):", 1)[-1]
+    check(rc == 0 and aufrufe(a0) == ["alpe umzug --offen WURZEL=%s" % w4, "alpe kde ein --jetzt WURZEL="]
+          and "/usr/bin/alpe einrichten" in schluss and "Tastenkürzel: nach dem Umschalten «alpe einrichten» nochmals" in aus
+          and "Alpe läuft – «alpe einrichten» nochmals" not in aus,
+          "N1 (Nr. 156 (5)): «n» beim Einrichten, Umschalten gelingt – kein «alpe einrichten» ohne Rückfrage; der Schluss "
+          "nennt es als offen, Rückgabewert 0", "rc %s\n%s\n%s" % (rc, aufrufe(a0), aus[-600:]))
+    # N1 (optional): der erste «alpe einrichten» scheitert, der erneute nach dem Umschalten geht durch – nicht mehr offen,
+    # Rückgabewert 0
+    merk_e = os.path.join(tmp, "einrichten-erst-gescheitert")
+    a0 = stand_attrappen()
+    rc, aus = lauf(h, "KDE", w4, "--ohne-design", tty="j\nj", extra={"ATTRAPPE_EINRICHTEN_ERST_MERK": merk_e})
+    check(rc == 0 and os.path.exists(merk_e)
+          and aufrufe(a0) == ["alpe umzug --offen WURZEL=%s" % w4, "alpe einrichten WURZEL=", "alpe kde ein --jetzt WURZEL=",
+                              "alpe einrichten WURZEL="]
+          and "Noch nicht getan" not in aus and "dann läuft Alpe vollständig" in aus,
+          "N1: scheitert das erste «alpe einrichten» und geht das erneute nach dem Umschalten durch, ist nichts mehr offen "
+          "(Rückgabewert 0)", "rc %s\n%s\n%s" % (rc, aufrufe(a0), aus[-600:]))
     # B-1 (a): scheitert das Umschalten, kein zweites «alpe einrichten»; der Schluss nennt beide als offen, Rückgabewert 1
     a0 = stand_attrappen()
     rc, aus = lauf(h, "KDE", w4, "--ohne-design", tty="n\nj", extra={"ATTRAPPE_ALPE_RC_SONST": "1"})
