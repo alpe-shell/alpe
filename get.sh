@@ -4,11 +4,12 @@
 #   curl -fsSL https://raw.githubusercontent.com/alpe-shell/alpe/main/get.sh | bash
 #
 # Was geschieht (jeder Schritt mit Rückfrage, nichts ohne Zustimmung):
-#   1. prüft Rechner und Sitzung; hält an, wenn Alpe 1.0 eingerichtet ist (dann: alpe update von 1.0) oder ein XDG-Ordner ausserhalb von HOME liegt
+#   1. prüft Rechner und Sitzung; hält an bei Alpe 1.0 (Einstellungen, Pakete, Unit oder Drop-ins; dann: alpe update von
+#      1.0 – ist 1.1 schon installiert: alpe doctor) und bei einem XDG-Ordner ausserhalb von HOME
 #   2. installiert das Paket alpe-shell (Arch/CachyOS: AUR, Fedora/Asahi: COPR alpe-shell/alpe) – nur an einem
 #      Terminal und nach Rückfrage; ohne Terminal zeigt es die Befehle und endet mit 1
 #   3. empfohlene Pakete (Regenradar, Video-Hintergründe, Terminal im Alpe-Design, KWin-Effekte)
-#   danach: alpe einrichten (Einrichten, Umschalten und Design übernimmt get.sh mit dem nächsten Stück, Plan 6.4 F2.4)
+#   danach: alpe einrichten
 #
 # Optionen (bei «| bash» so: curl … | bash -s -- --check):
 #   --check       nur zeigen, was getan würde
@@ -65,7 +66,7 @@ for arg in "$@"; do
         --check) CHECK=1 ;;
         --ja|--yes|-y) YES=1 ;;
         --ohne-design) DESIGN=0 ;;
-        *) sed -n '2,17p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 2 ;;
+        *) sed -n '2,18p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 2 ;;
     esac
 done
 
@@ -178,27 +179,53 @@ installed_pkg() {   # in der Paketdatenbank (Arch: var/lib/pacman/local unter de
     esac
 }
 # F2.3 (Plan 6.4): Merkliste der von get.sh installierten Pakete. Vor jeder Installation stehen die neuen Pakete in
-# LEDGER.offen; danach (und zu Beginn jedes Laufs, falls ein Lauf dazwischen abbrach) trägt nachtragen() die installierten
-# davon in LEDGER nach – nie doppelt, die bestehende Liste bleibt als Anfang unverändert, geschrieben über eine Temp-Datei
-# und Umbenennen. Im Probelauf wird nichts geschrieben.
-merken_vorher() {   # merken_vorher paket…
+# LEDGER.offen; danach – und zu Beginn jedes Laufs vor den Halten, falls ein Lauf dazwischen abbrach – trägt nachtragen()
+# die installierten davon in LEDGER nach: nie doppelt, die bestehende Liste bleibt als Anfang unverändert (fehlt ihr das
+# Zeilenende, kommt es dazu), geschrieben über eine Temp-Datei und Umbenennen; LEDGER.offen geht erst danach weg. Im
+# Probelauf wird nichts geschrieben.
+# Testhaken (Punkt 2.2): ALPE_GET_ABBRUCH=N bricht an der N-ten Abbruchstelle mit 99 ab – nur mit ALPE_GET_NUR_TEMP=1
+abbruch_zaehler=0
+abbruchstelle() {   # abbruchstelle BESCHREIBUNG
+    [ "${ALPE_GET_NUR_TEMP:-}" = 1 ] && [ -n "${ALPE_GET_ABBRUCH:-}" ] || return 0
+    abbruch_zaehler=$((abbruch_zaehler + 1))
+    if [ "$abbruch_zaehler" = "$ALPE_GET_ABBRUCH" ]; then
+        printf 'ABBRUCH (erzwungen) an Stelle %s: %s\n' "$abbruch_zaehler" "$1"
+        exit 99
+    fi
+}
+merken_vorher() {   # merken_vorher paket…   (Rückgabewert ungleich 0: dann kein Paketbefehl)
     [ "$CHECK" = 1 ] && return 0
-    mkdir -p "$(dirname "$LEDGER")"
-    { cat "$LEDGER.offen" 2>/dev/null; printf '%s\n' "$@"; } > "$LEDGER.offen.neu" && mv -f "$LEDGER.offen.neu" "$LEDGER.offen"
+    mkdir -p "$(dirname "$LEDGER")" || return 1
+    { cat "$LEDGER.offen" 2>/dev/null; printf '%s\n' "$@"; } > "$LEDGER.offen.neu" || return 1
+    mv -f "$LEDGER.offen.neu" "$LEDGER.offen" || return 1
+    abbruchstelle "nach dem Vermerk pakete.offen, vor dem Paketbefehl"
 }
 nachtragen() {
     [ "$CHECK" = 1 ] && return 0
     [ -f "$LEDGER.offen" ] || return 0
+    if [ -e "$LEDGER" ] && [ ! -r "$LEDGER" ]; then
+        warn "Merkliste ${LEDGER/#"$HOME"/\~} nicht lesbar – nichts nachgetragen (pakete.offen bleibt)"
+        return 1
+    fi
     local p neu=()
     while IFS= read -r p; do
         [ -n "$p" ] || continue
         installed_pkg "$p" || continue
-        grep -qx -- "$p" "$LEDGER" 2>/dev/null && continue
-        printf '%s\n' "${neu[@]}" | grep -qx -- "$p" && continue
+        grep -Fqx -- "$p" "$LEDGER" 2>/dev/null && continue
+        printf '%s\n' "${neu[@]}" | grep -Fqx -- "$p" && continue
         neu+=("$p")
     done < "$LEDGER.offen"
     if [ "${#neu[@]}" -gt 0 ]; then
-        { cat "$LEDGER" 2>/dev/null; printf '%s\n' "${neu[@]}"; } > "$LEDGER.neu" && mv -f "$LEDGER.neu" "$LEDGER"
+        (
+            if [ -s "$LEDGER" ]; then
+                cat "$LEDGER" || exit 1
+                if [ -n "$(tail -c 1 "$LEDGER")" ]; then printf '\n'; fi
+            fi
+            printf '%s\n' "${neu[@]}"
+        ) > "$LEDGER.neu" || { warn "Merkliste nicht geschrieben – pakete.offen bleibt"; return 1; }
+        abbruchstelle "Merkliste pakete.neu geschrieben, vor dem Umbenennen"
+        mv -f "$LEDGER.neu" "$LEDGER" || { warn "Merkliste nicht geschrieben – pakete.offen bleibt"; return 1; }
+        abbruchstelle "Merkliste umbenannt, vor dem Entfernen von pakete.offen"
     fi
     rm -f "$LEDGER.offen"
 }
@@ -207,8 +234,9 @@ install_pkgs() {
     local p new=() rc=0
     for p in "$@"; do installed_pkg "$p" || new+=("$p"); done
     [ "${#new[@]}" -gt 0 ] || return 0
-    merken_vorher "${new[@]}"
+    merken_vorher "${new[@]}" || { warn "Vermerk für die Merkliste nicht geschrieben – nichts installiert"; return 1; }
     run_tty "${PKG[@]}" "${new[@]}" || rc=$?
+    abbruchstelle "nach dem Paketbefehl, vor dem Nachtragen"
     nachtragen
     return "$rc"
 }
@@ -216,9 +244,11 @@ install_pkgs() {
 # ---------------------------------------------------------------- Alpe 1.0 und XDG-Ordner (F2.2)
 # F2.2 (Plan 6.4, Nachtrag PA3; bis zum Entscheid über Frage B7 des Nachtlaufs vom 07.12.2026 Weg (b)): Ist Alpe 1.0
 # eingerichtet – Einstellungen unter ~/.config/dms, ein Paket von 1.0 (dieselbe Liste wie PAKETE_10 in tools/umzug.py),
-# die Unit dms.service eingeschaltet – oder liegt ein XDG-Ordner ausserhalb von HOME (dieselbe Regel wie xdg_ausserhalb()
-# in tools/umzug.py, Nr. 155 (7)), hält get.sh vor dem Paket an: nichts installiert, nichts eingerichtet. Der Weg von 1.0
-# auf 1.1 ist der Umzug über «alpe update» im Repository von 1.0 (Plan 7.1).
+# die Unit dms.service eingeschaltet oder Drop-ins an ihr (wie befund()) – oder liegt ein XDG-Ordner ausserhalb von HOME
+# (dieselbe Regel wie xdg_ausserhalb() in tools/umzug.py, Nr. 155 (7)), hält get.sh vor dem Paket an: nichts installiert,
+# nichts eingerichtet. Der Weg von 1.0 auf 1.1 ist der Umzug über «alpe update» im Repository von 1.0 (Plan 7.1). Ist 1.1
+# schon installiert und liegen nur Reste von 1.0 (Weg (c) der Prüfung zu F2.2, bis zum Entscheid über B7), nennt der
+# Halt «alpe doctor»; liegen nur noch Pakete von 1.0, den Befehl zum Entfernen (Frage B1, bis zum Entscheid Weg (a)).
 xdg_aussen=()
 for name in XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_DATA_HOME; do
     wert="${!name:-}"
@@ -237,13 +267,17 @@ case "$family" in
     fedora) pakete_10=(dms dms-cli dgop) ;;
     *) pakete_10=() ;;
 esac
-for p in "${pakete_10[@]}"; do installed_pkg "$p" && zeichen_10+=("Paket $p"); done
+pakete_10_da=()
+for p in "${pakete_10[@]}"; do installed_pkg "$p" && { zeichen_10+=("Paket $p"); pakete_10_da+=("$p"); }; done
 for wants in "$CONFIG"/systemd/user/*.wants/dms.service; do
     if [ -e "$wants" ] || [ -L "$wants" ]; then zeichen_10+=("dms.service eingeschaltet"); break; fi
 done
 for dropin in "$CONFIG"/systemd/user/dms.service.d/*.conf; do
     if [ -e "$dropin" ] || [ -L "$dropin" ]; then zeichen_10+=("Drop-ins an dms.service"); break; fi
 done
+# KB2 der Prüfung zu F2.3: ein früherer Lauf brach zwischen Paketbefehl und Merkliste ab – jetzt nachtragen, vor den
+# Halten (nicht im Probelauf)
+nachtragen || true
 alpe_11_da=0
 installed_pkg alpe-shell && alpe_11_da=1
 halt_vor_paket() {   # halt_vor_paket ZEILE…: anhalten, im Probelauf mit 0, sonst mit 1
@@ -256,13 +290,20 @@ halt_vor_paket() {   # halt_vor_paket ZEILE…: anhalten, im Probelauf mit 0, so
 }
 if [ "${#xdg_aussen[@]}" -gt 0 ]; then
     halt_vor_paket "$(IFS=,; printf '%s' "${xdg_aussen[*]}" | sed 's/,/, /g') ausserhalb von HOME – diesen Aufbau bitte" \
-        "von Hand umziehen bzw. einrichten (der Umzug und get.sh kennen nur Ordner unter HOME; Nr. 155 (7))."
+        "von Hand umziehen bzw. einrichten (der Umzug und get.sh kennen nur Ordner unter HOME)."
 fi
 if [ "${#zeichen_10[@]}" -gt 0 ] && [ "$alpe_11_da" = 1 ]; then
     # Frage B der Prüfung zu F2.2, bis zum Entscheid über B7 Weg (c): 1.1 ist installiert, Reste von 1.0 liegen noch
-    halt_vor_paket "Alpe 1.1 (alpe-shell) ist installiert; von Alpe 1.0 liegt noch: $(IFS=,; printf '%s' \
-        "${zeichen_10[*]}" | sed 's/,/, /g')." \
-        "Zustand prüfen: alpe doctor; ist der Umzug fertig: alpe umzug aufraeumen --check."
+    zeilen_c=("Alpe 1.1 (alpe-shell) ist installiert; von Alpe 1.0 liegt noch: $(IFS=,; printf '%s' "${zeichen_10[*]}" \
+        | sed 's/,/, /g')." "Zustand prüfen: alpe doctor; ist der Umzug fertig: alpe umzug aufraeumen --check.")
+    if [ "${#pakete_10_da[@]}" -gt 0 ]; then
+        if [ "$family" = fedora ]; then
+            zeilen_c+=("Pakete von 1.0 entfernen – zuerst anzeigen: dnf remove --assumeno ${pakete_10_da[*]}, dann: sudo dnf remove ${pakete_10_da[*]}")
+        else
+            zeilen_c+=("Pakete von 1.0 entfernen – zuerst anzeigen: pacman -Rs --print ${pakete_10_da[*]}, dann: sudo pacman -Rns ${pakete_10_da[*]}")
+        fi
+    fi
+    halt_vor_paket "${zeilen_c[@]}"
 elif [ "${#zeichen_10[@]}" -gt 0 ]; then
     halt_vor_paket "Alpe 1.0 ist eingerichtet ($(IFS=,; printf '%s' "${zeichen_10[*]}" | sed 's/,/, /g'))." \
         "Der Weg auf 1.1 ist der Umzug: «alpe update» von 1.0 – es holt den neuen Stand (git pull), installiert das" \
@@ -299,10 +340,15 @@ paket_installieren() {
             # bleiben, wenn makepkg.conf BUILDDIR, PKGDEST oder SRCDEST setzt
             trap 'rm -rf "$tmp"; exit 130' INT TERM
             if ! installed_pkg kora-icon-theme; then
-                merken_vorher kora-icon-theme      # F2.3: auch kora vom Weg ohne AUR-Helfer kommt in die Merkliste
-                "$GIT" clone --quiet --depth 1 https://aur.archlinux.org/kora-icon-theme.git "$tmp/kora" </dev/null \
-                    && (cd "$tmp/kora" && run_tty "$MAKEPKG" -si --asdeps) || rc=1
-                nachtragen
+                # F2.3: auch kora vom Weg ohne AUR-Helfer kommt in die Merkliste; ohne Vermerk kein Paketbefehl (KB4)
+                if merken_vorher kora-icon-theme; then
+                    "$GIT" clone --quiet --depth 1 https://aur.archlinux.org/kora-icon-theme.git "$tmp/kora" </dev/null \
+                        && (cd "$tmp/kora" && run_tty "$MAKEPKG" -si --asdeps) || rc=1
+                    abbruchstelle "nach dem Paketbefehl (kora), vor dem Nachtragen"
+                    nachtragen || true
+                else
+                    rc=1
+                fi
             fi
             if [ "$rc" = 0 ]; then
                 mkdir -p "$tmp/alpe-shell"
@@ -387,7 +433,6 @@ fi
 # F2.3: dieselbe Regel wie für das Paket – Paketbefehle nur nach Rückfrage am Terminal (Vorgabe «nein», nicht mit --ja);
 # ohne Terminal nur gezeigt, und der Lauf endet dann mit 1 (Plan 6.4, «Aufteilung von F2»).
 bold "3. Empfohlene Pakete"
-nachtragen                                  # ein früherer Lauf brach zwischen Paket und Eintrag ab: jetzt nachtragen
 optional_offen=0
 empfehlen() {   # empfehlen TEXT WARNUNG paket…
     local text="$1" warnung="$2"
@@ -398,7 +443,13 @@ empfehlen() {   # empfehlen TEXT WARNUNG paket…
     elif ask_paket "Mit installieren?"; then
         install_pkgs "$@" || warn "$warnung"
     else
-        kein_terminal && [ "$CHECK" = 0 ] && optional_offen=1
+        if kein_terminal; then
+            # KB1 der Prüfung zu F2.3: ohne Terminal den Befehl zeigen, nichts ausführen, nichts vermerken
+            local p neu=()
+            for p in "$@"; do installed_pkg "$p" || neu+=("$p"); done
+            [ "${#neu[@]}" -gt 0 ] && say "kein Terminal – nicht ausgeführt: ${PKG[*]} ${neu[*]}"
+            optional_offen=1
+        fi
         warn "$warnung"
     fi
 }
@@ -438,13 +489,18 @@ if [ "$session" = kde ]; then
         if [ "$CHECK" = 1 ]; then
             run_tty "$aur_befehl" -S --needed "${fx[@]}"      # Probelauf: zeigt «würde: …»
         elif ask_paket "Mit installieren?"; then
-            merken_vorher "${fx[@]}"
             fx_rc=0
-            run_tty "$aur_befehl" -S --needed "${fx[@]}" || fx_rc=$?
-            nachtragen
+            if merken_vorher "${fx[@]}"; then
+                run_tty "$aur_befehl" -S --needed "${fx[@]}" || fx_rc=$?
+                abbruchstelle "nach dem Paketbefehl, vor dem Nachtragen"
+                nachtragen || true
+            else
+                fx_rc=1
+            fi
             [ "$fx_rc" = 0 ] || warn "Effekte nicht installiert – später: $aur -S ${fx[*]}"
-        else
-            kein_terminal && [ "$CHECK" = 0 ] && optional_offen=1
+        elif kein_terminal; then
+            say "kein Terminal – nicht ausgeführt: $aur_befehl -S --needed ${fx[*]}"
+            optional_offen=1
         fi
     elif [ "$family" = arch ]; then
         warn "Für Unschärfe und runde Ecken fehlen ${fx[*]} (AUR) – ohne paru oder yay hier nicht installierbar."

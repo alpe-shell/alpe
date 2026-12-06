@@ -530,6 +530,10 @@ try:
               ("nur Verweis in default.target.wants (verwaist)",
                nur(".config/systemd/user/default.target.wants/dms.service", "/nirgends/dms.service")),
               ("nur Drop-in", nur(".config/systemd/user/dms.service.d/eigen.conf")),
+              # KA3 der Prüfung zum Nachtrag F2.2: *.wants ohne Target, settings.json als Ordner
+              ("nur Verweis in x.service.wants (ohne Target)",
+               nur(".config/systemd/user/x.service.wants/dms.service", "/nirgends/dms.service")),
+              ("settings.json als Ordner", lambda h: os.makedirs(os.path.join(h, ".config/dms/settings.json"))),
               ("nichts von 1.0", lambda h: None)]
     abweichend = []
     for name, bauen in faelle:
@@ -589,8 +593,12 @@ try:
     shutil.copytree(w_opt, w_j, symlinks=True)
     a0 = stand_attrappen()
     rc, aus = lauf(h, "KDE", w_j, tty="j\nj\nj", extra={"ALPE_SUDO": sudo_inst, "ALPE_PARU": paru_inst})
+    pacman = attrappen["ALPE_PACMAN"]
     check(rc == 0 and open(os.path.join(h, merk), encoding="utf-8").read() == "alt-paket\n" + "".join(p + "\n" for p in neu_soll)
-          and not os.path.exists(os.path.join(h, merk + ".offen")) and len(aufrufe(a0)) == 4,
+          and not os.path.exists(os.path.join(h, merk + ".offen"))
+          and aufrufe(a0) == ["alpe umzug --offen WURZEL=%s" % w_j, "sudo %s -S --needed python-h5py ffmpeg" % pacman,
+                              "sudo %s -S --needed kitty fastfetch" % pacman,
+                              "paru -S --needed kwin-effects-better-blur-dx kwin-effect-rounded-corners"],
           "F2.3: «j» – die neu installierten Pakete (auch die KWin-Effekte über paru) stehen danach in der Merkliste, die "
           "alte Liste bleibt als Anfang; kein Vermerk «offen» bleibt", "rc %s\n%s\n%s" % (
               rc, aufrufe(a0), (lies_text(os.path.join(h, merk)) if os.path.exists(os.path.join(h, merk)) else "")))
@@ -609,9 +617,14 @@ try:
         a0 = stand_attrappen()
         rc, aus = lauf(h, "KDE", w_opt, *zusatz_arg, extra={"ALPE_SUDO": sudo_inst, "ALPE_PARU": paru_inst})
         check(rc == 1 and "Ohne Terminal nichts installiert" in aus and aufrufe(a0) == ["alpe umzug --offen WURZEL=%s" % w_opt]
-              and baeume.unterschiede(st0, baeume.stand(h)) == [],
-              "F2.3: ohne Terminal%s fehlen empfohlene Pakete – nichts installiert, Rückgabewert 1"
-              % (" und mit --ja" if zusatz_arg else ""), aus[-600:])
+              and baeume.unterschiede(st0, baeume.stand(h)) == []
+              # KB1: die Befehle stehen in der Ausgabe
+              and "kein Terminal – nicht ausgeführt: %s %s -S --needed python-h5py ffmpeg" % (sudo_inst, attrappen["ALPE_PACMAN"]) in aus
+              and "kein Terminal – nicht ausgeführt: %s %s -S --needed kitty fastfetch" % (sudo_inst, attrappen["ALPE_PACMAN"]) in aus
+              and ("kein Terminal – nicht ausgeführt: %s -S --needed kwin-effects-better-blur-dx kwin-effect-rounded-corners"
+                   % paru_inst) in aus,
+              "F2.3: ohne Terminal%s fehlen empfohlene Pakete – nichts installiert, die Befehle gezeigt (KB1), Rückgabewert 1"
+              % (" und mit --ja" if zusatz_arg else ""), aus[-900:])
 
     # Abbruch zwischen Paket und Eintrag: ein Vermerk «offen» aus einem früheren Lauf wird nachgetragen – nur, was jetzt
     # installiert ist, nie doppelt; der Probelauf schreibt nichts
@@ -632,6 +645,131 @@ try:
           and lies_text(os.path.join(h, merk)) == "ffmpeg\n" and not os.path.exists(os.path.join(h, merk + ".offen")),
           "F2.3: ein abgebrochener Lauf wird nachgetragen – nur installierte Pakete, nie doppelt; der Probelauf schreibt "
           "nichts", "%s\n%s\n%s" % (nach1, aus1[-400:], aus2[-300:]))
+
+    # ---- KA1 der Prüfung zum Nachtrag F2.2: Weg (c) – 1.1 installiert, Reste von 1.0 – Halt mit «alpe doctor» und dem
+    # Befehl zum Entfernen der Pakete von 1.0; kein Paketbefehl, kein «alpe umzug --offen»
+    w_c = os.path.join(tmp, "wurzel-arch-weg-c")
+    shutil.copytree(w_opt, w_c, symlinks=True)
+    baeume.datei(w_c, "var/lib/pacman/local/dux-shell-1.0-1/desc", "%NAME%\ndux-shell\n")
+    halt_fall("Weg (c) Arch", "KDE", w_c, lambda h: None,
+              erwartet="Alpe 1.1 (alpe-shell) ist installiert; von Alpe 1.0 liegt noch: Paket dux-shell")
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    a0 = stand_attrappen()
+    rc, aus = lauf(h, "KDE", w_c)
+    check(rc == 1 and "alpe doctor" in aus and "pacman -Rs --print dux-shell, dann: sudo pacman -Rns dux-shell" in aus
+          and aufrufe(a0) == [],
+          "KA1: Weg (c) unter Arch nennt «alpe doctor» und den Befehl zum Entfernen (zuerst anzeigen)", aus[-600:])
+    halt_fall("Weg (c) Fedora", "Hyprland", w_fedora, lambda h: None,
+              extra={"ATTRAPPE_RPM_RC": "1", "ATTRAPPE_RPM_RC_DMS": "0", "ATTRAPPE_RPM_RC_ALPE_SHELL": "0"},
+              erwartet="Alpe 1.1 (alpe-shell) ist installiert; von Alpe 1.0 liegt noch: Paket dms")
+
+    # ---- KB2: Abbruch nach kora (Weg ohne AUR-Helfer), der nächste Lauf antwortet «n» beim Paket – kora steht danach in
+    # der Merkliste (nachgetragen zu Beginn des Laufs, vor jedem Halt)
+    mk_inst = os.path.join(tmp, "attrappen", "attrappe-makepkg-installiert")
+    with open(mk_inst, "w", encoding="utf-8") as handle:
+        handle.write('#!/bin/bash\necho "makepkg $*" >>"%s"\ncase " $* " in *" --asdeps "*)\n'
+                     '    d="$ALPE_GET_WURZEL/var/lib/pacman/local/kora-icon-theme-1-1"; mkdir -p "$d"\n'
+                     '    printf "%%%%NAME%%%%\\nkora-icon-theme\\n" >"$d/desc" ;;\nesac\nexit 0\n' % attrappen_protokoll)
+    os.chmod(mk_inst, 0o755)
+    w_k = os.path.join(tmp, "wurzel-arch-kora")
+    shutil.copytree(w_ohne, w_k, symlinks=True)
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    extra_k = {"ALPE_GIT": klon, "ALPE_MAKEPKG": mk_inst, "ALPE_PKGBUILD_URL": "https://example.invalid/PKGBUILD"}
+    rc1, aus1 = lauf(h, "KDE", w_k, tty="j", extra=dict(extra_k, ALPE_GET_ABBRUCH="2"))
+    offen1 = lies_text(os.path.join(h, merk + ".offen"))
+    rc2, aus2 = lauf(h, "KDE", w_k, tty="n", extra=extra_k)
+    check(rc1 == 99 and "ABBRUCH (erzwungen) an Stelle 2: nach dem Paketbefehl (kora)" in aus1 and offen1 == "kora-icon-theme\n"
+          and rc2 == 1 and lies_text(os.path.join(h, merk)) == "kora-icon-theme\n"
+          and not os.path.exists(os.path.join(h, merk + ".offen")),
+          "KB2 zu F2.3: Abbruch nach kora – der nächste Lauf (Antwort «n» beim Paket) trägt kora zu Beginn in die Merkliste "
+          "nach", "%s\n---\n%s\n%s" % (aus1[-400:], aus2[-400:], (offen1, lies_text(os.path.join(h, merk)))))
+
+    # ---- KB3: Abbruch an jeder Stelle der Merkliste (nach dem Vermerk, nach dem Paketbefehl, zwischen pakete.neu und
+    # Umbenennen, zwischen Umbenennen und Entfernen von pakete.offen) – der nächste Lauf trägt nach, nie doppelt, keine Reste
+    ergebnis_kb3 = []
+    for stelle in (1, 2, 3, 4):
+        w_s = os.path.join(tmp, "wurzel-arch-abbruch-%d" % stelle)
+        shutil.copytree(w_opt, w_s, symlinks=True)
+        for prog in ("kitty", "fastfetch"):
+            baeume.datei(w_s, "usr/bin/" + prog, "#!/bin/sh\nexit 0\n", 0o755)
+        for pk in ("kwin-effects-better-blur-dx", "kwin-effect-rounded-corners"):
+            baeume.datei(w_s, "var/lib/pacman/local/%s-1-1/desc" % pk, "%%NAME%%\n%s\n" % pk)
+        h = baeume.neues_heim(PRAEFIX + "heim-")
+        heime.append(h)
+        baeume.datei(h, merk, "alt-paket")                 # ohne Zeilenende am Schluss (KB6)
+        rc1, aus1 = lauf(h, "KDE", w_s, tty="j", extra={"ALPE_SUDO": sudo_inst, "ALPE_GET_ABBRUCH": str(stelle)})
+        rc2, aus2 = lauf(h, "KDE", w_s, tty="n", extra={"ALPE_SUDO": sudo_inst})
+        liste = lies_text(os.path.join(h, merk))
+        reste = [n for n in os.listdir(os.path.join(h, ".config/alpe")) if n != "pakete"]
+        # Stelle 1: nichts installiert – die alte Liste bleibt, wie sie war (ohne Zeilenende); sonst kommt es dazu
+        soll = "alt-paket" if stelle == 1 else "alt-paket\npython-h5py\nffmpeg\n"
+        if not (rc1 == 99 and ("an Stelle %d" % stelle) in aus1 and rc2 == 0 and liste == soll and reste == []):
+            ergebnis_kb3.append((stelle, rc1, rc2, liste, reste, aus1[-200:]))
+    check(ergebnis_kb3 == [], "KB3 zu F2.3: Abbruch an jeder der vier Stellen der Merkliste – der nächste Lauf trägt nach, nie "
+                              "doppelt, keine Reste; eine alte Liste ohne Zeilenende bleibt als Anfang (KB6)", ergebnis_kb3)
+
+    # ---- KB5: --ja am Terminal fragt bei den empfohlenen Paketen trotzdem; Enter heisst «nein»; ein Teil schon
+    # installiert bzw. ein scheiternder Befehl; kora über makepkg in der Merkliste; Fedora
+    for name, args, tty in (("--ja, «n»", ("--ja",), "n\nn\nn"), ("Enter", (), "\n\n\n")):
+        h = baeume.neues_heim(PRAEFIX + "heim-")
+        heime.append(h)
+        a0 = stand_attrappen()
+        rc, aus = lauf(h, "KDE", w_opt, *args, tty=tty, extra={"ALPE_SUDO": sudo_inst, "ALPE_PARU": paru_inst})
+        check(rc == 0 and aus.count("Mit installieren? [j/N]") == 3 and aufrufe(a0) == ["alpe umzug --offen WURZEL=%s" % w_opt]
+              and not os.path.exists(os.path.join(h, merk)),
+              "KB5 zu F2.3: %s am Terminal – die Fragen kommen, nichts installiert, keine Merkliste" % name, aus[-600:])
+    w_t = os.path.join(tmp, "wurzel-arch-teil")
+    shutil.copytree(w_opt, w_t, symlinks=True)
+    baeume.datei(w_t, "var/lib/pacman/local/ffmpeg-1-1/desc", "%NAME%\nffmpeg\n")      # schon installiert (Datenbank)
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    a0 = stand_attrappen()
+    rc, aus = lauf(h, "KDE", w_t, tty="j\nn\nn", extra={"ALPE_SUDO": sudo_inst})
+    check(rc == 0 and "sudo %s -S --needed python-h5py" % attrappen["ALPE_PACMAN"] in aufrufe(a0)
+          and lies_text(os.path.join(h, merk)) == "python-h5py\n",
+          "KB5 zu F2.3: ein empfohlenes Paket ist schon installiert – nur das neue im Befehl und in der Merkliste",
+          "%s\n%s" % (aufrufe(a0), lies_text(os.path.join(h, merk))))
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    rc, aus = lauf(h, "KDE", w_opt, tty="j\nn\nn", extra={"ATTRAPPE_SUDO_RC": "1"})
+    check(rc == 0 and "ohne – einzelne Funktionen fehlen dann" in aus and not os.path.exists(os.path.join(h, merk))
+          and not os.path.exists(os.path.join(h, merk + ".offen")),
+          "KB5 zu F2.3: scheitert der Paketbefehl, kommt nichts in die Merkliste und kein Vermerk bleibt", aus[-500:])
+    w_k2 = os.path.join(tmp, "wurzel-arch-kora-voll")
+    shutil.copytree(w_ohne, w_k2, symlinks=True)
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    rc, aus = lauf(h, "KDE", w_k2, tty="j\nn\nn\nn", extra=extra_k)
+    check(rc == 0 and lies_text(os.path.join(h, merk)) == "kora-icon-theme\n",
+          "KB5 zu F2.3: kora vom Weg ohne AUR-Helfer steht danach in der Merkliste", "%s\n%s" % (
+              aus[-500:], lies_text(os.path.join(h, merk))))
+    # Fedora: Attrappen sudo/rpm mit einer Liste installierter Pakete unter der Wurzel
+    rpm_db = os.path.join(tmp, "attrappen", "attrappe-rpm-db")
+    with open(rpm_db, "w", encoding="utf-8") as handle:
+        handle.write('#!/bin/bash\necho "rpm $*" >>"%s"\n[ "$1" = -q ] && grep -Fqx -- "$2" "$ALPE_GET_WURZEL/rpm-db" 2>/dev/null\n'
+                     % attrappen_protokoll)
+    os.chmod(rpm_db, 0o755)
+    sudo_dnf = os.path.join(tmp, "attrappen", "attrappe-sudo-dnf")
+    with open(sudo_dnf, "w", encoding="utf-8") as handle:
+        handle.write('#!/bin/bash\necho "sudo $*" >>"%s"\nnach=0\nfor a in "$@"; do\n'
+                     '    [ "$nach" = 1 ] && echo "$a" >>"$ALPE_GET_WURZEL/rpm-db"\n    [ "$a" = -y ] && nach=1\ndone\nexit 0\n'
+                     % attrappen_protokoll)
+    os.chmod(sudo_dnf, 0o755)
+    w_f = os.path.join(tmp, "wurzel-fedora-optional")
+    shutil.copytree(w_fedora, w_f, symlinks=True)
+    baeume.datei(w_f, "rpm-db", "alpe-shell\n")
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    a0 = stand_attrappen()
+    rc, aus = lauf(h, "Hyprland", w_f, tty="j\nj", extra={"ALPE_RPM": rpm_db, "ALPE_SUDO": sudo_dnf})
+    befehle_f = [a for a in aufrufe(a0) if a.startswith("sudo ")]
+    check(rc == 0 and lies_text(os.path.join(h, merk)) == "python3-h5py\nffmpeg-free\nslurp\nkitty\nfastfetch\n"
+          and befehle_f == ["sudo %s install -y python3-h5py ffmpeg-free slurp" % attrappen["ALPE_DNF"],
+                            "sudo %s install -y kitty fastfetch" % attrappen["ALPE_DNF"]],
+          "KB5 zu F2.3 (Fedora): «j» – dnf install -y der empfohlenen Pakete, danach genau diese in der Merkliste",
+          "%s\n%s\n%s" % (befehle_f, lies_text(os.path.join(h, merk)), aus[-500:]))
 
     check(not os.path.exists(fallen_protokoll), "test_get.py: keine Falle",
           open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")
