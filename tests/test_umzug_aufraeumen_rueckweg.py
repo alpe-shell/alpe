@@ -835,11 +835,15 @@ try:
          lambda m, st0, st1, ar, z: m.group(1) in ar and beruehrt(m.group(1), st0, z["hin"])),
         ("im Rückweg zurückgeschrieben (Inhalt und Rechte wie vorher, neuer Inode, neue Zeit); die Fassung des Umzugs davor "
          "liegt als *.vor-alpe-1.1 daneben (Plan 7.7)",
-         # «Inode» darf fehlen (Teil 5 vom 08.12.2026): ext4/overlay der CI vergibt die Nummer der beim Hinweg ersetzten
-         # Datei manchmal wieder an die im Rückweg geschriebene; gleiche Nummer heisst nach einem Umbenennen nicht «dieselbe
-         # Datei». Inhalt und Rechte vergleicht stand() weiter (sonst stünden sie in der Zeile)
-         r"geändert \((?:Inode, )?Änderungszeit\): (.+)",
-         lambda m, st0, st1, ar, z: m.group(1) + ".vor-alpe-1.1" in st1 and m.group(1) + ".vor-alpe-1.1" not in st0),
+         # «Inode» darf gegenüber dem Stand vor dem Umzug fehlen (Teil 5 vom 08.12.2026): ext4 mit Journal vergibt eine
+         # frei gewordene Nummer sofort wieder (fs/ext4/ialloc.c, check_recently_deleted nur ohne Journal) – die Nummer der
+         # beim Hinweg ersetzten Datei kann an die im Rückweg geschriebene gehen. «Neue Datei» bleibt geprüft: dann muss die
+         # Nummer sich gegenüber dem Stand vor dem Rückweg geändert haben (die alte und die neue Datei bestehen beim
+         # Umbenennen zugleich, die Nummer vor dem Rückweg kann nicht zurückkommen). Inhalt und Rechte vergleicht stand()
+         r"geändert \((Inode, )?Änderungszeit\): (.+)",
+         lambda m, st0, st1, ar, z: (m.group(2) + ".vor-alpe-1.1" in st1 and m.group(2) + ".vor-alpe-1.1" not in st0
+                                     and (m.group(1) is not None or m.group(2) not in z["vor_rueckweg"]
+                                          or z["vor_rueckweg"][m.group(2)][2] != st1[m.group(2)][2]))),
         ("Ordnerzeiten ausserhalb der Bäume …/alpe bleiben auf dem Stand des Rückwegs (Nr. 153 (9))",
          r"geändert \(Änderungszeit\): (.+)",
          lambda m, st0, st1, ar, z: st0[m.group(1)][0] == "ordner" and not in_alpe_baum(m.group(1))),
@@ -1013,14 +1017,18 @@ try:
             NACH_DEM_UMZUG += [
                 ("Regeln nach dem Umzug geändert und angelegt – im aktuellen Stand zurück nach hypr/dms/ (Inhalt anders als "
                  "vorher, Nr. 58)",
-                 # «Inode» darf fehlen: wiederverwendete Inode-Nummer (wie oben, Teil 5 vom 08.12.2026)
-                 r"geändert \(Inhalt, (?:Inode, )?Änderungszeit\): \.config/hypr/dms/windowrules\.lua"),
+                 # «Inode» darf fehlen, wenn die Nummer gegenüber dem Stand vor dem Rückweg neu ist (wiederverwendete
+                 # Nummer wie oben, Teil 5 vom 08.12.2026)
+                 r"geändert \(Inhalt, (Inode, )?Änderungszeit\): (\.config/hypr/dms/windowrules\.lua)",
+                 lambda m, st0, st1, ar, z: (m.group(1) is not None or m.group(2) not in z["vor_rueckweg"]
+                                             or z["vor_rueckweg"][m.group(2)][2] != st1[m.group(2)][2])),
                 ("geänderte Kopien in hypr/alpe/ (Regeln, layout.lua) bleiben samt ihrem Ordner (Plan 7.7)",
                  r"neu: \.config/hypr/alpe(/windowrules\.lua|/layout\.lua)?"),
             ]
         st_vor = baeume.stand(heim)
         zr = lauf(heim, desktop, "--zurueck")
-        regeln = ERLAUBT_RUECKWEG + tuple((g, m, lambda *_a: True) for g, m in NACH_DEM_UMZUG)
+        # Einträge mit eigener Bedingung haben ein drittes Element, die übrigen gelten mit dem Muster allein
+        regeln = ERLAUBT_RUECKWEG + tuple((e[0], e[1], e[2] if len(e) > 2 else (lambda *_a: True)) for e in NACH_DEM_UMZUG)
         offen, treffer = abweichungen(st0, baeume.stand(heim), ar, regeln, {"hin": st_hin, "vor_rueckweg": st_vor})
         ok_regeln = True
         if art == "hyprland":
@@ -1031,7 +1039,7 @@ try:
                          and lies(heim, ".config/hypr/alpe/windowrules.lua") == wr
                          and lies(heim, ".config/hypr/alpe/layout.lua") == kopie)
         check(hin.returncode == 0 and zr.returncode == 0 and offen == []
-              and all(g in treffer for g, _m in NACH_DEM_UMZUG)
+              and all(e[0] in treffer for e in NACH_DEM_UMZUG)
               and lies(heim, ".config/alpe/settings.json") == einstellungen
               and os.path.isfile(os.path.join(heim, ".config/alpe/plugins/nachUmzug/plugin.json")) and ok_regeln
               and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
