@@ -12,8 +12,8 @@
 #
 # Optionen (bei «| bash» so: curl … | bash -s -- --check):
 #   --check       nur zeigen, was getan würde
-#   --ja          Fragen mit der Vorgabe beantworten (die Frage nach dem Paket alpe-shell kommt immer am Terminal;
-#                 die empfohlenen Pakete folgen dieser Regel mit F2.3)
+#   --ja          Fragen ohne Paketbefehl mit der Vorgabe beantworten (Fragen vor einem Paketbefehl kommen immer
+#                 am Terminal; ohne Terminal werden die Befehle nur gezeigt)
 #   --ohne-design das Design nicht einspielen (eigene Einstellungen bleiben, wie sie sind)
 set -euo pipefail
 
@@ -177,21 +177,40 @@ installed_pkg() {   # in der Paketdatenbank (Arch: var/lib/pacman/local unter de
         *) return 1 ;;
     esac
 }
-remember() {   # remember paket…  (nur die, die es vorher nicht gab)
+# F2.3 (Plan 6.4): Merkliste der von get.sh installierten Pakete. Vor jeder Installation stehen die neuen Pakete in
+# LEDGER.offen; danach (und zu Beginn jedes Laufs, falls ein Lauf dazwischen abbrach) trägt nachtragen() die installierten
+# davon in LEDGER nach – nie doppelt, die bestehende Liste bleibt als Anfang unverändert, geschrieben über eine Temp-Datei
+# und Umbenennen. Im Probelauf wird nichts geschrieben.
+merken_vorher() {   # merken_vorher paket…
     [ "$CHECK" = 1 ] && return 0
     mkdir -p "$(dirname "$LEDGER")"
-    local p
-    for p in "$@"; do
-        installed_pkg "$p" && ! grep -qx "$p" "$LEDGER" 2>/dev/null && printf '%s\n' "$p" >> "$LEDGER"
-    done
-    return 0
+    { cat "$LEDGER.offen" 2>/dev/null; printf '%s\n' "$@"; } > "$LEDGER.offen.neu" && mv -f "$LEDGER.offen.neu" "$LEDGER.offen"
+}
+nachtragen() {
+    [ "$CHECK" = 1 ] && return 0
+    [ -f "$LEDGER.offen" ] || return 0
+    local p neu=()
+    while IFS= read -r p; do
+        [ -n "$p" ] || continue
+        installed_pkg "$p" || continue
+        grep -qx -- "$p" "$LEDGER" 2>/dev/null && continue
+        printf '%s\n' "${neu[@]}" | grep -qx -- "$p" && continue
+        neu+=("$p")
+    done < "$LEDGER.offen"
+    if [ "${#neu[@]}" -gt 0 ]; then
+        { cat "$LEDGER" 2>/dev/null; printf '%s\n' "${neu[@]}"; } > "$LEDGER.neu" && mv -f "$LEDGER.neu" "$LEDGER"
+    fi
+    rm -f "$LEDGER.offen"
 }
 install_pkgs() {
     [ "${#PKG[@]}" -gt 0 ] || { warn "bitte selbst installieren: $*"; return 1; }
-    local p new=()
+    local p new=() rc=0
     for p in "$@"; do installed_pkg "$p" || new+=("$p"); done
     [ "${#new[@]}" -gt 0 ] || return 0
-    run_tty "${PKG[@]}" "${new[@]}" && remember "${new[@]}"
+    merken_vorher "${new[@]}"
+    run_tty "${PKG[@]}" "${new[@]}" || rc=$?
+    nachtragen
+    return "$rc"
 }
 
 # ---------------------------------------------------------------- Alpe 1.0 und XDG-Ordner (F2.2)
@@ -280,8 +299,10 @@ paket_installieren() {
             # bleiben, wenn makepkg.conf BUILDDIR, PKGDEST oder SRCDEST setzt
             trap 'rm -rf "$tmp"; exit 130' INT TERM
             if ! installed_pkg kora-icon-theme; then
+                merken_vorher kora-icon-theme      # F2.3: auch kora vom Weg ohne AUR-Helfer kommt in die Merkliste
                 "$GIT" clone --quiet --depth 1 https://aur.archlinux.org/kora-icon-theme.git "$tmp/kora" </dev/null \
                     && (cd "$tmp/kora" && run_tty "$MAKEPKG" -si --asdeps) || rc=1
+                nachtragen
             fi
             if [ "$rc" = 0 ]; then
                 mkdir -p "$tmp/alpe-shell"
@@ -362,8 +383,26 @@ if [ "$paket_fehlt" = 0 ]; then
     esac
 fi
 
-# ---------------------------------------------------------------- 3. Empfohlene Pakete (Plan 6.4 Punkt 3; F2.3 folgt)
+# ---------------------------------------------------------------- 3. Empfohlene Pakete (Plan 6.4 Punkt 3; F2.3)
+# F2.3: dieselbe Regel wie für das Paket – Paketbefehle nur nach Rückfrage am Terminal (Vorgabe «nein», nicht mit --ja);
+# ohne Terminal nur gezeigt, und der Lauf endet dann mit 1 (Plan 6.4, «Aufteilung von F2»).
 bold "3. Empfohlene Pakete"
+nachtragen                                  # ein früherer Lauf brach zwischen Paket und Eintrag ab: jetzt nachtragen
+optional_offen=0
+empfehlen() {   # empfehlen TEXT WARNUNG paket…
+    local text="$1" warnung="$2"
+    shift 2
+    say "$text"
+    if [ "$CHECK" = 1 ]; then
+        install_pkgs "$@"                      # Probelauf: zeigt «würde: …»
+    elif ask_paket "Mit installieren?"; then
+        install_pkgs "$@" || warn "$warnung"
+    else
+        kein_terminal && [ "$CHECK" = 0 ] && optional_offen=1
+        warn "$warnung"
+    fi
+}
+kein_terminal() { ! { : <"$TTY"; } 2>/dev/null; }
 opt=()
 if [ -n "$family" ]; then
     have_py h5py || opt+=("$H5")
@@ -371,17 +410,17 @@ if [ -n "$family" ]; then
     for p in "${EXTRA[@]}"; do have "$p" || opt+=("$p"); done
 fi
 if [ "${#opt[@]}" -gt 0 ]; then
-    say "empfohlen: ${opt[*]} (Regenradar, Video-Hintergründe$([ "$family" = fedora ] && echo ', Fenster anklicken'))"
-    ask "Mit installieren?" j && install_pkgs "${opt[@]}" || warn "ohne – einzelne Funktionen fehlen dann"
+    empfehlen "empfohlen: ${opt[*]} (Regenradar, Video-Hintergründe$([ "$family" = fedora ] && echo ', Fenster anklicken'))" \
+        "ohne – einzelne Funktionen fehlen dann" "${opt[@]}"
 fi
 
-# Terminal und Systeminfo im Alpe-Design (Einstellungen kommen mit dem Design in Schritt 5)
+# Terminal und Systeminfo im Alpe-Design (Einstellungen kommen mit dem Design)
 apps=()
 have kitty || apps+=(kitty)
 have fastfetch || apps+=(fastfetch)
 if [ "${#apps[@]}" -gt 0 ] && [ -n "$family" ]; then
-    say "Zum Design gehören: ${apps[*]} (Terminal und Systeminfo mit Alpe-Logo)"
-    ask "Mit installieren?" j && install_pkgs "${apps[@]}" || warn "ohne – das Design spielt deren Einstellungen trotzdem ein"
+    empfehlen "Zum Design gehören: ${apps[*]} (Terminal und Systeminfo mit Alpe-Logo)" \
+        "ohne – das Design spielt deren Einstellungen trotzdem ein" "${apps[@]}"
 fi
 
 # KDE: Unschärfe und runde Ecken. Beide Effekte gibt es nur im AUR (bzw. COPR) und sie müssen
@@ -396,8 +435,16 @@ if [ "$session" = kde ]; then
         say "KWin-Effekte vorhanden (Better Blur DX, abgerundete Ecken)"
     elif [ "$family" = arch ] && [ -n "$aur" ]; then
         say "Für Unschärfe und runde Ecken: ${fx[*]} (AUR, wird mit $aur gebaut, dauert ein paar Minuten)"
-        if ask "Mit installieren?" j; then
-            run_tty "$aur_befehl" -S --needed "${fx[@]}" && remember "${fx[@]}" || warn "Effekte nicht installiert – später: $aur -S ${fx[*]}"
+        if [ "$CHECK" = 1 ]; then
+            run_tty "$aur_befehl" -S --needed "${fx[@]}"      # Probelauf: zeigt «würde: …»
+        elif ask_paket "Mit installieren?"; then
+            merken_vorher "${fx[@]}"
+            fx_rc=0
+            run_tty "$aur_befehl" -S --needed "${fx[@]}" || fx_rc=$?
+            nachtragen
+            [ "$fx_rc" = 0 ] || warn "Effekte nicht installiert – später: $aur -S ${fx[*]}"
+        else
+            kein_terminal && [ "$CHECK" = 0 ] && optional_offen=1
         fi
     elif [ "$family" = arch ]; then
         warn "Für Unschärfe und runde Ecken fehlen ${fx[*]} (AUR) – ohne paru oder yay hier nicht installierbar."
@@ -412,6 +459,10 @@ fi
 bold "Fertig"
 if [ "$CHECK" = 1 ]; then
     say "Das war ein Probelauf, verändert wurde nichts."
+elif [ "$optional_offen" = 1 ]; then
+    say "Ohne Terminal nichts installiert – die empfohlenen Pakete stehen oben; an einem Terminal wiederholen."
+    say "Weiter mit: alpe einrichten – danach einmal ab- und wieder anmelden."
+    exit 1
 else
     say "Weiter mit: alpe einrichten – danach einmal ab- und wieder anmelden."
     say "Hilfe: alpe help     Zustand prüfen: alpe doctor"

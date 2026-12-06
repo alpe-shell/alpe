@@ -557,6 +557,82 @@ try:
     check(abweichend == [], "K2 zu F2.2: XDG-Halt von get.sh gleich «alpe umzug --auskunft xdg» (vier Variablen; "
                             "aussen, innen, relativ, HOME/../x)", abweichend)
 
+    # ==== F2.3: empfohlene Pakete, Merkliste (Plan 6.4) ===============================================================
+    def lies_text(pfad):
+        try:
+            return open(pfad, encoding="utf-8").read()
+        except OSError:
+            return None
+
+    # Attrappen, die «installieren»: legen für jedes Paket nach --needed einen Eintrag in der Paketdatenbank der Wurzel an
+    def installierend(name):
+        pfad = os.path.join(tmp, "attrappen", "attrappe-%s-installiert" % name)
+        with open(pfad, "w", encoding="utf-8") as handle:
+            handle.write('#!/bin/bash\necho "%s $*" >>"%s"\nnach=0\nfor a in "$@"; do\n'
+                         '    if [ "$nach" = 1 ]; then d="$ALPE_GET_WURZEL/var/lib/pacman/local/$a-1-1"; mkdir -p "$d"\n'
+                         '        printf "%%%%NAME%%%%\\n%%s\\n" "$a" >"$d/desc"; fi\n'
+                         '    [ "$a" = --needed ] && nach=1\ndone\nexit 0\n' % (name, attrappen_protokoll))
+        os.chmod(pfad, 0o755)
+        return pfad
+    sudo_inst, paru_inst = installierend("sudo"), installierend("paru")
+    w_opt = os.path.join(tmp, "wurzel-arch-optional")
+    shutil.copytree(w_paru, w_opt, symlinks=True)
+    baeume.datei(w_opt, "var/lib/pacman/local/alpe-shell-1.1-1/desc", "%NAME%\nalpe-shell\n")
+    merk = ".config/alpe/pakete"
+    neu_soll = ["python-h5py", "ffmpeg", "kitty", "fastfetch", "kwin-effects-better-blur-dx", "kwin-effect-rounded-corners"]
+
+    # «j» bei allen drei Fragen: genau die neuen Pakete in der Merkliste, die alte Liste bleibt als Anfang
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    baeume.datei(h, merk, "alt-paket\n")
+    w_j = os.path.join(tmp, "wurzel-arch-optional-j")
+    shutil.copytree(w_opt, w_j, symlinks=True)
+    a0 = stand_attrappen()
+    rc, aus = lauf(h, "KDE", w_j, tty="j\nj\nj", extra={"ALPE_SUDO": sudo_inst, "ALPE_PARU": paru_inst})
+    check(rc == 0 and open(os.path.join(h, merk), encoding="utf-8").read() == "alt-paket\n" + "".join(p + "\n" for p in neu_soll)
+          and not os.path.exists(os.path.join(h, merk + ".offen")) and len(aufrufe(a0)) == 4,
+          "F2.3: «j» – die neu installierten Pakete (auch die KWin-Effekte über paru) stehen danach in der Merkliste, die "
+          "alte Liste bleibt als Anfang; kein Vermerk «offen» bleibt", "rc %s\n%s\n%s" % (
+              rc, aufrufe(a0), (lies_text(os.path.join(h, merk)) if os.path.exists(os.path.join(h, merk)) else "")))
+
+    # «n» – nichts installiert, Merkliste unverändert, Rückgabewert 0 (eine Entscheidung, kein Fehler)
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    st0 = baeume.stand(h)
+    a0 = stand_attrappen()
+    rc, aus = lauf(h, "KDE", w_opt, tty="n\nn\nn", extra={"ALPE_SUDO": sudo_inst, "ALPE_PARU": paru_inst})
+    check(rc == 0 and aufrufe(a0) == ["alpe umzug --offen WURZEL=%s" % w_opt]
+          and baeume.unterschiede(st0, baeume.stand(h)) == [],
+          "F2.3: «n» bei den empfohlenen Paketen – nichts installiert, keine Merkliste, Rückgabewert 0", aus[-600:])
+    # ohne Terminal (auch mit --ja) – nichts installiert, Rückgabewert 1
+    for zusatz_arg in ((), ("--ja",)):
+        a0 = stand_attrappen()
+        rc, aus = lauf(h, "KDE", w_opt, *zusatz_arg, extra={"ALPE_SUDO": sudo_inst, "ALPE_PARU": paru_inst})
+        check(rc == 1 and "Ohne Terminal nichts installiert" in aus and aufrufe(a0) == ["alpe umzug --offen WURZEL=%s" % w_opt]
+              and baeume.unterschiede(st0, baeume.stand(h)) == [],
+              "F2.3: ohne Terminal%s fehlen empfohlene Pakete – nichts installiert, Rückgabewert 1"
+              % (" und mit --ja" if zusatz_arg else ""), aus[-600:])
+
+    # Abbruch zwischen Paket und Eintrag: ein Vermerk «offen» aus einem früheren Lauf wird nachgetragen – nur, was jetzt
+    # installiert ist, nie doppelt; der Probelauf schreibt nichts
+    w_nach = os.path.join(tmp, "wurzel-arch-nachtragen")
+    shutil.copytree(w_voll, w_nach, symlinks=True)
+    baeume.datei(w_nach, "var/lib/pacman/local/ffmpeg-1-1/desc", "%NAME%\nffmpeg\n")
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    baeume.datei(h, merk + ".offen", "ffmpeg\nffmpeg\nnie-installiert\n")
+    st_c = baeume.stand(h)
+    rc_c, _aus = lauf(h, "KDE", w_nach, "--check")
+    unveraendert_c = baeume.unterschiede(st_c, baeume.stand(h)) == []
+    rc1, aus1 = lauf(h, "KDE", w_nach)
+    nach1 = lies_text(os.path.join(h, merk))
+    baeume.datei(h, merk + ".offen", "ffmpeg\n")
+    rc2, aus2 = lauf(h, "KDE", w_nach)
+    check(rc_c == 0 and unveraendert_c and rc1 == 0 and rc2 == 0 and nach1 == "ffmpeg\n"
+          and lies_text(os.path.join(h, merk)) == "ffmpeg\n" and not os.path.exists(os.path.join(h, merk + ".offen")),
+          "F2.3: ein abgebrochener Lauf wird nachgetragen – nur installierte Pakete, nie doppelt; der Probelauf schreibt "
+          "nichts", "%s\n%s\n%s" % (nach1, aus1[-400:], aus2[-300:]))
+
     check(not os.path.exists(fallen_protokoll), "test_get.py: keine Falle",
           open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")
 finally:
