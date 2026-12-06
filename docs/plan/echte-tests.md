@@ -87,6 +87,14 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
 23. Erneuter Umzug nach dem Rückweg (Nr. 155 (1)): in `~/alpe` `alpe update` an einem Terminal – erwartet die Frage
     «Erneut auf Alpe 1.1 umziehen?»; mit «N» nichts geändert, `echo $status` 1.
 
+**Neuinstallation mit `get.sh` (F2; Snapshot «frisch», ohne Alpe 1.0)**
+
+24. Weg ohne AUR-Helfer (F2.1, Plan 6.4 PA1): ohne `paru`/`yay`, vor dem Merge von `phase-a` mit
+    `ALPE_PKGBUILD_URL=<raw-URL von packaging/arch/PKGBUILD auf phase-a>` (die Vorgabe zeigt auf `main`, dort liegt bis zum
+    Merge der Stand von 1.0): `bash get.sh --check`, dann `bash get.sh` an einem Terminal, «j» – erwartet kora mit
+    `makepkg -si --asdeps` vor `alpe-shell`, danach `pacman -Qi kora-icon-theme` («Installiert als: Abhängigkeit»), kein
+    Ordner `tmp.*` aus dem Lauf unter `$TMPDIR`; das PKGBUILD führt noch `sha256sums=('SKIP')` (0.8 Nr. 126).
+
 ## PC (CachyOS, KWin, Alpe 1.0 in Gebrauch)
 
 **Vor dem Umzug**

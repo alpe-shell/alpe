@@ -12,7 +12,8 @@
 #
 # Optionen (bei «| bash» so: curl … | bash -s -- --check):
 #   --check       nur zeigen, was getan würde
-#   --ja          Fragen ohne Paketbefehl mit der Vorgabe beantworten (Paketbefehle fragen immer am Terminal)
+#   --ja          Fragen mit der Vorgabe beantworten (die Frage nach dem Paket alpe-shell kommt immer am Terminal;
+#                 die empfohlenen Pakete folgen dieser Regel mit F2.3)
 #   --ohne-design das Design nicht einspielen (eigene Einstellungen bleiben, wie sie sind)
 set -euo pipefail
 
@@ -64,7 +65,7 @@ for arg in "$@"; do
         --check) CHECK=1 ;;
         --ja|--yes|-y) YES=1 ;;
         --ohne-design) DESIGN=0 ;;
-        *) sed -n '2,18p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 2 ;;
+        *) sed -n '2,17p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 2 ;;
     esac
 done
 
@@ -217,7 +218,10 @@ paket_installieren() {
                 return
             fi
             for p in git curl makepkg; do have "$p" || { warn "fehlt: $p (base-devel, git, curl)"; return 1; }; done
-            tmp="$(mktemp -d)"
+            tmp="$(mktemp -d)" || return 1
+            # K3 der Prüfung zu F2.1: der Temp-Ordner geht auch bei Ctrl-C weg (nur dieser Ordner); Baureste ausserhalb
+            # bleiben, wenn makepkg.conf BUILDDIR, PKGDEST oder SRCDEST setzt
+            trap 'rm -rf "$tmp"; exit 130' INT TERM
             if ! installed_pkg kora-icon-theme; then
                 "$GIT" clone --quiet --depth 1 https://aur.archlinux.org/kora-icon-theme.git "$tmp/kora" </dev/null \
                     && (cd "$tmp/kora" && run_tty "$MAKEPKG" -si --asdeps) || rc=1
@@ -228,6 +232,7 @@ paket_installieren() {
                     && (cd "$tmp/alpe-shell" && run_tty "$MAKEPKG" -si) || rc=1
             fi
             rm -rf "$tmp"
+            trap - INT TERM
             return "$rc" ;;
         *) return 1 ;;
     esac
@@ -263,8 +268,12 @@ else
 fi
 if [ "$paket_fehlt" = 1 ] && [ "$CHECK" = 0 ]; then
     bold "Fertig"
-    say "Das Paket alpe-shell fehlt noch – nichts eingerichtet. Die Befehle stehen oben; danach diesen Befehl"
-    say "an einem Terminal wiederholen."
+    if [ -n "$family" ]; then
+        say "Das Paket alpe-shell fehlt noch – nichts eingerichtet. Die Befehle stehen oben; danach diesen Befehl"
+        say "an einem Terminal wiederholen."
+    else
+        say "Das Paket alpe-shell fehlt – für dieses System gibt es keines; nichts eingerichtet."
+    fi
     exit 1
 fi
 

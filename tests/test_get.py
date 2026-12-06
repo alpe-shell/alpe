@@ -134,11 +134,19 @@ try:
         master, slave = os.openpty()
         env["ALPE_TTY"] = os.ttyname(slave)
         os.write(master, tty.encode() + b"\n")
-        p = subprocess.run(["bash", GET] + list(args), capture_output=True, text=True, timeout=120, env=env,
-                           stdin=subprocess.DEVNULL, cwd=heim)
+        try:
+            p = subprocess.run(["bash", GET] + list(args), capture_output=True, text=True, timeout=60, env=env,
+                               stdin=subprocess.DEVNULL, cwd=heim)
+            rc, aus = p.returncode, p.stdout + p.stderr
+        except subprocess.TimeoutExpired as fehler:
+            # K2 der Prüfung zu F2.1: wartet get.sh auf mehr Eingabe, als der Test bereitstellt, ist das ein FEHLER der
+            # einzelnen Prüfung (Rückgabewert 124), kein Abbruch des ganzen Tests
+            teile = [fehler.stdout, fehler.stderr]
+            aus = "".join(t.decode("utf-8", "replace") if isinstance(t, bytes) else (t or "") for t in teile)
+            rc = 124
         os.close(master)
         os.close(slave)
-        return p.returncode, p.stdout + p.stderr
+        return rc, aus
 
     # --- F2.0: Probelauf im frischen HOME (ohne ~/alpe) unter Arch/KDE und Fedora/Hyprland ------------------------
     for art, desktop, w in (("arch", "KDE", w_arch), ("fedora", "Hyprland", w_fedora)):
@@ -223,7 +231,7 @@ try:
     baeume.datei(w_yay, "var/lib/pacman/local/kwin-effect-rounded-corners-extra-1-1/desc",
                  "%NAME%\nkwin-effect-rounded-corners-extra\n\n%VERSION%\n1-1\n")
     rc, aus = lauf(heim, "KDE", w_yay, "--check")
-    check(rc == 0 and "wird mit yay gebaut" in aus
+    check(rc == 0 and "wird mit yay gebaut" in aus and "   yay -S --needed alpe-shell" in aus
           and "würde: %s -S --needed kwin-effects-better-blur-dx kwin-effect-rounded-corners" % attrappen["ALPE_YAY"] in aus,
           "K3/K1 zu F2.0: nur yay – die Effekte über $ALPE_YAY; ein Paket mit ähnlichem Namen ohne %PROVIDES% zählt nicht",
           aus[-1200:])
@@ -265,16 +273,22 @@ try:
         heim = baeume.neues_heim(PRAEFIX + "heim-")
         heim_fuer = heim
         heime.append(heim)
+        st0, stw = baeume.stand(heim), baeume.stand(w)
+        a0 = stand_attrappen()
         rc, aus = lauf(heim_fuer, desktop, w, "--check", extra={"ATTRAPPE_RPM_RC": "1"})
+        neu = aufrufe(a0)
         rc_p, befehle = paket_befehle(w)
         gezeigt = [z.strip().replace(" --needed", "") for z in aus.splitlines()
                    if z.strip().startswith(("paru -S", "sudo dnf copr", "sudo dnf install"))]
         check(rc == 0 and rc_p == 1 and befehle and gezeigt == befehle
               and ("kora vorhanden" in aus if art == "arch" else "kora kommt mit dem Paket" in aus)
-              and "Paket alpe-shell jetzt installieren (sudo fragt nach dem Passwort)? [j/N] (Probelauf" in aus,
+              and "Paket alpe-shell jetzt installieren (sudo fragt nach dem Passwort)? [j/N] (Probelauf" in aus
+              and all(a.startswith("rpm -q ") for a in neu) and (art == "fedora" or neu == [])
+              and baeume.unterschiede(st0, baeume.stand(heim)) == [] and baeume.unterschiede(stw, baeume.stand(w)) == [],
               "F2.1 (%s): Probelauf zeigt die Befehle für alpe-shell – gleich denen von «alpe umzug --paket»%s – und ob "
-              "kora da ist" % (art, " (bis auf --needed)" if art == "arch" else ""),
-              "%s\n--paket: %s\ngezeigt: %s" % (aus[-1000:], befehle, gezeigt))
+              "kora da ist; nur Lesendes, HOME und Wurzel samt Zeiten unverändert"
+              % (art, " (bis auf --needed)" if art == "arch" else ""),
+              "%s\n--paket: %s\ngezeigt: %s\nAufrufe: %s" % (aus[-1000:], befehle, gezeigt, neu))
 
     # Am Terminal «j» mit paru: genau «paru -S --needed alpe-shell», danach die übrigen Fragen («n»), Schluss mit dem
     # Hinweis auf «alpe einrichten» (Rückgabewert 0); scheitert paru: Rückgabewert 1, nichts weiter
@@ -297,7 +311,8 @@ try:
     # makepkg -si – in dieser Folge; der Temp-Ordner ist danach weg
     klon = os.path.join(tmp, "attrappen", "attrappe-git-klon")
     with open(klon, "w", encoding="utf-8") as handle:
-        handle.write('#!/bin/bash\necho "git $*" >>"%s"\nmkdir -p "${@: -1}"\n' % attrappen_protokoll)
+        handle.write('#!/bin/bash\necho "git $*" >>"%s"\n[ "${ATTRAPPE_GITKLON_RC:-0}" = 0 ] || exit "$ATTRAPPE_GITKLON_RC"\n'
+                     'mkdir -p "${@: -1}"\n' % attrappen_protokoll)
     os.chmod(klon, 0o755)
     w_ohne = os.path.join(tmp, "wurzel-arch-ohne-helfer")
     shutil.copytree(w_arch, w_ohne, symlinks=True)
@@ -318,6 +333,48 @@ try:
           "F2.1: ohne AUR-Helfer – kora mit «makepkg -si --asdeps» vor dem PKGBUILD (über ALPE_PKGBUILD_URL), dann "
           "«makepkg -si»; der Temp-Ordner ist danach weg; der Hinweis auf die fehlende Prüfsumme steht vor der Frage",
           "rc %s\n%s\n%s" % (rc, "\n".join(ist), aus[-1000:]))
+
+    # K1 der Prüfung zu F2.1: scheitert im Weg ohne AUR-Helfer ein Befehl, folgt nichts mehr (Rückgabewert 1) und der
+    # Temp-Ordner ist weg – git clone von kora, makepkg von kora, curl des PKGBUILD
+    for stelle, extra_f, anzahl in (("git clone (kora)", {"ATTRAPPE_GITKLON_RC": "1"}, 1),
+                                    ("makepkg (kora)", {"ATTRAPPE_MAKEPKG_RC": "1"}, 2),
+                                    ("curl (PKGBUILD)", {"ATTRAPPE_CURL_RC": "1"}, 3)):
+        a0 = stand_attrappen()
+        rc, aus = lauf(heim, "KDE", w_ohne, tty="j", extra=dict(extra_f, ALPE_GIT=klon,
+                                                                ALPE_PKGBUILD_URL="https://example.invalid/PKGBUILD"))
+        ist = aufrufe(a0)
+        m = re.fullmatch(muster[0], ist[0]) if ist else None
+        check(rc == 1 and len(ist) == anzahl and all(re.fullmatch(mu, z) for mu, z in zip(muster, ist))
+              and m is not None and not os.path.exists(m.group(1))
+              and "Paket nicht installiert – nichts weiter getan" in aus and "Empfohlene Pakete" not in aus,
+              "K1 zu F2.1: ohne AUR-Helfer scheitert %s – danach kein weiterer Befehl, Rückgabewert 1, Temp-Ordner weg"
+              % stelle, "rc %s\n%s\n%s" % (rc, "\n".join(ist), aus[-600:]))
+
+    # Fedora am Terminal: «j» – genau «sudo dnf copr enable alpe-shell/alpe», dann «sudo dnf install alpe-shell»;
+    # scheitert copr enable, folgt kein install (Rückgabewert 1)
+    sudo, dnf = attrappen["ALPE_SUDO"], attrappen["ALPE_DNF"]
+    heim = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(heim)
+    a0 = stand_attrappen()
+    rc, aus = lauf(heim, "Hyprland", w_fedora, tty="j\nn\nn", extra={"ATTRAPPE_RPM_RC": "1"})
+    ist = [a for a in aufrufe(a0) if not a.startswith("rpm -q ")]
+    check(rc == 0 and ist == ["sudo %s copr enable alpe-shell/alpe" % dnf, "sudo %s install alpe-shell" % dnf]
+          and "Weiter mit: alpe einrichten" in aus and not os.path.exists(fallen_protokoll),
+          "K1 zu F2.1 (Fedora): am Terminal «j» – genau copr enable, dann install über sudo und dnf (Attrappen)",
+          "rc %s\n%s\n%s" % (rc, ist, aus[-800:]))
+    a0 = stand_attrappen()
+    rc, aus = lauf(heim, "Hyprland", w_fedora, tty="j", extra={"ATTRAPPE_RPM_RC": "1", "ATTRAPPE_SUDO_RC_COPR": "1"})
+    ist = [a for a in aufrufe(a0) if not a.startswith("rpm -q ")]
+    check(rc == 1 and ist == ["sudo %s copr enable alpe-shell/alpe" % dnf] and "Paket nicht installiert" in aus,
+          "K1 zu F2.1 (Fedora): scheitert copr enable, folgt kein install; Rückgabewert 1", "rc %s\n%s" % (rc, ist))
+
+    # --ja am Terminal: die Frage nach dem Paket kommt trotzdem; «n» – nichts aufgerufen, Rückgabewert 1
+    a0 = stand_attrappen()
+    rc, aus = lauf(heim, "KDE", w_paru, "--ja", tty="n")
+    check(rc == 1 and "Paket alpe-shell jetzt installieren (sudo fragt nach dem Passwort)? [j/N]" in aus
+          and aufrufe(a0) == [] and "Das Paket alpe-shell fehlt noch" in aus,
+          "K1 zu F2.1: mit --ja am Terminal fragt get.sh trotzdem nach dem Paket; «n» – nichts aufgerufen, Rückgabewert 1",
+          "rc %s\n%s" % (rc, aus[-600:]))
 
     check(not os.path.exists(fallen_protokoll), "test_get.py: keine Falle",
           open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")
