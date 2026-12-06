@@ -2,6 +2,13 @@
 import importlib.machinery, importlib.util, json, os, struct, tempfile, urllib.error, zlib
 from datetime import datetime, timedelta, timezone
 
+# Nachtlauf vom 09.12.2026, Teil 2: alle Temp-Ordner dieses Tests liegen unter einem eigenen Ordner, der am Ende weggeht
+# (vorher blieben sie je Lauf unter TMPDIR liegen; tests/test_temp_ordner.py prüft das)
+import atexit  # noqa: E402
+import shutil  # noqa: E402
+tempfile.tempdir = tempfile.mkdtemp(prefix="alpe-test-radar-")
+atexit.register(shutil.rmtree, tempfile.tempdir, True)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLE = os.path.join(HERE, "data", "rzc263201930vl.001.h5")
 

@@ -839,10 +839,13 @@ try:
          # frei gewordene Nummer sofort wieder (fs/ext4/ialloc.c, check_recently_deleted nur ohne Journal) – die Nummer der
          # beim Hinweg ersetzten Datei kann an die im Rückweg geschriebene gehen. «Neue Datei» bleibt geprüft: dann muss die
          # Nummer sich gegenüber dem Stand vor dem Rückweg geändert haben (die alte und die neue Datei bestehen beim
-         # Umbenennen zugleich, die Nummer vor dem Rückweg kann nicht zurückkommen). Inhalt und Rechte vergleicht stand()
+         # Umbenennen zugleich, die Nummer vor dem Rückweg kann nicht zurückkommen). Inhalt und Rechte vergleicht stand().
+         # Plan 0.8 Nr. 157 (9): «Nummer gegenüber dem Stand vor dem Rückweg neu» gilt immer, auch wenn «Inode» in der
+         # Zeile steht – so fällt auch ein Rückweg auf, der eine beim Hinweg ersetzte Datei an Ort und Stelle beschreibt.
+         # Eine wiederverwendete Nummer kennzeichnet nummern_wiederverwendet() (st1[p][2] ist dann ein Tupel, also neu).
          r"geändert \((Inode, )?Änderungszeit\): (.+)",
          lambda m, st0, st1, ar, z: (m.group(2) + ".vor-alpe-1.1" in st1 and m.group(2) + ".vor-alpe-1.1" not in st0
-                                     and (m.group(1) is not None or m.group(2) not in z["vor_rueckweg"]
+                                     and (m.group(2) not in z["vor_rueckweg"]
                                           or z["vor_rueckweg"][m.group(2)][2] != st1[m.group(2)][2]))),
         ("Ordnerzeiten ausserhalb der Bäume …/alpe bleiben auf dem Stand des Rückwegs (Nr. 153 (9))",
          r"geändert \(Änderungszeit\): (.+)",
@@ -1048,9 +1051,9 @@ try:
                 ("Regeln nach dem Umzug geändert und angelegt – im aktuellen Stand zurück nach hypr/dms/ (Inhalt anders als "
                  "vorher, Nr. 58)",
                  # «Inode» darf fehlen, wenn die Nummer gegenüber dem Stand vor dem Rückweg neu ist (wiederverwendete
-                 # Nummer wie oben, Teil 5 vom 08.12.2026)
+                 # Nummer wie oben, Teil 5 vom 08.12.2026); die Bedingung gilt immer (Plan 0.8 Nr. 157 (9))
                  r"geändert \(Inhalt, (Inode, )?Änderungszeit\): (\.config/hypr/dms/windowrules\.lua)",
-                 lambda m, st0, st1, ar, z: (m.group(1) is not None or m.group(2) not in z["vor_rueckweg"]
+                 lambda m, st0, st1, ar, z: (m.group(2) not in z["vor_rueckweg"]
                                              or z["vor_rueckweg"][m.group(2)][2] != st1[m.group(2)][2])),
                 ("geänderte Kopien in hypr/alpe/ (Regeln, layout.lua) bleiben samt ihrem Ordner (Plan 7.7)",
                  r"neu: \.config/hypr/alpe(/windowrules\.lua|/layout\.lua)?"),

@@ -10,6 +10,13 @@ import sys
 import tempfile
 import textwrap
 
+# Nachtlauf vom 09.12.2026, Teil 2: alle Temp-Ordner dieses Tests liegen unter einem eigenen Ordner, der am Ende weggeht
+# (vorher blieben sie je Lauf unter TMPDIR liegen; tests/test_temp_ordner.py prüft das)
+import atexit  # noqa: E402
+import shutil  # noqa: E402
+tempfile.tempdir = tempfile.mkdtemp(prefix="alpe-test-kwin-")
+atexit.register(shutil.rmtree, tempfile.tempdir, True)
+
 SHELL = os.environ.get("ALPE_SHELL_DIR") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "shell")
 SCRIPT = os.path.join(SHELL, "scripts", "alpe-kwin.py")
 failures = 0

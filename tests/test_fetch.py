@@ -2,6 +2,13 @@ import importlib.machinery, importlib.util, json, os, sys, tempfile, urllib.erro
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+# Nachtlauf vom 09.12.2026, Teil 2: alle Temp-Ordner dieses Tests liegen unter einem eigenen Ordner, der am Ende weggeht
+# (vorher blieben sie je Lauf unter TMPDIR liegen; tests/test_temp_ordner.py prüft das)
+import atexit  # noqa: E402
+import shutil  # noqa: E402
+tempfile.tempdir = tempfile.mkdtemp(prefix="alpe-test-fetch-")
+atexit.register(shutil.rmtree, tempfile.tempdir, True)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 PATH = os.path.join(HERE, "..", "plugins", "alpeMeteoSwiss", "fetch")
 ZH = ZoneInfo("Europe/Zurich")

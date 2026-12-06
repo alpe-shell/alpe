@@ -9,6 +9,13 @@ import subprocess
 import sys
 import tempfile
 
+# Nachtlauf vom 09.12.2026, Teil 2: alle Temp-Ordner dieses Tests liegen unter einem eigenen Ordner, der am Ende weggeht
+# (vorher blieben sie je Lauf unter TMPDIR liegen; tests/test_temp_ordner.py prüft das)
+import atexit  # noqa: E402
+import shutil  # noqa: E402
+tempfile.tempdir = tempfile.mkdtemp(prefix="alpe-test-design-")
+atexit.register(shutil.rmtree, tempfile.tempdir, True)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.join(os.path.dirname(HERE), "tools", "design.py")
 STUB = os.path.join(HERE, "data", "kwinstub")

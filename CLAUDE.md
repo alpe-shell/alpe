@@ -60,6 +60,10 @@ Die Shell des Maintainers ist **fish**. In Befehlen für ihn:
   Inhalt bleibt unter der Regel, auch in Temp-Ordnern (etwa eine Temp-Kopie für eine Gegenprobe oder eine
   Hilfsdatei). Weitere versionierte Dateien, die eingecheckte Werkzeuge erzeugen, werden einzeln entschieden
   (Plan 0.8 Nr. 122, 138).
+- Kein `cp` in Temp-Kopien, auch nicht von einer Datei des Repositorys über eine andere. Fehlerwege mit Inhalten, die
+  Edit nicht schreiben kann (etwa ungültiges UTF-8), prüft der Test selbst: Er legt die Datei in seinem eigenen
+  Temp-Ordner an (das ist Programmausgabe) und bekommt dafür bei Bedarf den Wurzelordner als Parameter
+  (Plan 0.8 Nr. 157 (1)).
 
 ## Das laufende System
 
