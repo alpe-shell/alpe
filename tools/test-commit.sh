@@ -9,6 +9,9 @@
 # ein Sammellauf mit «HEAD» den falschen). Geprüft wird der Commit selbst, nicht der Arbeitsbaum (Plan 0.8 Nr. 72).
 #
 # Protokolle: $ALPE_TEST_PROTOKOLLE (sonst ${TMPDIR:-/tmp}/alpe-test-protokolle), je Commit test-<voller Hash>.log.
+# Ein vorhandenes Protokoll wird nie überschrieben: ein weiterer Lauf desselben Commits schreibt
+# test-<voller Hash>.<Zeit>.log (Zeit JJJJMMTT-HHMMSS-Nanosekunden, sortiert wie die Zeit); «--gruen» wertet das
+# jüngste aus (Plan 0.8 Nr. 156 (9)).
 # Die erste und die letzte Zeile nennen den geprüften Hash, die letzte den Rückgabewert von tools/test.sh.
 # Vor der Haltprüfung: «--gruen <voller Hash der Spitze>» muss 0 liefern (CLAUDE.md, «Prüfen vor jedem Commit»).
 # Ergebnis: 0 = alle grün, 1 = mindestens einer rot (bzw. kein grünes Protokoll), 2 = Aufruffehler.
@@ -28,9 +31,19 @@ voller_hash() {
     return 1
 }
 
+# Das jüngste Protokoll des Commits: test-<Hash>.<Zeit>.log mit der spätesten Zeit, sonst test-<Hash>.log.
+juengstes() {
+    local log="$protokolle/test-$1.log" k
+    for k in "$protokolle/test-$1".*.log; do
+        [ -f "$k" ] && log="$k"
+    done
+    printf '%s\n' "$log"
+}
+
 # Liegt für den Commit ein grünes Protokoll vor? Name, erste und letzte Zeile müssen denselben vollen Hash nennen.
 gruen() {
-    local hash="$1" log="$protokolle/test-$1.log" kopf schluss
+    local hash="$1" log kopf schluss
+    log="$(juengstes "$1")"
     if [ ! -f "$log" ]; then
         echo "kein Protokoll von tools/test.sh für $hash ($log)"
         return 1
@@ -76,6 +89,15 @@ rot=0
 for hash in "$@"; do
     arbeit="$(mktemp -d "${TMPDIR:-/tmp}/alpe-test-commit.XXXXXX")" || exit 2
     baum="$arbeit/baum" heim="$arbeit/heim" log="$protokolle/test-$hash.log"
+    # Nr. 156 (9): nie überschreiben – exklusiv anlegen (noclobber), sonst unter einem Namen mit Zeit
+    while ! ( set -C; : >"$log" ) 2>/dev/null; do
+        log="$protokolle/test-$hash.$(date '+%Y%m%d-%H%M%S-%N').log"
+        [ -e "$log" ] && continue
+        ( set -C; : >"$log" ) 2>/dev/null && break
+        echo "FEHLER: Protokoll $log liess sich nicht anlegen." >&2
+        rm -rf "$arbeit"
+        exit 2
+    done
     if ! git -C "$ALPE_DIR" worktree add --detach "$baum" "$hash" >/dev/null 2>&1; then
         echo "FEHLER: Temp-Worktree für $hash liess sich nicht anlegen." >&2
         rm -rf "$arbeit"

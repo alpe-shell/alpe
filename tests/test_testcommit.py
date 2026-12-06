@@ -6,6 +6,7 @@ Ersatz für tools/test.sh (grün auf dem ersten Commit, rot auf dem zweiten). Da
 nicht auf (es riefe sonst sich selbst).
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -16,9 +17,11 @@ SKRIPT = os.path.join(REPO, "tools", "test-commit.sh")
 failures = 0
 
 
-def check(cond, msg):
+def check(cond, msg, detail=""):
     global failures
     print(("ok    " if cond else "FEHLER ") + msg)
+    if not cond and detail:
+        print("       " + str(detail))
     failures += 0 if cond else 1
 
 
@@ -91,6 +94,14 @@ try:
     check(aus.returncode == 1 and ("auf %s: grün" % gruen) in aus.stdout and ("auf %s: ROT (Rückgabewert 1)" % rot) in aus.stdout,
           "Sammellauf: je Commit eine Zeile mit vollem Hash, roter Commit macht den Lauf rot")
     check(zeilen_rot[-1].endswith(", Commit %s, Rückgabewert 1" % rot), "Protokoll des roten Commits nennt Rückgabewert 1")
+    # Nr. 156 (9): ein vorhandenes Protokoll wird nie überschrieben – der zweite Lauf des grünen Commits schreibt
+    # test-<Hash>.<Zeit>.log, das erste bleibt Zeile für Zeile, wie es war
+    weitere = sorted(n for n in os.listdir(protokolle) if n.startswith("test-%s." % gruen) and n != "test-%s.log" % gruen)
+    check(protokoll(gruen) == zeilen and len(weitere) == 1
+          and all(re.fullmatch(r"test-%s\.\d{8}-\d{6}-\d{9}\.log" % gruen, w) for w in weitere)
+          and all(("Protokoll %s" % os.path.join(protokolle, w)) in aus.stdout for w in weitere),
+          "Nr. 156 (9): ein zweiter Lauf überschreibt das Protokoll nicht, er schreibt test-<Hash>.<Zeit>.log (Ausgabe nennt "
+          "es)", "%s %s" % (weitere, aus.stdout[-300:]))
 
     # --gruen: Schranke vor der Haltprüfung.
     check(lauf("--gruen", gruen).returncode == 0 and lauf("--gruen", rot).returncode == 1, "--gruen: 0 nur für den Commit mit grünem Protokoll")
@@ -101,14 +112,26 @@ try:
     # Ein grünes Protokoll unter dem Namen eines anderen Commits gilt nicht (der Hash steht auch im Inhalt).
     shutil.copy(os.path.join(protokolle, "test-%s.log" % gruen), os.path.join(protokolle, "test-%s.log" % rot))
     check(lauf("--gruen", rot).returncode == 1, "--gruen: ein Protokoll, dessen Inhalt einen anderen Commit nennt, gilt nicht")
-    # Ein abgebrochener Lauf (Schlusszeile fehlt) gilt nicht.
-    with open(os.path.join(protokolle, "test-%s.log" % gruen), "w", encoding="utf-8") as handle:
+    # Nr. 156 (9): --gruen wertet das jüngste Protokoll aus – ein späteres rotes macht 1, auch wenn ältere grün sind
+    spaeter = os.path.join(protokolle, "test-%s.99991231-235959-999999999.log" % gruen)
+    with open(spaeter, "w", encoding="utf-8") as handle:
+        handle.write("\n".join(zeilen[:-1] + ["### Ende 9999-12-31 23:59:59, Commit %s, Rückgabewert 1" % gruen]) + "\n")
+    aus_j = lauf("--gruen", gruen)
+    check(aus_j.returncode == 1 and spaeter in aus_j.stdout,
+          "Nr. 156 (9): --gruen wertet das jüngste Protokoll aus (ein späteres rotes gilt, die älteren grünen nicht)",
+          aus_j.stdout)
+    os.remove(spaeter)
+    check(lauf("--gruen", gruen).returncode == 0, "--gruen: ohne das spätere rote wieder das jüngste grüne")
+    # Ein abgebrochener Lauf (Schlusszeile fehlt) gilt nicht – im jüngsten Protokoll
+    with open(os.path.join(protokolle, weitere[0] if weitere else "test-%s.log" % gruen), "w", encoding="utf-8") as handle:
         handle.write("\n".join(zeilen[:-1]) + "\n")
     check(lauf("--gruen", gruen).returncode == 1, "--gruen: ein Protokoll ohne Schlusszeile gilt nicht")
 
     with open(os.path.join(REPO, "CLAUDE.md"), encoding="utf-8") as handle:
         regeln = handle.read()
     check("tools/test-commit.sh" in regeln and "--gruen" in regeln, "CLAUDE.md nennt das Skript und die Schranke vor der Haltprüfung")
+    check("test-<voller Hash>.<Zeit>.log" in regeln and "nie überschrieben" in regeln and "das jüngste" in regeln,
+          "Nr. 156 (9): CLAUDE.md nennt, dass kein Protokoll überschrieben wird und --gruen das jüngste auswertet")
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

@@ -91,8 +91,10 @@ Alles muss grün sein – nach jedem Commit, und zwar auf dem Commit selbst in e
 (`git worktree add --detach`), nicht auf einem baumgleichen Vorgänger und nicht auf dem
 Arbeitsbaum (Plan 0.8 Nr. 72). Dafür gibt es `bash tools/test-commit.sh HASH [HASH …]` (Temp-Worktree,
 eigenes `HOME`/`XDG_*`, Go-Caches übernommen, Protokoll `test-<voller Hash>.log` unter
-`$ALPE_TEST_PROTOKOLLE`). **Es nimmt nur volle Hashes (40 Hex-Zeichen); `HEAD`, Branch-Namen und
-gekürzte Hashes lehnt es ab** – am 24.11.2026 prüfte ein Sammellauf mit `HEAD` den falschen Commit.
+`$ALPE_TEST_PROTOKOLLE`; ein vorhandenes Protokoll wird nie überschrieben, ein weiterer Lauf desselben Commits schreibt
+`test-<voller Hash>.<Zeit>.log`, und `--gruen` wertet das jüngste aus – Plan 0.8 Nr. 156 (9)).
+**Es nimmt nur volle Hashes (40 Hex-Zeichen); `HEAD`, Branch-Namen und gekürzte Hashes lehnt es ab** – am
+24.11.2026 prüfte ein Sammellauf mit `HEAD` den falschen Commit.
 Ausgabe und Protokoll nennen den geprüften Hash.
 **Die Haltprüfung startet nur, wenn für die Spitze ein grünes Protokoll von `tools/test.sh` mit vollem
 Hash vorliegt:** `bash tools/test-commit.sh --gruen <voller Hash der Spitze>` muss 0 liefern, bevor die
