@@ -3,11 +3,13 @@ pragma Singleton
 import Quickshell
 
 // Alpe: Name, Version und Herkunft an einer Stelle. Einzige Quelle der Version (Plan 0.5 Nr. 2):
-// Das Makefile in core/ liest «version» hieraus und gibt sie dem Dienst beim Bau mit; make dist nennt
-// das Archiv danach. tools/ liest sie ebenfalls hier (umzug.py, backend.sh, release-pruefen.sh).
-// Ihr folgen: pkgver im PKGBUILD, Version: in der Spec, die oberste Überschrift in CHANGELOG.md und
-// «requires_alpe» der Plugins unter plugins/ (">=" + version). Geprüft in tests/test_pkgbuild.py,
-// tests/test_spec.py, tests/test_release.py und tests/test_plugins_fassung.py.
+// Das Makefile in core/ liest «version» hieraus und gibt sie dem Dienst beim Bau mit; das oberste
+// Makefile liest sie ebenso (make dist nennt das Archiv danach, make install setzt sie in metadata.json
+// des Sperrpakets). tools/ liest sie ebenfalls hier (alpe, design.py, umzug.py, backend.sh,
+// release-pruefen.sh). Ihr folgen: pkgver im PKGBUILD, Version: in der Spec, die oberste Überschrift in
+// CHANGELOG.md und «requires_alpe» der Plugins unter plugins/ (">=" + version). Geprüft in
+// tests/test_version.py, tests/test_makefile.py, tests/test_pkgbuild.py, tests/test_spec.py,
+// tests/test_release.py und tests/test_plugins_fassung.py.
 Singleton {
     readonly property string name: "Alpe"
     // App-ID, Desktop-Datei und Wayland-app_id (Plan 0.4 Nr. 2; im Dienst brand.AppID).

@@ -316,8 +316,10 @@ try:
               "/usr/share/licenses/alpe-shell/%s = %s, bytegleich" % (rel, rel))
 
     # Jede Datei, auf die NOTICE «im Ordner» verweist, steht in der Dateiliste von make install (mit ihrem Pfad im
-    # Quellbaum am Ende, bytegleich). Jede Fundstelle muss sich auflösen lassen – ein neuer, anders formulierter Fall
-    # fällt so auf, statt still übergangen zu werden.
+    # Quellbaum am Ende, bytegleich). Jede Fundstelle mit der wörtlichen Wendung «im Ordner» muss sich auflösen lassen –
+    # ein neuer, anders formulierter Fall dieser Wendung fällt so auf. Verweise in anderer Form (etwa «Lizenztext
+    # shell/…/Apache-2.0.txt», «OFL-Dateien bei den Schriften», «(plugins/claudeCodeUsage/LICENSE)») erfasst diese
+    # Prüfung nicht (T1 der Prüfung zu 1.2, Nachtlauf vom 08.12.2026).
     def notice_im_ordner():
         """[(Fundstelle, [Pfade im Quellbaum])] aus NOTICE; Pfade leer, wenn die Stelle sich nicht auflösen lässt."""
         pfad_notice = os.path.join(REPO, "NOTICE")
