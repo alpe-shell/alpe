@@ -23,10 +23,12 @@ jobs:
         with:
           python-version: "3.13"
 
-      # PySide6-Essentials fest auf 6.12.0 (Plan 0.8 Nr. 157 (4)): mit 6.12.1 meldet QtSvg fehlerhafte Pfaddaten nicht mehr
-      # wie erwartet, die Gegenprobe in tests/test_svg.py wird rot und die Prüfung der eigenen SVG-Dateien womöglich blind.
-      # Frist: bis der Fehler am PC unter 6.12.1 nachgestellt und tests/test_svg.py bzw. svg-pruefen.py angepasst ist;
-      # erst dann die Fassung freigeben (tests/test_ci_tests.py prüft den Pin und diese Frist).
+      # PySide6-Essentials fest auf 6.12.0 (Plan 0.8 Nr. 157 (4)): mit 6.12.1 nennt die Gegenprobe in tests/test_svg.py die
+      # Datei mit fehlerhaften Pfaddaten nicht mehr (Testergebnis der Läufe 47635336414 und 47682440120; die Ursache in
+      # QtSvg ist nicht belegt) – die Prüfung der eigenen SVG-Dateien wäre dann womöglich blind.
+      # Frist: bis der Fehler am PC unter 6.12.1 nachgestellt und tests/test_svg.py bzw.
+      # entwicklung/svgpruefung/svg-pruefen.py angepasst ist; erst dann die Fassung freigeben (tests/test_ci_tests.py
+      # prüft den Pin und diese Frist).
       - name: Python-Abhängigkeiten
         run: |
           pip install h5py numpy PySide6-Essentials==6.12.0

@@ -46,31 +46,89 @@ def echo_mit_argument(skript):
     return [z.strip() for z in zeilen(skript) if ECHO_MIT_ARG.search(z)]
 
 
+# Platzhalter für einen statisch unbekannten Teil (Variable, Aufruf, Feld eines f-Strings, %s, {}); er enthält kein «$»
+UNBEKANNT = "\x01"
+PROZENT = re.compile(r"%(%|(?:\([^)]*\))?[-#0 +]*\d*(?:\.\d+)?[sdirfxXeEgGc])")
+FORMAT_FELD = re.compile(r"\{\{|\}\}|\{[^{}]*\}")
+
+
+def ist_format_aufruf(knoten):
+    return (isinstance(knoten, ast.Call) and isinstance(knoten.func, ast.Attribute) and knoten.func.attr == "format")
+
+
+def text(knoten):
+    """Der Text, den KNOTEN ergibt, mit UNBEKANNT für jeden Teil, der nicht feststeht – für Zeichenketten, f-Strings,
+    Verkettungen mit «+», «%»-Formatierung und «.format()»; None, wenn KNOTEN keine Zeichenkette baut (K1 der Prüfung
+    zu Teil 1 vom 09.12.2026)."""
+    if isinstance(knoten, ast.Constant):
+        return knoten.value if isinstance(knoten.value, str) else None
+    if isinstance(knoten, ast.JoinedStr):
+        return "".join(t.value if isinstance(t, ast.Constant) else UNBEKANNT for t in knoten.values)
+    if isinstance(knoten, ast.BinOp) and isinstance(knoten.op, ast.Add):
+        links, rechts = text(knoten.left), text(knoten.right)
+        if links is None and rechts is None:
+            return None
+        return (UNBEKANNT if links is None else links) + (UNBEKANNT if rechts is None else rechts)
+    if isinstance(knoten, ast.BinOp) and isinstance(knoten.op, ast.Mod):
+        vorlage = text(knoten.left)
+        if vorlage is None:
+            return None
+        return PROZENT.sub(lambda m: "%" if m.group(1) == "%" else UNBEKANNT, vorlage)
+    if ist_format_aufruf(knoten):
+        vorlage = text(knoten.func.value)
+        if vorlage is None:
+            return None
+        return FORMAT_FELD.sub(lambda m: {"{{": "{", "}}": "}"}.get(m.group(0), UNBEKANNT), vorlage)
+    return None
+
+
+def baut_text(knoten):
+    return (isinstance(knoten, (ast.Constant, ast.JoinedStr)) or ist_format_aufruf(knoten)
+            or (isinstance(knoten, ast.BinOp) and isinstance(knoten.op, (ast.Add, ast.Mod))))
+
+
 def funde(quelltext, name="<test>"):
-    """[(Zeile, Art, Auszug)] für einen Python-Quelltext."""
+    """[(Zeile, Art, Auszug)] für einen Python-Quelltext. Geprüft wird je Ausdruck, der eine Zeichenkette baut, der ganze
+    Text (nicht die Teile darin): ein Skript unter /bin/sh mit echo und «$»-Argument, oder eines, in dem eine Zeile mit
+    einem unbekannten Teil beginnt (Rumpf aus einer Variablen, «"#!/bin/sh\\n" + rumpf», «"…\\n%s" % rumpf»,
+    f"…\\n{rumpf}") – ein unbekannter Teil mitten in einer Zeile (etwa ein Pfad hinter «>>») ist ein Argument."""
     baum = ast.parse(quelltext, name)
     eltern = {}
     for knoten in ast.walk(baum):
         for kind in ast.iter_child_nodes(knoten):
             eltern[kind] = knoten
+    def ist_teil(knoten):
+        """KNOTEN ist Teil eines grösseren Textes (zählt mit dem Ganzen): Teil eines f-Strings, Operand von «+», Vorlage
+        von «%» oder von «.format()». Die Werte rechts von «%» und die Argumente von format() sind kein Teil."""
+        vater = eltern.get(knoten)
+        if isinstance(vater, ast.JoinedStr):
+            return True
+        if isinstance(vater, ast.BinOp) and isinstance(vater.op, ast.Add):
+            return True
+        if isinstance(vater, ast.BinOp) and isinstance(vater.op, ast.Mod):
+            return vater.left is knoten
+        if isinstance(vater, ast.Attribute) and vater.attr == "format" and vater.value is knoten:
+            return ist_format_aufruf(eltern.get(vater))
+        return False
+
     aus = []
     for knoten in ast.walk(baum):
-        if not (isinstance(knoten, ast.Constant) and isinstance(knoten.value, str)):
+        if not baut_text(knoten) or ist_teil(knoten):
             continue
-        m = SHEBANG.search(knoten.value)
+        t = text(knoten)
+        if t is None:
+            continue
+        m = SHEBANG.search(t)
         if not m:
             continue
-        skript = knoten.value[m.start():]
+        skript = t[m.start():]
         echos = echo_mit_argument(skript)
         if echos:
-            aus.append((knoten.lineno, "echo mit Argument unter /bin/sh", echos[0]))
+            aus.append((knoten.lineno, "echo mit Argument unter /bin/sh", echos[0].replace(UNBEKANNT, "…")))
             continue
-        # Helfer: nur die Shebang-Zeile als Text, der Rumpf kommt aus einer Variablen oder einem Aufruf
-        rest = zeilen(skript)[1:]
-        vater = eltern.get(knoten)
-        if (not any(z.strip() for z in rest) and isinstance(vater, ast.BinOp) and isinstance(vater.op, ast.Add)
-                and vater.left is knoten and not isinstance(vater.right, ast.Constant)):
-            aus.append((knoten.lineno, "Rumpf aus einer Variablen unter /bin/sh (statisch unbekannt)", knoten.value.strip()))
+        if any(z.lstrip().startswith(UNBEKANNT) for z in zeilen(skript)[1:]):
+            aus.append((knoten.lineno, "Rumpf aus einer Variablen unter /bin/sh (statisch unbekannt)",
+                        skript.replace(UNBEKANNT, "…").strip()[:80]))
     return aus
 
 
@@ -90,6 +148,18 @@ MUSTER = [
     ('x = \'#!/bin/sh\\necho Alpe > "$b/datei" && echo "{}" > "$b/m.json"\\n\'', False),
     ('x = \'#!/bin/sh\\necho "$q" >> "%s"\\n\' % p', True),
     ('x = "#!/bin/shell-artig\\necho $*\\n"', False),
+    # K1 der Prüfung zu Teil 1 vom 09.12.2026: f-Strings, Verkettung von Konstanten, Rumpf über % und .format()
+    ('x = f\'#!/bin/sh\\necho "{name} $*" >>"{log}"\\n\'', True),
+    ('x = f"#!/bin/sh\\n{rumpf}"', True),
+    ('x = f"#!/bin/sh\\necho \'{punkt}\'\\nexit {code}\\n"', False),
+    ('x = "#!/bin/sh\\n" + \'echo "$*"\\n\'', True),
+    ('x = "#!/bin/sh\\n" + "exit 0\\n"', False),
+    ('x = "#!/bin/sh\\n%s" % rumpf', True),
+    ('x = "#!/bin/sh\\n{}".format(rumpf)', True),
+    ('x = \'#!/bin/sh\\necho "{} $*"\\n\'.format(name)', True),
+    ('x = \'#!/bin/sh\\nexit 0 >>"{}"\\n\'.format(pfad)', False),
+    ('x = \'#!/bin/sh\\nprintf "%%s\\\\n" "$*" >>"%s"\\n\' % (p,)', False),
+    ('x = ("#!/bin/sh\\n" + kopf) + \'echo "$*"\\n\'', True),
 ]
 for quelle, erwartet in MUSTER:
     try:
@@ -106,8 +176,8 @@ alle = []
 for pfad in dateien:
     try:
         with open(pfad, encoding="utf-8") as handle:
-            text = handle.read()
-        for zeile, art, auszug in funde(text, pfad):
+            quelltext = handle.read()
+        for zeile, art, auszug in funde(quelltext, pfad):
             alle.append("%s:%d: %s – %s" % (os.path.relpath(pfad, os.path.dirname(HIER)), zeile, art, auszug))
     except (OSError, UnicodeDecodeError, SyntaxError) as fehler:
         check(False, "lesbar und gültiges Python: %s" % os.path.relpath(pfad, os.path.dirname(HIER)), fehler)

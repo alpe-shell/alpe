@@ -861,7 +861,8 @@ try:
         mit Journal, Teil 5 vom 08.12.2026). Ohne diese Kennzeichnung fehlte die Zeile «geändert (Inode)» je nach
         Dateisystem: eine Regel für genau einen Pfad (etwa hypr/alpe.conf) würde dort nicht getroffen und «keine tote
         Regel» sporadisch rot. Nichts wird damit erlaubt: die Zeile entsteht wie auf einem Dateisystem ohne Wiederverwendung
-        und läuft durch dieselben Regeln samt Bedingungen."""
+        oder strenger (ein Eintrag, den der Hinweg umbenennt und dabei ändert, zählt als neu) und läuft durch dieselben
+        Regeln samt Bedingungen."""
         vr = z["vor_rueckweg"]
         lebend = {}
         for v in vr.values():
