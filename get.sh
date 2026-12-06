@@ -194,6 +194,50 @@ install_pkgs() {
     run_tty "${PKG[@]}" "${new[@]}" && remember "${new[@]}"
 }
 
+# ---------------------------------------------------------------- Alpe 1.0 und XDG-Ordner (F2.2)
+# F2.2 (Plan 6.4, Nachtrag PA3; bis zum Entscheid über Frage B7 des Nachtlaufs vom 07.12.2026 Weg (b)): Ist Alpe 1.0
+# eingerichtet – Einstellungen unter ~/.config/dms, ein Paket von 1.0 (dieselbe Liste wie PAKETE_10 in tools/umzug.py),
+# die Unit dms.service eingeschaltet – oder liegt ein XDG-Ordner ausserhalb von HOME (dieselbe Regel wie xdg_ausserhalb()
+# in tools/umzug.py, Nr. 155 (7)), hält get.sh vor dem Paket an: nichts installiert, nichts eingerichtet. Der Weg von 1.0
+# auf 1.1 ist der Umzug über «alpe update» im Repository von 1.0 (Plan 7.1).
+xdg_aussen=()
+for name in XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_DATA_HOME; do
+    wert="${!name:-}"
+    case "$wert" in
+        /*) case "$(realpath -ms --relative-to="$HOME" -- "$wert" 2>/dev/null || true)" in
+                ..|../*) xdg_aussen+=("$name=$wert") ;;
+            esac ;;
+    esac
+done
+zeichen_10=()
+[ -e "$CONFIG/dms/settings.json" ] && zeichen_10+=("${CONFIG/#"$HOME"/\~}/dms/settings.json")
+case "$family" in
+    arch) pakete_10=(dux-shell dux-gop) ;;
+    fedora) pakete_10=(dms dms-cli dgop) ;;
+    *) pakete_10=() ;;
+esac
+for p in "${pakete_10[@]}"; do installed_pkg "$p" && zeichen_10+=("Paket $p"); done
+for wants in "$CONFIG"/systemd/user/*.target.wants/dms.service; do
+    if [ -L "$wants" ]; then zeichen_10+=("dms.service eingeschaltet"); break; fi
+done
+halt_vor_paket() {   # halt_vor_paket ZEILE…: anhalten, im Probelauf mit 0, sonst mit 1
+    bold "Halt"
+    local z
+    for z in "$@"; do say "$z"; done
+    if [ "$CHECK" = 1 ]; then say "Probelauf: get.sh hielte hier an – nichts installiert, nichts eingerichtet."; exit 0; fi
+    say "Nichts installiert, nichts eingerichtet."
+    exit 1
+}
+if [ "${#xdg_aussen[@]}" -gt 0 ]; then
+    halt_vor_paket "$(IFS=,; printf '%s' "${xdg_aussen[*]}" | sed 's/,/, /g') ausserhalb von HOME – diesen Aufbau bitte von" \
+        "Hand umziehen bzw. einrichten (Alpe kennt nur Ordner unter HOME)."
+fi
+if [ "${#zeichen_10[@]}" -gt 0 ]; then
+    halt_vor_paket "Alpe 1.0 ist eingerichtet ($(IFS=,; printf '%s' "${zeichen_10[*]}" | sed 's/,/, /g'))." \
+        "Der Weg auf 1.1 ist der Umzug: im Repository von 1.0 «alpe update» (oder bash ~/alpe/install.sh) – es" \
+        "installiert das Paket alpe-shell nach Rückfrage und zieht dann um."
+fi
+
 # ---------------------------------------------------------------- 2. Paket alpe-shell
 # F2.1 (Plan 6.4, Aufteilung von F2; Nachtrag PA1): kein DMS mehr. Alpe kommt als Paket alpe-shell – Arch über einen
 # AUR-Helfer (paru, yay; kora und breeze über die Abhängigkeiten), ohne AUR-Helfer zuerst kora-icon-theme aus dem AUR
@@ -275,6 +319,20 @@ if [ "$paket_fehlt" = 1 ] && [ "$CHECK" = 0 ]; then
         say "Das Paket alpe-shell fehlt – für dieses System gibt es keines; nichts eingerichtet."
     fi
     exit 1
+fi
+# F2.2 (PA3): nach dem Paket entscheidet «alpe umzug --offen» des Pakets (fester Pfad unter der Wurzel, nie über den
+# PATH): 0 – ein Umzug steht an, anhalten mit dem Hinweis auf «alpe umzug»; 1 – weiter; jeder andere Rückgabewert –
+# anhalten, nichts einrichten. Bis zum Entscheid über B7 ruft get.sh «alpe umzug» nicht selbst auf.
+if [ "$paket_fehlt" = 0 ] && [ -x "$W/usr/bin/alpe" ]; then
+    set +e
+    offen="$(ALPE_UMZUG_WURZEL="$WURZEL" "$W/usr/bin/alpe" umzug --offen </dev/null 2>&1)"
+    rc_offen=$?
+    set -e
+    case "$rc_offen" in
+        0) halt_vor_paket "$offen – weiter mit: alpe umzug (zeigt mit «alpe umzug --check» vorher, was geschieht)." ;;
+        1) ;;
+        *) halt_vor_paket "Stand des Umzugs nicht lesbar («alpe umzug --offen» endete mit $rc_offen): $offen" ;;
+    esac
 fi
 
 # ---------------------------------------------------------------- 3. Empfohlene Pakete (Plan 6.4 Punkt 3; F2.3 folgt)

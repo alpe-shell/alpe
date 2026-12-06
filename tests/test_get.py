@@ -240,7 +240,9 @@ try:
     # (Fedora: rpm -q), Rückgabewert 1, geändert nur das Temp-HOME (nichts), keine Falle ------------------------------
     for art, desktop, w, extra, soll in (
             ("arch", "KDE", w_arch, {}, []),
-            ("fedora", "Hyprland", w_fedora, {"ATTRAPPE_RPM_RC": "1"}, ["rpm -q alpe-shell"])):
+            # seit F2.2 fragt get.sh vor dem Paket nach den Paketen von 1.0 (rpm -q dms, dms-cli, dgop)
+            ("fedora", "Hyprland", w_fedora, {"ATTRAPPE_RPM_RC": "1"},
+             ["rpm -q dms", "rpm -q dms-cli", "rpm -q dgop", "rpm -q alpe-shell"])):
         for zusatz_arg in ((), ("--ja",)):
             heim = baeume.neues_heim(PRAEFIX + "heim-")
             heime.append(heim)
@@ -375,6 +377,84 @@ try:
           and aufrufe(a0) == [] and "Das Paket alpe-shell fehlt noch" in aus,
           "K1 zu F2.1: mit --ja am Terminal fragt get.sh trotzdem nach dem Paket; «n» – nichts aufgerufen, Rückgabewert 1",
           "rc %s\n%s" % (rc, aus[-600:]))
+
+    # ==== F2.2: Alpe 1.0 oder XDG ausserhalb von HOME – Halt vor dem Paket (Plan 6.4, PA3, B7 Weg (b)) ===============
+    # Liste der Pakete von 1.0 gleich PAKETE_10 in tools/umzug.py
+    import ast
+    umzug_text = open(os.path.join(REPO, "tools", "umzug.py"), encoding="utf-8").read()
+    pakete_10 = ast.literal_eval(re.search(r"^PAKETE_10 = (\{.*\})$", umzug_text, re.M).group(1))
+    get_text = open(GET, encoding="utf-8").read()
+    in_get = {f: tuple(re.search(r"^    %s\) pakete_10=\(([^)]*)\) ;;$" % f, get_text, re.M).group(1).split())
+              for f in ("arch", "fedora")}
+    check(in_get == {k: tuple(v) for k, v in pakete_10.items()},
+          "F2.2: die Pakete von 1.0 in get.sh gleichen PAKETE_10 in tools/umzug.py", str(in_get) + str(pakete_10))
+
+    def halt_fall(name, desktop, w, vorbereiten, extra=None, erwartet=""):
+        h = baeume.neues_heim(PRAEFIX + "heim-")
+        heime.append(h)
+        vorbereitet = vorbereiten(h)
+        zusatz = dict(vorbereitet) if isinstance(vorbereitet, dict) else {}
+        zusatz.update(extra or {})
+        ergebnisse = []
+        for args, tty in ((("--check",), None), ((), None), ((), "j")):
+            st_h = baeume.stand(h)
+            a_ = stand_attrappen()
+            rc_, aus_ = lauf(h, desktop, w, *args, tty=tty, extra=zusatz)
+            neu_ = [a for a in aufrufe(a_) if not a.startswith(("rpm -q dms", "rpm -q dgop"))]
+            ergebnisse.append((rc_, aus_, neu_, baeume.unterschiede(st_h, baeume.stand(h))))
+        (rc_c, aus_c, n_c, u_c), (rc_o, aus_o, n_o, u_o), (rc_j, aus_j, n_j, u_j) = ergebnisse
+        check(rc_c == 0 and "Probelauf: get.sh hielte hier an" in aus_c and rc_o == 1 and rc_j == 1
+              and all(erwartet in a for a in (aus_c, aus_o, aus_j))
+              and not any("Paket alpe-shell jetzt installieren" in a for a in (aus_c, aus_o, aus_j))
+              and n_c == n_o == n_j == [] and u_c == u_o == u_j == [] and not os.path.exists(fallen_protokoll),
+              "F2.2 (%s): Halt vor dem Paket – Probelauf nennt ihn (0), ohne Terminal und am Terminal mit «j» Rückgabewert "
+              "1, keine Frage nach dem Paket, kein Paketbefehl, nichts geändert" % name,
+              "%s\n---\n%s\n---\n%s\n%s" % (aus_c[-500:], aus_o[-300:], aus_j[-300:], (n_c, n_o, n_j, u_c, u_o, u_j)))
+
+    halt_fall("Einstellungen von 1.0", "KDE", w_paru,
+              lambda h: baeume.datei(h, ".config/dms/settings.json", "{}\n"),
+              erwartet="Alpe 1.0 ist eingerichtet (~/.config/dms/settings.json)")
+    w_dux = os.path.join(tmp, "wurzel-arch-dux")
+    shutil.copytree(w_paru, w_dux, symlinks=True)
+    baeume.datei(w_dux, "var/lib/pacman/local/dux-shell-git-1.0-1/desc",
+                 "%NAME%\ndux-shell-git\n\n%PROVIDES%\ndux-shell=1.0\n")
+    halt_fall("Paket von 1.0 über %PROVIDES%", "KDE", w_dux, lambda h: None, erwartet="Paket dux-shell")
+    halt_fall("Paket dms unter Fedora", "Hyprland", w_fedora, lambda h: None,
+              extra={"ATTRAPPE_RPM_RC": "1", "ATTRAPPE_RPM_RC_DMS": "0"}, erwartet="Paket dms")
+    halt_fall("dms.service eingeschaltet", "KDE", w_paru,
+              lambda h: baeume.verweis(h, ".config/systemd/user/graphical-session.target.wants/dms.service",
+                                       "/usr/lib/systemd/user/dms.service"),
+              erwartet="dms.service eingeschaltet")
+    aussen = tempfile.mkdtemp(prefix=PRAEFIX + "aussen-", dir=baeume.TEMP)
+    heime.append(aussen)
+    halt_fall("XDG_STATE_HOME ausserhalb von HOME", "KDE", w_paru, lambda h: {"XDG_STATE_HOME": aussen},
+              erwartet="XDG_STATE_HOME=%s ausserhalb von HOME" % aussen)
+
+    # Nach dem Paket: «alpe umzug --offen» des Pakets (fester Pfad unter der Wurzel, Attrappe): 0 – Halt mit dem Hinweis
+    # auf «alpe umzug»; 1 – weiter; 3 – Halt «nicht lesbar»; die Wurzel geht als ALPE_UMZUG_WURZEL mit
+    w_alpe = os.path.join(tmp, "wurzel-arch-alpe")
+    shutil.copytree(w_voll, w_alpe, symlinks=True)
+    with open(os.path.join(w_alpe, "usr/bin/alpe"), "w", encoding="utf-8") as handle:
+        handle.write('#!/bin/sh\necho "alpe $* WURZEL=$ALPE_UMZUG_WURZEL" >>"%s"\n'
+                     '[ -n "${ATTRAPPE_ALPE_AUSGABE-}" ] && echo "$ATTRAPPE_ALPE_AUSGABE"\nexit "${ATTRAPPE_ALPE_RC:-0}"\n'
+                     % attrappen_protokoll)
+    os.chmod(os.path.join(w_alpe, "usr/bin/alpe"), 0o755)
+    for rc_soll_offen, rc_soll, text in ((0, 1, "Alpe 1.0 ist eingerichtet und noch nicht auf 1.1 umgezogen – weiter mit: "
+                                                "alpe umzug"),
+                                         (1, 0, "Weiter mit: alpe einrichten"),
+                                         (3, 1, "Stand des Umzugs nicht lesbar («alpe umzug --offen» endete mit 3)")):
+        h = baeume.neues_heim(PRAEFIX + "heim-")
+        heime.append(h)
+        a0 = stand_attrappen()
+        rc, aus = lauf(h, "KDE", w_alpe, extra={"ATTRAPPE_ALPE_RC": str(rc_soll_offen),
+                                                "ATTRAPPE_ALPE_AUSGABE": "Alpe 1.0 ist eingerichtet und noch nicht auf "
+                                                                         "1.1 umgezogen" if rc_soll_offen == 0 else ""})
+        check(rc == rc_soll and text in aus and aufrufe(a0) == ["alpe umzug --offen WURZEL=%s" % w_alpe]
+              and not os.path.exists(fallen_protokoll),
+              "F2.2: nach dem Paket «alpe umzug --offen» %d – %s" % (
+                  rc_soll_offen, {0: "Halt mit dem Hinweis auf «alpe umzug» (1)", 1: "weiter (0)",
+                                  3: "Halt, nichts eingerichtet (1)"}[rc_soll_offen]),
+              "rc %s\n%s\n%s" % (rc, aufrufe(a0), aus[-600:]))
 
     check(not os.path.exists(fallen_protokoll), "test_get.py: keine Falle",
           open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")
