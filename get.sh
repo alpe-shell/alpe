@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/alpe-shell/alpe/main/get.sh | bash
 #
 # Was geschieht (jeder Schritt mit Rückfrage, nichts ohne Zustimmung):
-#   1. prüft Rechner und Sitzung (KDE Plasma oder Hyprland; Arch/CachyOS oder Fedora/Asahi)
+#   1. prüft Rechner und Sitzung; hält an, wenn Alpe 1.0 eingerichtet ist (dann: alpe update von 1.0) oder ein XDG-Ordner ausserhalb von HOME liegt
 #   2. installiert das Paket alpe-shell (Arch/CachyOS: AUR, Fedora/Asahi: COPR alpe-shell/alpe) – nur an einem
 #      Terminal und nach Rückfrage; ohne Terminal zeigt es die Befehle und endet mit 1
 #   3. empfohlene Pakete (Regenradar, Video-Hintergründe, Terminal im Alpe-Design, KWin-Effekte)
@@ -209,17 +209,24 @@ for name in XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_DATA_HOME; do
             esac ;;
     esac
 done
+# wie befund() in tools/umzug.py (K2 der Prüfung zu F2.2): Einstellungen (Datei), ein Verweis dms.service in jedem
+# Ordner *.wants (auch ein verwaister), Drop-ins dms.service.d/*.conf; dazu die Pakete von 1.0
 zeichen_10=()
-[ -e "$CONFIG/dms/settings.json" ] && zeichen_10+=("${CONFIG/#"$HOME"/\~}/dms/settings.json")
+[ -f "$CONFIG/dms/settings.json" ] && zeichen_10+=("${CONFIG/#"$HOME"/\~}/dms/settings.json")
 case "$family" in
     arch) pakete_10=(dux-shell dux-gop) ;;
     fedora) pakete_10=(dms dms-cli dgop) ;;
     *) pakete_10=() ;;
 esac
 for p in "${pakete_10[@]}"; do installed_pkg "$p" && zeichen_10+=("Paket $p"); done
-for wants in "$CONFIG"/systemd/user/*.target.wants/dms.service; do
-    if [ -L "$wants" ]; then zeichen_10+=("dms.service eingeschaltet"); break; fi
+for wants in "$CONFIG"/systemd/user/*.wants/dms.service; do
+    if [ -e "$wants" ] || [ -L "$wants" ]; then zeichen_10+=("dms.service eingeschaltet"); break; fi
 done
+for dropin in "$CONFIG"/systemd/user/dms.service.d/*.conf; do
+    if [ -e "$dropin" ] || [ -L "$dropin" ]; then zeichen_10+=("Drop-ins an dms.service"); break; fi
+done
+alpe_11_da=0
+installed_pkg alpe-shell && alpe_11_da=1
 halt_vor_paket() {   # halt_vor_paket ZEILE…: anhalten, im Probelauf mit 0, sonst mit 1
     bold "Halt"
     local z
@@ -229,13 +236,18 @@ halt_vor_paket() {   # halt_vor_paket ZEILE…: anhalten, im Probelauf mit 0, so
     exit 1
 }
 if [ "${#xdg_aussen[@]}" -gt 0 ]; then
-    halt_vor_paket "$(IFS=,; printf '%s' "${xdg_aussen[*]}" | sed 's/,/, /g') ausserhalb von HOME – diesen Aufbau bitte von" \
-        "Hand umziehen bzw. einrichten (Alpe kennt nur Ordner unter HOME)."
+    halt_vor_paket "$(IFS=,; printf '%s' "${xdg_aussen[*]}" | sed 's/,/, /g') ausserhalb von HOME – diesen Aufbau bitte" \
+        "von Hand umziehen bzw. einrichten (der Umzug und get.sh kennen nur Ordner unter HOME; Nr. 155 (7))."
 fi
-if [ "${#zeichen_10[@]}" -gt 0 ]; then
+if [ "${#zeichen_10[@]}" -gt 0 ] && [ "$alpe_11_da" = 1 ]; then
+    # Frage B der Prüfung zu F2.2, bis zum Entscheid über B7 Weg (c): 1.1 ist installiert, Reste von 1.0 liegen noch
+    halt_vor_paket "Alpe 1.1 (alpe-shell) ist installiert; von Alpe 1.0 liegt noch: $(IFS=,; printf '%s' \
+        "${zeichen_10[*]}" | sed 's/,/, /g')." \
+        "Zustand prüfen: alpe doctor; ist der Umzug fertig: alpe umzug aufraeumen --check."
+elif [ "${#zeichen_10[@]}" -gt 0 ]; then
     halt_vor_paket "Alpe 1.0 ist eingerichtet ($(IFS=,; printf '%s' "${zeichen_10[*]}" | sed 's/,/, /g'))." \
-        "Der Weg auf 1.1 ist der Umzug: im Repository von 1.0 «alpe update» (oder bash ~/alpe/install.sh) – es" \
-        "installiert das Paket alpe-shell nach Rückfrage und zieht dann um."
+        "Der Weg auf 1.1 ist der Umzug: «alpe update» von 1.0 – es holt den neuen Stand (git pull), installiert das" \
+        "Paket alpe-shell nach Rückfrage und zieht dann um."
 fi
 
 # ---------------------------------------------------------------- 2. Paket alpe-shell
@@ -248,6 +260,7 @@ fi
 # «die Dateien des Pakets liegen da» (paket_da).
 bold "2. Paket alpe-shell"
 paket_fehlt=0
+paket_neu=0
 aur_name=""
 aur_befehl=""
 if have paru; then aur_name=paru; aur_befehl="$PARU"; elif have yay; then aur_name=yay; aur_befehl="$YAY"; fi
@@ -306,6 +319,7 @@ else
         paket_fehlt=1
     elif ask_paket "Paket alpe-shell jetzt installieren (sudo fragt nach dem Passwort)?"; then
         paket_installieren || die "Paket nicht installiert – nichts weiter getan."
+        paket_neu=1
     else
         paket_fehlt=1
     fi
@@ -323,15 +337,28 @@ fi
 # F2.2 (PA3): nach dem Paket entscheidet «alpe umzug --offen» des Pakets (fester Pfad unter der Wurzel, nie über den
 # PATH): 0 – ein Umzug steht an, anhalten mit dem Hinweis auf «alpe umzug»; 1 – weiter; jeder andere Rückgabewert –
 # anhalten, nichts einrichten. Bis zum Entscheid über B7 ruft get.sh «alpe umzug» nicht selbst auf.
-if [ "$paket_fehlt" = 0 ] && [ -x "$W/usr/bin/alpe" ]; then
+halt_nach_paket() {   # K3 der Prüfung zu F2.2: eigener Halt nach dem Paket, mit eigener Meldung
+    bold "Halt"
+    local z
+    for z in "$@"; do say "$z"; done
+    if [ "$CHECK" = 1 ]; then say "Probelauf: get.sh hielte hier an – nichts eingerichtet."; exit 0; fi
+    if [ "$paket_neu" = 1 ]; then say "alpe-shell ist installiert (in diesem Lauf), nichts eingerichtet."
+    else say "alpe-shell ist installiert, nichts eingerichtet."; fi
+    exit 1
+}
+if [ "$paket_fehlt" = 0 ]; then
+    # K1 der Prüfung zu F2.2: fehlt der Befehl alpe aus dem Paket oder stürzt das Werkzeug ab (Rückgabewert 1 mit
+    # «Traceback», wie doctor es erkennt), gilt das nicht als «nichts steht an»
+    [ -x "$W/usr/bin/alpe" ] || halt_nach_paket "Der Befehl alpe aus dem Paket fehlt ($W/usr/bin/alpe) – Paket alpe-shell unvollständig?"
     set +e
     offen="$(ALPE_UMZUG_WURZEL="$WURZEL" "$W/usr/bin/alpe" umzug --offen </dev/null 2>&1)"
     rc_offen=$?
     set -e
+    [ "$rc_offen" = 1 ] && [[ "$offen" == *"Traceback (most recent call last)"* ]] && rc_offen="1 (abgestürzt)"
     case "$rc_offen" in
-        0) halt_vor_paket "$offen – weiter mit: alpe umzug (zeigt mit «alpe umzug --check» vorher, was geschieht)." ;;
+        0) halt_nach_paket "$offen – weiter mit: alpe umzug (zeigt mit «alpe umzug --check» vorher, was geschieht)." ;;
         1) ;;
-        *) halt_vor_paket "Stand des Umzugs nicht lesbar («alpe umzug --offen» endete mit $rc_offen): $offen" ;;
+        *) halt_nach_paket "Stand des Umzugs nicht lesbar («alpe umzug --offen» endete mit $rc_offen):" "$offen" ;;
     esac
 fi
 

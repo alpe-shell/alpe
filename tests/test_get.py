@@ -201,7 +201,15 @@ try:
 
     # --- K3: eine Wurzel mit Werkzeugen – erkannt als vorhanden (Dateien unter usr/bin, h5py als Ordner, Pakete in der
     # Datenbank, auch über %PROVIDES% wie «pacman -Q» (K1), os-release nur unter usr/lib) -------------------------------
+    def alpe_attrappe(w, rc_vorgabe=1):
+        """Attrappe <Wurzel>/usr/bin/alpe: hält «alpe ARGS WURZEL=…» fest; Ausgabe ATTRAPPE_ALPE_AUSGABE, Rückgabewert
+        ATTRAPPE_ALPE_RC (Vorgabe RC_VORGABE: 1 = «alpe umzug --offen»: nichts steht an)."""
+        baeume.datei(w, "usr/bin/alpe", '#!/bin/sh\necho "alpe $* WURZEL=$ALPE_UMZUG_WURZEL" >>"%s"\n'
+                                         '[ -n "${ATTRAPPE_ALPE_AUSGABE-}" ] && echo "$ATTRAPPE_ALPE_AUSGABE"\n'
+                                         'exit "${ATTRAPPE_ALPE_RC:-%d}"\n' % (attrappen_protokoll, rc_vorgabe), 0o755)
+
     w_voll = os.path.join(tmp, "wurzel-arch-voll")
+    alpe_attrappe(w_voll)
     baeume.datei(w_voll, "usr/lib/os-release", 'NAME="CachyOS Linux"\nPRETTY_NAME="CachyOS Linux (usr/lib)"\nID=cachyos\n'
                                                'ID_LIKE=arch\n')
     for prog in ("git", "python3", "curl", "dms", "qs", "paru", "ffmpeg", "kitty", "fastfetch"):
@@ -219,9 +227,10 @@ try:
     rc, aus = lauf(heim, "KDE", w_voll, "--check")
     check(rc == 0 and "CachyOS Linux (usr/lib)" in aus and "alpe-shell installiert" in aus
           and "KWin-Effekte vorhanden" in aus and "empfohlen:" not in aus and "Zum Design gehören:" not in aus
-          and aufrufe(a0) == [] and not os.path.exists(fallen_protokoll),
+          and aufrufe(a0) == ["alpe umzug --offen WURZEL=%s" % w_voll] and not os.path.exists(fallen_protokoll),
           "K3/K1 zu F2.0: Wurzel mit Werkzeugen – os-release aus usr/lib, Programme, h5py und die KWin-Effekte (einer nur "
-          "über %PROVIDES%) als vorhanden erkannt, keine Paketzeile, kein Aufruf", aus[-1500:])
+          "über %PROVIDES%) als vorhanden erkannt, keine Paketzeile, kein Aufruf ausser «alpe umzug --offen» (F2.2)",
+          aus[-1500:])
     # nur yay, ein Paket mit ähnlichem Namen ohne %PROVIDES% zählt nicht
     w_yay = os.path.join(tmp, "wurzel-arch-yay")
     shutil.copytree(w_voll, w_yay, symlinks=True)
@@ -242,7 +251,8 @@ try:
             ("arch", "KDE", w_arch, {}, []),
             # seit F2.2 fragt get.sh vor dem Paket nach den Paketen von 1.0 (rpm -q dms, dms-cli, dgop)
             ("fedora", "Hyprland", w_fedora, {"ATTRAPPE_RPM_RC": "1"},
-             ["rpm -q dms", "rpm -q dms-cli", "rpm -q dgop", "rpm -q alpe-shell"])):
+             # dazu einmal «alpe-shell schon da?» für den Halt bei Resten von 1.0 (Frage B zu F2.2, Weg (c))
+             ["rpm -q dms", "rpm -q dms-cli", "rpm -q dgop", "rpm -q alpe-shell", "rpm -q alpe-shell"])):
         for zusatz_arg in ((), ("--ja",)):
             heim = baeume.neues_heim(PRAEFIX + "heim-")
             heime.append(heim)
@@ -271,6 +281,9 @@ try:
     shutil.copytree(w_arch, w_paru, symlinks=True)
     baeume.datei(w_paru, "usr/bin/paru", "#!/bin/sh\nexit 0\n", 0o755)
     baeume.datei(w_paru, "usr/share/icons/kora/index.theme", "[Icon Theme]\nName=kora\n")
+    # seit F2.2 fragt get.sh nach dem Paket «alpe umzug --offen» des Pakets – die Attrappe sagt «nichts steht an» (1)
+    alpe_attrappe(w_paru)
+    alpe_attrappe(w_fedora)
     for art, desktop, w in (("arch", "KDE", w_paru), ("fedora", "Hyprland", w_fedora)):
         heim = baeume.neues_heim(PRAEFIX + "heim-")
         heim_fuer = heim
@@ -299,7 +312,8 @@ try:
     a0 = stand_attrappen()
     rc, aus = lauf(heim, "KDE", w_paru, tty="j\nn\nn\nn")
     ist = aufrufe(a0)
-    check(rc == 0 and ist == ["paru -S --needed alpe-shell"] and "Weiter mit: alpe einrichten" in aus
+    check(rc == 0 and ist == ["paru -S --needed alpe-shell", "alpe umzug --offen WURZEL=%s" % w_paru]
+          and "Weiter mit: alpe einrichten" in aus
           and not os.path.exists(fallen_protokoll),
           "F2.1: am Terminal «j» – genau «paru -S --needed alpe-shell» über die Attrappe, dann der Hinweis auf «alpe "
           "einrichten»", "rc %s\n%s\n%s" % (rc, ist, aus[-1000:]))
@@ -320,6 +334,7 @@ try:
     shutil.copytree(w_arch, w_ohne, symlinks=True)
     for prog in ("git", "curl", "makepkg"):
         baeume.datei(w_ohne, "usr/bin/" + prog, "#!/bin/sh\nexit 0\n", 0o755)
+    alpe_attrappe(w_ohne)
     a0 = stand_attrappen()
     rc, aus = lauf(heim, "KDE", w_ohne, tty="j\nn\nn\nn", extra={"ALPE_GIT": klon,
                                                                  "ALPE_PKGBUILD_URL": "https://example.invalid/PKGBUILD"})
@@ -330,7 +345,8 @@ try:
               r"makepkg -si"]
     treffer = [re.fullmatch(m, z) for m, z in zip(muster, ist)]
     temp_weg = all(t is not None for t in treffer) and not os.path.exists(treffer[0].group(1))
-    check(rc == 0 and len(ist) == 4 and all(t is not None for t in treffer) and temp_weg
+    check(rc == 0 and len(ist) == 5 and ist[4] == "alpe umzug --offen WURZEL=%s" % w_ohne
+          and all(t is not None for t in treffer) and temp_weg
           and "sha256sums=('SKIP')" in aus and not os.path.exists(fallen_protokoll),
           "F2.1: ohne AUR-Helfer – kora mit «makepkg -si --asdeps» vor dem PKGBUILD (über ALPE_PKGBUILD_URL), dann "
           "«makepkg -si»; der Temp-Ordner ist danach weg; der Hinweis auf die fehlende Prüfsumme steht vor der Frage",
@@ -360,7 +376,8 @@ try:
     a0 = stand_attrappen()
     rc, aus = lauf(heim, "Hyprland", w_fedora, tty="j\nn\nn", extra={"ATTRAPPE_RPM_RC": "1"})
     ist = [a for a in aufrufe(a0) if not a.startswith("rpm -q ")]
-    check(rc == 0 and ist == ["sudo %s copr enable alpe-shell/alpe" % dnf, "sudo %s install alpe-shell" % dnf]
+    check(rc == 0 and ist == ["sudo %s copr enable alpe-shell/alpe" % dnf, "sudo %s install alpe-shell" % dnf,
+                              "alpe umzug --offen WURZEL=%s" % w_fedora]
           and "Weiter mit: alpe einrichten" in aus and not os.path.exists(fallen_protokoll),
           "K1 zu F2.1 (Fedora): am Terminal «j» – genau copr enable, dann install über sudo und dnf (Attrappen)",
           "rc %s\n%s\n%s" % (rc, ist, aus[-800:]))
@@ -382,11 +399,14 @@ try:
     # Liste der Pakete von 1.0 gleich PAKETE_10 in tools/umzug.py
     import ast
     umzug_text = open(os.path.join(REPO, "tools", "umzug.py"), encoding="utf-8").read()
-    pakete_10 = ast.literal_eval(re.search(r"^PAKETE_10 = (\{.*\})$", umzug_text, re.M).group(1))
+    m10 = re.search(r"^PAKETE_10 = (\{.*\})$", umzug_text, re.M)       # K6: fehlt sie, FEHLER statt Abbruch
+    pakete_10 = ast.literal_eval(m10.group(1)) if m10 else {}
     get_text = open(GET, encoding="utf-8").read()
-    in_get = {f: tuple(re.search(r"^    %s\) pakete_10=\(([^)]*)\) ;;$" % f, get_text, re.M).group(1).split())
-              for f in ("arch", "fedora")}
-    check(in_get == {k: tuple(v) for k, v in pakete_10.items()},
+    in_get = {}
+    for f in ("arch", "fedora"):           # fehlt die Liste, ist das ein FEHLER dieser Prüfung, kein Abbruch des Tests
+        m = re.search(r"^    %s\) pakete_10=\(([^)]*)\) ;;$" % f, get_text, re.M)
+        in_get[f] = tuple(m.group(1).split()) if m else None
+    check(pakete_10 and in_get == {k: tuple(v) for k, v in pakete_10.items()},
           "F2.2: die Pakete von 1.0 in get.sh gleichen PAKETE_10 in tools/umzug.py", str(in_get) + str(pakete_10))
 
     def halt_fall(name, desktop, w, vorbereiten, extra=None, erwartet=""):
@@ -400,7 +420,7 @@ try:
             st_h = baeume.stand(h)
             a_ = stand_attrappen()
             rc_, aus_ = lauf(h, desktop, w, *args, tty=tty, extra=zusatz)
-            neu_ = [a for a in aufrufe(a_) if not a.startswith(("rpm -q dms", "rpm -q dgop"))]
+            neu_ = [a for a in aufrufe(a_) if not a.startswith("rpm -q ")]     # nur Lesendes (Fedora)
             ergebnisse.append((rc_, aus_, neu_, baeume.unterschiede(st_h, baeume.stand(h))))
         (rc_c, aus_c, n_c, u_c), (rc_o, aus_o, n_o, u_o), (rc_j, aus_j, n_j, u_j) = ergebnisse
         check(rc_c == 0 and "Probelauf: get.sh hielte hier an" in aus_c and rc_o == 1 and rc_j == 1
@@ -455,6 +475,87 @@ try:
                   rc_soll_offen, {0: "Halt mit dem Hinweis auf «alpe umzug» (1)", 1: "weiter (0)",
                                   3: "Halt, nichts eingerichtet (1)"}[rc_soll_offen]),
               "rc %s\n%s\n%s" % (rc, aufrufe(a0), aus[-600:]))
+
+    # ---- Prüfung zu F2.2, K1: Absturz des Werkzeugs (1 mit Traceback) und fehlendes alpe nach dem Paket – Halt -------
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    rc, aus = lauf(h, "KDE", w_alpe, extra={"ATTRAPPE_ALPE_RC": "1",
+                                            "ATTRAPPE_ALPE_AUSGABE": "Traceback (most recent call last):"})
+    check(rc == 1 and "endete mit 1 (abgestürzt)" in aus and "alpe-shell ist installiert, nichts eingerichtet." in aus
+          and "Weiter mit: alpe einrichten" not in aus,
+          "K1 zu F2.2: stürzt «alpe umzug --offen» ab (1 mit Traceback), hält get.sh an statt weiterzumachen",
+          "rc %s\n%s" % (rc, aus[-600:]))
+    w_ohne_alpe = os.path.join(tmp, "wurzel-arch-ohne-alpe")
+    shutil.copytree(w_voll, w_ohne_alpe, symlinks=True)
+    os.remove(os.path.join(w_ohne_alpe, "usr/bin/alpe"))
+    rc, aus = lauf(h, "KDE", w_ohne_alpe)
+    check(rc == 1 and "Der Befehl alpe aus dem Paket fehlt" in aus and "Weiter mit: alpe einrichten" not in aus,
+          "K1 zu F2.2: Paket installiert, aber kein <Wurzel>/usr/bin/alpe – Halt, nichts eingerichtet",
+          "rc %s\n%s" % (rc, aus[-600:]))
+
+    # ---- K3: Halt nach einem in diesem Lauf installierten Paket – eigene Meldung; im Probelauf mit installiertem Paket
+    # «hielte an» und 0
+    for rc_offen, text in ((0, "– weiter mit: alpe umzug"), (3, "endete mit 3")):
+        h = baeume.neues_heim(PRAEFIX + "heim-")
+        heime.append(h)
+        a0 = stand_attrappen()
+        rc, aus = lauf(h, "KDE", w_paru, tty="j", extra={"ATTRAPPE_ALPE_RC": str(rc_offen)})
+        check(rc == 1 and text in aus and "alpe-shell ist installiert (in diesem Lauf), nichts eingerichtet." in aus
+              and aufrufe(a0) == ["paru -S --needed alpe-shell", "alpe umzug --offen WURZEL=%s" % w_paru],
+              "K3 zu F2.2: «j», Paket installiert, dann «--offen» %d – Halt mit «alpe-shell ist installiert (in diesem "
+              "Lauf)»" % rc_offen, "rc %s\n%s\n%s" % (rc, aufrufe(a0), aus[-600:]))
+    rc, aus = lauf(h, "KDE", w_alpe, "--check", extra={"ATTRAPPE_ALPE_RC": "0"})
+    check(rc == 0 and "Probelauf: get.sh hielte hier an – nichts eingerichtet." in aus,
+          "K3 zu F2.2: Probelauf mit installiertem Paket und «--offen» 0 – «hielte an», Rückgabewert 0", aus[-600:])
+
+    # ---- K2: Abgleich mit dem Umzug im selben HOME – get.sh hält vor dem Paket genau dann, wenn «alpe umzug --offen» 0
+    # liefert (Bäume von 1.0 aus tests/umzug_baeume.py und je ein Baum mit nur einem Merkmal); XDG gegen «--auskunft xdg»
+    def umzug_rc(h, w, *args, extra=None):
+        env = baeume.umgebung(h, "KDE", pfad_vorne=[fallen], extra=dict({"ALPE_UMZUG_WURZEL": w,
+                                                                          "ALPE_UMZUG_NUR_TEMP": "1"}, **(extra or {})))
+        p = subprocess.run([sys.executable, "-I", os.path.join(REPO, "tools", "umzug.py")] + list(args),
+                           capture_output=True, text=True, timeout=120, env=env, stdin=subprocess.DEVNULL, cwd=h)
+        return p.returncode
+
+    def nur(rel, ziel=None):
+        def bauen(h):
+            if ziel is None:
+                baeume.datei(h, rel, "{}\n" if rel.endswith(".json") else "[Service]\n")
+            else:
+                baeume.verweis(h, rel, ziel)
+        return bauen
+    faelle = [("Baum KDE (1.0)", lambda h: baeume.baue_kde(h, mit_umzug_ordner=False)),
+              ("Baum Hyprland (1.0)", lambda h: baeume.baue_hyprland(h, mit_umzug_ordner=False)),
+              ("nur Einstellungen", nur(".config/dms/settings.json")),
+              ("nur Verweis in default.target.wants (verwaist)",
+               nur(".config/systemd/user/default.target.wants/dms.service", "/nirgends/dms.service")),
+              ("nur Drop-in", nur(".config/systemd/user/dms.service.d/eigen.conf")),
+              ("nichts von 1.0", lambda h: None)]
+    abweichend = []
+    for name, bauen in faelle:
+        h = baeume.neues_heim(PRAEFIX + "heim-")
+        heime.append(h)
+        bauen(h)
+        rc_u = umzug_rc(h, w_paru, "--offen")
+        rc_g, aus_g = lauf(h, "KDE", w_paru, "--check")
+        haelt = "Probelauf: get.sh hielte hier an" in aus_g
+        if haelt != (rc_u == 0) or rc_g != 0:
+            abweichend.append((name, rc_u, rc_g, haelt))
+    check(abweichend == [], "K2 zu F2.2: get.sh hält vor dem Paket genau dann, wenn «alpe umzug --offen» 0 liefert (Bäume "
+                            "von 1.0, je ein Merkmal, kein Merkmal)", abweichend)
+    abweichend = []
+    for name, wert in (("aussen", aussen), ("innen", "{h}/.eigen"), ("relativ", "rel/x"), ("HOME/../x", "{h}/../x")):
+        for var in ("XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"):
+            h = baeume.neues_heim(PRAEFIX + "heim-")
+            heime.append(h)
+            x = {var: wert.replace("{h}", h)}
+            rc_u = umzug_rc(h, w_paru, "--auskunft", "xdg", extra=x)
+            rc_g, aus_g = lauf(h, "KDE", w_paru, "--check", extra=x)
+            haelt = "ausserhalb von HOME" in aus_g and "Probelauf: get.sh hielte hier an" in aus_g
+            if haelt != (rc_u == 0):
+                abweichend.append((name, var, rc_u, rc_g, haelt))
+    check(abweichend == [], "K2 zu F2.2: XDG-Halt von get.sh gleich «alpe umzug --auskunft xdg» (vier Variablen; "
+                            "aussen, innen, relativ, HOME/../x)", abweichend)
 
     check(not os.path.exists(fallen_protokoll), "test_get.py: keine Falle",
           open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")

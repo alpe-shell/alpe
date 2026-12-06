@@ -94,6 +94,9 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
     Merge der Stand von 1.0): `bash get.sh --check`, dann `bash get.sh` an einem Terminal, «j» – erwartet kora mit
     `makepkg -si --asdeps` vor `alpe-shell`, danach `pacman -Qi kora-icon-theme` («Installiert als: Abhängigkeit»), kein
     Ordner `tmp.*` aus dem Lauf unter `$TMPDIR`; das PKGBUILD führt noch `sha256sums=('SKIP')` (0.8 Nr. 126).
+25. Nach dem Paket (F2.2): `alpe umzug --offen` gibt auf dem frischen System 1 (`echo $status`), `get.sh` läuft weiter.
+26. Halt bei 1.0 (F2.2, Snapshot mit 1.0): `bash get.sh --check` – erwartet «Probelauf: get.sh hielte hier an» mit den
+    Merkmalen von 1.0, `echo $status` 0; ohne `--check` 1, nichts installiert.
 
 ## PC (CachyOS, KWin, Alpe 1.0 in Gebrauch)
 
@@ -107,6 +110,8 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
    `_QT6` (Nr. 152) – er wird nur genannt.
 5. Ein echter `makepkg`-Lauf mit `check()` des PKGBUILD (Plan 10): `makepkg -f` im Paketordner (ohne `-i`), Ausgabe von
    `check()` lesen.
+6. `get.sh` bei 1.0 (F2.2): `bash get.sh --check` – erwartet den Halt mit den Merkmalen von 1.0 (Einstellungen,
+   `dux-shell`, `dms.service`, Drop-ins) und «alpe update»; `echo $status` 0; es installiert nichts.
 
 **Umzug, nach dem Umzug ohne Neustart**
 
@@ -154,6 +159,8 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
    `hyprland.conf`, falls es sie gibt); nach dem Umzug dieselben Dateien nach `alpe start` durchsuchen.
 5. COPR-Dateien (F1.10a, gefolgert): `ls /etc/yum.repos.d`, `dnf repolist`, dann `alpe umzug --check` und den genannten
    Befehl `dnf repoquery --repo=…` ausführen.
+5a. `get.sh` bei 1.0 (F2.2): `bash get.sh --check` – erwartet den Halt mit «Paket dms» bzw. den übrigen Merkmalen;
+   `echo $status` 0.
 6. `bootstrap.sh` nach `git pull` (H/CD1, Nr. 155 (2)): wie KDE-VM Punkt 5; danach `~/alpe` wieder auf den Stand von
    1.0 (`git -C ~/alpe checkout <Stand von 1.0>`), denn Punkt 9 braucht ihn.
 7. Neubau in mock mit `%doc … docs/plugins-anpassen.md` (Nr. 154 (3)): nach `packaging/fedora/LIESMICH.md`, dann
