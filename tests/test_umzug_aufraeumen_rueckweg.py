@@ -853,9 +853,38 @@ try:
         with tarfile.open(os.path.join(heim, ".config/alpe/umzug-1.1", gen, "sicherung.tar.gz"), "r:gz") as tar:
             return {m.name.rstrip("/") for m in tar.getmembers()}
 
+    def nummern_wiederverwendet(st0, st1, z):
+        """Teil 1.3 vom 09.12.2026: ST1 mit «neuer Inode» für Einträge, deren Nummer am Ende wieder die von ST0 ist, obwohl
+        der Eintrag vor dem Rückweg (z["vor_rueckweg"]) fehlte oder eine andere Nummer trug, und die Datei von ST0 vor dem
+        Rückweg nirgends im Baum weiterlebte (gleiche Nummer, Art, Inhalt und Zeit – dann wäre sie nur umbenannt worden).
+        Dann hat der Rückweg eine neue Datei angelegt, und das Dateisystem gab ihr die frei gewordene Nummer zurück (ext4
+        mit Journal, Teil 5 vom 08.12.2026). Ohne diese Kennzeichnung fehlte die Zeile «geändert (Inode)» je nach
+        Dateisystem: eine Regel für genau einen Pfad (etwa hypr/alpe.conf) würde dort nicht getroffen und «keine tote
+        Regel» sporadisch rot. Nichts wird damit erlaubt: die Zeile entsteht wie auf einem Dateisystem ohne Wiederverwendung
+        und läuft durch dieselben Regeln samt Bedingungen."""
+        vr = z["vor_rueckweg"]
+        lebend = {}
+        for v in vr.values():
+            if v[0] != "fehlt":
+                lebend.setdefault(v[2], []).append(v)
+        aus = dict(st1)
+        for p, b in st1.items():
+            a = st0.get(p)
+            if a is None or a[0] == "fehlt" or b[0] == "fehlt" or a[2] != b[2]:
+                continue
+            c = vr.get(p)
+            if c is not None and c[0] != "fehlt" and c[2] == b[2]:
+                continue
+            if any(v[0] == a[0] and v[1] == a[1] and v[3] == a[3] for v in lebend.get(b[2], [])):
+                continue
+            aus[p] = b[:2] + (("wiederverwendet", b[2]),) + b[3:]
+        return aus
+
     def abweichungen(st0, st1, ar, regeln, z):
-        """(nicht erlaubte Zeilen, {Grund: Zahl der Treffer}); Z wie bei ERLAUBT_RUECKWEG."""
+        """(nicht erlaubte Zeilen, {Grund: Zahl der Treffer}); Z wie bei ERLAUBT_RUECKWEG. Eine wiederverwendete
+        Inode-Nummer zählt als neuer Inode (nummern_wiederverwendet)."""
         offen, treffer = [], {}
+        st1 = nummern_wiederverwendet(st0, st1, z)
         for u in baeume.unterschiede(st0, st1):
             for grund, muster, bedingung in regeln:
                 m = re.fullmatch(muster, u)
