@@ -51,7 +51,7 @@ try:
 
     def skript(pfad, rumpf):
         with open(pfad, "w", encoding="utf-8") as handle:
-            handle.write("#!/bin/sh\n" + rumpf)
+            handle.write("#!/bin/bash\n" + rumpf)
         os.chmod(pfad, 0o755)
 
     # alpe-namen-ausnahme: umzug-ende – Unit von 1.0 in der Attrappe

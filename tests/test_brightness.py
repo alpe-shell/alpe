@@ -35,7 +35,7 @@ def session(tools):
     for name, body in tools.items():
         path = os.path.join(folder, name)
         with open(path, "w") as handle:
-            handle.write("#!/bin/sh\n" + body + "\n")
+            handle.write("#!/bin/bash\n" + body + "\n")
         os.chmod(path, os.stat(path).st_mode | stat.S_IEXEC)
     env = dict(os.environ, PATH=folder, LOG=os.path.join(folder, "log"))
     def call(*args):

@@ -358,12 +358,12 @@ check(out.returncode == 0 and danach.get("cornerRadius") == 9 and {key: danach.g
 # (schreibt jeden Aufruf in eine Liste, «is-active» antwortet nach ATTRAPPE_AKTIV), nie das echte systemctl.
 liste = os.path.join(tmp, "systemctl-aufrufe.txt")
 attrappe = os.path.join(tmp, "systemctl-attrappe")
-write(attrappe, '#!/bin/sh\necho "$*" >> "%s"\ncase "$*" in *is-active*) exit "${ATTRAPPE_AKTIV:-3}" ;; esac\nexit 0\n' % liste)
+write(attrappe, '#!/bin/bash\necho "$*" >> "%s"\ncase "$*" in *is-active*) exit "${ATTRAPPE_AKTIV:-3}" ;; esac\nexit 0\n' % liste)
 os.chmod(attrappe, 0o755)
 # Falle unter dem echten Namen vorne im PATH: ein Aufruf am Weg über ALPE_SYSTEMCTL vorbei erreicht nie das echte
 # systemctl (so lief die Gegenprobe gegen den alten Stand ins Leere statt an den Benutzerdienst)
 fallen = os.path.join(tmp, "fallen")
-write(os.path.join(fallen, "systemctl"), '#!/bin/sh\necho "FALLE systemctl $*" >> "%s"\nexit 1\n' % liste)
+write(os.path.join(fallen, "systemctl"), '#!/bin/bash\necho "FALLE systemctl $*" >> "%s"\nexit 1\n' % liste)
 os.chmod(os.path.join(fallen, "systemctl"), 0o755)
 
 

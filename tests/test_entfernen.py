@@ -72,7 +72,7 @@ try:
 
     def skript(pfad, rumpf):
         with open(pfad, "w", encoding="utf-8") as handle:
-            handle.write("#!/bin/sh\n" + rumpf)
+            handle.write("#!/bin/bash\n" + rumpf)
         os.chmod(pfad, 0o755)
 
     # pacman: «-Q PAKET» = installiert, «-Rs --print …» nennt die Pakete; rpm: «-q PAKET» = installiert

@@ -73,7 +73,7 @@ try:
     for name in FALLEN_MEHR:
         pfad = os.path.join(fallen, name)
         with open(pfad, "w", encoding="utf-8") as handle:
-            handle.write('#!/bin/sh\necho "FALLE: %s $*" >>"%s"\necho "FALLE: %s $*" >&2\nexit 97\n'
+            handle.write('#!/bin/bash\necho "FALLE: %s $*" >>"%s"\necho "FALLE: %s $*" >&2\nexit 97\n'
                          % (name, fallen_protokoll, name))
         os.chmod(pfad, 0o755)
     vorher = sorted(n for n in os.listdir(baeume.TEMP) if n.startswith(PRAEFIX))

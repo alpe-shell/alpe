@@ -68,7 +68,7 @@ with tempfile.TemporaryDirectory(prefix="alpe-standbild-ersatz-") as tmp:
     attrappe = os.path.join(tmp, "bin", "ffmpeg")
     os.makedirs(os.path.dirname(attrappe))
     with open(attrappe, "w") as handle:
-        handle.write('#!/bin/sh\nfor a; do ziel="$a"; done\nq=""; prev=""\nfor a; do [ "$prev" = "-q:v" ] && q="$a"; prev="$a"; done\n'
+        handle.write('#!/bin/bash\nfor a; do ziel="$a"; done\nq=""; prev=""\nfor a; do [ "$prev" = "-q:v" ] && q="$a"; prev="$a"; done\n'
                      'echo "$q" >> "%s"\ngroesse=$(cat "%s/groesse-$q")\nhead -c "$groesse" /dev/zero > "$ziel"\n' % (os.path.join(tmp, "aufrufe"), tmp))
     os.chmod(attrappe, 0o755)
     video = os.path.join(tmp, "video.mp4")

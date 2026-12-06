@@ -19,7 +19,7 @@ def query(tools, usb=None):
         for name, body in tools.items():
             path = os.path.join(folder, name)
             with open(path, "w") as handle:
-                handle.write("#!/bin/sh\n" + body + "\n")
+                handle.write("#!/bin/bash\n" + body + "\n")
             os.chmod(path, os.stat(path).st_mode | stat.S_IEXEC)
         env = dict(os.environ, PATH=folder, ALPE_USB_ROOT=os.path.join(folder, "usb"))
         for index, (vendor, product) in enumerate(usb or []):

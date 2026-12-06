@@ -58,7 +58,7 @@ try:
 
     def skript(pfad, rumpf):
         with open(pfad, "w", encoding="utf-8") as handle:
-            handle.write("#!/bin/sh\n" + rumpf)
+            handle.write("#!/bin/bash\n" + rumpf)
         os.chmod(pfad, 0o755)
 
     antwort_systemctl = ('case "$*" in\n'

@@ -70,7 +70,7 @@ try:
     for name in FALLEN_GET:
         pfad = os.path.join(fallen, name)
         with open(pfad, "w", encoding="utf-8") as handle:
-            handle.write('#!/bin/sh\necho "FALLE: %s $*" >>"%s"\necho "FALLE: %s $*" >&2\nexit 97\n'
+            handle.write('#!/bin/bash\necho "FALLE: %s $*" >>"%s"\necho "FALLE: %s $*" >&2\nexit 97\n'
                          % (name, fallen_protokoll, name))
         os.chmod(pfad, 0o755)
     vorher = sorted(n for n in os.listdir(baeume.TEMP) if n.startswith(PRAEFIX))
@@ -95,7 +95,7 @@ try:
     for name, variable in (("yay", "ALPE_YAY"), ("makepkg", "ALPE_MAKEPKG"), ("curl", "ALPE_CURL")):
         pfad = os.path.join(tmp, "attrappen", "attrappe-" + name)
         with open(pfad, "w", encoding="utf-8") as handle:
-            handle.write('#!/bin/sh\necho "%s $*" >>"%s"\nexit "${ATTRAPPE_%s_RC:-0}"\n'
+            handle.write('#!/bin/bash\necho "%s $*" >>"%s"\nexit "${ATTRAPPE_%s_RC:-0}"\n'
                          % (name, attrappen_protokoll, name.upper()))
         os.chmod(pfad, 0o755)
         attrappen[variable] = pfad
@@ -208,7 +208,7 @@ try:
         # «umzug --offen» mit ATTRAPPE_ALPE_RC (Vorgabe RC_VORGABE), jeder andere Befehl mit ATTRAPPE_ALPE_RC_SONST (0)
         # ATTRAPPE_EINRICHTEN_ERST_MERK: der erste «alpe einrichten» scheitert (1) und legt diese Datei an, jeder
         # weitere geht durch (N1 der Prüfung zu 7556f88)
-        baeume.datei(w, "usr/bin/alpe", '#!/bin/sh\necho "alpe $* WURZEL=$ALPE_UMZUG_WURZEL" >>"%s"\n'
+        baeume.datei(w, "usr/bin/alpe", '#!/bin/bash\necho "alpe $* WURZEL=$ALPE_UMZUG_WURZEL" >>"%s"\n'
                                          '[ -n "${ATTRAPPE_ALPE_AUSGABE-}" ] && echo "$ATTRAPPE_ALPE_AUSGABE"\n'
                                          '[ "$1 $2" = "umzug --offen" ] && exit "${ATTRAPPE_ALPE_RC:-%d}"\n'
                                          'if [ "$1" = einrichten ] && [ -n "${ATTRAPPE_EINRICHTEN_ERST_MERK-}" ] '
@@ -490,7 +490,7 @@ try:
     w_alpe = os.path.join(tmp, "wurzel-arch-alpe")
     shutil.copytree(w_voll, w_alpe, symlinks=True)
     with open(os.path.join(w_alpe, "usr/bin/alpe"), "w", encoding="utf-8") as handle:
-        handle.write('#!/bin/sh\necho "alpe $* WURZEL=$ALPE_UMZUG_WURZEL" >>"%s"\n'
+        handle.write('#!/bin/bash\necho "alpe $* WURZEL=$ALPE_UMZUG_WURZEL" >>"%s"\n'
                      '[ -n "${ATTRAPPE_ALPE_AUSGABE-}" ] && echo "$ATTRAPPE_ALPE_AUSGABE"\nexit "${ATTRAPPE_ALPE_RC:-0}"\n'
                      % attrappen_protokoll)
     os.chmod(os.path.join(w_alpe, "usr/bin/alpe"), 0o755)
@@ -871,7 +871,7 @@ try:
     # ==== F2.4: Einrichten, Umschalten, Design; Startzeilen unter Hyprland mit Marke, Sicherung und Rückweg =========
     w4 = os.path.join(tmp, "wurzel-arch-einrichten")
     shutil.copytree(w_voll, w4, symlinks=True)
-    baeume.datei(w4, "usr/bin/alpe-dienst", '#!/bin/sh\necho "alpe-dienst $*" >>"%s"\nexit 0\n' % attrappen_protokoll, 0o755)
+    baeume.datei(w4, "usr/bin/alpe-dienst", '#!/bin/bash\necho "alpe-dienst $*" >>"%s"\nexit 0\n' % attrappen_protokoll, 0o755)
     alpe4 = os.path.join(w4, "usr/bin/alpe")
     # KDE, «j» bei allen drei Fragen: einrichten, kde ein --jetzt, design apply – in dieser Folge über /usr/bin/alpe
     h = baeume.neues_heim(PRAEFIX + "heim-")
@@ -1002,11 +1002,11 @@ try:
     for name, tty, extra in (("n", "n", {}), ("enable scheitert", "j", {"ALPE_DIENST_RC": "1"}), ("ohne Terminal", None, {})):
         h = hypr_heim()
         if extra:
-            baeume.datei(w4, "usr/bin/alpe-dienst", '#!/bin/sh\necho "alpe-dienst $*" >>"%s"\nexit 1\n' % attrappen_protokoll,
+            baeume.datei(w4, "usr/bin/alpe-dienst", '#!/bin/bash\necho "alpe-dienst $*" >>"%s"\nexit 1\n' % attrappen_protokoll,
                          0o755)
         rc, aus = lauf(h, "Hyprland", w4, tty=tty)
         if extra:
-            baeume.datei(w4, "usr/bin/alpe-dienst", '#!/bin/sh\necho "alpe-dienst $*" >>"%s"\nexit 0\n' % attrappen_protokoll,
+            baeume.datei(w4, "usr/bin/alpe-dienst", '#!/bin/bash\necho "alpe-dienst $*" >>"%s"\nexit 0\n' % attrappen_protokoll,
                          0o755)
         soll_rc = 0 if name == "n" else 1           # Frage B (Weg b): ein gescheiterter Befehl endet mit 1
         if not (hypr_lies(h)[:2] == (konf_h, lua_h) and hypr_lies(h)[3] is None and rc == soll_rc):
@@ -1324,7 +1324,7 @@ try:
     # an (Dienst, Werkzeug, Verweis bin/alpe, Unit, Sperrpaket) – nie ein echtes make
     attrappe_make = os.path.join(tmp, "attrappen", "attrappe-make")
     with open(attrappe_make, "w", encoding="utf-8") as handle:
-        handle.write('#!/bin/sh\necho "make $*" >>"%s"\n'
+        handle.write('#!/bin/bash\necho "make $*" >>"%s"\n'
                      'd=""; p=""; inst=0\n'
                      'for a in "$@"; do case "$a" in DESTDIR=*) d="${a#DESTDIR=}";; PREFIX=*) p="${a#PREFIX=}";; '
                      'install) inst=1;; esac; done\n'

@@ -59,7 +59,7 @@ os.makedirs(fallen)
 aufrufe = os.path.join(heim, "aufrufe.txt")
 for name in ("systemctl", "hyprctl", "loginctl", "sudo", "qdbus6", "alpe-dienst", "hyprlock", "hypridle", "pidof"):
     with open(os.path.join(fallen, name), "w") as handle:
-        handle.write('#!/bin/sh\necho "FALLE %s $*" >> "%s"\nexit 1\n' % (name, aufrufe))
+        handle.write('#!/bin/bash\necho "FALLE %s $*" >> "%s"\nexit 1\n' % (name, aufrufe))
     os.chmod(os.path.join(fallen, name), 0o755)
 env = {k: v for k, v in os.environ.items() if k not in ("DBUS_SESSION_BUS_ADDRESS", "WAYLAND_DISPLAY", "DISPLAY")}
 env.update(HOME=heim, XDG_CONFIG_HOME=cfg, XDG_DATA_HOME=heim + "/.local/share", XDG_STATE_HOME=heim + "/.local/state",

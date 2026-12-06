@@ -1073,7 +1073,7 @@ try:
     # der Paketwurzel des Tests), wie ein echtes «paru -S alpe-shell»
     paru_inst = os.path.join(tmp, "attrappen-f112", "attrappe-paru-installiert")
     with open(paru_inst, "w", encoding="utf-8") as handle:
-        handle.write('#!/bin/sh\necho "paru $*" >>"%s"\ncp -R "%s/usr" "$ALPE_UMZUG_WURZEL/"\n' % (attr12_protokoll, wurzel))
+        handle.write('#!/bin/bash\necho "paru $*" >>"%s"\ncp -R "%s/usr" "$ALPE_UMZUG_WURZEL/"\n' % (attr12_protokoll, wurzel))
     os.chmod(paru_inst, 0o755)
 
     def aufrufe12(seit):
@@ -1250,7 +1250,7 @@ try:
     qs_ordner = os.path.join(tmp, "werkzeug-f112")
     os.makedirs(qs_ordner)
     with open(os.path.join(qs_ordner, "qs"), "w", encoding="utf-8") as handle:
-        handle.write('#!/bin/sh\necho "qs $*" >>"%s"\nexit 1\n' % attr12_protokoll)
+        handle.write('#!/bin/bash\necho "qs $*" >>"%s"\nexit 1\n' % attr12_protokoll)
     os.chmod(os.path.join(qs_ordner, "qs"), 0o755)
     heim, sich = baum("kde")
     baeume.datei(heim, ".local/lib/alpe/alpe", "#!/bin/sh\necho 'alpe v1.0 (Attrappe des eigenen Baus)'\n", 0o755)
