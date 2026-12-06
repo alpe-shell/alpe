@@ -29,14 +29,18 @@ https://github.com/user-attachments/assets/fdb085bb-e699-43d1-967c-eb4ee050b9e3
 curl -fsSL https://raw.githubusercontent.com/alpe-shell/alpe/main/get.sh | bash
 ```
 
-Der Installer fragt bei jedem Schritt nach und verändert nichts ohne Zustimmung:
+Paketbefehle und Eingriffe in die laufende Sitzung macht der Installer nur nach Rückfrage an einem Terminal; ohne
+Terminal zeigt er die Befehle nur:
 
-1. prüft Rechner und Sitzung (KDE Plasma oder Hyprland, Arch/CachyOS oder Fedora/Asahi),
-2. installiert bei Bedarf die [Dux Modular Shell](https://github.com/duxlabs-dev/dux-shell), auf der Alpe aufbaut – unter Arch/CachyOS als Paket `dux-shell` aus den offiziellen Quellen (ohne zusätzlichen Compositor), unter Fedora über den DMS-Installer,
+1. prüft Rechner und Sitzung (KDE Plasma oder Hyprland, Arch/CachyOS oder Fedora/Asahi); ist Alpe 1.0 eingerichtet,
+   hält er an und nennt den Umzug (`alpe update` von 1.0),
+2. installiert das Paket `alpe-shell` – unter Arch/CachyOS aus dem AUR (mit paru oder yay, sonst mit `makepkg`), unter
+   Fedora/Asahi aus dem COPR `alpe-shell/alpe`; das Symbolthema kora kommt als Abhängigkeit mit,
 3. installiert auf Wunsch kitty und fastfetch (beide im Alpe-Design) und unter KDE die KWin-Effekte für Unschärfe und runde Ecken (Better Blur DX, KDE-Rounded-Corners; aus dem AUR mit paru oder yay),
-4. holt Alpe nach `~/alpe` und richtet es ein; passt der installierte Dienst nicht zum Shell-Code, baut Alpe den passenden selbst,
-5. ersetzt unter KDE Plasmas Leiste und Desktop durch Alpe (KWin, Systemeinstellungen und alle KDE-Programme bleiben),
-6. spielt das Alpe-Design ein: Leiste, Dock, Dash, Farben, Effekte, Sperrbildschirm, kitty und fastfetch wie auf den Bildern.
+4. richtet Alpe ein (`alpe einrichten`), ersetzt unter KDE Plasmas Leiste und Desktop durch Alpe (KWin,
+   Systemeinstellungen und alle KDE-Programme bleiben; zurück: `alpe kde aus`) bzw. startet Alpe unter Hyprland über
+   `alpe.service` (eine eigene Startzeile der Shell in `~/.config/hypr` wird dafür mit Sicherung auskommentiert),
+5. spielt das Alpe-Design ein: Leiste, Dock, Dash, Farben, Effekte, Sperrbildschirm, kitty und fastfetch wie auf den Bildern.
 
 Danach einmal ab- und wieder anmelden. Nur schauen, was geschehen würde:
 `curl -fsSL https://raw.githubusercontent.com/alpe-shell/alpe/main/get.sh | bash -s -- --check`

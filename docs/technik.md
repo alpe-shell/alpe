@@ -208,7 +208,9 @@ dem eigenen Dienst (siehe «Unterbau») und nach einem Neustart der Shell.
 
 Es gibt nur eine Ausgabe von Alpe. Was ein Rechner hat (Akku, WLAN, KWin oder Hyprland,
 Tastaturbeleuchtung), erkennt die Shell zur Laufzeit; Einstellungen → System → «Dieses Gerät»
-zeigt das Ergebnis. Am einfachsten richtet `get.sh` alles ein (siehe README); von Hand:
+zeigt das Ergebnis. Am einfachsten richtet `get.sh` alles ein (siehe README): Paket `alpe-shell`, `alpe einrichten`,
+Umschalten, Design – jeder Paketbefehl und jeder Eingriff in die Sitzung nach Rückfrage am Terminal. Der folgende Weg
+über `bootstrap.sh` ist der von Alpe 1.0 (er wird mit F2 neu gefasst); von Hand:
 
 1. Den Ordner `alpe` auf den Rechner bringen (`git clone https://github.com/alpe-shell/alpe ~/alpe`
    oder ein Archiv der Releases nach `~` entpacken).

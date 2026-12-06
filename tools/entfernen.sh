@@ -434,7 +434,7 @@ else
             markiert+=("${z/#"$HOME"/\~}")
         done < <(grep -sRnE '^[[:space:]]*(#|--) alpe-get: ' "$CONFIG/hypr")
         if [ "${#markiert[@]}" -gt 0 ]; then
-            say "Hyprland: diese Startzeilen hat get.sh auskommentiert (wieder einsetzen: bash get.sh --zurueck-start):"
+            say "Hyprland: diese Startzeilen hat get.sh auskommentiert (wieder einsetzen: curl -fsSL https://raw.githubusercontent.com/alpe-shell/alpe/main/get.sh | bash -s -- --zurueck-start):"
             printf '      %s\n' "${markiert[@]}"
         fi
     fi

@@ -397,7 +397,8 @@ try:
     schreiben(os.path.join(hypr, "start.lua"), '-- alpe-get: hl.exec_cmd("dms run")\n')
     schreiben(os.path.join(hypr, "hyprland.conf.vor-alpe-get"), "# alpe-get: exec-once = dms run\n")
     aus, aufrufe = entfernen("--ja")
-    check("diese Startzeilen hat get.sh auskommentiert (wieder einsetzen: bash get.sh --zurueck-start):" in aus.stdout
+    check("diese Startzeilen hat get.sh auskommentiert (wieder einsetzen: curl -fsSL "
+          "https://raw.githubusercontent.com/alpe-shell/alpe/main/get.sh | bash -s -- --zurueck-start):" in aus.stdout
           and "~/.config/hypr/hyprland.conf:2:# alpe-get: exec-once = dms run" in aus.stdout
           and '~/.config/hypr/start.lua:1:-- alpe-get: hl.exec_cmd("dms run")' in aus.stdout
           and "vor-alpe-get" not in aus.stdout,
