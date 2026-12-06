@@ -856,7 +856,8 @@ try:
     # erzwungene Abbrüche an jeder Stelle der Startzeilen: fortgesetzt bzw. zurückgenommen – keine Reste, kein doppeltes
     # Auskommentieren
     fehler4 = []
-    for stelle in (1, 2, 3, 4):
+    # je Datei drei Stellen (C2: Sicherung als Temp-Datei vor dem Verknüpfen; Sicherung da; Temp-Datei geschrieben)
+    for stelle in (1, 2, 3, 4, 5, 6):
         for weiter in ("fortsetzen", "zurueck"):
             h = hypr_heim()
             rc1, aus1 = lauf(h, "Hyprland", w4, tty="j", extra={"ALPE_GET_ABBRUCH": str(stelle)})
@@ -883,7 +884,7 @@ try:
         if extra:
             baeume.datei(w4, "usr/bin/alpe-dienst", '#!/bin/sh\necho "alpe-dienst $*" >>"%s"\nexit 0\n' % attrappen_protokoll,
                          0o755)
-        soll_rc = 1 if tty is None else 0
+        soll_rc = 0 if name == "n" else 1           # Frage B (Weg b): ein gescheiterter Befehl endet mit 1
         if not (hypr_lies(h)[:2] == (konf_h, lua_h) and hypr_lies(h)[3] is None and rc == soll_rc):
             unberuehrt.append((name, rc, hypr_lies(h)[:4], aus[-300:]))
     check(unberuehrt == [], "Nachtrag F2.4 (2): Startzeilen bleiben bei «n», scheiterndem «alpe-dienst systemd enable» und "
@@ -891,7 +892,7 @@ try:
     # (1) gescheitertes Auskommentieren (fremde Änderung) – Rückgabewert 1, Schlusstext nennt die zwei Shells
     h = hypr_heim()
     rc, aus = lauf(h, "Hyprland", w4, tty="j", extra={"ALPE_GET_STOEREN": "# fremd"})
-    check(rc == 1 and "bis dahin starten zwei Shells" in aus,
+    check(rc == 1 and "laufen bis dahin zwei" in aus,
           "Nachtrag F2.4 (1): gelingt das Auskommentieren nicht, endet get.sh mit 1 und nennt die zwei Shells", aus[-500:])
     # (3) Hin- und Rückweg bytegleich – Datei ohne Zeilenende am Schluss bzw. mit Leerzeilen am Schluss
     bytegleich = []
@@ -927,7 +928,8 @@ try:
     check(rc == 1 and os.path.islink(os.path.join(h, ".config/hypr/hyprland.conf"))
           and lies_text(os.path.join(h, "dotfiles/hyprland.conf")) == konf_h
           and lies_text(os.path.join(h, ".config/hypr/start.conf")) == "exec-once = alpe start\n"
-          and aus.count("ist ein Verweis, ein Hardlink oder schreibgeschützt – bitte von Hand umstellen") == 2,
+          and aus.count("ist ein Verweis (auch über einen Ordner), ein Hardlink oder schreibgeschützt – bitte von Hand "
+                        "umstellen") == 2,
           "Nachtrag F2.4 (5): ein Verweis bleibt Verweis (Ziel unverändert), eine schreibgeschützte Datei unverändert – "
           "nur genannt, Rückgabewert 1", aus[-600:])
     # (6) Lua nur vollständige Anweisungen; (8) «alpe-dienst run» wird erkannt
@@ -950,7 +952,7 @@ try:
     rc_n, aus_n = lauf(h, "KDE", w4, tty="n\nn\nn")
     rc_f, aus_f = lauf(h, "KDE", w4, tty="j\nj\nj", extra={"ATTRAPPE_ALPE_RC_SONST": "1"})
     check(rc_n == 0 and "Noch nicht getan (später von Hand):" in aus_n and "/usr/bin/alpe kde ein --jetzt" in aus_n
-          and rc_f == 0 and "ging nicht ganz durch" in aus_f and "Noch nicht getan" in aus_f
+          and rc_f == 1 and "ging nicht ganz durch" in aus_f and "Noch nicht getan" in aus_f
           and "dann läuft Alpe vollständig" not in aus_n + aus_f,
           "Nachtrag F2.4 (9, T2): KDE «n» bzw. scheiternde Befehle – der Schluss nennt die offenen Befehle, nicht «läuft "
           "vollständig»", aus_n[-400:] + aus_f[-400:])
@@ -989,6 +991,95 @@ try:
     check("Vermerk für die Merkliste nicht geschrieben – nichts installiert" in aus
           and not any(a.startswith("sudo ") for a in aufrufe(a0)),
           "K-a: scheitert der Vermerk pakete.offen, folgt kein Paketbefehl", "%s\n%s" % (aufrufe(a0), aus[-400:]))
+
+    # ---- Auflagen der Prüfung zu 435f883 (C1–C4) ---------------------------------------------------------------------
+    def lies_bytes(pfad):
+        try:
+            with open(pfad, "rb") as handle:
+                return handle.read()
+        except OSError:
+            return None
+    # C1: ein Ordner-Verweis unter ~/.config/hypr – das Ziel bleibt unverändert, die Datei wird genannt, Rückgabewert 1
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    baeume.datei(h, "dotfiles/hypr-teile/start.conf", "exec-once = dms run\n")
+    baeume.datei(h, ".config/hypr/hyprland.conf", "source = ~/.config/hypr/teile/start.conf\n")
+    baeume.verweis(h, ".config/hypr/teile", os.path.join(h, "dotfiles/hypr-teile"))
+    rc, aus = lauf(h, "Hyprland", w4, tty="j")
+    check(rc == 1 and lies_bytes(os.path.join(h, "dotfiles/hypr-teile/start.conf")) == b"exec-once = dms run\n"
+          and sorted(os.listdir(os.path.join(h, "dotfiles/hypr-teile"))) == ["start.conf"]
+          and "teile/start.conf ist ein Verweis (auch über einen Ordner)" in aus,
+          "C1: eine Startzeile hinter einem Ordner-Verweis – nur genannt, Ziel samt Ordner unverändert (keine Sicherung, "
+          "keine Temp-Datei dort), Rückgabewert 1", aus[-700:])
+    # C2: Abbruch zwischen der Temp-Datei der Sicherung und dem Verknüpfen – keine halbe Sicherung, Original unverändert;
+    # der nächste Lauf räumt die Temp-Datei weg und legt die Sicherung vollständig an
+    h = hypr_heim()
+    rc1, _a = lauf(h, "Hyprland", w4, tty="j", extra={"ALPE_GET_ABBRUCH": "1"})
+    # die Dateien kommen sortiert: autostart.lua zuerst
+    halb = (hypr_lies(h)[:2] == (konf_h, lua_h) and hypr_lies(h)[3] is None and hypr_lies(h)[4] is None
+            and reste(h) == ["autostart.lua.vor-alpe-get.alpe-get.neu"])
+    rc2, aus2 = lauf(h, "Hyprland", w4, tty="j")
+    check(rc1 == 99 and halb and rc2 == 0 and hypr_lies(h)[:5] == (konf_aus, lua_aus, "exec-once = dms run\n", konf_h, lua_h)
+          and reste(h) == [],
+          "C2: Abbruch vor dem Verknüpfen der Sicherung – keine .vor-alpe-get, Original unverändert; danach vollständig",
+          aus2[-500:])
+    # C4: die neue Sicherung hat Rechte und Änderungszeit des Originals
+    h = hypr_heim()
+    os.chmod(os.path.join(h, ".config/hypr/hyprland.conf"), 0o640)
+    st_o = os.stat(os.path.join(h, ".config/hypr/hyprland.conf"))
+    lauf(h, "Hyprland", w4, tty="j")
+    st_s = os.stat(os.path.join(h, ".config/hypr/hyprland.conf.vor-alpe-get"))
+    check((st_s.st_mode & 0o7777) == 0o640 and st_s.st_mtime_ns == st_o.st_mtime_ns,
+          "C4: die neue Sicherung .vor-alpe-get hat Rechte und Änderungszeit des Originals",
+          (oct(st_s.st_mode), st_s.st_mtime_ns, st_o.st_mtime_ns))
+    # C4: Hardlink nur genannt; conf-Zeile ohne exec(-once) = nur genannt; «alpe-dienst -c PFAD run» erkannt
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    baeume.datei(h, ".config/hypr/hart.conf", "exec-once = dms run\n")
+    os.link(os.path.join(h, ".config/hypr/hart.conf"), os.path.join(h, "hart-zweit.conf"))
+    baeume.datei(h, ".config/hypr/hyprland.conf",
+                 "execr-once = dms run\nexec-once = alpe-dienst -c /usr/share/alpe/shell run\n")
+    rc, aus = lauf(h, "Hyprland", w4, tty="j")
+    check(rc == 1 and lies_bytes(os.path.join(h, ".config/hypr/hart.conf")) == b"exec-once = dms run\n"
+          and os.stat(os.path.join(h, ".config/hypr/hart.conf")).st_nlink == 2
+          and lies_bytes(os.path.join(h, ".config/hypr/hyprland.conf"))
+          == b"execr-once = dms run\n# alpe-get: exec-once = alpe-dienst -c /usr/share/alpe/shell run\n"
+          and "hart.conf ist ein Verweis (auch über einen Ordner), ein Hardlink" in aus
+          and "keine einzelne Anweisung" in aus and "execr-once = dms run" in aus,
+          "C4: ein Hardlink bleibt (nur genannt); «execr-once = dms run» nur genannt; «alpe-dienst -c PFAD run» "
+          "auskommentiert; Rückgabewert 1", aus[-700:])
+    # C4: Hin- und Rückweg als Bytevergleich, auch mit CRLF
+    crlf = []
+    for inhalt in (b"monitor = , preferred, auto, 1\r\nexec-once = dms run\r\n", b"exec-once = dms run\r\n\r\n",
+                   b"exec-once = dms run"):
+        h = baeume.neues_heim(PRAEFIX + "heim-")
+        heime.append(h)
+        os.makedirs(os.path.join(h, ".config/hypr"), exist_ok=True)
+        with open(os.path.join(h, ".config/hypr/hyprland.conf"), "wb") as handle:
+            handle.write(inhalt)
+        r1, _a1 = lauf(h, "Hyprland", w4, tty="j")
+        zwischen = lies_bytes(os.path.join(h, ".config/hypr/hyprland.conf"))
+        r2, _a2 = lauf(h, "Hyprland", w4, "--zurueck-start")
+        if not (r1 == 0 and b"# alpe-get: exec-once = dms run" in zwischen and r2 == 0
+                and lies_bytes(os.path.join(h, ".config/hypr/hyprland.conf")) == inhalt):
+            crlf.append((inhalt, r1, r2, zwischen, lies_bytes(os.path.join(h, ".config/hypr/hyprland.conf"))))
+    check(crlf == [], "C4: Hin- und Rückweg bytegleich (rb), auch mit CRLF und ohne Zeilenende", crlf)
+    # C4: Hinweis zu B-1 im Schluss unter KDE, wenn alles getan ist
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    rc, aus = lauf(h, "KDE", w4, tty="j\nj\nj")
+    check(rc == 0 and "dann läuft Alpe vollständig" in aus and "nach dem Anmelden «alpe einrichten» nochmals" in aus,
+          "C4 (B-1, Weg b): unter KDE nennt der Schluss «alpe einrichten» nach dem Anmelden für die Tastenkürzel", aus[-500:])
+    # C3: unbekannte Sitzung – nach «Trotzdem weiter?» «j»: nichts eingerichtet, kein Design, der Schluss nennt die Befehle
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    a0 = stand_attrappen()
+    rc, aus = lauf(h, "GNOME", w4, tty="j")
+    check(rc == 0 and aufrufe(a0) == ["alpe umzug --offen WURZEL=%s" % w4] and "Noch nicht getan" in aus
+          and "/usr/bin/alpe einrichten" in aus and "--variante kde  bzw.  --variante hyprland" in aus
+          and "dann läuft Alpe vollständig" not in aus,
+          "C3 (7): unbekannte Sitzung – nur gezeigt (kein einrichten, kein Design, kein --variante), der Schluss nennt "
+          "die offenen Befehle", "%s\n%s" % (aufrufe(a0), aus[-700:]))
 
     check(not os.path.exists(fallen_protokoll), "test_get.py: keine Falle",
           open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")

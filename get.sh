@@ -260,17 +260,43 @@ SICHER_CONF='^[[:space:]]*exec(-once)?[[:space:]]*=.*'
 SICHER_LUA='^[[:space:]]*hl\.exec_cmd\("[^"]*"\)[[:space:]]*;?[[:space:]]*$'
 startzeilen_dateien() {   # startzeilen_dateien aus|ein
     [ -d "$CONFIG/hypr" ] || return 0
-    local muster="$START_RE" f
+    local muster="$START_RE" f d
     [ "$1" = ein ] && muster="^[[:space:]]*(#|--) ${MARKE}"
-    # -R: auch Dateien hinter Verweisen finden (sie werden dann nur genannt, Nachtrag F2.4 (5))
-    grep -RlE --include='*.conf' --include='*.lua' -- "$muster" "$CONFIG/hypr" 2>/dev/null \
-        | grep -vE '\.vor-|/\.dms-backups/|/\.alpe-backups/' \
-        | while IFS= read -r f; do
+    # C1 der Prüfung zu 435f883: find -H folgt nur ~/.config/hypr selbst (ist es ein Verweis), sonst keinem Verweis –
+    # Datei-Verweise kommen als Pfad mit (sie werden nur genannt); Ordner-Verweise darunter eine Ebene tief über grep -r
+    # (folgt nur dem genannten Verweis), was darin liegt, wird ebenso nur genannt (realpath ausserhalb, unten)
+    {
+        find -H "$CONFIG/hypr" \( -name .dms-backups -o -name .alpe-backups \) -prune \
+            -o \( -type f -o -type l \) \( -name '*.conf' -o -name '*.lua' \) -print 2>/dev/null
+        find -H "$CONFIG/hypr" -mindepth 1 \( -name .dms-backups -o -name .alpe-backups \) -prune \
+            -o -type l -xtype d -print 2>/dev/null | while IFS= read -r d; do
+                grep -rlE --include='*.conf' --include='*.lua' -- "$muster" "$d" 2>/dev/null || true
+            done
+    } | grep -vE '\.vor-|/\.dms-backups/|/\.alpe-backups/' | sort -u \
+      | while IFS= read -r f; do
+            [ -f "$f" ] && grep -qE -- "$muster" "$f" 2>/dev/null || continue
             # «aus»: nur Dateien mit einer Startzeile, die noch kein Kommentar ist
             if [ "$1" = ein ] || awk -v re="$START_RE" '$0 !~ /^[[:space:]]*(#|--)/ && $0 ~ re { t = 1 } END { exit !t }' "$f"; then
                 printf '%s\n' "$f"
             fi
         done || true
+}
+unter_hypr() {   # unter_hypr DATEI – liegt die Datei selbst (realpath) unter realpath ~/.config/hypr?
+    local basis real
+    basis="$(realpath -e -- "$CONFIG/hypr" 2>/dev/null)" || return 1
+    real="$(realpath -e -- "$1" 2>/dev/null)" || return 1
+    case "$real" in "$basis"/*) return 0 ;; *) return 1 ;; esac
+}
+sicherung_anlegen() {   # sicherung_anlegen DATEI – .vor-alpe-get über eine eigene Temp-Datei, exklusiv verknüpft (C2)
+    local s="$1.vor-alpe-get" t="$1.vor-alpe-get.alpe-get.neu"
+    if [ -e "$s" ] || [ -L "$s" ]; then return 0; fi     # eine vorhandene Sicherung bleibt, wie sie ist
+    rm -f -- "$t"
+    if ! { ( umask 077; cat -- "$1" > "$t" ) && touch -r "$1" "$t" && chmod --reference="$1" "$t"; }; then
+        rm -f -- "$t"; return 1
+    fi
+    abbruchstelle "Startzeilen: Sicherung als Temp-Datei, vor dem Verknüpfen"
+    if ! ln -- "$t" "$s" 2>/dev/null; then rm -f -- "$t"; return 1; fi
+    rm -f -- "$t"
 }
 neue_fassung() {   # neue_fassung aus|ein DATEI KOMMENTAR  – auf stdout, bytegenau (sed lässt Zeilenenden, wie sie sind)
     if [ "$1" = aus ]; then
@@ -287,17 +313,18 @@ unsichere_zeilen() {   # Startzeilen, die keine vollständige Anweisung in einer
     grep -nE -- "$START_RE" "$1" | grep -vE '^[0-9]+:[[:space:]]*(#|--)' | grep -vE "^[0-9]+:${sicher#^}" || true
 }
 startzeilen_umstellen() {   # startzeilen_umstellen aus|ein   (Rückgabewert 1: etwas nicht umgestellt – von Hand)
-    local richtung="$1" f kom summe tmpf rc=0 unsicher
-    # eigene Temp-Dateien eines abgebrochenen Laufs (nur dieser Name, nur unter ~/.config/hypr)
+    local richtung="$1" f kom summe tmpf rc=0 unsicher geschrieben=0
+    # eigene Temp-Dateien eines abgebrochenen Laufs (nur dieser Name, nur unter ~/.config/hypr; -H wie bei der Suche)
     if [ "$CHECK" = 0 ] && [ -d "$CONFIG/hypr" ]; then
-        find "$CONFIG/hypr" -name '*.alpe-get.neu' -type f -delete 2>/dev/null || true
+        find -H "$CONFIG/hypr" -name '*.alpe-get.neu' -type f -delete 2>/dev/null || true
     fi
     while IFS= read -r f; do
         [ -n "$f" ] || continue
         kom="#"; case "$f" in *.lua) kom="--" ;; esac
-        # Nachtrag F2.4 (5): Verweise, Hardlinks und schreibgeschützte Dateien nur nennen (mv machte sie zur Datei)
-        if [ -L "$f" ] || [ "$(stat -c %h -- "$f")" -gt 1 ] || [ ! -w "$f" ]; then
-            warn "${f/#"$HOME"/\~} ist ein Verweis, ein Hardlink oder schreibgeschützt – bitte von Hand umstellen"
+        # Nachtrag F2.4 (5), C1: Datei- und Ordner-Verweise, Hardlinks und schreibgeschützte Dateien nur nennen (mv machte
+        # sie zur Datei bzw. schriebe ausserhalb von ~/.config/hypr)
+        if [ -L "$f" ] || ! unter_hypr "$f" || [ "$(stat -c %h -- "$f")" -gt 1 ] || [ ! -w "$f" ]; then
+            warn "${f/#"$HOME"/\~} ist ein Verweis (auch über einen Ordner), ein Hardlink oder schreibgeschützt – bitte von Hand umstellen"
             rc=1
             continue
         fi
@@ -316,13 +343,8 @@ startzeilen_umstellen() {   # startzeilen_umstellen aus|ein   (Rückgabewert 1: 
             continue
         fi
         if cmp -s "$f" <(neue_fassung "$richtung" "$f" "$kom"); then continue; fi
-        if [ "$richtung" = aus ] && [ ! -e "$f.vor-alpe-get" ]; then
-            # Nachtrag F2.4 (4): exklusiv anlegen (noclobber); eine vorhandene Sicherung bleibt, wie sie ist
-            if ( set -C; cat -- "$f" > "$f.vor-alpe-get" ) 2>/dev/null; then
-                touch -r "$f" "$f.vor-alpe-get"; chmod --reference="$f" "$f.vor-alpe-get"
-            elif [ ! -e "$f.vor-alpe-get" ]; then
-                warn "Sicherung ${f/#"$HOME"/\~}.vor-alpe-get nicht angelegt – nichts geändert"; rc=1; continue
-            fi
+        if [ "$richtung" = aus ] && ! sicherung_anlegen "$f"; then
+            warn "Sicherung ${f/#"$HOME"/\~}.vor-alpe-get nicht angelegt – nichts geändert"; rc=1; continue
         fi
         abbruchstelle "Startzeilen: Sicherung da, vor dem Schreiben"
         tmpf="$f.alpe-get.neu"
@@ -337,14 +359,16 @@ startzeilen_umstellen() {   # startzeilen_umstellen aus|ein   (Rückgabewert 1: 
             continue
         fi
         mv -f -- "$tmpf" "$f" || { rm -f "$tmpf"; rc=1; continue; }
+        geschrieben=1
         if [ "$richtung" = aus ]; then
             say "${f/#"$HOME"/\~}: Startzeile(n) der Shell auskommentiert (Sicherung: .vor-alpe-get)"
         else
             say "${f/#"$HOME"/\~}: Startzeile(n) wieder eingesetzt"
         fi
     done < <(startzeilen_dateien "$richtung")
-    if [ "$richtung" = aus ] && [ "$CHECK" = 0 ]; then
-        # T3 der Prüfung zu F2.4: get.sh liegt nicht im Paket – der Rückweg über curl, danach die Unit ausschalten
+    if [ "$richtung" = aus ] && [ "$geschrieben" = 1 ]; then
+        # T3 der Prüfung zu F2.4: get.sh liegt nicht im Paket – der Rückweg über curl, danach die Unit ausschalten (nur,
+        # wenn etwas geschrieben wurde)
         say "zurück: $RUECKWEG_START, dann alpe-dienst systemd disable"
     fi
     return "$rc"
@@ -354,7 +378,7 @@ if [ "$ZURUECK_START" = 1 ]; then
     bold "Startzeilen unter ${CONFIG/#"$HOME"/\~}/hypr wieder einsetzen"
     if [ -z "$(startzeilen_dateien ein)" ]; then
         if [ "$CHECK" = 0 ] && [ -d "$CONFIG/hypr" ]; then
-            find "$CONFIG/hypr" -name '*.alpe-get.neu' -type f -delete 2>/dev/null || true
+            find -H "$CONFIG/hypr" -name '*.alpe-get.neu' -type f -delete 2>/dev/null || true
         fi
         say "keine Zeilen mit der Marke «alpe-get:» – nichts zu tun"
         exit 0
@@ -645,6 +669,9 @@ alpe_bin="$W/usr/bin/alpe"
 dienst_bin="$W/usr/bin/alpe-dienst"
 schritt4_offen=0
 startzeilen_fehler=0
+# Frage B der Prüfung zu 435f883, bis zum Entscheid Weg (b): scheitert ein Befehl in Schritt 4, endet get.sh mit 1 (das
+# System kann halb umgeschaltet sein); nach «n» bleibt es bei 0
+schritt4_fehler=0
 offene_befehle=()
 eingriff() {   # eingriff FRAGE BEFEHL…   – Probelauf: zeigen; ohne Terminal: zeigen, merken; sonst nach Rückfrage
     local frage="$1"
@@ -652,7 +679,7 @@ eingriff() {   # eingriff FRAGE BEFEHL…   – Probelauf: zeigen; ohne Terminal
     if [ "$CHECK" = 1 ]; then say "würde: $*"; return 1; fi
     if kein_terminal; then say "kein Terminal – nicht ausgeführt: $*"; schritt4_offen=1; return 1; fi
     ask_paket "$frage" || { offene_befehle+=("$*"); return 1; }
-    run_tty "$@" || { warn "«$*» ging nicht ganz durch – Ausgabe oben"; offene_befehle+=("$*"); return 1; }
+    run_tty "$@" || { warn "«$*» ging nicht ganz durch – Ausgabe oben"; offene_befehle+=("$*"); schritt4_fehler=1; return 1; }
 }
 case "$session" in
     kde)
@@ -665,10 +692,11 @@ case "$session" in
         if [ "$CHECK" = 1 ]; then say "würde: $alpe_bin einrichten"
         elif kein_terminal; then say "kein Terminal – nicht ausgeführt: $alpe_bin einrichten"; schritt4_offen=1
         else "$alpe_bin" einrichten </dev/null || { warn "«alpe einrichten» ging nicht ganz durch – Ausgabe oben"
-                                                    offene_befehle+=("$alpe_bin einrichten"); }; fi
+                                                    offene_befehle+=("$alpe_bin einrichten"); schritt4_fehler=1; }; fi
         say "Hyprland startet Alpe über alpe.service (hyprland-session.target; zurück: alpe-dienst systemd disable)."
         if [ -n "$(startzeilen_dateien aus)" ]; then
-            say "Diese Zeilen starten die Shell schon selbst und werden auskommentiert (sonst liefen zwei Shells):"
+            say "Diese Zeilen starten die Shell schon selbst (sonst liefen zwei Shells); auskommentiert werden einzelne"
+            say "Anweisungen in einer Zeile, die übrigen nennt get.sh nur:"
             startzeilen_dateien aus | while IFS= read -r f; do
                 grep -nE -- "$START_RE" "$f" | grep -vE '^[0-9]+:[[:space:]]*(#|--)' | sed "s|^|      ${f/#"$HOME"/\~}:|" || true
             done
@@ -680,8 +708,9 @@ case "$session" in
             startzeilen_umstellen aus || true
         fi ;;
     *)
-        # Nachtrag F2.4 (7): unbekannte Sitzung – nur zeigen
-        say "Sitzung unbekannt – von Hand: $alpe_bin einrichten, dann KDE: alpe kde ein, Hyprland: alpe-dienst systemd enable" ;;
+        # Nachtrag F2.4 (7), C3: unbekannte Sitzung – nur zeigen; der Schluss nennt die Befehle als offen
+        say "Sitzung unbekannt – von Hand: $alpe_bin einrichten, dann KDE: alpe kde ein, Hyprland: alpe-dienst systemd enable"
+        offene_befehle+=("$alpe_bin einrichten" "KDE: $alpe_bin kde ein  bzw.  Hyprland: $dienst_bin systemd enable") ;;
 esac
 if [ "$DESIGN" = 0 ]; then
     say "Design: übersprungen (--ohne-design)"
@@ -693,6 +722,7 @@ elif [ "$session" = kde ] || [ "$session" = hyprland ]; then
     eingriff "Design jetzt einspielen?" "$alpe_bin" design apply --ja --variante "$session" || true
 else
     say "Design: von Hand mit «alpe design apply --variante kde» bzw. «--variante hyprland»"
+    offene_befehle+=("$alpe_bin design apply --variante kde  bzw.  --variante hyprland")
 fi
 
 # ---------------------------------------------------------------- Ende
@@ -701,16 +731,21 @@ if [ "$CHECK" = 1 ]; then
     say "Das war ein Probelauf, verändert wurde nichts."
 elif [ "$startzeilen_fehler" = 1 ]; then
     say "alpe.service ist eingeschaltet, aber nicht alle Startzeilen unter ~/.config/hypr sind auskommentiert (Ausgabe"
-    say "oben) – bis dahin starten zwei Shells. Die genannten Zeilen von Hand auskommentieren."
+    say "oben) – starten sie die Shell, laufen bis dahin zwei. Die genannten Zeilen von Hand prüfen und auskommentieren."
     exit 1
 elif [ "$optional_offen" = 1 ] || [ "$schritt4_offen" = 1 ]; then
     say "Ohne Terminal nicht alles getan – die Befehle stehen oben; an einem Terminal wiederholen."
     exit 1
 elif [ "${#offene_befehle[@]}" -gt 0 ]; then
-    # T2 der Prüfung zu F2.4: nach «n» oder einem gescheiterten Befehl die offenen Befehle nennen
+    # T2 der Prüfung zu F2.4: nach «n», einem gescheiterten Befehl oder bei unbekannter Sitzung die offenen Befehle
+    # nennen; Frage B (Weg b): ist ein Befehl gescheitert, Rückgabewert 1
     say "Noch nicht getan (später von Hand):"
-    for b in "${offene_befehle[@]}"; do say "   ${b/#"$W"/}"; done
+    for b in "${offene_befehle[@]}"; do
+        if [ -n "$W" ]; then b="${b//"$W"/}"; fi
+        say "   $b"
+    done
     say "Hilfe: alpe help     Zustand prüfen: alpe doctor"
+    if [ "$schritt4_fehler" = 1 ]; then exit 1; fi
 else
     say "Einmal ab- und wieder anmelden, dann läuft Alpe vollständig."
     # Frage B-1 der Prüfung zu F2.4, bis zum Entscheid Weg (b): unter KDE setzt «alpe einrichten» die Tastenkürzel erst,

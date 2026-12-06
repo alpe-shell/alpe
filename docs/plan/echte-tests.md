@@ -98,8 +98,10 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
 26. Halt bei 1.0 (F2.2, Snapshot mit 1.0): `bash get.sh --check` – erwartet «Probelauf: get.sh hielte hier an» mit den
     Merkmalen von 1.0, `echo $status` 0; ohne `--check` 1, nichts installiert.
 27. Einrichten und Umschalten unter KDE (F2.4, Snapshot «frisch»): `bash get.sh` an einem Terminal, alle Fragen «j» –
-    danach `alpe doctor`; Tastenkürzel Meta+Q und Meta+M prüfen. Fehlen sie (B-1: `alpe einrichten` setzt sie erst, wenn
-    `alpe.service` läuft), nach dem Anmelden `alpe einrichten` nochmals und erneut prüfen.
+    danach `alpe doctor`; Tastenkürzel Meta+Q und Meta+M prüfen. Fehlen sie (offene Frage zu F2.4: `alpe einrichten`
+    setzt die Kürzel erst, wenn `alpe.service` läuft, `get.sh` ruft es aber vor dem Umschalten), nach dem Anmelden
+    `alpe einrichten` nochmals und erneut prüfen; das Ergebnis entscheidet, ob `get.sh` es nach dem Umschalten selbst
+    nochmals aufruft.
 
 ## PC (CachyOS, KWin, Alpe 1.0 in Gebrauch)
 
@@ -162,14 +164,17 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
    `hyprland.conf`, falls es sie gibt); nach dem Umzug dieselben Dateien nach `alpe start` durchsuchen.
 5. COPR-Dateien (F1.10a, gefolgert): `ls /etc/yum.repos.d`, `dnf repolist`, dann `alpe umzug --check` und den genannten
    Befehl `dnf repoquery --repo=…` ausführen.
+5a. `get.sh` bei 1.0 (F2.2): `bash get.sh --check` – erwartet den Halt mit «Paket dms» bzw. den übrigen Merkmalen;
+   `echo $status` 0.
 5b. `get.sh` unter Hyprland mit Lua (F2.4, nach dem Umzug bzw. auf einem frischen Fedora Asahi): `bash get.sh --check` –
    die gezeigten Startzeilen unter `~/.config/hypr` (auch `alpe start` aus dem Umzug, Nr. 154 (8), und `alpe-dienst run`
    des Deployers) mit `grep -rn` vergleichen; nach «j» `hyprctl configerrors`, Neustart: genau eine Shell
-   (`pgrep -a qs`), `systemctl --user status alpe.service` über `hyprland-session.target`; Rückweg mit
-   `curl … | bash -s -- --zurueck-start`, dann `alpe-dienst systemd disable`.
-5c. Ob `dnf remove --assumeno` ohne root läuft (K-b zu F2.4; der Halt von `get.sh` nennt darum nur `sudo dnf remove`).
-5a. `get.sh` bei 1.0 (F2.2): `bash get.sh --check` – erwartet den Halt mit «Paket dms» bzw. den übrigen Merkmalen;
-   `echo $status` 0.
+   (`pgrep -a qs`), `systemctl --user status alpe.service` über `hyprland-session.target`; Rückweg vor dem Merge aus dem
+   Checkout mit `bash get.sh --zurueck-start` (`curl …/main/get.sh` holt bis dahin das alte get.sh ohne diese Option),
+   nach dem Merge mit `curl … | bash -s -- --zurueck-start`; dann `alpe-dienst systemd disable`.
+5c. Ob `dnf remove --assumeno` ohne root läuft (K-b zu F2.4): `dnf remove --assumeno <Paket>` als Nutzer, Ausgabe und
+   `echo $status`. Der Halt von `get.sh` nennt darum nur `sudo dnf remove`; `tools/alpe` und `tools/umzug.py` nennen
+   noch `dnf remove --assumeno` – nach der Messung alle drei Stellen einheitlich nachführen.
 6. `bootstrap.sh` nach `git pull` (H/CD1, Nr. 155 (2)): wie KDE-VM Punkt 5; danach `~/alpe` wieder auf den Stand von
    1.0 (`git -C ~/alpe checkout <Stand von 1.0>`), denn Punkt 9 braucht ihn.
 7. Neubau in mock mit `%doc … docs/plugins-anpassen.md` (Nr. 154 (3)): nach `packaging/fedora/LIESMICH.md`, dann
