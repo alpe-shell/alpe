@@ -108,7 +108,8 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
 28. Aus der Quelle (F2.6, Snapshot «frisch», ohne Paket): `bash get.sh --aus-quelle --check`, dann `bash get.sh
     --aus-quelle` an einem Terminal – erwartet den echten Bau (`go`, `make`), `~/.local/share/alpe/aus-quelle-dateien`,
     `~/.config/systemd/user/alpe.service` mit Kopfzeile, `alpe doctor` nennt die Kopie. Dann `systemctl --user
-    daemon-reload`, `~/.local/bin/alpe einrichten` und `~/.local/bin/alpe kde ein`; `bash get.sh --aus-quelle --zurueck` – erwartet den Halt (4, nichts entfernt). Nach
+    daemon-reload`, `~/.local/bin/alpe einrichten` und `~/.local/bin/alpe kde ein`; `bash get.sh --aus-quelle
+    --zurueck` – erwartet den Halt (4, nichts entfernt). Nach
     `~/.local/bin/alpe kde aus` und `~/.local/bin/alpe entfernen` nochmals – `find ~/.local -type f` und `-type l` gegen
     die Liste vorher, leere Ordner bleiben.
 
