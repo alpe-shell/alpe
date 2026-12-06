@@ -1469,18 +1469,23 @@ try:
                       and not os.path.lexists(os.path.join(h, unit_aq)))
                 detail = (r2, t_rest, rc_c, unv, r3, aq_dateien(h), a3[-300:])
             else:
-                # Abbruch im Rückweg an jeder Stelle, solange es eine gibt (99), dann fortgesetzt
-                ab = []
-                for stelle in range(1, 30):
-                    rx, _ax = lauf(h, "KDE", w_aq, "--aus-quelle", "--zurueck",
-                                   extra=dict(MAKE_X, ALPE_GET_ABBRUCH=str(stelle)))
+                # A1 der Prüfung zu 891c4d6: jeder Zustand des Rückwegs einmal – zuerst Abbruch an Stelle 1 (nichts
+                # entfernt), danach wiederholt an Stelle 2: jeder Lauf entfernt genau eine Datei und hält vor der nächsten
+                # (der Rückweg überspringt schon entfernte Pfade), zuletzt hält er zwischen vorige Liste und Liste
+                mit_vorher = os.path.lexists(os.path.join(h, vorher_aq))
+                ab, zwischen = [], False
+                for stelle in [1] + [2] * 40:
+                    rx, ax = lauf(h, "KDE", w_aq, "--aus-quelle", "--zurueck",
+                                  extra=dict(MAKE_X, ALPE_GET_ABBRUCH=str(stelle)))
                     ab.append(rx)
+                    zwischen = zwischen or "Rückweg: vorige Liste entfernt, vor der Liste" in ax
                     if rx != 99:
                         break
-                ok = (r2 == rc_soll and t_rest == [] and ab and ab[-1] == 0 and 99 in ab
+                ok = (r2 == rc_soll and t_rest == [] and ab and ab[-1] == 0 and ab[0] == 99 and len(ab) >= 4
+                      and mit_vorher and zwischen
                       and [r for r in aq_dateien(h) if r != ".local/bin/alpe.vorher"] == []
                       and not os.path.lexists(os.path.join(h, unit_aq)))
-                detail = (r2, t_rest, ab, aq_dateien(h))
+                detail = (r2, t_rest, ab, mit_vorher, zwischen, aq_dateien(h))
             ok = ok and baeume.unterschiede(st_s, baeume.stand(h, [".local/bin/alpe.vorher"])) == []
             if not ok:
                 f261.append((name, weiter) + detail)
@@ -1589,13 +1594,15 @@ try:
     # Checkouts (rpm meldet alle Pakete für den Bau als installiert)
     h = aq_heim()
     with open(os.path.join(REPO, "packaging/fedora/alpe-shell.spec"), encoding="utf-8") as handle:
-        baeume.datei(h, "alpe/packaging/fedora/alpe-shell.spec", handle.read())
+        spec_text = handle.read()
+    baeume.datei(h, "alpe/packaging/fedora/alpe-shell.spec", spec_text)
+    # A2 der Prüfung zu 891c4d6: die Erwartung kommt aus den Requires-Zeilen der Spec selbst (nicht fest im Test)
+    spec_requires = [z.split(":", 1)[1].strip() for z in spec_text.splitlines() if z.startswith("Requires:")]
     # rpm: alles installiert ausser alpe-shell und den Paketen von 1.0 (Rückgabewert je Wort der Befehlszeile)
     rpm_x = dict(MAKE_X, ATTRAPPE_RPM_RC="0", ATTRAPPE_RPM_RC_ALPE_SHELL="1", ATTRAPPE_RPM_RC_DMS="1",
                  ATTRAPPE_RPM_RC_DMS_CLI="1", ATTRAPPE_RPM_RC_DGOP="1")
     rc_f, aus_f = lauf(h, "KDE", w_fedora, "--aus-quelle", tty="j", extra=rpm_x)
-    check(rc_f == 0 and "quickshell >= 0.3.2, qt6-qtbase" in aus_f and "matugen >= 4.1" in aus_f
-          and "hicolor-icon-theme" in aus_f,
+    check(rc_f == 0 and len(spec_requires) >= 2 and ", ".join(spec_requires) in aus_f,
           "Nr. 156 (7), B-5 (Fedora): der Schluss nennt die Requires der Spec des Checkouts", aus_f[-600:])
     # K5: Abhängigkeiten unter Fedora – «j»: copr enable, dann dnf install; «n» beim Bauen – nichts gebaut
     h = aq_heim()
