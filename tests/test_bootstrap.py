@@ -1,0 +1,293 @@
+#!/usr/bin/env python3
+"""Alpe: bootstrap.sh als Übergang im Temp-HOME (F2.5, Plan 6.4; PA4).
+
+    bash tools/test.sh                      (eigenes Temp-HOME samt XDG-Ordnern)
+
+Nie gegen das laufende System: Als Erstes prüft der Test sein eigenes HOME (Abbruch mit 2, wenn es nicht unter einem
+Temp-Ordner liegt oder das echte Home ist). bootstrap.sh und tools/umzug.py lesen unter einer Temp-Wurzel
+(ALPE_UMZUG_WURZEL, mit ALPE_UMZUG_NUR_TEMP=1); systemctl nur als Attrappe über ALPE_SYSTEMCTL. Unter den echten Namen
+liegen Fallen vorne im PATH – erreicht ein Aufruf eine Falle, ist der Test rot. Temp-Ordner mit dem Präfix
+«alpe-test-bootstrap-».
+"""
+import fcntl
+import json
+import os
+import pwd
+import subprocess
+import sys
+import tempfile
+
+
+def _heim_ist_temp_oder_abbruch():
+    """Als Erstes (vor jedem Anlegen und jedem Import aus dem Repository): HOME des Testprozesses unter dem
+    Temp-Ordner, weder das echte Home noch darin – sonst Rückgabewert 2."""
+    temp = os.path.realpath(tempfile.gettempdir())
+    heim = os.path.realpath(os.environ.get("HOME", "") or "/")
+    try:
+        echt = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
+    except KeyError:
+        echt = ""
+    if (not heim.startswith(temp + os.sep)
+            or (echt and (heim == echt or heim.startswith(echt + os.sep) or echt.startswith(heim + os.sep)))):
+        print("ABBRUCH: HOME=%r liegt nicht unter einem Temp-Ordner (%s) – der Test von bootstrap.sh läuft nur mit "
+              "eigenem Temp-HOME (bash tools/test.sh gibt ihm eines)" % (os.environ.get("HOME", ""), temp))
+        sys.exit(2)
+
+
+_heim_ist_temp_oder_abbruch()
+if os.environ.get("ALPE_BOOTSTRAP_SELBSTPROBE"):
+    print("WÄCHTER LIESS DURCH: HOME=%r" % os.environ.get("HOME", ""))
+    sys.exit(3)
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HIER)
+sys.path.insert(0, HIER)
+import umzug_baeume as baeume  # noqa: E402
+
+BOOT = os.path.join(REPO, "bootstrap.sh")
+PRAEFIX = "alpe-test-bootstrap-"
+FALLEN_MEHR = ("curl", "wget", "alpe", "alpe-dienst", "qs", "quickshell", "dms")
+failures = 0
+
+
+def check(cond, msg, extra=None):
+    global failures
+    print(("ok    " if cond else "FEHLER ") + msg)
+    if not cond and extra is not None:
+        print("       " + str(extra)[-1500:])
+    failures += 0 if cond else 1
+
+
+def lies(pfad):
+    with open(pfad, encoding="utf-8") as handle:
+        return handle.read()
+
+
+tmp = tempfile.mkdtemp(prefix=PRAEFIX, dir=baeume.TEMP)
+heime = []
+try:
+    # --- Selbstprobe -------------------------------------------------------------------------------------------------
+    fallen = os.path.join(tmp, "fallen")
+    fallen_protokoll = os.path.join(tmp, "fallen.txt")
+    baeume.fallen_anlegen(fallen, fallen_protokoll)
+    for name in FALLEN_MEHR:
+        pfad = os.path.join(fallen, name)
+        with open(pfad, "w", encoding="utf-8") as handle:
+            handle.write('#!/bin/sh\necho "FALLE: %s $*" >>"%s"\necho "FALLE: %s $*" >&2\nexit 97\n'
+                         % (name, fallen_protokoll, name))
+        os.chmod(pfad, 0o755)
+    vorher = sorted(n for n in os.listdir(baeume.TEMP) if n.startswith(PRAEFIX))
+    for fremd in (baeume.echtes_home(), "/var/empty"):
+        selbst = subprocess.run([sys.executable, "-I", os.path.abspath(__file__)], capture_output=True, text=True,
+                                timeout=30, env={"HOME": fremd, "PATH": fallen + os.pathsep + "/usr/bin:/bin",
+                                                 "LANG": "C.UTF-8", "ALPE_BOOTSTRAP_SELBSTPROBE": "1",
+                                                 "TMPDIR": baeume.TEMP})
+        check(selbst.returncode == 2 and selbst.stdout.startswith("ABBRUCH") and "ok    " not in selbst.stdout
+              and sorted(n for n in os.listdir(baeume.TEMP) if n.startswith(PRAEFIX)) == vorher
+              and not os.path.exists(fallen_protokoll),
+              "Test mit HOME=%s: bricht als Erstes ab (Rückgabewert 2), legt nichts an, ruft nichts" % fremd,
+              selbst.stdout + selbst.stderr)
+
+    attrappen_protokoll = os.path.join(tmp, "attrappen.txt")
+    attrappen = baeume.attrappen_anlegen(os.path.join(tmp, "attrappen"), attrappen_protokoll)
+
+    def stand_attrappen():
+        return lies(attrappen_protokoll) if os.path.exists(attrappen_protokoll) else ""
+
+    # Wurzeln: ohne Paket (Welt von 1.0) und mit den Dateien des Pakets alpe-shell (Welt von 1.1)
+    w_ohne = os.path.join(tmp, "wurzel-ohne")
+    baeume.datei(w_ohne, "etc/os-release", "NAME=\"CachyOS Linux\"\nID=cachyos\nID_LIKE=arch\n")
+    w_paket = os.path.join(tmp, "wurzel-paket")
+    baeume.datei(w_paket, "etc/os-release", "NAME=\"CachyOS Linux\"\nID=cachyos\nID_LIKE=arch\n")
+    baeume.datei(w_paket, "usr/bin/alpe", "#!/bin/sh\nexit 0\n", 0o755)
+    baeume.datei(w_paket, "usr/lib/systemd/user/alpe.service", "[Unit]\nDescription=Alpe (Testbaum)\n")
+
+    def lauf(heim, w, *args, desktop="Hyprland"):
+        baeume.heim_pruefen(heim, "Lauf von bootstrap.sh")
+        zusatz = dict(attrappen)
+        zusatz.update({"ALPE_UMZUG_NUR_TEMP": "1", "ALPE_UMZUG_WURZEL": w, "TMPDIR": baeume.TEMP,
+                       "XDG_DATA_DIRS": os.path.join(w, "usr", "share"),
+                       "ATTRAPPE_KREADCONFIG6_AUSGABE": "org.alpe.desktop"})
+        env = baeume.umgebung(heim, desktop, pfad_vorne=[fallen], extra=zusatz)
+        p = subprocess.run(["bash", BOOT] + list(args), capture_output=True, text=True, timeout=120, env=env,
+                           stdin=subprocess.DEVNULL, cwd=heim)
+        return p.returncode, p.stdout + p.stderr
+
+    def heim_neu():
+        heim = baeume.neues_heim(PRAEFIX + "heim-")
+        heime.append(heim)
+        return heim
+
+    def keine_falle():
+        return not os.path.exists(fallen_protokoll)
+
+    # --- ohne Option, entfallene Optionen ----------------------------------------------------------------------------
+    h = heim_neu()
+    baeume.baue_hyprland(h)
+    st = baeume.stand(h)
+    a0 = stand_attrappen()
+    rc, aus = lauf(h, w_ohne)
+    rc_b, aus_b = lauf(h, w_ohne, "--build-backend")
+    rc_f, aus_f = lauf(h, w_ohne, "--force")
+    check(rc == 1 and "bootstrap.sh richtet Alpe 1.1 nicht ein" in aus and "nichts geändert" in aus
+          and rc_b == 1 and "--build-backend gibt es nicht mehr" in aus_b and rc_f == 1 and "--force gibt es nicht mehr" in aus_f
+          and baeume.unterschiede(st, baeume.stand(h)) == [] and stand_attrappen() == a0 and keine_falle(),
+          "F2.5: ohne Option bzw. mit --build-backend/--force nur der Hinweis, Rückgabewert 1, nichts geändert, nichts "
+          "aufgerufen", aus + aus_b + aus_f)
+
+    # --- --check: mit und ohne anstehenden Umzug ---------------------------------------------------------------------
+    rc, aus = lauf(h, w_ohne, "--check")
+    check(rc == 0 and "noch nicht auf 1.1 umgezogen" in aus and "Probelauf des Umzugs" in aus
+          and "Alpe 1.0 → 1.1 – Probelauf" in aus and baeume.unterschiede(st, baeume.stand(h)) == [] and keine_falle(),
+          "F2.5: --check bei anstehendem Umzug (1.0 eingerichtet) zeigt den Probelauf des Umzugs, Rückgabewert 0, nichts "
+          "geändert", aus[-1200:])
+    leer = heim_neu()
+    st_l = baeume.stand(leer)
+    rc, aus = lauf(leer, w_paket, "--check")
+    check(rc == 0 and "bootstrap.sh richtet Alpe 1.1 nicht ein" in aus and "Probelauf des Umzugs" not in aus
+          and baeume.unterschiede(st_l, baeume.stand(leer)) == [] and keine_falle(),
+          "F2.5: --check ohne anstehenden Umzug – der Hinweis, Rückgabewert 0, nichts geändert", aus)
+
+    # --- --undo in der Welt von 1.0 (kein Paket, keine Generation) ---------------------------------------------------
+    drop = os.path.join(h, ".config/systemd/user/dms.service.d/alpe.conf")
+    hypr_alpe = os.path.join(h, ".config/hypr/alpe.conf")
+    a0 = stand_attrappen()
+    rc, aus = lauf(h, w_ohne, "--undo", "--check")
+    check(rc == 0 and "würde: rm -f %s" % drop in aus and "würde: rm -f %s" % hypr_alpe in aus
+          and "tools/backend.sh use system" in aus and baeume.unterschiede(st, baeume.stand(h)) == []
+          and stand_attrappen() == a0 and keine_falle(),
+          "F2.5: --undo --check in der Welt von 1.0 zeigt Drop-in, hypr/alpe.conf und den eigenen Dienst, ändert nichts, "
+          "ruft nichts", aus)
+    rc, aus = lauf(h, w_ohne, "--undo")
+    neu = stand_attrappen()[len(a0):].splitlines()
+    check(rc == 0 and not os.path.lexists(drop) and not os.path.lexists(hypr_alpe)
+          and "systemctl --user daemon-reload" in neu and keine_falle()
+          and os.path.isfile(os.path.join(h, ".config/hypr/hyprland.conf.vor-alpe")),
+          "F2.5: --undo in der Welt von 1.0 wie bisher – Drop-in und hypr/alpe.conf weg, daemon-reload über die Attrappe, "
+          "eigener Dienst über tools/backend.sh, hyprland.conf.vor-alpe bleibt", "%s\n%s" % (neu, aus))
+
+    # --- --undo in der Welt von 1.1 (Paket da) -----------------------------------------------------------------------
+    def welt11():
+        heim = heim_neu()
+        baeume.baue_hyprland(heim)
+        baeume.datei(heim, ".config/hypr/alpe.conf",
+                     "# Alpe: die Shell aus %s/alpe/shell starten. Zurueck: bash %s/alpe/bootstrap.sh --undo\n"
+                     "env = DMS_SHELL_DIR,%s/alpe/shell\n" % (heim, heim, heim))
+        baeume.datei(heim, ".config/hypr/hyprland.conf",
+                     "source = %s/.config/hypr/alpe.conf\nexec-once = dms run\nmonitor = , preferred, auto, 1" % heim)
+        return heim
+    h = welt11()
+    conf = os.path.join(h, ".config/hypr/hyprland.conf")
+    conf_vorher = lies(conf)
+    drop = os.path.join(h, ".config/systemd/user/dms.service.d/alpe.conf")
+    hypr_alpe = os.path.join(h, ".config/hypr/alpe.conf")
+    drop_vorher, alpe_vorher = lies(drop), lies(hypr_alpe)
+    st = baeume.stand(h)
+    a0 = stand_attrappen()
+    rc, aus = lauf(h, w_paket, "--undo", "--check")
+    check(rc == 0 and "würde entfernen: ~/.config/systemd/user/dms.service.d/alpe.conf" in aus
+          and "würde aus ~/.config/hypr/hyprland.conf entfernen: source = " in aus
+          and baeume.unterschiede(st, baeume.stand(h)) == [] and stand_attrappen() == a0 and keine_falle(),
+          "F2.5 (PA4): --undo --check in der Welt von 1.1 zeigt nur die eigenen Dateien, ändert nichts", aus)
+    st_lokal = baeume.stand(h, [".local"])
+    rc, aus = lauf(h, w_paket, "--undo")
+    check(rc == 0 and not os.path.lexists(drop) and not os.path.lexists(hypr_alpe)
+          and lies(drop + ".vor-undo") == drop_vorher and lies(hypr_alpe + ".vor-undo") == alpe_vorher
+          and lies(conf) == "exec-once = dms run\nmonitor = , preferred, auto, 1" and lies(conf + ".vor-undo") == conf_vorher
+          and lies(os.path.join(h, ".config/hypr/hyprland.conf.vor-alpe")) ==
+          "# hyprland.conf vor bootstrap.sh (Testbaum)\nexec-once = dms run\n"
+          and "Danach: systemctl --user daemon-reload" in aus and stand_attrappen() == a0
+          and baeume.unterschiede(st_lokal, baeume.stand(h, [".local"])) == [] and keine_falle(),
+          "F2.5 (PA4): --undo in der Welt von 1.1 – nur die eigenen Dateien gehen (je mit .vor-undo), source-Zeile über "
+          "Temp-Datei (Rest bytegleich, ohne Zeilenende am Schluss), kein systemctl, kein backend.sh (~/.local "
+          "unverändert), daemon-reload genannt", aus)
+    rc2, aus2 = lauf(h, w_paket, "--undo")
+    check(rc2 == 0 and "nichts zu tun" in aus2, "F2.5 (PA4): ein zweites --undo – nichts zu tun, Rückgabewert 0", aus2)
+
+    # Welt von 1.1 über eine Generation des Umzugs (ohne Paket); ein fremder Drop-in und eine abweichende Sicherung bleiben
+    h = welt11()
+    baeume.datei(h, ".config/alpe/umzug-1.1/protokoll.json", json.dumps({"status": "fertig", "schritte": {}}) + "\n")
+    drop = os.path.join(h, ".config/systemd/user/dms.service.d/alpe.conf")
+    baeume.datei(h, ".config/systemd/user/dms.service.d/alpe.conf", "[Service]\nEnvironment=FREMD=1\n")
+    baeume.datei(h, ".config/hypr/alpe.conf.vor-undo", "# ältere Sicherung (Testbaum)\n")
+    st_s = baeume.stand(h, [".config/hypr/alpe.conf.vor-undo", ".config/systemd/user/dms.service.d/alpe.conf",
+                            ".config/hypr/alpe.conf"])
+    a0 = stand_attrappen()
+    rc, aus = lauf(h, w_ohne, "--undo")
+    check(rc == 1 and "bleibt: ~/.config/systemd/user/dms.service.d/alpe.conf" in aus
+          and "alpe.conf.vor-undo gibt es schon (anderer Inhalt)" in aus
+          and baeume.unterschiede(st_s, baeume.stand(h, [".config/hypr/alpe.conf.vor-undo",
+                                                         ".config/systemd/user/dms.service.d/alpe.conf",
+                                                         ".config/hypr/alpe.conf"])) == []
+          and stand_attrappen() == a0 and keine_falle(),
+          "F2.5 (PA4): Welt von 1.1 über eine Generation – ein fremder Drop-in bleibt, eine abweichende Sicherung bleibt "
+          "(Datei bleibt), Rückgabewert 1, kein systemctl", aus)
+
+    # --- --undo hält an, solange ein Umzug offen ist ------------------------------------------------------------------
+    halte = []
+    for name, protokoll in (("läuft", {"status": "laeuft", "schritte": {}}), ("unlesbar", None)):
+        h = welt11()
+        inhalt = json.dumps(protokoll) + "\n" if protokoll else "{kaputt\n"
+        baeume.datei(h, ".config/alpe/umzug-1.1/protokoll.json", inhalt)
+        st = baeume.stand(h)
+        a0 = stand_attrappen()
+        rc, aus = lauf(h, w_paket, "--undo")
+        if not (rc == 4 and "bootstrap.sh --undo hält an – nichts geändert" in aus
+                and baeume.unterschiede(st, baeume.stand(h)) == [] and stand_attrappen() == a0 and keine_falle()):
+            halte.append((name, rc, aus))
+    h = welt11()
+    baeume.datei(h, ".config/alpe/umzug-1.1/protokoll.json", json.dumps({"status": "fertig", "schritte": {}}) + "\n")
+    os.chmod(os.path.join(h, ".config/alpe/umzug-1.1"), 0o700)
+    fd = os.open(os.path.join(h, ".config/alpe/umzug-1.1/sperre"), os.O_RDWR | os.O_CREAT, 0o600)
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    try:
+        st = baeume.stand(h)
+        rc, aus = lauf(h, w_paket, "--undo")
+    finally:
+        os.close(fd)
+    if not (rc == 4 and "Ein Umzug läuft gerade" in aus and baeume.unterschiede(st, baeume.stand(h)) == []):
+        halte.append(("Sperre", rc, aus))
+    check(halte == [], "F2.5: --undo hält an (Rückgabewert 4, nichts geändert, nichts aufgerufen), solange ein Umzug "
+                       "läuft, die Sperre gehalten ist oder der Stand nicht lesbar ist", halte)
+
+    # --- Verweis: hyprland.conf als Verweis wird nicht ersetzt, hypr/alpe.conf bleibt -------------------------------
+    h = welt11()
+    ziel = os.path.join(h, "dotfiles/hyprland.conf")
+    baeume.datei(h, "dotfiles/hyprland.conf", lies(os.path.join(h, ".config/hypr/hyprland.conf")))
+    os.remove(os.path.join(h, ".config/hypr/hyprland.conf"))
+    baeume.verweis(h, ".config/hypr/hyprland.conf", ziel)
+    ziel_vorher = lies(ziel)
+    rc, aus = lauf(h, w_paket, "--undo")
+    check(rc == 1 and os.path.islink(os.path.join(h, ".config/hypr/hyprland.conf")) and lies(ziel) == ziel_vorher
+          and os.path.isfile(os.path.join(h, ".config/hypr/alpe.conf")) and "bitte von Hand entfernen" in aus
+          and keine_falle(),
+          "F2.5 (PA4): hyprland.conf als Verweis – nicht ersetzt, hypr/alpe.conf bleibt (der Verweis darauf steht), "
+          "Rückgabewert 1", aus)
+
+    # --- tools/umzug.py: die neuen Auskünfte ------------------------------------------------------------------------
+    leer = heim_neu()
+    env = baeume.umgebung(leer, "Hyprland", pfad_vorne=[fallen],
+                          extra={"ALPE_UMZUG_NUR_TEMP": "1", "ALPE_UMZUG_WURZEL": w_ohne, "TMPDIR": baeume.TEMP})
+    r_l = subprocess.run([sys.executable, "-I", os.path.join(REPO, "tools/umzug.py"), "--auskunft", "laeuft"],
+                         capture_output=True, text=True, timeout=60, env=env)
+    r_g = subprocess.run([sys.executable, "-I", os.path.join(REPO, "tools/umzug.py"), "--auskunft", "generation"],
+                         capture_output=True, text=True, timeout=60, env=env)
+    check(r_l.returncode == 1 and r_g.returncode == 1 and r_l.stdout == r_g.stdout == ""
+          and not os.path.lexists(os.path.join(leer, ".config/alpe")),
+          "umzug.py --auskunft laeuft/generation ohne Umzug: 1, keine Ausgabe, legt nichts an", r_l.stdout + r_g.stdout)
+finally:
+    # nur die eigenen Ordner dieses Laufs (nie nach Präfix – ein zweiter Lauf daneben behält seine)
+    import shutil
+    for pfad in [tmp] + heime:
+        if os.path.isdir(pfad):
+            for wurzel, ordner, _d in os.walk(pfad):
+                for o in ordner:
+                    try:
+                        os.chmod(os.path.join(wurzel, o), 0o755)
+                    except OSError:
+                        pass
+            shutil.rmtree(pfad, ignore_errors=True)
+
+print()
+print("%d FEHLER" % failures if failures else "alle Prüfungen bestanden")
+sys.exit(1 if failures else 0)

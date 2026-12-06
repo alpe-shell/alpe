@@ -244,10 +244,26 @@ fi
 
 # ---------------------------------------------------------------- Start der Shell
 bold "Start der Shell"
-[ -f "$HERE/bootstrap.sh" ] && run bash "$HERE/bootstrap.sh" --undo | sed 's/^/   /'
-# alpe-namen-ausnahme: umzug-ende – Drop-ins, die install.sh/backend.sh von 1.0 an der Unit von 1.0 anlegten
-gone "$CONFIG/systemd/user/dms.service.d/alpe.conf" "$CONFIG/systemd/user/dms.service.d/zz-alpe-name.conf" \
-     "$CONFIG/systemd/user/dms.service.d/zz-alpe-backend.conf"
+# alpe-namen-ausnahme: umzug-ende – Umlenkung von 1.0 an der Unit von 1.0 (bootstrap.sh --undo) und Drop-ins, die
+# install.sh/backend.sh von 1.0 dort anlegten
+# PA4 (Plan 6.4, F2.5): bootstrap.sh --undo hält an, solange ein Umzug offen ist (4), und lässt fremde Dateien stehen
+# (1) – dann entfernt entfernen.sh seinen Drop-in nicht selbst, sondern nennt den Stand (kein halber Stand). Im Probelauf
+# zeigt «--undo --check», was es täte.
+boot_rc=0; entfernen_halb=0
+if [ -f "$HERE/bootstrap.sh" ]; then
+    boot_args=(--undo)
+    [ "$CHECK" = 1 ] && boot_args+=(--check)
+    boot_aus="$(bash "$HERE/bootstrap.sh" "${boot_args[@]}" 2>&1)" || boot_rc=$?
+    [ -n "$boot_aus" ] && printf '%s\n' "$boot_aus" | sed 's/^/   /'
+fi
+if [ "$boot_rc" != 0 ]; then
+    say "bootstrap.sh --undo endete mit $boot_rc (Ausgabe oben) – dms.service.d/alpe.conf und hypr/alpe.conf bleiben;"
+    say "erst den Umzug zu Ende bringen bzw. die genannten Dateien von Hand prüfen, dann nochmals «alpe entfernen»"
+    entfernen_halb=1
+else
+    gone "$CONFIG/systemd/user/dms.service.d/alpe.conf"
+fi
+gone "$CONFIG/systemd/user/dms.service.d/zz-alpe-name.conf" "$CONFIG/systemd/user/dms.service.d/zz-alpe-backend.conf"
 rmdir "$CONFIG/systemd/user/dms.service.d" 2>/dev/null
 # alpe-namen-ausnahme: umzug-ende
 # N4 (Plan 0.8 Nr. 151 (4)): den Drop-in von «alpe entwicklung ein» zurücknehmen – nur mit dessen Kopfzeile (wie
@@ -480,4 +496,5 @@ if [ "$umschalten" = 1 ] || [ "${#halten[@]}" -gt 0 ]; then
     fi
 fi
 # Rückgabewert wie vor E4.15a (dort endete das Skript mit einer Meldung); das «stop» am Schluss soll ihn nicht bestimmen.
-exit 0
+# PA4: hielt bootstrap.sh --undo an, endet entfernen.sh mit 1 (der Start von 1.0 ist noch umgelenkt, oben genannt).
+exit "$entfernen_halb"

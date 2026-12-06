@@ -698,6 +698,33 @@ try:
     os.remove(os.path.join(os.path.dirname(entw), "kde.conf"))
     os.rmdir(os.path.dirname(entw))
 
+    # PA4 (F2.5): hält bootstrap.sh --undo an (4) oder lässt etwas stehen (1), entfernt entfernen.sh den Drop-in alpe.conf
+    # nicht selbst, nennt den Stand und endet mit 1; mit 0 geht der Drop-in; mit --check wird «--undo --check» gerufen.
+    # bootstrap.sh als Attrappe im Temp-Baum (danach wieder weg – der Baum bleibt sonst ohne bootstrap.sh)
+    boot = os.path.join(baum, "bootstrap.sh")
+    # alpe-namen-ausnahme: umzug-ende – der Drop-in von bootstrap.sh an der Unit von 1.0
+    drop_a = os.path.join(heim, ".config/systemd/user/dms.service.d/alpe.conf")
+    # alpe-namen-ausnahme: umzug-ende
+    pa4 = []
+    for rc_boot, soll_da, soll_rc in ((4, True, 1), (1, True, 1), (0, False, 0)):
+        schreiben(drop_a, "# Alpe: die Shell aus ~/alpe/shell starten (Testbaum)\n[Service]\nExecStart=\n")
+        skript(boot, 'echo "bootstrap $*" >> "%s"\necho "Attrappe von bootstrap.sh"\nexit %d\n' % (liste, rc_boot))
+        aus, aufrufe = entfernen("--ja")
+        if not (os.path.exists(drop_a) == soll_da and aus.returncode == soll_rc and "bootstrap --undo" in aufrufe
+                and "Attrappe von bootstrap.sh" in aus.stdout
+                and (("bootstrap.sh --undo endete mit %d" % rc_boot) in aus.stdout) == soll_da):
+            pa4.append((rc_boot, os.path.exists(drop_a), aus.returncode, aufrufe, aus.stdout[-600:]))
+    schreiben(drop_a, "# Alpe (Testbaum)\n[Service]\n")
+    skript(boot, 'echo "bootstrap $*" >> "%s"\nexit 0\n' % liste)
+    vorher_a = summe(drop_a)
+    aus, aufrufe = entfernen("--check")
+    if not ("bootstrap --undo --check" in aufrufe and summe(drop_a) == vorher_a and aus.returncode == 0):
+        pa4.append(("--check", aufrufe, aus.stdout[-400:]))
+    os.remove(boot)
+    os.remove(drop_a)
+    check(pa4 == [], "PA4: bootstrap.sh --undo hält an bzw. lässt stehen – der Drop-in alpe.conf bleibt, der Stand wird "
+                     "genannt, Rückgabewert 1; mit 0 geht er; --check ruft «--undo --check» und ändert nichts", pa4)
+
     # Statisch: keine Paketentfernung im Skript (ausser im Text einer Meldung), kein sudo als Befehl
     zeilen = open(QUELLE, encoding="utf-8").read().splitlines()
     # «-Rns» nur in Zeilen mit pacman (Auflage zu E4.15c N1: «grep -RnsE» traf die Prüfung)

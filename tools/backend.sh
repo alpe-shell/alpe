@@ -37,7 +37,9 @@ have() { command -v "$1" >/dev/null 2>&1; }
 brand_version() { sed -n 's/.*property string version: "\([^"]*\)".*/\1/p' "$UI/Common/Brand.qml" 2>/dev/null | head -1; }
 version_of() { [ -x "$1" ] && "$1" version 2>/dev/null | head -1; }
 
-uses_systemd() { systemctl --user cat dms.service >/dev/null 2>&1 && systemctl --user is-enabled --quiet dms.service 2>/dev/null; }
+# PA4 (Plan 6.4): systemctl nur über ALPE_SYSTEMCTL (Tests: Attrappe)
+SYSTEMCTL="${ALPE_SYSTEMCTL:-systemctl}"
+uses_systemd() { "$SYSTEMCTL" --user cat dms.service >/dev/null 2>&1 && "$SYSTEMCTL" --user is-enabled --quiet dms.service 2>/dev/null; }
 
 case "${1:-}" in
 status)
@@ -83,9 +85,9 @@ use)
         if uses_systemd; then
             mkdir -p "$(dirname "$DROPIN")"
             printf '# Alpe: eigener Hintergrunddienst. Zurück: bash %s use system\n[Service]\nExecStart=\nExecStart=%s -c %s run --session\n' "$0" "$BIN" "$UI" > "$DROPIN"
-            systemctl --user daemon-reload
+            "$SYSTEMCTL" --user daemon-reload
             say "dms.service startet jetzt $BIN"
-            systemctl --user restart dms.service && say "Shell neu gestartet"
+            "$SYSTEMCTL" --user restart dms.service && say "Shell neu gestartet"
         else
             # Ohne systemd-Dienst (Hyprland startet "dms run"): ~/.local/bin/dms vor den
             # Befehl aus dem Paket stellen. So trifft jeder Aufruf denselben Dienst.
@@ -105,8 +107,8 @@ use)
     system)
         if [ -e "$DROPIN" ]; then
             rm -f "$DROPIN"
-            systemctl --user daemon-reload
-            systemctl --user restart dms.service && say "dms.service startet wieder den Dienst aus dem Paket"
+            "$SYSTEMCTL" --user daemon-reload
+            "$SYSTEMCTL" --user restart dms.service && say "dms.service startet wieder den Dienst aus dem Paket"
         fi
         if [ -L "$LINKDIR/dms" ] && [ "$(readlink "$LINKDIR/dms")" = "$BIN" ]; then
             rm -f "$LINKDIR/dms"
@@ -122,7 +124,7 @@ rollback)
     [ -x "$BIN.prev" ] || die "Kein vorheriger Bau vorhanden"
     mv -f "$BIN.prev" "$BIN"
     say "Vorheriger Bau wiederhergestellt: $(version_of "$BIN")"
-    uses_systemd && [ -e "$DROPIN" ] && systemctl --user restart dms.service && say "Shell neu gestartet"
+    uses_systemd && [ -e "$DROPIN" ] && "$SYSTEMCTL" --user restart dms.service && say "Shell neu gestartet"
     ;;
 *)
     sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' >&2

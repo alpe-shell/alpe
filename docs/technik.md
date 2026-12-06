@@ -3,7 +3,7 @@
 Wie Alpe aufgebaut ist und wie die einzelnen Teile arbeiten. Für Installation und Überblick siehe das
 [README](../README.md).
 
-Hinweis zum Stand (Phase A von 1.1): Die Abschnitte «Aufbau in drei Schichten», «Ein weiterer Rechner», «Unterbau» und
+Hinweis zum Stand (Phase A von 1.1): Die Abschnitte «Aufbau in drei Schichten», «Unterbau» und
 «Neue Version des Ursprungsprojekts» beschreiben noch den Weg von 1.0 (`~/alpe`, `bootstrap.sh`, `backend.sh`); sie werden
 mit dem neuen Installer (F2) und der Doku (G1) nachgeführt. Die Befehle `bash ~/alpe/tools/…` gelten für eine Kopie des
 Repositorys unter `~/alpe`; aus dem Paket heissen die Werkzeuge `/usr/share/alpe/tools/…` (oder `alpe …`).
@@ -209,27 +209,20 @@ dem eigenen Dienst (siehe «Unterbau») und nach einem Neustart der Shell.
 Es gibt nur eine Ausgabe von Alpe. Was ein Rechner hat (Akku, WLAN, KWin oder Hyprland,
 Tastaturbeleuchtung), erkennt die Shell zur Laufzeit; Einstellungen → System → «Dieses Gerät»
 zeigt das Ergebnis. Am einfachsten richtet `get.sh` alles ein (siehe README): Paket `alpe-shell`, `alpe einrichten`,
-Umschalten, Design – jeder Paketbefehl und jeder Eingriff in die Sitzung nach Rückfrage am Terminal. Der folgende Weg
-über `bootstrap.sh` ist der von Alpe 1.0; von Hand:
+Umschalten, Design – jeder Paketbefehl und jeder Eingriff in die Sitzung nach Rückfrage am Terminal.
 
-1. Den Ordner `alpe` auf den Rechner bringen (`git clone https://github.com/alpe-shell/alpe ~/alpe`
-   oder ein Archiv der Releases nach `~` entpacken).
-2. `bash ~/alpe/bootstrap.sh --check` – prüft und zeigt, was geschähe.
-3. `bash ~/alpe/bootstrap.sh` – holt den Shell-Code im Stand aus `BASE`, legt alle Schichten
-   darauf, kopiert die Plugins und stellt den Start der Shell um.
+`bootstrap.sh` war der Weg von Alpe 1.0 (Shell-Code aus `~/alpe`, Start über einen Drop-in an `dms.service` bzw. über
+`~/.config/hypr/alpe.conf`). Es richtet nichts mehr ein:
 
-Der Start wird so umgestellt, dass nichts Bestehendes überschrieben wird:
-
-- läuft die Shell als `dms.service`: Drop-in `~/.config/systemd/user/dms.service.d/alpe.conf`;
-- startet Hyprland sie (`exec-once = dms run`): Datei `~/.config/hypr/alpe.conf` mit
-  `env = DMS_SHELL_DIR,…` und ein Verweis darauf in der ersten Zeile von `hyprland.conf`
-  (Sicherung: `hyprland.conf.vor-alpe`).
-
-`bash ~/alpe/bootstrap.sh --undo` nimmt beides zurück.
-
-Der Hintergrunddienst `dms` muss denselben Stand haben wie der Shell-Code (`BASE`). Weicht das
-installierte Paket ab, baut `--build-backend` ihn mit `tools/backend.sh` aus dem geholten
-Quellcode und stellt ihn ein (braucht `go` und `make`, siehe «Unterbau»).
+- `bash ~/alpe/bootstrap.sh` nennt nur den Weg über das Paket (Rückgabewert 1);
+- `bash ~/alpe/bootstrap.sh --check` zeigt bei einer Einrichtung von 1.0 den Probelauf des Umzugs (`alpe update` zieht
+  um), sonst den Hinweis;
+- `bash ~/alpe/bootstrap.sh --undo` nimmt die Umlenkung von 1.0 zurück: den Drop-in
+  `~/.config/systemd/user/dms.service.d/alpe.conf`, `~/.config/hypr/alpe.conf` und die Zeile `source = …/hypr/alpe.conf`
+  in `hyprland.conf` (über eine Temp-Datei; `hyprland.conf.vor-alpe` bleibt). Solange ein Umzug offen ist, hält es an
+  und ändert nichts. Ist Alpe 1.1 da (Paket oder ein Umzug), entfernt es nur diese eigenen Dateien, je mit Sicherung
+  `<datei>.vor-undo`, ruft weder `systemctl` noch `tools/backend.sh` und nennt `systemctl --user daemon-reload`.
+  `--undo --check` zeigt nur. `alpe entfernen` ruft `--undo` und lässt den Drop-in stehen, wenn es anhält.
 
 Die Einstellungen eines Rechners (`~/.config/dms/settings.json`) wandern nicht mit; jeder
 behält seine eigenen. Nur zwei Dinge setzt `install.sh` (über `tools/activate-plugins.py`), und

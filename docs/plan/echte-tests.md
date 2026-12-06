@@ -28,7 +28,9 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
    Tastatur → Kurzbefehle» folgen.
 5. `bootstrap.sh` nach `git pull` (H/CD1, Nr. 155 (2)): `ls -la ~/.config/systemd/user/dms.service.d/` und
    `systemctl --user status dms.service` festhalten, `bash ~/alpe/bootstrap.sh`, `echo $status` – erwartet 1, der
-   Hinweis, nichts geändert; danach dieselben zwei Befehle vergleichen. **Danach den Snapshot vor Punkt 5
+   Hinweis, nichts geändert; danach dieselben zwei Befehle vergleichen. Ebenso (F2.5) `bash ~/alpe/bootstrap.sh --check`
+   – erwartet den Probelauf des Umzugs und 0 – und `bash ~/alpe/bootstrap.sh --undo --check` – erwartet die Welt von
+   1.0 (Drop-in, eigener Dienst über `tools/backend.sh`) und 0, nichts geändert. **Danach den Snapshot vor Punkt 5
    zurückspielen** – `git pull` bringt `~/alpe` auf den Stand von 1.1, und `~/.local/bin/alpe` von 1.0 zeigt auf
    `~/alpe/tools/alpe`; Punkt 7 braucht `~/alpe` auf dem Stand von 1.0.
 
@@ -171,7 +173,9 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
    des Deployers) mit `grep -rn` vergleichen; nach «j» `hyprctl configerrors`, Neustart: genau eine Shell
    (`pgrep -a qs`), `systemctl --user status alpe.service` über `hyprland-session.target`; Rückweg vor dem Merge aus dem
    Checkout mit `bash get.sh --zurueck-start` (`curl …/main/get.sh` holt bis dahin das alte get.sh ohne diese Option),
-   nach dem Merge mit `curl … | bash -s -- --zurueck-start`; dann `alpe-dienst systemd disable`.
+   nach dem Merge mit `curl … | bash -s -- --zurueck-start`; dann `alpe-dienst systemd disable`. Vorher
+   `ls -ld ~/.config/hypr`: ist es ein Verweis (Dotfiles), liegen Marke und `.vor-alpe-get` im Verweisziel (get.sh nennt
+   es).
 5c. Ob `dnf remove --assumeno` ohne root läuft (K-b zu F2.4): `dnf remove --assumeno <Paket>` als Nutzer, Ausgabe und
    `echo $status`. Der Halt von `get.sh` nennt darum nur `sudo dnf remove`; `tools/alpe` und `tools/umzug.py` nennen
    noch `dnf remove --assumeno` – nach der Messung alle drei Stellen einheitlich nachführen.

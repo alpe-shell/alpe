@@ -61,7 +61,8 @@ sich der Stand nicht lesen lässt (etwa ein unlesbares Protokoll).
 «--paket» (F1.12, nur lesend): 0, wenn alpe-shell da ist, sonst 1 und die Befehle zum Installieren, einer je Zeile.
 Beide mit etwas anderem verbunden: 2. «--auskunft aufraeumen|hyprland-sicherung» (F1.13b, nur lesend, für «alpe doctor»
 und «alpe entfernen --alles»): 0 und der Satz bzw. Pfad, wenn es etwas zu sagen gibt, sonst 1; 3 wie bei --offen;
-verbunden 2.
+verbunden 2. Ebenso (F2.5, für «bootstrap.sh --undo») «--auskunft laeuft» (ein Lauf hält die Sperre oder die jüngste
+Generation ist weder fertig noch zurückgenommen) und «--auskunft generation» (der Ordner der jüngsten Generation).
 """
 import argparse
 import contextlib
@@ -5113,6 +5114,19 @@ def auskunft(was):
             return None
         return ("%s ausserhalb von HOME – der Umzug hält in Schritt 1 an; diesen Aufbau bitte von Hand umziehen (der "
                 "Umzug kennt nur Ordner unter HOME)" % ", ".join("%s=%s" % (n, p) for n, p in liste))
+    if was == "laeuft":
+        # F2.5 (Plan 6.4, PA4): «bootstrap.sh --undo» hält an, solange ein Umzug offen ist – ein anderer Lauf hält die
+        # Sperre, oder die jüngste Generation ist weder fertig noch zurückgenommen (läuft, wartet, angehalten)
+        if sperre_gehalten():
+            return "Ein Umzug läuft gerade (die Sperre ist gehalten)"
+        _ordner, protokoll = aktuelle_generation()
+        if protokoll is not None and protokoll.get("status") not in ("fertig", "zurueckgenommen"):
+            return offen_grund() or "Der Umzug von Alpe 1.0 auf 1.1 ist nicht abgeschlossen"
+        return None
+    if was == "generation":
+        # F2.5 (PA4): gibt es eine Generation des Umzugs (Welt von 1.1, auch nach einem Rückweg)? Der Ordner der jüngsten
+        liste = generationen()
+        return zeige(liste[-1]) if liste else None
     if was == "zurueckgenommen":
         # Nr. 155 (1): die jüngste Generation ist zurückgenommen und 1.0 wieder eingerichtet – der Übergang fragt dann
         # vor einem erneuten Umzug (am Terminal) bzw. nennt nur den Hinweis
@@ -5496,7 +5510,8 @@ def main(argv=None):
     teile.add_argument("--paket", action="store_true",
                        help="nur lesend: 0, wenn alpe-shell da ist; sonst 1 und die Befehle zum Installieren, je Zeile")
     # F1.13b: nur lesend, für «alpe doctor» und «alpe entfernen --alles»
-    teile.add_argument("--auskunft", choices=["aufraeumen", "hyprland-sicherung", "zurueckgenommen", "xdg"],
+    teile.add_argument("--auskunft", choices=["aufraeumen", "hyprland-sicherung", "zurueckgenommen", "xdg", "laeuft",
+                                              "generation"],
                        help="nur lesend: 0 und der Satz bzw. Pfad, wenn es etwas zu sagen gibt; sonst 1")
     args = teile.parse_args(argv)
     if args.auskunft:
