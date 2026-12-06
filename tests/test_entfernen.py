@@ -762,6 +762,16 @@ try:
           "Frage 8 (c): ohne bootstrap.sh bleibt der Drop-in alpe.conf von 1.0 und wird genannt", aus.stdout[-400:])
     os.remove(drop_a)
 
+    # K2 der Prüfung zu 64f0608 (F2.6, Frage B-4, Weg (a)): die Dateiliste von «get.sh --aus-quelle» bleibt samt
+    # ~/.local/share/alpe, der Rückweg wird genannt
+    liste_aq = os.path.join(heim, ".local/share/alpe/aus-quelle-dateien")
+    schreiben(liste_aq, "%s\tbin/alpe-dienst\n" % ("0" * 64))
+    aus, aufrufe = entfernen("--ja")
+    check(os.path.isfile(liste_aq) and "danach: get.sh --aus-quelle --zurueck" in aus.stdout,
+          "K2: die Dateiliste von get.sh --aus-quelle bleibt (samt ~/.local/share/alpe), der Rückweg wird genannt",
+          aus.stdout[-400:])
+    shutil.rmtree(os.path.join(heim, ".local/share/alpe"))
+
     # Statisch: keine Paketentfernung im Skript (ausser im Text einer Meldung), kein sudo als Befehl
     zeilen = open(QUELLE, encoding="utf-8").read().splitlines()
     # «-Rns» nur in Zeilen mit pacman (Auflage zu E4.15c N1: «grep -RnsE» traf die Prüfung)

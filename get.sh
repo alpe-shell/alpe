@@ -412,49 +412,90 @@ fi
 # ---------------------------------------------------------------- Aus der Quelle (F2.6): Dateien und Rückweg
 # F2.6 (Plan 6.4, Nachtrag PA5): «make» kennt kein «uninstall». --aus-quelle hält darum vor dem Installieren die
 # Dateiliste von «make install DESTDIR=<Temp> PREFIX=~/.local» fest (je Zeile sha256 bzw. «verweis:<Ziel>», Tabulator,
-# Pfad unter ~/.local); der Rückweg entfernt genau diese Dateien, soweit unverändert, und die Kopie der Unit mit Kopfzeile.
+# Pfad unter ~/.local; die Kopie der Unit als Zeile «<sha256>\t@unit»); der Rückweg entfernt genau diese Dateien, soweit
+# unverändert. Ein zweiter Lauf behält die Einträge des ersten, die nicht mehr gebaut werden (Frage B-2 der Prüfung zu
+# 64f0608, bis zum Entscheid Weg (b): vereinigen); eine unveränderte eigene Unit-Kopie wird erneuert, eine geänderte bleibt
+# (B-3, Weg (b)).
 AQ_PREFIX="$HOME/.local"
 AQ_LISTE="$AQ_PREFIX/share/alpe/aus-quelle-dateien"
 AQ_UNIT_QUELLE="$AQ_PREFIX/lib/systemd/user/alpe.service"
 AQ_UNIT="$CONFIG/systemd/user/alpe.service"
 AQ_KOPF="# Angelegt von get.sh --aus-quelle (Alpe), entfernt von get.sh --aus-quelle --zurueck"
 aq_eigene_unit() { [ -f "$AQ_UNIT" ] && [ ! -L "$AQ_UNIT" ] && [ "$(head -1 -- "$AQ_UNIT")" = "$AQ_KOPF" ]; }
+aq_eintrag() {   # aq_eintrag PFAD – «<sha256>» bzw. «verweis:<Ziel>»; leer, wenn es den Pfad nicht gibt
+    if [ -L "$1" ]; then printf 'verweis:%s' "$(readlink -- "$1")"
+    elif [ -f "$1" ]; then sha256sum < "$1" | cut -d' ' -f1
+    fi
+}
+aq_gleich() { [ -n "$1" ] && [ "$(aq_eintrag "$2")" = "$1" ]; }   # aq_gleich EINTRAG PFAD
+aq_alt() {   # aq_alt REL – der Eintrag der vorhandenen Liste für REL (leer, wenn keiner)
+    [ -f "$AQ_LISTE" ] || return 0
+    awk -F'\t' -v r="$1" '$2 == r { print $1; exit }' "$AQ_LISTE" 2>/dev/null || true
+}
+aq_eingerichtet() {   # K1 der Prüfung zu 64f0608, nur lesend: ist Alpe eingerichtet bzw. eingeschaltet?
+    local w
+    if [ -L "$CONFIG/systemd/user/plasma-plasmashell.service" ] \
+        && [ "$(readlink -- "$CONFIG/systemd/user/plasma-plasmashell.service")" = /dev/null ]; then
+        echo "plasma-plasmashell.service ist maskiert (alpe kde ein) – zurück: ~/.local/bin/alpe kde aus"
+    fi
+    for w in "$CONFIG"/systemd/user/*.wants/alpe.service; do
+        if [ -e "$w" ] || [ -L "$w" ]; then
+            echo "alpe.service ist eingeschaltet (${w/#"$HOME"/\~}) – zurück: ~/.local/bin/alpe-dienst systemd disable"
+            break
+        fi
+    done
+    if grep -qs '^ShellPackage=org\.alpe\.desktop' "$CONFIG/plasmashellrc"; then
+        echo "die Sperre von Alpe ist eingestellt (plasmashellrc) – zurück: ~/.local/bin/alpe entfernen (lässt die Dateiliste stehen)"
+    fi
+}
 if [ "$AUS_QUELLE" = 1 ] && [ "$ZURUECK" = 1 ]; then
     bold "Aus der Quelle: zurück"
+    # K1 (Frage B-1, Weg (a)): ist Alpe noch eingerichtet, bliebe die Sitzung ohne Oberfläche bzw. Sperre – anhalten
+    eingerichtet="$(aq_eingerichtet)"
+    if [ -n "$eingerichtet" ]; then
+        say "Alpe aus der Quelle ist noch eingerichtet – der Rückweg hält an, nichts entfernt:"
+        while IFS= read -r z; do say "   $z"; done <<< "$eingerichtet"
+        say "Danach nochmals: get.sh --aus-quelle --zurueck"
+        exit 4
+    fi
     aq_rc=0
+    if [ "$CHECK" = 0 ]; then rm -f -- "$AQ_UNIT.alpe-get.neu" "$AQ_LISTE.alpe-get.neu"; fi
     if [ -f "$AQ_LISTE" ]; then
+        [ -r "$AQ_LISTE" ] || { warn "Dateiliste ${AQ_LISTE/#"$HOME"/\~} nicht lesbar – nichts entfernt"; exit 1; }
         while IFS=$'\t' read -r art rel; do
             [ -n "$rel" ] || continue
-            p="$AQ_PREFIX/$rel"
+            if [ "$rel" = @unit ]; then p="$AQ_UNIT"; else p="$AQ_PREFIX/$rel"; fi
             if [ ! -e "$p" ] && [ ! -L "$p" ]; then continue; fi
-            gleich=0
-            case "$art" in
-                verweis:*) if [ -L "$p" ] && [ "$(readlink -- "$p")" = "${art#verweis:}" ]; then gleich=1; fi ;;
-                *) if [ -f "$p" ] && [ ! -L "$p" ] && [ "$(sha256sum < "$p" | cut -d' ' -f1)" = "$art" ]; then gleich=1; fi ;;
-            esac
-            if [ "$gleich" = 0 ]; then
+            if [ "$rel" = @unit ] && ! aq_eigene_unit; then
+                say "bleibt: ${p/#"$HOME"/\~} (nicht von get.sh --aus-quelle)"; aq_rc=1; continue
+            fi
+            if ! aq_gleich "$art" "$p"; then
                 say "bleibt (seit der Installation geändert): ${p/#"$HOME"/\~}"; aq_rc=1; continue
             fi
             if [ "$CHECK" = 1 ]; then say "würde entfernen: ${p/#"$HOME"/\~}"; continue; fi
             abbruchstelle "Rückweg: vor dem Entfernen von $rel"
-            rm -f -- "$p"
+            rm -f -- "$p" || { warn "nicht entfernt: ${p/#"$HOME"/\~}"; aq_rc=1; continue; }
+            if [ "$rel" = @unit ]; then say "entfernt: ${p/#"$HOME"/\~} – danach: systemctl --user daemon-reload"; fi
         done < "$AQ_LISTE"
-        [ "$CHECK" = 1 ] || say "Dateien aus der Liste entfernt (leere Ordner unter ~/.local bleiben)"
+        if aq_eigene_unit && ! grep -q $'\t@unit$' "$AQ_LISTE"; then
+            say "bleibt: ${AQ_UNIT/#"$HOME"/\~} (Kopie von get.sh --aus-quelle ohne Eintrag in der Liste – von Hand)"; aq_rc=1
+        fi
     else
         say "keine Dateiliste (${AQ_LISTE/#"$HOME"/\~}) – nichts aus der Quelle installiert oder schon entfernt"
-    fi
-    if [ -e "$AQ_UNIT" ] || [ -L "$AQ_UNIT" ]; then
         if aq_eigene_unit; then
-            if [ "$CHECK" = 1 ]; then say "würde entfernen: ${AQ_UNIT/#"$HOME"/\~} (Kopie mit Kopfzeile)"
-            else abbruchstelle "Rückweg: vor dem Entfernen der Unit-Kopie"; rm -f -- "$AQ_UNIT"
-                 say "entfernt: ${AQ_UNIT/#"$HOME"/\~} – danach: systemctl --user daemon-reload"; fi
-        else
-            say "bleibt: ${AQ_UNIT/#"$HOME"/\~} (nicht von get.sh --aus-quelle)"; aq_rc=1
+            say "bleibt: ${AQ_UNIT/#"$HOME"/\~} (Kopie von get.sh --aus-quelle, ohne Liste nicht geprüft – von Hand)"; aq_rc=1
         fi
     fi
     if [ "$CHECK" = 1 ]; then say "Das war ein Probelauf, verändert wurde nichts."; exit "$aq_rc"; fi
     # die Liste geht zuletzt und nur, wenn alles weg ist – sonst setzt ein zweiter Lauf fort
-    if [ "$aq_rc" = 0 ] && [ -f "$AQ_LISTE" ]; then rm -f -- "$AQ_LISTE"; fi
+    if [ "$aq_rc" = 0 ]; then
+        if [ -f "$AQ_LISTE" ]; then
+            rm -f -- "$AQ_LISTE" || { warn "Dateiliste nicht entfernt"; exit 1; }
+            say "Dateien aus der Liste entfernt (leere Ordner unter ~/.local bleiben)"
+        fi
+    else
+        say "Bis auf die genannten Dateien entfernt; die Liste bleibt – ein zweiter Lauf setzt fort."
+    fi
     say "~/alpe bleibt (eigener Ordner)."
     exit "$aq_rc"
 fi
@@ -535,8 +576,10 @@ fi
 # ohne Paket alpe-shell; Abhängigkeiten für den Bau nach Rückfrage wie F2.1; ~/alpe nach Rückfrage geklont (ein
 # vorhandenes Repository wird so gebaut, ohne git pull); Dateiliste (oben), dann «make install PREFIX=~/.local»; die Unit
 # unter ~/.local/lib/systemd/user liegt nicht im Suchpfad von systemd – darum eine Kopie mit Kopfzeile nach
-# ~/.config/systemd/user (exklusiv; eine fremde bleibt, und get.sh hält vor allem anderen an). Alles, was schreibt, nur
-# nach Rückfrage am Terminal; ohne Terminal nur gezeigt (Rückgabewert 1).
+# ~/.config/systemd/user (exklusiv; eine fremde bleibt – get.sh hält dann nach den Halten für XDG, 1.0 und das Paket, vor
+# den Abhängigkeiten an). Liegt unter ~/.local schon etwas an einem Pfad der neuen Liste, das nicht unverändert aus der
+# vorigen Liste stammt, hält get.sh vor «make install» an (K4 der Prüfung zu 64f0608). Alles, was schreibt, nur nach
+# Rückfrage am Terminal; ohne Terminal nur gezeigt (Rückgabewert 1).
 if [ "$AUS_QUELLE" = 1 ]; then
     bold "2. Aus der Quelle (Entwicklung, ohne Paket)"
     if [ "$alpe_11_da" = 1 ]; then
@@ -566,8 +609,9 @@ if [ "$AUS_QUELLE" = 1 ]; then
         fi
     fi
     if [ "${#aq_aur_fehlt[@]}" -gt 0 ]; then
-        # kora kommt unter Arch aus dem AUR – get.sh nennt den Befehl nur (wie die KWin-Effekte ohne AUR-Helfer)
-        say "aus dem AUR, bitte selbst installieren: paru -S --asdeps ${aq_aur_fehlt[*]} (oder yay)"
+        # kora kommt unter Arch aus dem AUR – get.sh nennt den Befehl nur (Frage B-6, Weg (b): ohne --asdeps, sonst wäre
+        # kora ohne Paket alpe-shell gleich eine Waise)
+        say "aus dem AUR, bitte selbst installieren: paru -S ${aq_aur_fehlt[*]} (oder yay)"
         [ "$CHECK" = 1 ] || aq_offen=1
     fi
     if [ -d "$DIR/.git" ]; then
@@ -589,7 +633,8 @@ if [ "$AUS_QUELLE" = 1 ]; then
     fi
     if [ "$aq_offen" = 1 ] || ! ask_paket "Jetzt bauen und nach ~/.local installieren?"; then
         bold "Fertig"
-        say "Nicht alles da bzw. nicht bestätigt – nichts gebaut. Die Befehle stehen oben; an einem Terminal wiederholen."
+        say "Nicht alles da bzw. nicht bestätigt – nichts gebaut. Danach an einem Terminal wiederholen; get.sh führt dann aus:"
+        say "   make -C ${DIR/#"$HOME"/\~} build; make install in einen Temp-Ordner (Dateiliste); make -C ${DIR/#"$HOME"/\~} install PREFIX=~/.local"
         exit 1
     fi
     "$MAKE" -C "$DIR" build </dev/null || die "make build scheiterte – nichts installiert."
@@ -597,47 +642,106 @@ if [ "$AUS_QUELLE" = 1 ]; then
     trap 'rm -rf "$aq_tmp"; exit 130' INT TERM
     "$MAKE" -C "$DIR" install DESTDIR="$aq_tmp" PREFIX="$AQ_PREFIX" </dev/null >/dev/null \
         || { rm -rf "$aq_tmp"; die "make install in den Temp-Ordner scheiterte – nichts installiert."; }
-    mkdir -p "$(dirname "$AQ_LISTE")" || { rm -rf "$aq_tmp"; die "Ordner für die Dateiliste nicht angelegt – nichts installiert."; }
+    aq_abbruch() { rm -rf "$aq_tmp"; die "$1"; }
+    # die Einträge des neuen Baus (K6: jede Prüfsumme 64 Hex-Zeichen, sonst Abbruch; keine leere Liste)
+    find "$aq_tmp$AQ_PREFIX" \( -type f -o -type l \) -print 2>/dev/null | sort | while IFS= read -r q; do
+        e="$(aq_eintrag "$q")"
+        case "$e" in
+            verweis:?*) ;;
+            *) [[ "$e" =~ ^[0-9a-f]{64}$ ]] || exit 3 ;;
+        esac
+        printf '%s\t%s\n' "$e" "${q#"$aq_tmp$AQ_PREFIX"/}"
+    done > "$aq_tmp/liste.neu" || aq_abbruch "Prüfsumme einer gebauten Datei nicht lesbar – nichts installiert."
+    [ -s "$aq_tmp/liste.neu" ] || aq_abbruch "make install legte nichts an – nichts installiert."
+    aq_unit_neu=""
+    if [ -f "$aq_tmp$AQ_UNIT_QUELLE" ]; then
+        aq_unit_neu="$aq_tmp/unit.neu"
+        { printf '%s\n' "$AQ_KOPF"; cat -- "$aq_tmp$AQ_UNIT_QUELLE"; } > "$aq_unit_neu" \
+            || aq_abbruch "Kopie der Unit nicht vorbereitet – nichts installiert."
+    fi
+    # K4: liegt an einem Pfad der neuen Liste schon etwas, das nicht unverändert aus der vorigen Liste stammt (eine fremde
+    # Datei, ein Sperrpaket ohne Marke, eine geänderte Datei) – anhalten, nichts installiert
+    aq_fremd=()
+    while IFS=$'\t' read -r art rel; do
+        p="$AQ_PREFIX/$rel"
+        if [ ! -e "$p" ] && [ ! -L "$p" ]; then continue; fi
+        if aq_gleich "$(aq_alt "$rel")" "$p"; then continue; fi
+        aq_fremd+=("${p/#"$HOME"/\~}")
+    done < "$aq_tmp/liste.neu"
+    if [ "${#aq_fremd[@]}" -gt 0 ]; then
+        rm -rf "$aq_tmp"
+        bold "Halt"
+        say "Unter ~/.local liegt schon, was make install überschriebe (nicht von einem früheren get.sh --aus-quelle oder"
+        say "seither geändert) – nichts installiert:"
+        for p in "${aq_fremd[@]}"; do say "   $p"; done
+        exit 1
+    fi
+    # B-3, Weg (b): eine eigene Unit-Kopie, die seit der Installation geändert wurde, bleibt (ihr alter Eintrag auch)
+    aq_unit_bleibt=0
+    if aq_eigene_unit && ! aq_gleich "$(aq_alt @unit)" "$AQ_UNIT"; then aq_unit_bleibt=1; fi
+    # K3 (Frage B-2, Weg (b)): die neue Liste behält die Einträge der vorigen, die nicht mehr gebaut werden
+    mkdir -p "$(dirname "$AQ_LISTE")" || aq_abbruch "Ordner für die Dateiliste nicht angelegt – nichts installiert."
     {
-        find "$aq_tmp$AQ_PREFIX" \( -type f -o -type l \) -print | sort | while IFS= read -r q; do
-            rel="${q#"$aq_tmp$AQ_PREFIX"/}"
-            if [ -L "$q" ]; then printf 'verweis:%s\t%s\n' "$(readlink -- "$q")" "$rel"
-            else printf '%s\t%s\n' "$(sha256sum < "$q" | cut -d' ' -f1)" "$rel"; fi
-        done
+        cat -- "$aq_tmp/liste.neu"
+        if [ -f "$AQ_LISTE" ]; then
+            awk -F'\t' 'NR == FNR { neu[$2] = 1; next } !($2 in neu) && $2 != "@unit"' "$aq_tmp/liste.neu" "$AQ_LISTE"
+        fi
+        if [ "$aq_unit_bleibt" = 1 ]; then
+            u="$(aq_alt @unit)"; [ -z "$u" ] || printf '%s\t@unit\n' "$u"
+        elif [ -n "$aq_unit_neu" ]; then
+            printf '%s\t@unit\n' "$(aq_eintrag "$aq_unit_neu")"
+        fi
     } > "$AQ_LISTE.alpe-get.neu" && mv -f -- "$AQ_LISTE.alpe-get.neu" "$AQ_LISTE" \
-        || { rm -f -- "$AQ_LISTE.alpe-get.neu"; rm -rf "$aq_tmp"; die "Dateiliste nicht geschrieben – nichts installiert."; }
-    rm -rf "$aq_tmp"
-    trap - INT TERM
+        || { rm -f -- "$AQ_LISTE.alpe-get.neu"; aq_abbruch "Dateiliste nicht geschrieben – nichts installiert."; }
     say "Dateiliste: ${AQ_LISTE/#"$HOME"/\~} ($(wc -l < "$AQ_LISTE") Einträge)"
     abbruchstelle "Aus der Quelle: Dateiliste geschrieben, vor make install"
     "$MAKE" -C "$DIR" install PREFIX="$AQ_PREFIX" </dev/null \
-        || die "make install scheiterte – Rückweg: get.sh --aus-quelle --zurueck (entfernt, was in der Liste steht)."
-    if aq_eigene_unit; then
-        say "Kopie der Unit von get.sh --aus-quelle liegt schon (${AQ_UNIT/#"$HOME"/\~}) – bleibt"
-    elif [ -f "$AQ_UNIT_QUELLE" ]; then
-        mkdir -p "$(dirname "$AQ_UNIT")"
-        aq_t="$AQ_UNIT.alpe-get.neu"
+        || aq_abbruch "make install scheiterte – Rückweg: get.sh --aus-quelle --zurueck (entfernt, was in der Liste steht)."
+    aq_rc=0
+    aq_t="$AQ_UNIT.alpe-get.neu"
+    if [ -z "$aq_unit_neu" ]; then
+        # K6: ohne Unit kein vollständiger Lauf
+        warn "keine Unit unter ${AQ_UNIT_QUELLE/#"$HOME"/\~} – make install unvollständig?"; aq_rc=1
+    elif [ "$aq_unit_bleibt" = 1 ]; then
+        say "Kopie der Unit wurde seit der Installation geändert – bleibt, wie sie ist (${AQ_UNIT/#"$HOME"/\~})"
+    elif aq_eigene_unit && cmp -s -- "$aq_unit_neu" "$AQ_UNIT"; then
+        say "Kopie der Unit unverändert (${AQ_UNIT/#"$HOME"/\~})"
+    else
+        mkdir -p "$(dirname "$AQ_UNIT")" || aq_abbruch "Ordner für die Unit-Kopie nicht angelegt."
         rm -f -- "$aq_t"
-        { printf '%s\n' "$AQ_KOPF"; cat -- "$AQ_UNIT_QUELLE"; } > "$aq_t" && chmod 644 "$aq_t" \
-            || { rm -f -- "$aq_t"; die "Kopie der Unit nicht angelegt."; }
+        cp -- "$aq_unit_neu" "$aq_t" && chmod 644 "$aq_t" || { rm -f -- "$aq_t"; aq_abbruch "Kopie der Unit nicht angelegt."; }
         abbruchstelle "Aus der Quelle: Unit-Kopie als Temp-Datei, vor dem Verknüpfen"
-        if ln -- "$aq_t" "$AQ_UNIT" 2>/dev/null; then
+        if aq_eigene_unit; then
+            # eine eigene, unveränderte Kopie wird erneuert (B-3, Weg (b))
+            mv -f -- "$aq_t" "$AQ_UNIT" || { rm -f -- "$aq_t"; aq_abbruch "Kopie der Unit nicht erneuert."; }
+            say "Kopie der Unit erneuert: ${AQ_UNIT/#"$HOME"/\~}"
+        elif ln -- "$aq_t" "$AQ_UNIT" 2>/dev/null; then
             rm -f -- "$aq_t"
             say "Kopie der Unit: ${AQ_UNIT/#"$HOME"/\~} (mit Kopfzeile)"
         else
             rm -f -- "$aq_t"
-            die "${AQ_UNIT/#"$HOME"/\~} entstand inzwischen anders – sie bleibt; Rückweg: get.sh --aus-quelle --zurueck"
+            aq_abbruch "${AQ_UNIT/#"$HOME"/\~} entstand inzwischen anders – sie bleibt; Rückweg: get.sh --aus-quelle --zurueck"
         fi
-    else
-        warn "keine Unit unter ${AQ_UNIT_QUELLE/#"$HOME"/\~} – make install unvollständig?"
     fi
+    rm -rf "$aq_tmp"
+    trap - INT TERM
     bold "Fertig"
     say "Alpe aus ${DIR/#"$HOME"/\~} liegt unter ~/.local. Danach: systemctl --user daemon-reload, dann"
-    say "~/.local/bin/alpe einrichten (unter KDE: alpe kde ein; unter Hyprland: alpe-dienst systemd enable)."
+    say "~/.local/bin/alpe einrichten (unter KDE: ~/.local/bin/alpe kde ein; unter Hyprland: ~/.local/bin/alpe-dienst systemd enable)."
+    # K6 (Plan-Zeile F2.4: der Hinweis auf ~/.local/bin im PATH gilt bei --aus-quelle)
+    case ":$PATH:" in
+        *":$HOME/.local/bin:"*) ;;
+        *) say "~/.local/bin steht nicht im PATH dieser Sitzung – Notizblock und «Öffnen mit» rufen alpe-dienst über den PATH;"
+           say "bitte ~/.local/bin in den PATH der Sitzung aufnehmen (etwa in ~/.config/environment.d)." ;;
+    esac
+    # Frage B-5, bis zum Entscheid Weg (a): geprüft sind nur die Pakete für den Bau
+    say "Für den Betrieb braucht Alpe ausserdem die Laufzeit-Abhängigkeiten des Pakets (PKGBUILD depends bzw. Spec Requires,"
+    say "etwa matugen ≥ 4.1 und quickshell ≥ 0.3.2) – get.sh prüft sie hier nicht."
     say "Die Kopie der Unit verdeckt später die eines Pakets – alpe doctor nennt sie. Unter KDE liegt die Sperre jetzt als"
     say "Nutzerkopie unter ~/.local/share/plasma/shells/org.alpe.desktop (ein späteres Paket nimmt seine erst ohne sie)."
-    say "Rückweg: get.sh --aus-quelle --zurueck (entfernt genau die installierten Dateien, soweit unverändert)."
-    exit 0
+    say "Rückweg: zuerst ~/.local/bin/alpe kde aus bzw. ~/.local/bin/alpe-dienst systemd disable, dann"
+    say "get.sh --aus-quelle --zurueck (entfernt genau die installierten Dateien, soweit unverändert)."
+    exit "$aq_rc"
 fi
 
 # ---------------------------------------------------------------- 2. Paket alpe-shell

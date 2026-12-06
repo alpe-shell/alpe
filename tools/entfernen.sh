@@ -336,9 +336,15 @@ run "$SYSTEMCTL" --user daemon-reload 2>/dev/null
 # ---------------------------------------------------------------- Dateien
 bold "Dateien von Alpe"
 # alpe-namen-ausnahme: umzug-ende – Desktop-Eintrag, den install.sh von 1.0 anlegte
-gone "$DATA/applications/dev.duxlabs.shell.desktop" "$DATA/plasma/shells/org.alpe.desktop" \
-     "$DATA/alpe" "$HOME/.local/lib/alpe"
+gone "$DATA/applications/dev.duxlabs.shell.desktop" "$DATA/plasma/shells/org.alpe.desktop" "$HOME/.local/lib/alpe"
 # alpe-namen-ausnahme: umzug-ende
+# F2.6 (K2 der Prüfung zu 64f0608, Frage B-4, Weg (a)): liegt die Dateiliste von «get.sh --aus-quelle», bleibt
+# ~/.local/share/alpe samt Liste – nur der Rückweg dort entfernt genau die installierten Dateien
+if [ -f "$DATA/alpe/aus-quelle-dateien" ]; then
+    say "bleibt: ${DATA/#"$HOME"/\~}/alpe (aus der Quelle installiert) – danach: get.sh --aus-quelle --zurueck"
+else
+    gone "$DATA/alpe"
+fi
 # Alpe 1.0 legte seine Plugins in den Plugin-Ordner von DMS.
 for p in "$HERE"/plugins/*/; do gone "$CONFIG/dms/plugins/$(basename "$p")"; done
 if [ -L "$HOME/.local/bin/alpe" ]; then

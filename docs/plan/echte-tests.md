@@ -107,8 +107,10 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
     nochmals aufruft.
 28. Aus der Quelle (F2.6, Snapshot «frisch», ohne Paket): `bash get.sh --aus-quelle --check`, dann `bash get.sh
     --aus-quelle` an einem Terminal – erwartet den echten Bau (`go`, `make`), `~/.local/share/alpe/aus-quelle-dateien`,
-    `~/.config/systemd/user/alpe.service` mit Kopfzeile, `alpe doctor` nennt die Kopie; danach `bash get.sh --aus-quelle
-    --zurueck` – `find ~/.local -type f` und `-type l` gegen die Liste vorher, leere Ordner bleiben.
+    `~/.config/systemd/user/alpe.service` mit Kopfzeile, `alpe doctor` nennt die Kopie. Dann `~/.local/bin/alpe einrichten`
+    und `~/.local/bin/alpe kde ein`; `bash get.sh --aus-quelle --zurueck` – erwartet den Halt (4, nichts entfernt). Nach
+    `~/.local/bin/alpe kde aus` und `~/.local/bin/alpe entfernen` nochmals – `find ~/.local -type f` und `-type l` gegen
+    die Liste vorher, leere Ordner bleiben.
 
 ## PC (CachyOS, KWin, Alpe 1.0 in Gebrauch)
 
@@ -189,6 +191,9 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
    `hyprland.conf` nur den Drop-in bzw. «nichts zu tun», in der Welt von 1.0 «würde: …» und «Probelauf – verändert wurde
    nichts.»; steht die `source`-Zeile in einer `hyprland.conf`, die ein Verweis ist, die Meldung «ein Verweis … bitte von
    Hand» und Rückgabewert 1, nichts geändert.
+5e. `get.sh --aus-quelle --check` auf einem frischen Fedora Asahi (F2.6): erwartet die fehlenden Pakete für den Bau samt
+   `sudo dnf copr enable alpe-shell/alpe` (quickshell und kora kommen aus dem COPR); prüfen, ob `rpm -q quickshell` danach
+   0.3.2 oder neuer nennt (Fedora liefert 0.2.1, Frage B-5).
 6. `bootstrap.sh` nach `git pull` (H/CD1, Nr. 155 (2)): wie KDE-VM Punkt 5; danach `~/alpe` wieder auf den Stand von
    1.0 (`git -C ~/alpe checkout <Stand von 1.0>`), denn Punkt 9 braucht ihn.
 7. Neubau in mock mit `%doc … docs/plugins-anpassen.md` (Nr. 154 (3)): nach `packaging/fedora/LIESMICH.md`, dann
