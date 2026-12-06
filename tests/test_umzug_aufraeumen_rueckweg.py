@@ -835,7 +835,10 @@ try:
          lambda m, st0, st1, ar, z: m.group(1) in ar and beruehrt(m.group(1), st0, z["hin"])),
         ("im Rückweg zurückgeschrieben (Inhalt und Rechte wie vorher, neuer Inode, neue Zeit); die Fassung des Umzugs davor "
          "liegt als *.vor-alpe-1.1 daneben (Plan 7.7)",
-         r"geändert \(Inode, Änderungszeit\): (.+)",
+         # «Inode» darf fehlen (Teil 5 vom 08.12.2026): ext4/overlay der CI vergibt die Nummer der beim Hinweg ersetzten
+         # Datei manchmal wieder an die im Rückweg geschriebene; gleiche Nummer heisst nach einem Umbenennen nicht «dieselbe
+         # Datei». Inhalt und Rechte vergleicht stand() weiter (sonst stünden sie in der Zeile)
+         r"geändert \((?:Inode, )?Änderungszeit\): (.+)",
          lambda m, st0, st1, ar, z: m.group(1) + ".vor-alpe-1.1" in st1 and m.group(1) + ".vor-alpe-1.1" not in st0),
         ("Ordnerzeiten ausserhalb der Bäume …/alpe bleiben auf dem Stand des Rückwegs (Nr. 153 (9))",
          r"geändert \(Änderungszeit\): (.+)",
@@ -1009,7 +1012,9 @@ try:
             baeume.datei(heim, ".config/hypr/alpe/layout.lua", kopie)
             NACH_DEM_UMZUG += [
                 ("Regeln nach dem Umzug geändert und angelegt – im aktuellen Stand zurück nach hypr/dms/ (Inhalt anders als "
-                 "vorher, Nr. 58)", r"geändert \(Inhalt, Inode, Änderungszeit\): \.config/hypr/dms/windowrules\.lua"),
+                 "vorher, Nr. 58)",
+                 # «Inode» darf fehlen: wiederverwendete Inode-Nummer (wie oben, Teil 5 vom 08.12.2026)
+                 r"geändert \(Inhalt, (?:Inode, )?Änderungszeit\): \.config/hypr/dms/windowrules\.lua"),
                 ("geänderte Kopien in hypr/alpe/ (Regeln, layout.lua) bleiben samt ihrem Ordner (Plan 7.7)",
                  r"neu: \.config/hypr/alpe(/windowrules\.lua|/layout\.lua)?"),
             ]
