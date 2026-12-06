@@ -1399,44 +1399,134 @@ try:
     # ---- Teil 2.2 des Nachtlaufs vom 08.12.2026: F2.6-1 bis F2.6-6, Entscheide Plan 0.8 Nr. 156 (7) --------------------
     vorher_aq = liste_aq + ".vorher"
 
-    def aq_zweiter(h_, extra2):
-        return lauf(h_, "KDE", w_aq, "--aus-quelle", tty="j", extra=dict(MAKE_X, ATTRAPPE_MAKE_SATZ="2", **extra2))
+    def aq_satz(h_, satz, extra2, tmpdir=None):
+        x = dict(MAKE_X, ATTRAPPE_MAKE_SATZ=str(satz), **extra2)
+        if tmpdir:
+            x["TMPDIR"] = tmpdir
+        return lauf(h_, "KDE", w_aq, "--aus-quelle", tty="j", extra=x)
 
-    def temp_ordner():
-        return {n for n in os.listdir(baeume.TEMP) if n.startswith("tmp.")}
+    def aq_zweiter(h_, extra2, tmpdir=None):
+        return aq_satz(h_, 2, extra2, tmpdir)
+
+    def tmp_neu():
+        """Befund 3 der Prüfung zu 10d33a8: TMPDIR ist für diese Läufe der eigene Temp-Ordner des Tests (er enthält die
+        Paketwurzel; mit ALPE_GET_NUR_TEMP müssen Wurzel und HOME unter TMPDIR liegen) – dort legt kein fremder Prozess
+        «tmp.*» an, die Prüfung «kein Temp-Ordner bleibt» ist also nicht mehr von gleichzeitigen Läufen abhängig."""
+        return {n for n in os.listdir(tmp) if n.startswith("tmp.")}
+
+    def aq_fertig_in_tmp():
+        """Wie aq_fertig, aber das HOME liegt im eigenen Temp-Ordner des Tests (dort liegt auch die Wurzel) – so lässt sich
+        TMPDIR auf diesen Ordner setzen."""
+        h_ = tempfile.mkdtemp(prefix="heim-", dir=tmp)
+        for sub in (".config", ".local/share", ".local/state", ".cache", "run"):
+            os.makedirs(os.path.join(h_, sub), exist_ok=True)
+        os.chmod(os.path.join(h_, "run"), 0o700)
+        baeume.datei(h_, "alpe/.git/HEAD", "ref: refs/heads/main\n")
+        lauf(h_, "KDE", w_aq, "--aus-quelle", tty="j", extra=MAKE_X)
+        return h_
+
+    def reste_aq(h_):
+        return sorted(os.path.relpath(os.path.join(w_, n), h_) for w_, _o, ds in os.walk(h_) for n in ds
+                      if n.endswith(".alpe-get.neu"))
+
+    def mit_sicherung(h_):
+        baeume.datei(h_, ".local/bin/alpe.vorher", "#!/bin/sh\necho vorher (Testbaum)\n", 0o755)
+        return baeume.stand(h_, [".local/bin/alpe.vorher"])
 
     # F2.6-1: ein zweiter Lauf (anderer Satz) bricht an jeder Stelle ab bzw. make install scheitert ganz oder halb – danach
     # lässt er sich fortsetzen (vollständig, ohne vorige Liste) und zurücknehmen (nichts bleibt); F2.6-4: kein Temp-Ordner
+    # (eigenes TMPDIR, danach leer); Punkt 2.2 (Befund 2 der Prüfung zu 10d33a8): die Sicherung der Schutzliste
+    # (~/.local/bin/alpe.vorher) bleibt bytegleich, --zurueck --check lässt den Baum samt Zeiten unverändert, ein Abbruch im
+    # Rückweg an jeder Stelle (auch zwischen vorige Liste und Liste) setzt fort; Befund 6: keine Temp-Datei der Unit bleibt
     f261 = []
     faelle = ([("Abbruch an Stelle %d" % s, {"ALPE_GET_ABBRUCH": str(s)}, 99) for s in (1, 2, 3)]
               + [("make install scheitert", {"ATTRAPPE_MAKE_RC_INSTALL": "2"}, 1),
                  ("halbes make install", {"ATTRAPPE_MAKE_HALB": "1"}, 1)])
     for name, extra2, rc_soll in faelle:
-        for weiter in ("fortsetzen", "zurück"):
-            h = aq_fertig(None)
-            t_vor = temp_ordner()
-            r2, a2 = aq_zweiter(h, extra2)
-            t_rest = sorted(temp_ordner() - t_vor)
+        for weiter in ("fortsetzen", "zurück", "zurück mit Abbruch"):
+            h = aq_fertig_in_tmp()
+            st_s = mit_sicherung(h)
+            t_vor = tmp_neu()
+            r2, a2 = aq_zweiter(h, extra2, tmpdir=tmp)
+            t_rest = sorted(tmp_neu() - t_vor)
             if weiter == "fortsetzen":
                 r3, a3 = aq_zweiter(h, {})
                 unit3 = lies_text(os.path.join(h, unit_aq)) or ""
                 ok = (r2 == rc_soll and t_rest == [] and r3 == 0
                       and os.path.isfile(os.path.join(h, ".local/share/alpe/neu.qml")) and "Attrappe 2" in unit3
-                      and not os.path.lexists(os.path.join(h, vorher_aq))
-                      and not [n for n in os.listdir(os.path.join(h, ".local/share/alpe")) if n.endswith(".alpe-get.neu")])
+                      and not os.path.lexists(os.path.join(h, vorher_aq)) and reste_aq(h) == [])
                 r4, a4 = lauf(h, "KDE", w_aq, "--aus-quelle", "--zurueck", extra=MAKE_X)
-                ok = ok and r4 == 0 and aq_dateien(h) == [] and not os.path.lexists(os.path.join(h, unit_aq))
+                ok = ok and r4 == 0 and [r for r in aq_dateien(h) if r != ".local/bin/alpe.vorher"] == [] \
+                    and not os.path.lexists(os.path.join(h, unit_aq))
                 detail = (r2, t_rest, r3, r4, a3[-300:], a4[-300:])
-            else:
+            elif weiter == "zurück":
+                st_c = baeume.stand(h)
+                rc_c, a_c = lauf(h, "KDE", w_aq, "--aus-quelle", "--zurueck", "--check", extra=MAKE_X)
+                unv = baeume.unterschiede(st_c, baeume.stand(h)) == []
                 r3, a3 = lauf(h, "KDE", w_aq, "--aus-quelle", "--zurueck", extra=MAKE_X)
-                ok = (r2 == rc_soll and t_rest == [] and r3 == 0 and aq_dateien(h) == []
+                ok = (r2 == rc_soll and t_rest == [] and rc_c == 0 and unv and r3 == 0
+                      and [r for r in aq_dateien(h) if r != ".local/bin/alpe.vorher"] == []
                       and not os.path.lexists(os.path.join(h, unit_aq)))
-                detail = (r2, t_rest, r3, aq_dateien(h), a3[-300:])
+                detail = (r2, t_rest, rc_c, unv, r3, aq_dateien(h), a3[-300:])
+            else:
+                # Abbruch im Rückweg an jeder Stelle, solange es eine gibt (99), dann fortgesetzt
+                ab = []
+                for stelle in range(1, 30):
+                    rx, _ax = lauf(h, "KDE", w_aq, "--aus-quelle", "--zurueck",
+                                   extra=dict(MAKE_X, ALPE_GET_ABBRUCH=str(stelle)))
+                    ab.append(rx)
+                    if rx != 99:
+                        break
+                ok = (r2 == rc_soll and t_rest == [] and ab and ab[-1] == 0 and 99 in ab
+                      and [r for r in aq_dateien(h) if r != ".local/bin/alpe.vorher"] == []
+                      and not os.path.lexists(os.path.join(h, unit_aq)))
+                detail = (r2, t_rest, ab, aq_dateien(h))
+            ok = ok and baeume.unterschiede(st_s, baeume.stand(h, [".local/bin/alpe.vorher"])) == []
             if not ok:
                 f261.append((name, weiter) + detail)
     check(f261 == [], "F2.6-1, F2.6-4: zweiter Lauf, abgebrochen an jeder Stelle (vorige Liste festgehalten, Liste vor make "
-                      "install, Unit-Kopie) bzw. mit scheiterndem oder halbem make install – kein Temp-Ordner bleibt; fortgesetzt "
-                      "vollständig (keine vorige Liste mehr), zurückgenommen bleibt nichts", f261)
+                      "install, Unit-Kopie) bzw. mit scheiterndem oder halbem make install – kein Temp-Ordner bleibt (eigenes "
+                      "TMPDIR); fortgesetzt vollständig (keine vorige Liste, keine Temp-Datei); --zurueck --check ändert nichts; "
+                      "zurückgenommen bleibt nichts, auch mit Abbruch an jeder Stelle des Rückwegs; Sicherung bytegleich", f261)
+
+    # Befund 6 der Prüfung zu 10d33a8: Abbruch an Stelle 3 (Temp-Datei der neuen Unit liegt), danach ein Lauf mit der
+    # Quelle von vorher (Unit unverändert) – die Temp-Datei der Unit bleibt nicht liegen
+    h = aq_fertig(None)
+    r2, _a2 = aq_satz(h, 2, {"ALPE_GET_ABBRUCH": "3"})
+    zwischen6 = os.path.isfile(os.path.join(h, unit_aq + ".alpe-get.neu"))
+    r3, a3 = aq_satz(h, 1, {})
+    check(r2 == 99 and zwischen6 and r3 == 0 and "Kopie der Unit unverändert" in a3
+          and not os.path.lexists(os.path.join(h, unit_aq + ".alpe-get.neu")),
+          "Befund 6 (2.2): nach einem Abbruch vor dem Verknüpfen der Unit und einem Lauf mit unveränderter Unit bleibt keine "
+          "Temp-Datei der Unit liegen", a3[-300:])
+
+    # Befund 1 der Prüfung zu 10d33a8: zwei Abbrüche hintereinander – Lauf 2 (Satz 2) bricht in oder nach make install ab,
+    # Lauf 3 (Satz 3, geänderte Quelle) an Stelle 2 (Liste geschrieben, vor make install); danach fortgesetzt (Satz 3)
+    # vollständig bzw. zurückgenommen ohne Reste
+    kette = []
+    for name, extra2 in (("halbes make install", {"ATTRAPPE_MAKE_HALB": "1"}),
+                         ("Abbruch an Stelle 3", {"ALPE_GET_ABBRUCH": "3"}),
+                         ("make install scheitert", {"ATTRAPPE_MAKE_RC_INSTALL": "2"})):
+        for weiter in ("fortsetzen", "zurück"):
+            h = aq_fertig(None)
+            r2, _a2 = aq_satz(h, 2, extra2)
+            r3, _a3 = aq_satz(h, 3, {"ALPE_GET_ABBRUCH": "2"})
+            if weiter == "fortsetzen":
+                r4, a4 = aq_satz(h, 3, {})
+                satz3 = "Attrappe 3" in (lies_text(os.path.join(h, ".local/share/alpe/tools/alpe")) or "")
+                ohne_vorher = not os.path.lexists(os.path.join(h, vorher_aq))
+                r5, a5 = lauf(h, "KDE", w_aq, "--aus-quelle", "--zurueck", extra=MAKE_X)
+                ok = r3 == 99 and r4 == 0 and satz3 and ohne_vorher and r5 == 0 and aq_dateien(h) == []
+                detail = (r2, r3, r4, r5, a4[-300:], a5[-300:])
+            else:
+                r4, a4 = lauf(h, "KDE", w_aq, "--aus-quelle", "--zurueck", extra=MAKE_X)
+                ok = r3 == 99 and r4 == 0 and aq_dateien(h) == [] and not os.path.lexists(os.path.join(h, unit_aq))
+                detail = (r2, r3, r4, aq_dateien(h), a4[-300:])
+            if not ok:
+                kette.append((name, weiter) + detail)
+    check(kette == [], "F2.6-1 (Befund 1 der Prüfung zu 10d33a8): zwei abgebrochene Läufe hintereinander (erst in bzw. nach "
+                       "make install, dann vor make install mit geänderter Quelle) – fortgesetzt vollständig, zurückgenommen "
+                       "bleibt nichts", kette)
 
     # F2.6-2: liefert der Bau keine Unit, behält eine unveränderte eigene Kopie ihren Eintrag – der Rückweg entfernt sie
     h = aq_fertig(None)
@@ -1495,6 +1585,18 @@ try:
           "K5: Abhängigkeiten unter Arch – «j» installiert die Pakete für den Bau über sudo/pacman (kora aus dem AUR nur "
           "genannt, darum nichts gebaut); «n» und ohne Terminal: nichts aufgerufen, Rückgabewert 1",
           "%s\n%s" % (ist_j, aus_j[-400:]))
+    # Befund 5 der Prüfung zu 10d33a8 (Nr. 156 (7), B-5 (b)): unter Fedora nennt der Schluss die Requires der Spec des
+    # Checkouts (rpm meldet alle Pakete für den Bau als installiert)
+    h = aq_heim()
+    with open(os.path.join(REPO, "packaging/fedora/alpe-shell.spec"), encoding="utf-8") as handle:
+        baeume.datei(h, "alpe/packaging/fedora/alpe-shell.spec", handle.read())
+    # rpm: alles installiert ausser alpe-shell und den Paketen von 1.0 (Rückgabewert je Wort der Befehlszeile)
+    rpm_x = dict(MAKE_X, ATTRAPPE_RPM_RC="0", ATTRAPPE_RPM_RC_ALPE_SHELL="1", ATTRAPPE_RPM_RC_DMS="1",
+                 ATTRAPPE_RPM_RC_DMS_CLI="1", ATTRAPPE_RPM_RC_DGOP="1")
+    rc_f, aus_f = lauf(h, "KDE", w_fedora, "--aus-quelle", tty="j", extra=rpm_x)
+    check(rc_f == 0 and "quickshell >= 0.3.2, qt6-qtbase" in aus_f and "matugen >= 4.1" in aus_f
+          and "hicolor-icon-theme" in aus_f,
+          "Nr. 156 (7), B-5 (Fedora): der Schluss nennt die Requires der Spec des Checkouts", aus_f[-600:])
     # K5: Abhängigkeiten unter Fedora – «j»: copr enable, dann dnf install; «n» beim Bauen – nichts gebaut
     h = aq_heim()
     a0 = stand_attrappen()

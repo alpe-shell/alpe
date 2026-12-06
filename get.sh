@@ -421,8 +421,8 @@ fi
 # Dateiliste von «make install DESTDIR=<Temp> PREFIX=~/.local» fest (je Zeile sha256 bzw. «verweis:<Ziel>», Tabulator,
 # Pfad unter ~/.local; die Kopie der Unit als Zeile «<sha256>\t@unit»); der Rückweg entfernt genau diese Dateien, soweit
 # unverändert. Ein zweiter Lauf behält die Einträge des ersten, die nicht mehr gebaut werden (Frage B-2 der Prüfung zu
-# 64f0608, bis zum Entscheid Weg (b): vereinigen); eine unveränderte eigene Unit-Kopie wird erneuert, eine geänderte bleibt
-# (B-3, Weg (b)).
+# 64f0608, entschieden Weg (b): vereinigen, Plan 0.8 Nr. 156 (7)); eine unveränderte eigene Unit-Kopie wird erneuert, eine
+# geänderte bleibt (B-3, Weg (b)).
 AQ_PREFIX="$HOME/.local"
 AQ_LISTE="$AQ_PREFIX/share/alpe/aus-quelle-dateien"
 AQ_UNIT_QUELLE="$AQ_PREFIX/lib/systemd/user/alpe.service"
@@ -436,9 +436,10 @@ aq_eintrag() {   # aq_eintrag PFAD – «<sha256>» bzw. «verweis:<Ziel>»; lee
 }
 aq_gleich() { [ -n "$1" ] && [ "$(aq_eintrag "$2")" = "$1" ]; }   # aq_gleich EINTRAG PFAD
 # F2.6-1 (offen notiert am 07.12.): während eines Laufs gilt neben der Liste auch die vorige weiter (AQ_VORHER, angelegt
-# vor dem Schreiben der neuen, entfernt erst am Ende eines vollständigen Laufs). Bricht ein zweiter Lauf ab (Abbruch,
-# Ctrl-C, scheiterndes make install), stimmt jede Datei mit einer der beiden Listen – der nächste Hinweg setzt fort, der
-# Rückweg entfernt sie.
+# vor dem Schreiben der neuen, entfernt erst am Ende eines vollständigen Laufs). Gibt es sie schon (ein früherer Lauf brach
+# ab), wird sie um die Einträge der Liste erweitert, bevor die Liste ersetzt wird (Befund 1 der Prüfung zu 10d33a8) – so
+# stimmt auch nach mehreren abgebrochenen Läufen hintereinander jede Datei, die ein eigener Bau dort ablegte, mit einem
+# Eintrag: der nächste Hinweg setzt fort, der Rückweg entfernt sie.
 AQ_VORHER="$AQ_LISTE.vorher"
 aq_alle() {   # aq_alle REL – alle Einträge der Liste und der vorigen Liste für REL (je eine Zeile)
     local f
@@ -543,7 +544,11 @@ if [ "$AUS_QUELLE" = 1 ] && [ "$ZURUECK" = 1 ]; then
     if [ "$aq_rc" = 0 ]; then
         if [ -f "$AQ_LISTE" ] || [ -f "$AQ_VORHER" ]; then
             # F2.6-1: zuerst die vorige, dann die Liste – ein Abbruch dazwischen lässt die Liste für einen zweiten Lauf
-            rm -f -- "$AQ_VORHER" || { warn "vorige Dateiliste nicht entfernt"; exit 1; }
+            if [ -f "$AQ_VORHER" ]; then
+                rm -f -- "$AQ_VORHER" || { warn "vorige Dateiliste nicht entfernt"; exit 1; }
+                # Befund 2 der Prüfung zu 10d33a8: auch dieser Zustand ist eine Abbruchstelle (nur, wenn es eine vorige gab)
+                abbruchstelle "Rückweg: vorige Liste entfernt, vor der Liste"
+            fi
             rm -f -- "$AQ_LISTE" || { warn "Dateiliste nicht entfernt"; exit 1; }
             say "Dateien aus der Liste entfernt (leere Ordner unter ~/.local bleiben)"
         fi
@@ -741,11 +746,18 @@ if [ "$AUS_QUELLE" = 1 ]; then
     aq_unit_bleibt=0
     if aq_eigene_unit && ! aq_gleich_alt @unit "$AQ_UNIT"; then aq_unit_bleibt=1; fi
     mkdir -p "$(dirname "$AQ_LISTE")" || aq_abbruch "Ordner für die Dateiliste nicht angelegt – nichts installiert."
-    # F2.6-1: vor dem Ersetzen der Liste die vorige festhalten (über Temp-Datei und Umbenennen); gibt es schon eine
-    # vorige (ein abgebrochener Lauf), bleibt sie – sie beschreibt den letzten vollständigen Stand
-    if [ -f "$AQ_LISTE" ] && [ ! -e "$AQ_VORHER" ]; then
-        cp -p -- "$AQ_LISTE" "$AQ_VORHER.alpe-get.neu" && mv -f -- "$AQ_VORHER.alpe-get.neu" "$AQ_VORHER" \
-            || { rm -f -- "$AQ_VORHER.alpe-get.neu"; aq_abbruch "vorige Dateiliste nicht festgehalten – nichts installiert."; }
+    # F2.6-1: vor dem Ersetzen der Liste die vorige festhalten (über Temp-Datei und Umbenennen). Gibt es schon eine vorige
+    # (ein früherer Lauf brach ab), wird sie um die Einträge der Liste erweitert – je Prüfsumme und Pfad einmal –, damit
+    # auch Dateien eines abgebrochenen Laufs, der schon in make install kam, weiter einen Eintrag haben
+    if [ -f "$AQ_LISTE" ]; then
+        aq_v="$AQ_VORHER.alpe-get.neu"
+        if [ -e "$AQ_VORHER" ]; then
+            awk '!g[$0]++' "$AQ_VORHER" "$AQ_LISTE" > "$aq_v" && mv -f -- "$aq_v" "$AQ_VORHER" \
+                || { rm -f -- "$aq_v"; aq_abbruch "vorige Dateiliste nicht erweitert – nichts installiert."; }
+        else
+            cp -p -- "$AQ_LISTE" "$aq_v" && mv -f -- "$aq_v" "$AQ_VORHER" \
+                || { rm -f -- "$aq_v"; aq_abbruch "vorige Dateiliste nicht festgehalten – nichts installiert."; }
+        fi
     fi
     abbruchstelle "Aus der Quelle: vorige Liste festgehalten, vor der neuen Liste"
     # K3 (Frage B-2, Weg (b)): die neue Liste behält die Einträge der vorigen, die nicht mehr gebaut werden (aus der
@@ -782,6 +794,8 @@ if [ "$AUS_QUELLE" = 1 ]; then
         || aq_abbruch "make install scheiterte – Rückweg: get.sh --aus-quelle --zurueck (entfernt, was in der Liste steht)."
     aq_rc=0
     aq_t="$AQ_UNIT.alpe-get.neu"
+    # Befund 6 der Prüfung zu 10d33a8: eine Temp-Datei eines abgebrochenen Laufs geht in jedem Zweig, nicht nur beim Erneuern
+    rm -f -- "$aq_t"
     if [ -z "$aq_unit_neu" ]; then
         # K6: ohne Unit kein vollständiger Lauf
         warn "keine Unit unter ${AQ_UNIT_QUELLE/#"$HOME"/\~} – make install unvollständig?"; aq_rc=1

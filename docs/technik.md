@@ -214,7 +214,8 @@ Umschalten, Design – jeder Paketbefehl und jeder Eingriff in die Sitzung nach 
 Für die Entwicklung ohne Paket: `get.sh --aus-quelle` baut `~/alpe` (geklont nach Rückfrage, ein vorhandenes Repository
 ohne `git pull`) und installiert es mit `make install PREFIX=~/.local`. Vorher hält es die Liste der Dateien unter
 `~/.local/share/alpe/aus-quelle-dateien` fest (ein zweiter Lauf behält die Einträge des ersten; bis er fertig ist, gilt die
-vorige Liste als `aus-quelle-dateien.vorher` weiter – bricht er ab, lässt er sich fortsetzen oder zurücknehmen) und hält
+vorige Liste als `aus-quelle-dateien.vorher` weiter, nach weiteren Abbrüchen um deren Listen erweitert – bricht er ab,
+auch mehrmals hintereinander, lässt er sich fortsetzen oder zurücknehmen) und hält
 an, wenn an einem dieser Pfade schon etwas Fremdes liegt; der Schluss nennt die Laufzeit-Abhängigkeiten aus dem PKGBUILD
 bzw. der Spec des Checkouts (geprüft werden sie nicht); nach der Installation legt es eine Kopie der Unit mit Kopfzeile unter
 `~/.config/systemd/user/alpe.service` an (sie verdeckt später die Unit eines Pakets; `alpe doctor` nennt sie). Nur ohne
@@ -240,8 +241,8 @@ zum Abmelden weiter. `alpe entfernen` lässt die Liste stehen.
   mit dem eigenen Pfad), bleiben Zeile und Datei und werden genannt; ebenso, wenn sie vom Nutzer erweitert oder ein
   Verweis ist – in beiden Welten. Liegt schon eine abweichende `<datei>.vor-undo`, hält es dort an und nennt, wann sie
   angelegt oder zuletzt verändert wurde und welchen Stand sie hält; die Sicherung von `hyprland.conf` entsteht erst
-  unmittelbar vor dem Umbenennen, ein abgebrochener Lauf lässt sich fortsetzen. `--undo --check` zeigt nur (auch, woran der echte Lauf anhielte). `alpe entfernen` hält
-  bei einem offenen Umzug zu Beginn an (Rückgabewert 4, nichts geändert); es ruft `--undo`; hält das an oder lässt es
+  unmittelbar vor dem Umbenennen, ein abgebrochener Lauf lässt sich fortsetzen. `--undo --check` zeigt nur (auch, woran
+  der echte Lauf anhielte). `alpe entfernen` hält bei einem offenen Umzug zu Beginn an (Rückgabewert 4, nichts geändert); es ruft `--undo`; hält das an oder lässt es
   etwas stehen (4 bzw. 1), bleiben mit `--alles` auch `~/alpe` und `~/.local/lib/alpe`, und es endet mit 1. Ohne
   `bootstrap.sh` (aus dem Paket) nennt `alpe entfernen` einen verbliebenen Drop-in nur und endet ebenfalls mit 1 –
   der Schluss sagt dann, dass etwas liegen blieb.
