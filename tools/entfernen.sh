@@ -130,7 +130,10 @@ if [ -f "$HERE/tools/umzug.py" ]; then
         say "zurücknehmen («alpe umzug --zurueck»), dann nochmals «alpe entfernen»."
         exit 4
     elif [ "$u_rc" != 1 ]; then
+        # Befund 5 der Prüfung zu c4fc74f: die Meldung des Umzugs mit ausgeben (wie bootstrap.sh); ob hier angehalten
+        # wird, ist geparkt (Frage 1 der Prüfung zu c4fc74f), bis zum Entscheid nur der Hinweis
         printf '\n'
+        [ -n "$u_aus" ] && printf '%s\n' "$u_aus" | sed 's/^/   /'
         say "Stand des Umzugs nicht lesbar (Rückgabewert $u_rc) – ob ein Umzug offen ist, lässt sich nicht sagen."
     fi
 fi

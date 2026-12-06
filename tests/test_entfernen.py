@@ -774,16 +774,38 @@ try:
     wurzel_k = os.path.join(tmp, "wurzel-k")
     os.makedirs(wurzel_k)
     vorher_a = summe(drop_a)
+    env_k = dict(ALPE_UMZUG_NUR_TEMP="1", ALPE_UMZUG_WURZEL=wurzel_k, ALPE_BOOTSTRAP_NUR_TEMP="1",
+                 TMPDIR=os.path.realpath(tempfile.gettempdir()))
     for args_k in (("--ja", "--check"), ("--ja",), ("--alles", "--ja")):
         stand_vor = heim_stand()
-        aus, aufrufe = entfernen(*args_k, ALPE_UMZUG_NUR_TEMP="1", ALPE_UMZUG_WURZEL=wurzel_k, ALPE_BOOTSTRAP_NUR_TEMP="1",
-                                 TMPDIR=os.path.realpath(tempfile.gettempdir()))
+        if "--alles" in args_k:
+            # Befund 3 der Prüfung zu c4fc74f: «--alles» in einer eigenen Kopie des Baums – auf einem alten Stand ohne Halt
+            # zu Beginn löschte es sonst den Baum, und die folgenden Prüfungen wären nur Folgefehler
+            baum_k = os.path.join(tmp, "baum-n5k")
+            shutil.copytree(baum, baum_k, symlinks=True)
+            if os.path.exists(liste):
+                os.remove(liste)
+            aus = subprocess.run(["bash", os.path.join(baum_k, os.path.relpath(skript_kopie, baum)), *args_k],
+                                 capture_output=True, text=True, env=dict(basis, **env_k), timeout=60,
+                                 stdin=subprocess.DEVNULL, start_new_session=True)
+            aufrufe = open(liste, encoding="utf-8").read().splitlines() if os.path.exists(liste) else []
+            shutil.rmtree(baum_k, ignore_errors=True)
+        else:
+            aus, aufrufe = entfernen(*args_k, **env_k)
         check(aus.returncode == 4 and summe(drop_a) == vorher_a and heim_stand() == stand_vor
               and "alpe entfernen hält an – nichts geändert" in aus.stdout and "Start der Shell" not in aus.stdout
               and not [a for a in aufrufe if a.startswith(("systemctl", "kwriteconfig6", "bootstrap"))],
               "N5 k, Nr. 156 (6) Frage 7 (b): offener Umzug – «alpe entfernen %s» hält zu Beginn an (4), nichts geändert "
               "(Temp-HOME samt Zeiten gleich), kein Aufruf" % " ".join(args_k),
               aus.stdout[-600:] + str(aufrufe))
+    # Befund 5 der Prüfung zu c4fc74f: ist der Stand des Umzugs nicht lesbar, nur ein Hinweis (Frage 1 der Prüfung
+    # geparkt, bis zum Entscheid Weg (a)) – kein Halt mit 4, die Meldung des Umzugs steht mit in der Ausgabe
+    schreiben(os.path.join(heim, ".config/alpe/umzug-1.1/protokoll.json"), "{kaputt\n")
+    aus_u, _a = entfernen("--ja", "--check", **env_k)
+    check(aus_u.returncode != 4 and "Stand des Umzugs nicht lesbar (Rückgabewert" in aus_u.stdout
+          and "ob ein Umzug offen ist, lässt sich nicht sagen" in aus_u.stdout and "Probelauf – nichts" in aus_u.stdout,
+          "Nr. 156 (6), unlesbarer Stand: «alpe entfernen --check» nennt ihn (Hinweis) und läuft weiter, kein Halt mit 4",
+          "rc %s\n%s" % (aus_u.returncode, aus_u.stdout[-500:]))
     shutil.rmtree(os.path.join(heim, ".config/alpe/umzug-1.1"))
     # robust für Gegenproben: auf einem alten Stand (N1) kann «--alles» den Baum schon gelöscht haben
     for weg_k in (os.path.join(baum, "tools", "umzug.py"), boot):
@@ -804,7 +826,9 @@ try:
           and os.path.isfile(bau_8) and "bleibt: ~/.local/lib/alpe" in aus.stdout,
           "Nr. 156 (6), Frage 8 (b) und NA2: Rückgabewert 1, der Schluss nennt, dass etwas liegen blieb; ~/.local/lib/alpe "
           "bleibt mit dem Drop-in", "rc %s\n%s" % (aus.returncode, aus.stdout[-500:]))
-    os.remove(drop_a)
+    # robust für Gegenproben: auf einem alten Stand entfernte entfernen.sh den Drop-in selbst
+    if os.path.lexists(drop_a):
+        os.remove(drop_a)
     shutil.rmtree(os.path.join(heim, ".local/lib/alpe"), ignore_errors=True)
 
     # K2 der Prüfung zu 64f0608 (F2.6, Frage B-4, Weg (a)): die Dateiliste von «get.sh --aus-quelle» bleibt samt
@@ -815,7 +839,8 @@ try:
     check(os.path.isfile(liste_aq) and "danach: get.sh --aus-quelle --zurueck" in aus.stdout,
           "K2: die Dateiliste von get.sh --aus-quelle bleibt (samt ~/.local/share/alpe), der Rückweg wird genannt",
           aus.stdout[-400:])
-    shutil.rmtree(os.path.join(heim, ".local/share/alpe"))
+    # F2.6-6 (offen notiert am 07.12.): auf einem alten Stand ist der Ordner womöglich schon weg – kein Traceback
+    shutil.rmtree(os.path.join(heim, ".local/share/alpe"), ignore_errors=True)
 
     # Statisch: keine Paketentfernung im Skript (ausser im Text einer Meldung), kein sudo als Befehl
     zeilen = open(QUELLE, encoding="utf-8").read().splitlines()

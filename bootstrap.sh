@@ -112,7 +112,10 @@ reste_aufraeumen() {
     done
 }
 vor_undo_herkunft() {   # vor_undo_herkunft PFAD – Satz zur Herkunft einer vorhandenen, abweichenden .vor-undo (NA1)
-    printf 'angelegt %s von einem früheren «bootstrap.sh --undo»; seither wurde %s geändert' \
+    # Befund 2 der Prüfung zu c4fc74f: die Änderungszeit der Sicherung ist die des Originals (touch -r); angelegt bzw.
+    # verknüpft wurde sie zur Statusänderungszeit (ctime). Woher sie stammt, ist nicht geprüft – nur «womöglich»
+    printf 'angelegt %s, Stand vom %s – womöglich von einem früheren «bootstrap.sh --undo»; seither wurde %s geändert' \
+        "$(stat -c %z -- "$1.vor-undo" 2>/dev/null | cut -c1-16 || echo '?')" \
         "$(date -r "$1.vor-undo" '+%d.%m.%Y %H:%M' 2>/dev/null || echo '?')" "$(zeig "$1")"
 }
 sicherung_vorbereiten() {   # sicherung_vorbereiten PFAD – .vor-undo zuerst nur als eigene Temp-Datei (umask 077); eine
@@ -147,7 +150,10 @@ sicherung_undo() {   # sicherung_undo PFAD – vorbereiten und gleich verknüpfe
 # CRLF, in einer anderen Datei unter ~/.config/hypr – oder eine source-Zeile auf eine andere …/hypr/alpe.conf, Punkt
 # «nach Ermessen» der Prüfung zu 84392b7), lässt Zeile und Datei stehen und wird genannt (N5 c). Der Pfad ist für ERE und
 # den sed-Trenner «%» maskiert.
-QUELLE_RE="^source = $(printf '%s' "$HYPR_ALPE" | sed 's/[][\\.*^$+?(){}|%]/\\&/g')\$"
+# Befund 6 der Prüfung zu c4fc74f: für grep -E nur die Zeichen maskieren, die ausserhalb einer Klammer etwas bedeuten
+# (kein «\]», «\}», «\%» – grep ab 3.8 warnt bei überflüssigem «\»); für sed dazu den Trenner «%»
+QUELLE_RE="^source = $(printf '%s' "$HYPR_ALPE" | sed 's/[[\\.*^$+?(){|]/\\&/g')\$"
+QUELLE_SED="$(printf '%s' "$QUELLE_RE" | sed 's/%/\\%/g')"
 ERW_RE='(^|[^A-Za-z0-9_.-])alpe\.conf([^A-Za-z0-9_.-]|$)'
 fremde_einbindungen() {   # Zeilen «datei:nr:inhalt», die alpe.conf anders einbinden
     if [ -f "$HYPR_MAIN" ]; then
@@ -183,7 +189,7 @@ source_zeile_entfernen() {   # source_zeile_entfernen SICHERN(0|1) – über Tem
         rm -f -- "$HYPR_MAIN.vor-undo.alpe-undo.neu"
         say "   $(zeig "$HYPR_MAIN") wurde seit dem Lesen geändert – nichts geschrieben"; return 1
     fi
-    sed -E -e "\\%${QUELLE_RE}%d" -- "$HYPR_MAIN" > "$tmpf" && chmod --reference="$HYPR_MAIN" "$tmpf" \
+    sed -E -e "\\%${QUELLE_SED}%d" -- "$HYPR_MAIN" > "$tmpf" && chmod --reference="$HYPR_MAIN" "$tmpf" \
         || { rm -f -- "$tmpf" "$HYPR_MAIN.vor-undo.alpe-undo.neu"; return 1; }
     abbruchstelle "Temp-Datei von hyprland.conf geschrieben, vor dem Umbenennen"
     if [ "${ALPE_BOOTSTRAP_NUR_TEMP:-}" = 1 ] && [ -n "${ALPE_BOOTSTRAP_STOEREN:-}" ]; then
@@ -194,6 +200,9 @@ source_zeile_entfernen() {   # source_zeile_entfernen SICHERN(0|1) – über Tem
         say "   $(zeig "$HYPR_MAIN") wurde seit dem Lesen geändert – nichts geschrieben"; return 1
     fi
     if [ "$1" = 1 ]; then sicherung_verknuepfen "$HYPR_MAIN" || { rm -f -- "$tmpf"; return 1; }; fi
+    # Befund 1 der Prüfung zu c4fc74f: auch der Stand «Sicherung verknüpft, hyprland.conf noch nicht ersetzt» ist eine
+    # Abbruchstelle – der nächste Lauf findet eine gleiche .vor-undo und setzt fort
+    abbruchstelle "Sicherung von hyprland.conf verknüpft, vor dem Umbenennen"
     mv -f -- "$tmpf" "$HYPR_MAIN" || { rm -f -- "$tmpf"; return 1; }
     say "   Verweis auf hypr/alpe.conf aus $(zeig "$HYPR_MAIN") entfernt$([ "$1" = 1 ] && printf ' (Sicherung: .vor-undo)')"
     verweisziel "$HYPR_MAIN"

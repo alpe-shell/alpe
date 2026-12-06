@@ -302,9 +302,11 @@ try:
           "N5 j, h: Welt von 1.1 – vorhandene Sicherungen bytegleich (Inhalt, Inode, Zeit), neue .vor-undo mit Inhalt, "
           "Rechten und Zeit des Originals, keine Reste, der Rückweg genannt", aus[-600:])
 
-    # N2: Abbruch an jeder der sieben Stellen, dann fortgesetzt – Endstand vollständig, keine Reste
+    # N2: Abbruch an jeder der acht Stellen, dann fortgesetzt – Endstand vollständig, keine Reste (seit 2.1 vom 08.12.2026,
+    # Befund 1 der Prüfung zu c4fc74f: Temp-Datei von hyprland.conf, vor dem Verknüpfen der Sicherung, Sicherung verknüpft
+    # vor dem Umbenennen, nach dem Umbenennen, dann Sicherung und Entfernen von alpe.conf und Drop-in)
     fehler_n2 = []
-    for stelle in range(1, 8):
+    for stelle in range(1, 9):
         h = welt11()
         alt = {r: lies_b(rel(h, r)) for r in (".config/hypr/hyprland.conf", ".config/hypr/alpe.conf", DROP)}
         r1, a1 = lauf(h, w_paket, "--undo", extra={"ALPE_BOOTSTRAP_ABBRUCH": str(stelle)})
@@ -315,10 +317,11 @@ try:
         if not (r1 == 99 and "ABBRUCH (erzwungen) an Stelle %d" % stelle in a1 and r2 == 0 and ende):
             fehler_n2.append((stelle, r1, r2, reste(h), a1[-200:], a2[-300:]))
     h = welt11()
-    r8, _a8 = lauf(h, w_paket, "--undo", extra={"ALPE_BOOTSTRAP_ABBRUCH": "8"})
-    check(fehler_n2 == [] and r8 == 0,
-          "N2: Abbruch an jeder Stelle (Sicherung von hyprland.conf, Temp-Datei vor mv, nach mv, Sicherung und Entfernen "
-          "von alpe.conf und Drop-in) – fortgesetzt vollständig, keine Reste; es gibt genau sieben Stellen", fehler_n2)
+    r9, _a9 = lauf(h, w_paket, "--undo", extra={"ALPE_BOOTSTRAP_ABBRUCH": "9"})
+    check(fehler_n2 == [] and r9 == 0,
+          "N2: Abbruch an jeder Stelle (Temp-Datei von hyprland.conf vor mv, vor dem Verknüpfen der Sicherung, Sicherung "
+          "verknüpft vor mv, nach mv, Sicherung und Entfernen von alpe.conf und Drop-in) – fortgesetzt vollständig, keine "
+          "Reste; es gibt genau acht Stellen", fehler_n2)
     # N2: eine fremde Änderung zwischen Lesen und Umbenennen – nichts geschrieben, alpe.conf bleibt, keine Temp-Datei
     h = welt11()
     rc, aus = lauf(h, w_paket, "--undo", extra={"ALPE_BOOTSTRAP_STOEREN": "# fremd"})
@@ -437,14 +440,36 @@ try:
           and b"/hypr/alpe.conf" not in (lies_b(rel(h, MAIN)) or b"") and reste(h) == [],
           "NA1: Abbruch vor dem Umbenennen, danach bearbeitet – der nächste Lauf setzt fort, die Sicherung hat den "
           "bearbeiteten Stand", aa[-200:] + ab[-400:])
-    # NA1: eine vorhandene, abweichende .vor-undo – die Meldung nennt die Herkunft
+    # NA1 (Befund 1 der Prüfung zu c4fc74f): Abbruch nach dem Verknüpfen der Sicherung, vor dem Umbenennen (Stelle 3) –
+    # unverändert fortgesetzt: vollständig; danach bearbeitet: der benannte Halt (Restfall, die Sicherung bleibt)
+    h = welt11()
+    r3, a3 = lauf(h, w_paket, "--undo", extra={"ALPE_BOOTSTRAP_ABBRUCH": "3"})
+    sich3 = lies_b(rel(h, MAIN + ".vor-undo"))
+    r3b, a3b = lauf(h, w_paket, "--undo")
+    ok3 = (r3 == 99 and "Sicherung von hyprland.conf verknüpft, vor dem Umbenennen" in a3 and sich3 is not None
+           and b"/hypr/alpe.conf" in sich3 and r3b == 0 and b"/hypr/alpe.conf" not in (lies_b(rel(h, MAIN)) or b"")
+           and lies_b(rel(h, MAIN + ".vor-undo")) == sich3 and reste(h) == [])
+    h = welt11()
+    r3c, a3c = lauf(h, w_paket, "--undo", extra={"ALPE_BOOTSTRAP_ABBRUCH": "3"})
+    with open(rel(h, MAIN), "a", encoding="utf-8") as handle:
+        handle.write("\n# später bearbeitet\n")
+    st_3c = baeume.stand(h, [MAIN, MAIN + ".vor-undo", ALPE_C])
+    r3d, a3d = lauf(h, w_paket, "--undo")
+    ok3 = (ok3 and r3c == 99 and r3d == 1 and "hyprland.conf.vor-undo gibt es schon (anderer Inhalt; angelegt " in a3d
+           and baeume.unterschiede(st_3c, baeume.stand(h, [MAIN, MAIN + ".vor-undo", ALPE_C])) == [])
+    check(ok3, "NA1: Abbruch nach dem Verknüpfen der Sicherung (vor mv) – unverändert fortgesetzt: vollständig, Sicherung "
+               "bleibt gleich; danach bearbeitet: Halt mit Herkunft, nichts geändert (Restfall)",
+          a3[-200:] + a3b[-300:] + a3d[-300:])
+    # NA1: eine vorhandene, abweichende .vor-undo – die Meldung nennt Anlage- und Stand-Zeit (Befund 2 der Prüfung zu
+    # c4fc74f: «angelegt» ist die ctime, «Stand vom» die übernommene Änderungszeit; die Herkunft nur als «womöglich»)
     h = welt11()
     baeume.datei(h, MAIN + ".vor-undo", "alter Stand (Testbaum)\n")
     st_h = baeume.stand(h, [MAIN, ALPE_C])
     rc, aus = lauf(h, w_paket, "--undo")
-    check(rc == 1 and "von einem früheren «bootstrap.sh --undo»" in aus
+    check(rc == 1 and "(anderer Inhalt; angelegt " in aus and ", Stand vom " in aus
+          and "womöglich von einem früheren «bootstrap.sh --undo»" in aus
           and baeume.unterschiede(st_h, baeume.stand(h, [MAIN, ALPE_C])) == [] and reste(h) == [],
-          "NA1: vorhandene, abweichende .vor-undo – Halt mit Herkunft, Zeile und alpe.conf bleiben", aus[-400:])
+          "NA1: vorhandene, abweichende .vor-undo – Halt mit Anlage- und Stand-Zeit, Zeile und alpe.conf bleiben", aus[-400:])
 
     # NA5: ein Verweis als .vor-undo – Halt, nichts geändert, der Verweis bleibt
     h = welt11()
