@@ -3175,7 +3175,8 @@ aber: Tasten in `~/.config/hypr/alpe/binds.lua` und `binds-user.lua` (`shell/Com
   A der Prüfung). Die Beispieldatei von Hyprland zählt bis zum Entscheid als Konfiguration des Nutzers (Frage H4, Weg (a)).
   «Vor der ersten Bindung des Nutzers» (P6) heisst: vor der ersten `hl.bind`-Zeile oder dem ersten `require` auf eine Datei des
   Nutzers, die Bindungen enthält – je nachdem, was zuerst kommt (T29); eine eingerückte Bindung (in einer Schleife oder
-  Funktion) zählt dafür nicht. **Lesen der Tasten (K20–K22 der Prüfung zu D4.2):** die erste Angabe von `hl.bind(…)` – auch in
+  Funktion) zählt dafür nicht – steht die erste Bindung nur in einem Block, kommen `binds`/`binds-user` ans Ende, hinter die
+  Bindungen im Block; für 4.3 ohne Folge (T41 der Prüfung zu D4.2N). **Lesen der Tasten (K20–K22 der Prüfung zu D4.2):** die erste Angabe von `hl.bind(…)` – auch in
   `local x = hl.bind(…)` – als Text in `"…"`, `'…'` oder `[[…]]`, als Name mit festem Text aus derselben Datei (`local mainMod =
   "SUPER"`) und als Verkettung mit `..`, so wie die Beispieldatei von Hyprland ihre Tasten schreibt; was so nicht bestimmbar ist
   (etwa eine Schleifenvariable), nennt der Probelauf als «nicht geprüft: Datei:Zeile». Namen derselben Modifikatoren gelten als

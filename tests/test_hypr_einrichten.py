@@ -231,7 +231,8 @@ try:
     probe("nach Umzug von 1.0", h, ["nichts zu tun – nach dem Umzug von Alpe 1.0"], nicht=("würde angelegt",))
     # K17/K18 der Prüfung zu D4.1: der Stand kommt aus «umzug.py --auskunft umgezogen» (jüngste Generation, wie im Umzug)
     baeume.datei(h, ".config/alpe/umzug-1.1/protokoll.json", '{"status": "laeuft", "schritte": {}}\n')
-    probe("Umzug läuft (K18, T39)", h, ["ein Umzug von Alpe 1.0 ist nicht abgeschlossen (Stand: läuft)", "«alpe umzug»"],
+    probe("Umzug läuft (K18, T39, T43)", h, ["Der Umzug von Alpe 1.0 auf 1.1 ist nicht abgeschlossen (Schritt 1 – Prüfen",
+                                              "«alpe umzug»"],
           nicht=("würde angelegt", "nach dem Umzug"))
     # alpe-namen-ausnahme: umzug-ende – Umzug von DMS
     baeume.datei(h, ".config/alpe/umzug-1.1/protokoll.json", '{"status": "fertig", "quelle": "dms", "schritte": {}}\n')
@@ -278,8 +279,8 @@ try:
     probe("hyprland.lua als Verweis (C1)", h, ["~/.config/hypr/hyprland.lua ist ein Verweis"], nicht=("würde angelegt",))
     # --- Aufruf und Wächter -------------------------------------------------------------------------------------------
     h = heim_neu("aufruf")
-    r = lauf(h)
-    check(r.returncode == 2 and "Aufruf:" in r.stdout, "D4.1: ohne --check nur der Aufruf (Rückgabewert 2; Anlegen ab D4.3)",
+    r = lauf(h, "--unbekannt")
+    check(r.returncode == 2 and "Aufruf:" in r.stdout, "D4.1, D4.3: eine unbekannte Angabe – nur der Aufruf (Rückgabewert 2)",
           r.stdout)
     r = lauf("/var/empty", "--check")
     check(r.returncode == 2 and "ABBRUCH" in r.stdout, "Wächter: HOME ausserhalb des Temp-Ordners – Abbruch (2)", r.stdout)

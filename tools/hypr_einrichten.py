@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Alpe – Hyprland einrichten (Plan 7.12, Nachtlauf vom 09.12.2026, Teil 4; Stück D4.1: Vorlagen und Probelauf).
+"""Alpe – Hyprland einrichten (Plan 7.12, Nachtlauf vom 09.12.2026, Teil 4; Stücke D4.1–D4.3).
 
-    hypr_einrichten.py --check    Probelauf: was unter ~/.config/hypr angelegt bzw. eingebunden würde; ändert nichts
+    hypr_einrichten.py --check            Probelauf: was unter ~/.config/hypr angelegt bzw. eingebunden würde; ändert nichts
+    hypr_einrichten.py                    anlegen – nur an einem Terminal, nach Rückfrage; setzt einen Abbruch fort
+    hypr_einrichten.py --zurueck [--check]  Rückweg: erst die Zeilen mit der Marke, dann die eigenen, unveränderten Dateien,
+                                          die keine aktive Zeile mehr lädt; Protokoll ~/.config/alpe/hypr-einrichten.json
+    hypr_einrichten.py --inhalt NAME      der geplante Inhalt einer Datei unter hypr/alpe/ (nur lesend)
 
-Legt (ab D4.3) unter ~/.config/hypr/alpe/ an, was der Deployer von 1.0 (core/internal/config) dort anlegte – die acht Dateien
+Legt unter ~/.config/hypr/alpe/ an, was der Deployer von 1.0 (core/internal/config) dort anlegte – die acht Dateien
 binds, binds-user, colors, layout, outputs, cursor, input, windowrules –, dazu start.lua (der Startblock der Vorlage
 hyprland.lua: hyprland-session.target starten) und regeln.lua (die Fenster- und Ebenenregeln der Vorlage), und bindet sie mit
 aktiven Zeilen samt Marke «-- alpe-einrichten» in ~/.config/hypr/hyprland.lua ein. Eine vorhandene Datei unter hypr/alpe/
@@ -18,6 +22,8 @@ liegt (C1).
 Nie gegen das echte HOME in Tests: mit ALPE_HYPR_NUR_TEMP=1 bricht das Werkzeug ab, wenn HOME nicht unter dem Temp-Ordner
 liegt. Fremde Programme nur über ALPE_*-Variablen (ALPE_UMZUG: tools/umzug.py).
 """
+import hashlib
+import json
 import os
 import re
 import shutil
@@ -173,7 +179,9 @@ def _ausdruck_wert(ausdruck, namen):
 
 def bindungen(text):
     """[(Zeilennummer, Kombination oder None, Zeile)] – je aktive Zeile mit hl.bind( die erste Angabe als Text (None: nicht
-    bestimmbar, etwa über eine Schleifenvariable). Namen gelten ab ihrer Zuweisung in derselben Datei."""
+    bestimmbar, etwa über eine Schleifenvariable). Namen gelten ab ihrer Zuweisung in derselben Datei. Grenzen (T42 der Prüfung
+    zu D4.2N): ein Name trägt den zuletzt gelesenen Text – wird er danach anders gesetzt (os.getenv, Funktion), gilt weiter der
+    alte; Gültigkeitsbereiche (local in einer Funktion) kennt die Erkennung nicht; Text nur einzeilig."""
     namen, aus = {}, []
     for nr, z in enumerate((text or "").splitlines(), 1):
         if z.lstrip().startswith("--"):
@@ -293,14 +301,15 @@ def umzug_auskunft(was):
 
 def umzug_generation():
     """T27, K17 der Prüfung zu D4.1: Stand der jüngsten Generation des Umzugs, wenn sie nicht zurückgenommen ist – (Status,
-    Quelle) – über «umzug.py --auskunft umgezogen» (dieselbe Zählung der Generationen wie im Umzug, keine eigene Kopie);
-    sonst None. Ist der Stand nicht lesbar (Rückgabewert 3), gilt vorsichtig «Umzug läuft» mit Status «unlesbar»."""
+    Quelle, Satz von --offen bei nicht abgeschlossenem Umzug, T43) – über «umzug.py --auskunft umgezogen» (dieselbe Zählung
+    der Generationen wie im Umzug, keine eigene Kopie); sonst None. Ist der Stand nicht lesbar (Rückgabewert 3), gilt
+    vorsichtig «Umzug läuft» mit Status «unlesbar»."""
     rc, aus = umzug_auskunft("umgezogen")
     if rc == 0 and aus:
-        teile = aus.split()
-        return teile[0], (teile[1] if len(teile) > 1 else "1.0")
+        teile = aus.split(None, 2)
+        return teile[0], (teile[1] if len(teile) > 1 else "1.0"), (teile[2] if len(teile) > 2 else "")
     if rc not in (0, 1, None):
-        return "unlesbar", "?"
+        return "unlesbar", "?", ""
     return None
 
 
@@ -331,7 +340,7 @@ def nicht_anlegen():
     gen = umzug_generation()
     # alpe-namen-ausnahme: umzug-ende – Umzug von 1.0 bzw. von DMS, Zeilen von «dms setup»
     if gen:
-        status, quelle = gen
+        status, quelle, satz = gen
         von = "von DMS" if quelle == "dms" else "von Alpe 1.0"
         if status == "fertig":
             return ("nichts zu tun – nach dem Umzug %s liegen die Dateien unter ~/.config/hypr/alpe schon, eingebunden vom "
@@ -339,7 +348,10 @@ def nicht_anlegen():
         if quelle == "?":
             return ("nichts angelegt – der Stand des Umzugs ist nicht lesbar; zuerst «alpe umzug --offen» und «alpe doctor» "
                     "ansehen.")
-        # T39 der Prüfung zu D4.2: lesbarer Stand statt des Werts aus dem Protokoll
+        # T39 der Prüfung zu D4.2, T43 zu D4.2N: der Satz des Umzugs (Schritt und Stand wie «alpe umzug --offen»)
+        if satz:
+            return ("nichts angelegt – %s; zuerst «alpe umzug» zu Ende bringen (er legt die Dateien unter ~/.config/hypr/alpe "
+                    "an)." % satz)
         stand = {"laeuft": "läuft", "wartet": "wartet", "fehler": "angehalten"}.get(status, status)
         return ("nichts angelegt – ein Umzug %s ist nicht abgeschlossen (Stand: %s); zuerst «alpe umzug» zu Ende bringen "
                 "(er legt die Dateien unter ~/.config/hypr/alpe an)." % (von, stand))
@@ -364,7 +376,10 @@ def erste_bindung(zeilen):
     """T29: Index der ersten hl.bind-Zeile oder des ersten require auf eine Datei des Nutzers mit Bindungen (sonst None).
     Grenzen (T35 der Prüfung zu D4.1): nur Zeilen ohne Einrückung mit hl.bind( (auch «local x = hl.bind(…)», K20) – eine
     eingerückte Bindung steht in einem Block (Schleife, Funktion), davor eingefügt stünde die Zeile im Block –, und nur eine
-    Stufe require tief."""
+    Stufe require tief. Folge (T41 der Prüfung zu D4.2N): steht die erste Bindung einer Datei nur in einem Block, findet die
+    Funktion keine, und binds/binds-user kommen ans Ende – hinter die Bindungen im Block; für 4.3 ohne Folge (belegte Tasten
+    stehen in binds.lua auskommentiert, nicht bestimmbare werden genannt). Lua verlangt keine Einrückung; ein nicht
+    eingerückter Block mit Bindung zählt hier wie eine Zeile mit Bindung."""
     for i, z in enumerate(zeilen):
         s = z.strip()
         if not s or s.startswith("--"):
@@ -404,6 +419,316 @@ def plan_zeilen(text):
                 continue
             plan.append((modul, 'require("alpe.%s") %s' % (modul, MARKE), platz))
     return plan
+
+
+def neuer_text(text, plan):
+    """P6: TEXT mit den Zeilen des PLANS – OBEN nach dem Startblock bzw. am Anfang, VOR_BINDUNG vor der ersten Bindung des
+    Nutzers (sonst am Ende), der Rest am Ende; Zeilenende LF, am Schluss eine neue Zeile."""
+    zeilen = text.splitlines()
+    oben = startblock_ende(zeilen)
+    bindung = erste_bindung(zeilen)
+    einfuegen = {}
+    for modul, zeile, _platz in plan:
+        if modul in OBEN:
+            i = oben
+        elif modul in VOR_BINDUNG:
+            i = bindung if bindung is not None else len(zeilen)
+        else:
+            i = len(zeilen)
+        einfuegen.setdefault(i, []).append(zeile)
+    aus = []
+    for i in range(len(zeilen) + 1):
+        aus += einfuegen.get(i, [])
+        if i < len(zeilen):
+            aus.append(zeilen[i])
+    return "\n".join(aus) + "\n"
+
+
+# --- Anlegen und Rückweg (D4.3; Punkt 2.2 vom 04.12.2026) ---------------------------------------------------------------
+
+PROTOKOLL = os.path.join(KONF, "alpe", "hypr-einrichten.json")
+_abbruch = {"n": 0}
+
+
+def abbruchstelle(wo):
+    """Testhaken: mit ALPE_HYPR_ABBRUCH=N endet der Prozess an der N-ten Stelle hart (nur mit ALPE_HYPR_NUR_TEMP und einem
+    HOME unter dem Temp-Ordner – eine liegengebliebene Variable bricht nie einen echten Lauf ab)."""
+    _abbruch["n"] += 1
+    ziel = os.environ.get("ALPE_HYPR_ABBRUCH", "")
+    if ziel.isdigit() and int(ziel) == _abbruch["n"] and os.environ.get("ALPE_HYPR_NUR_TEMP") and heim_im_temp():
+        print("ABBRUCH (erzwungen) an Stelle %d: %s" % (_abbruch["n"], wo))
+        sys.stdout.flush()
+        os._exit(99)
+
+
+def sha256(daten):
+    return hashlib.sha256(daten).hexdigest()
+
+
+def lies_bytes(pfad):
+    try:
+        with open(pfad, "rb") as handle:
+            return handle.read()
+    except OSError:
+        return None
+
+
+def _temp_im_ordner(pfad, daten):
+    ordner = os.path.dirname(pfad)
+    fd, tmp = tempfile.mkstemp(prefix="." + os.path.basename(pfad) + ".", suffix=".neu", dir=ordner)
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(daten)
+        handle.flush()
+        os.fsync(handle.fileno())
+    return tmp
+
+
+def schreibe_atomar(pfad, daten):
+    """Über eine Temp-Datei im Zielordner und Umbenennen (ersetzt eine vorhandene Datei)."""
+    tmp = _temp_im_ordner(pfad, daten)
+    os.replace(tmp, pfad)
+
+
+def lege_exklusiv_an(pfad, daten):
+    """Über eine Temp-Datei und einen harten Verweis: legt PFAD nur an, wenn es ihn nicht gibt (True), sonst False."""
+    tmp = _temp_im_ordner(pfad, daten)
+    try:
+        os.link(tmp, pfad)
+        return True
+    except FileExistsError:
+        return False
+    finally:
+        os.unlink(tmp)
+
+
+def reste_entfernen():
+    """Eigene Temp-Dateien eines Abbruchs (.<Name>.<zufällig>.neu) unter hypr, hypr/alpe und ~/.config/alpe – nur zu den
+    Namen dieses Werkzeugs."""
+    namen = {n + ".lua" for n, _v in DATEIEN} | {"hyprland.lua", "hypr-einrichten.json"}
+    for ordner in (HYPR, ZIEL, os.path.dirname(PROTOKOLL)):
+        if not os.path.isdir(ordner) or os.path.islink(ordner):
+            continue
+        for n in os.listdir(ordner):
+            m = re.match(r"^\.(.+)\.[A-Za-z0-9_]+\.neu$", n)
+            if m and (m.group(1) in namen or m.group(1).startswith("hyprland.lua.vor-alpe-einrichten-")):
+                os.unlink(os.path.join(ordner, n))
+
+
+def lies_protokoll():
+    text = lies(PROTOKOLL)
+    if text is None:
+        return None
+    return json.loads(text)
+
+
+def schreibe_protokoll(p):
+    os.makedirs(os.path.dirname(PROTOKOLL), exist_ok=True)
+    schreibe_atomar(PROTOKOLL, (json.dumps(p, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
+
+
+def ist_sicherung(rel):
+    teile = rel.split(os.sep)
+    # alpe-namen-ausnahme: umzug-ende – Sicherungsordner von 1.0 (wie SICHERUNGEN in tools/entfernen.sh)
+    return any(t in (".dms-backups", ".alpe-backups") or ".vor-" in t for t in teile)
+    # alpe-namen-ausnahme: umzug-ende
+
+
+def noch_geladen(modul, ohne=frozenset()):
+    """P3/T28: lädt eine aktive Zeile irgendeiner Datei unter ~/.config/hypr (ohne Sicherungen) das Modul alpe.MODUL? Zeilen
+    in OHNE (die eigenen mit Marke, die der Rückweg entfernt) zählen nicht. Gibt die Dateien zurück."""
+    if not os.path.isdir(HYPR):
+        return []
+    funde = []
+    for ort, ordner, dateien in os.walk(HYPR):
+        ordner[:] = [o for o in ordner if not ist_sicherung(o)]
+        for n in dateien:
+            p = os.path.join(ort, n)
+            if ist_sicherung(os.path.relpath(p, HYPR)) or not n.endswith((".lua", ".conf")):
+                continue
+            text = "\n".join(z for z in (lies(p) or "").splitlines() if z.strip() not in ohne)
+            if any(r[1] == "alpe." + modul for r in requires(text)):
+                funde.append(zeige(p))
+    return funde
+
+
+def plan_anlegen(ordner):
+    """Der Plan eines neuen Laufs: Dateien (Name, Inhalt, sha256), Zeilen, Sicherung, Stand von hyprland.lua vorher."""
+    term = terminal()
+    text_b = lies_bytes(LUA) or b""
+    text = text_b.decode("utf-8", "replace")
+    belegt = nutzer_tasten(text)
+    dateien = []
+    for name, vorlage_name in DATEIEN:
+        if os.path.lexists(os.path.join(ZIEL, name + ".lua")):
+            continue                                       # gibt es schon (auch leer, H7 (a)) – bleibt
+        geplant = inhalt(name, vorlage_name, ordner, term, belegt)
+        if geplant is not None:
+            daten = geplant.encode("utf-8")
+            dateien.append({"name": name, "inhalt": geplant, "sha256": sha256(daten), "status": "geplant"})
+    zeilen = [{"modul": m, "zeile": z, "platz": p, "status": "geplant"} for m, z, p in plan_zeilen(text)]
+    return {"format": 1, "status": "laeuft", "begonnen": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "ziel_neu": not os.path.lexists(ZIEL), "dateien": dateien, "zeilen": zeilen,
+            "lua_vorher": sha256(text_b), "lua_nachher": None,
+            "sicherung": ("hyprland.lua.vor-alpe-einrichten-%s" % time.strftime("%Y%m%d-%H%M%S")) if zeilen else None}
+
+
+def frage(text):
+    print("%s [j/N] " % text, end="")
+    sys.stdout.flush()
+    return sys.stdin.readline().strip().lower() in ("j", "ja", "y")
+
+
+def anlegen():
+    """D4.3: nur an einem Terminal und nach Rückfrage; Protokoll vor dem Schreiben, dann die Dateien (exklusiv), dann die
+    Sicherung von hyprland.lua (exklusiv), dann die Zeilen (P3); ein Abbruch an jeder Stelle setzt beim nächsten Aufruf
+    fort. Rückgabewerte: 0 eingerichtet bzw. nichts zu tun, 1 angehalten oder nichts geschrieben."""
+    try:
+        p = lies_protokoll()
+    except ValueError:
+        print("Hyprland einrichten: Protokoll %s nicht lesbar – nichts geschrieben." % zeige(PROTOKOLL))
+        return 1
+    if p and p.get("status") == "fertig":
+        print("Hyprland einrichten: schon eingerichtet (%s) – nichts zu tun." % zeige(PROTOKOLL))
+        return 0
+    if p and p.get("status") == "laeuft":
+        print("Hyprland einrichten: ein angefangener Lauf wird fortgesetzt (%s)." % zeige(PROTOKOLL))
+    else:
+        grund = nicht_anlegen()
+        if grund:
+            print("Hyprland einrichten: " + grund)
+            return 0 if grund.startswith("nichts zu tun") else 1
+        ordner = vorlagen_ordner()
+        if ordner is None:
+            print("Hyprland einrichten: Vorlagen nicht gefunden – nichts geschrieben.")
+            return 1
+        probelauf()
+        if not sys.stdin.isatty():
+            print("Hyprland einrichten: kein Terminal – nichts geschrieben (am Terminal fragt «alpe einrichten» vorher).")
+            return 1
+        if not frage("Hyprland so für Alpe einrichten?"):
+            print("Nichts geschrieben.")
+            return 1
+        p = plan_anlegen(ordner)
+        schreibe_protokoll(p)
+        abbruchstelle("nach dem Protokoll")
+    v = verweis_auf_weg()
+    if v:
+        print("Hyprland einrichten: angehalten – %s; nichts weiter geschrieben." % v)
+        return 1
+    reste_entfernen()
+    # 1. die Dateien unter hypr/alpe/ (P3: vor den Zeilen, die sie laden)
+    if not os.path.isdir(ZIEL):
+        os.makedirs(ZIEL)
+        abbruchstelle("nach dem Ordner hypr/alpe")
+    for d in p["dateien"]:
+        if d["status"] != "geplant":
+            continue
+        pfad = os.path.join(ZIEL, d["name"] + ".lua")
+        daten = d["inhalt"].encode("utf-8")
+        if lege_exklusiv_an(pfad, daten) or sha256(lies_bytes(pfad) or b"") == d["sha256"]:
+            d["status"] = "angelegt"
+            print("  angelegt: %s" % zeige(pfad))
+        else:
+            d["status"] = "vorhanden"                     # entstand zwischen Planen und Anlegen – bleibt, nie überschrieben
+            print("  %s gibt es inzwischen – bleibt, nicht überschrieben" % zeige(pfad))
+        abbruchstelle("nach %s.lua" % d["name"])
+        schreibe_protokoll(p)
+        abbruchstelle("nach dem Protokoll zu %s.lua" % d["name"])
+    # 2. die Zeilen in hyprland.lua, vorher gesichert
+    geplant = [z for z in p["zeilen"] if z["status"] == "geplant"]
+    if geplant:
+        jetzt_b = lies_bytes(LUA) or b""
+        if p.get("lua_nachher") and sha256(jetzt_b) == p["lua_nachher"]:
+            pass                                          # schon geschrieben (Abbruch danach)
+        elif sha256(jetzt_b) == p["lua_vorher"]:
+            sich = os.path.join(HYPR, p["sicherung"])
+            if not lege_exklusiv_an(sich, jetzt_b) and sha256(lies_bytes(sich) or b"") != p["lua_vorher"]:
+                print("Hyprland einrichten: angehalten – %s gibt es schon mit anderem Inhalt; nichts eingefügt." % zeige(sich))
+                return 1
+            abbruchstelle("nach der Sicherung")
+            neu = neuer_text(jetzt_b.decode("utf-8"), [(z["modul"], z["zeile"], z["platz"]) for z in geplant]).encode("utf-8")
+            p["lua_nachher"] = sha256(neu)
+            schreibe_protokoll(p)
+            abbruchstelle("vor dem Schreiben von hyprland.lua")
+            schreibe_atomar(LUA, neu)
+            abbruchstelle("nach dem Schreiben von hyprland.lua")
+        else:
+            print("Hyprland einrichten: angehalten – %s hat sich seit dem Planen geändert; keine Zeile eingefügt. Die Dateien "
+                  "unter %s bleiben; «alpe entfernen» bzw. «%s --zurueck» nimmt sie zurück." % (zeige(LUA), zeige(ZIEL),
+                                                                                              os.path.basename(__file__)))
+            return 1
+        for z in geplant:
+            z["status"] = "eingefuegt"
+            print("  eingefügt: %s – %s" % (z["zeile"], z["platz"]))
+        print("  gesichert: %s" % zeige(os.path.join(HYPR, p["sicherung"])))
+    p["status"] = "fertig"
+    p["fertig"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+    schreibe_protokoll(p)
+    print("Hyprland eingerichtet. Hyprland lädt die Konfiguration selbst neu; Alpe startet beim nächsten Anmelden über "
+          "hyprland-session.target (alpe.service). Zurück: «alpe entfernen» bzw. «%s --zurueck»."
+          % os.path.basename(__file__))
+    return 0
+
+
+def zurueck(nur_zeigen):
+    """D4.3 (P3, P4): erst die Zeilen mit der Marke aus hyprland.lua, dann nur die Dateien, deren sha256 dem Protokoll
+    entspricht und die keine aktive Zeile unter ~/.config/hypr mehr lädt; die Sicherung bleibt. Fortsetzbar."""
+    try:
+        p = lies_protokoll()
+    except ValueError:
+        print("Hyprland einrichten, Rückweg: Protokoll %s nicht lesbar – nichts geändert." % zeige(PROTOKOLL))
+        return 1
+    kopf = "Hyprland einrichten, Rückweg%s" % (" – Probelauf (ändert nichts)" if nur_zeigen else "")
+    if not p or p.get("status") == "zurueckgenommen":
+        print("%s: nichts eingerichtet – nichts zurückzunehmen." % kopf)
+        return 0
+    v = verweis_auf_weg()
+    if v:
+        print("%s: angehalten – %s; nichts geändert." % (kopf, v))
+        return 1
+    print(kopf + ":")
+    if not nur_zeigen:
+        reste_entfernen()
+    eigene = {z["zeile"] for z in p["zeilen"] if z["status"] in ("eingefuegt", "geplant")}
+    text_b = lies_bytes(LUA)
+    if text_b is not None and eigene:
+        zeilen = text_b.decode("utf-8").splitlines()
+        weg = [z for z in zeilen if z.strip() in eigene]
+        if weg:
+            for z in weg:
+                print("  %s Zeile: %s" % ("würde entfernen –" if nur_zeigen else "entfernt –", z.strip()))
+            if not nur_zeigen:
+                schreibe_atomar(LUA, ("\n".join(z for z in zeilen if z.strip() not in eigene) + "\n").encode("utf-8"))
+                abbruchstelle("nach den Zeilen")
+    for d in p["dateien"]:
+        if d["status"] != "angelegt":
+            continue
+        pfad = os.path.join(ZIEL, d["name"] + ".lua")
+        if not os.path.lexists(pfad):
+            continue
+        if os.path.islink(pfad) or sha256(lies_bytes(pfad) or b"") != d["sha256"]:
+            print("  bleibt (seit dem Anlegen geändert): %s" % zeige(pfad))
+            continue
+        laden = noch_geladen(d["name"], eigene)
+        if laden:
+            print("  bleibt (noch geladen von %s): %s" % (", ".join(laden), zeige(pfad)))
+            continue
+        print("  %s %s" % ("würde entfernen:" if nur_zeigen else "entfernt:", zeige(pfad)))
+        if not nur_zeigen:
+            os.unlink(pfad)
+            abbruchstelle("nach dem Entfernen von %s.lua" % d["name"])
+    if p.get("ziel_neu") and os.path.isdir(ZIEL) and not os.path.islink(ZIEL) and not nur_zeigen:
+        try:
+            os.rmdir(ZIEL)
+            print("  entfernt (leer): %s" % zeige(ZIEL))
+        except OSError:
+            print("  bleibt (nicht leer): %s" % zeige(ZIEL))
+    if p.get("sicherung"):
+        print("  bleibt (Sicherung): %s" % zeige(os.path.join(HYPR, p["sicherung"])))
+    if not nur_zeigen:
+        p["status"] = "zurueckgenommen"
+        schreibe_protokoll(p)
+    return 0
 
 
 def probelauf():
@@ -462,7 +787,7 @@ def probelauf():
         print("  %s – %s" % (zeile, platz))
     if plan:
         print("  vorher gesichert als %s.vor-alpe-einrichten-%s (exklusiv)" % (zeige(LUA), stempel))
-    print("Ohne --check fragt «alpe einrichten» am Terminal, bevor es etwas schreibt (ab D4.3; heute nur der Probelauf).")
+    print("Ohne --check fragt das Werkzeug am Terminal, bevor es etwas schreibt; ohne Terminal schreibt es nichts.")
     return 0
 
 
@@ -473,6 +798,10 @@ def main(argv=None):
         return 2
     if args == ["--check"]:
         return probelauf()
+    if args == []:
+        return anlegen()                                   # D4.3: nur am Terminal, nach Rückfrage
+    if args in (["--zurueck"], ["--zurueck", "--check"]):
+        return zurueck(nur_zeigen="--check" in args)
     if len(args) == 2 and args[0] == "--inhalt":
         # K19 der Prüfung zu D4.1: der geplante Inhalt einer Datei unter hypr/alpe/ (nur lesend), wie ihn das Anlegen schriebe
         namen = dict(DATEIEN)
@@ -485,7 +814,7 @@ def main(argv=None):
             return 1
         sys.stdout.write(geplant)
         return 0
-    print("Aufruf: hypr_einrichten.py --check | --inhalt NAME  (Probelauf; das Anlegen kommt mit Stück D4.3)")
+    print("Aufruf: hypr_einrichten.py [--check] | --zurueck [--check] | --inhalt NAME")
     return 2
 
 
