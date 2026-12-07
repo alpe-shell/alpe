@@ -3182,7 +3182,13 @@ aber: Tasten in `~/.config/hypr/alpe/binds.lua` und `binds-user.lua` (`shell/Com
   - bei «Alpe 1.0», noch nicht umgezogen (`alpe umzug --auskunft art` «1.0», oder `require("dms.…")` ohne Generation des
     Umzugs) – Verweis auf `alpe umzug` (auch wenn `~/.config/alpe/settings.json` schon da ist und `einrichten.sh` darum nicht
     anhält);
-  - bei «DMS erkannt» mit `require("dms.…")` (`dms setup`): bis zum Entscheid H5 nichts, Verweis auf `alpe umzug --von-dms`.
+  - bei «DMS erkannt» mit `require("dms.…")` (`dms setup`): bis zum Entscheid H5 nichts, Verweis auf `alpe umzug --von-dms`;
+    Zeilen von `dms setup` ohne Spuren (weder 1.0 noch DMS erkannt): nichts, «von Hand prüfen» (K18 der Prüfung zu D4.1);
+  - ein Umzug, der nicht abgeschlossen ist (jüngste Generation weder fertig noch zurückgenommen): nichts, «zuerst `alpe umzug`
+    zu Ende bringen»; der Stand kommt aus `alpe umzug --auskunft umgezogen` (dieselbe Zählung der Generationen, K17);
+  - keine Konfiguration von Hyprland (weder `hyprland.lua` noch `hyprland.conf`): nichts, Hinweis «Hyprland einmal starten»
+    (T34 der Prüfung zu D4.1; Frage H9). D4.5 nennt das in der Zusammenfassung von `get.sh` als offenen Schritt – ohne
+    `start.lua` startet niemand `hyprland-session.target`.
   - **Erkennung «nach Umzug» (T27):** nur am Protokoll des Umzugs (eine Generation fertig oder laufend) bzw. an Zeilen, die der
     Umzug geschrieben hat (`require("alpe.…")` an der Stelle früherer `require("dms.…")`, im Protokoll vermerkt). Zeilen unter
     dem Kopf der Shell («Alpe: eingebundene Dateien», auch der alte «DMS Include Configs», `ConfigIncludeResolve.js`
@@ -3226,6 +3232,9 @@ gilt der vorsichtigere Weg):
   die Vorgabe von 1.1, `before_sleep_cmd = loginctl lock-session`), mit Protokoll und Rückweg. Die Pakete empfehlen hypridle
   (`PKGBUILD:32`, Spec Z. 63), `alpe doctor` warnt ohne. Empfehlung (Prüfer) (b), wenn das zu «was ein neuer Nutzer braucht»
   gehört – vorher an der Quelle klären, welche Sperre die Vorgabe ist (T32). Bis zum Entscheid (a).
+- **H9** Keine `hyprland.lua` vorhanden (Hyprland nie gestartet): (a) Halt mit dem Hinweis «Hyprland einmal starten»;
+  (b) eine `hyprland.lua` nur mit den Zeilen von Alpe anlegen (mit Marke; der Rückweg entfernt sie samt Datei, wenn
+  unverändert) – Hyprland legt dann keine Beispieldatei mehr an. Empfehlung (Prüfer) (a); bis zum Entscheid (a).
 - **Welche Sperre die Taste zeigt (T32):** `SUPER + ALT + L` ruft `alpe-dienst ipc call lock lock` (`hypr-binds.lua:49`), also
   die Sperre der Shell; `tools/maclock.sh` (Kopf, Z. 2–4) sagt dagegen «Seit Alpe 1.0 bleibt unter Hyprland hyprlock die
   Vorgabe». Was die Shell unter Hyprland für `lock lock` zeigt, ist nicht erhoben – Messung in den echten Tests (Mac).

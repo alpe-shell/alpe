@@ -70,8 +70,11 @@ try:
     for n in ("systemctl", "hyprctl", "Hyprland", "loginctl", "sudo", "pacman", "dnf"):
         os.symlink(os.path.join(fallen, n), os.path.join(ohne_terminal_pfad, n))
 
+    heime = []                      # T36 der Prüfung zu D4.1: aufräumen nur, was dieser Lauf angelegt hat (kein Muster)
+
     def heim_neu(name):
         h = baeume.neues_heim("alpe-test-hypr-%s-" % name)
+        heime.append(h)
         return h
 
     def lauf(h, *args, pfad=None, extra=None):
@@ -130,6 +133,52 @@ try:
     probe("Reparatur der Shell (T27, H7)", h, [
         "binds.lua: liegt leer da", "Frage H7", "start.lua: würde angelegt", 'require("alpe.colors") -- alpe-einrichten'],
         nicht=("nach einem Umzug", 'require("alpe.binds") -- alpe-einrichten', 'require("alpe.binds-user") -- alpe-einrichten'))
+    # --- D4.2: belegte Tasten (4.3, H3) – im Probelauf genannt, im geplanten binds.lua auskommentiert mit Marke ----------
+    def geplant(h, name, pfad=None):
+        r = lauf(h, "--inhalt", name, pfad=pfad)
+        return r.returncode, r.stdout
+    h = heim_neu("tasten")
+    baeume.datei(h, ".config/hypr/hyprland.lua", BEISPIEL + "hl.bind(\"super + n\", hl.dsp.exec_cmd(\"foot\"))\n"
+                                                           "require(\"meine.tasten\")\n")
+    baeume.datei(h, ".config/hypr/meine/tasten.lua", "hl.bind(\"SUPER + T\", hl.dsp.exec_cmd(\"foot\"))\n")
+    r = probe("belegte Tasten (D4.2)", h, [
+        "Tasten von Alpe, die deine Konfiguration schon belegt",
+        "SUPER + Q – belegt in ~/.config/hypr/hyprland.lua:3", "SUPER + M – belegt in ~/.config/hypr/hyprland.lua:4",
+        "SUPER + N – belegt in ~/.config/hypr/hyprland.lua:5", "SUPER + T – belegt in ~/.config/hypr/meine/tasten.lua:1"])
+    rc_b, binds = geplant(h, "binds", pfad=mit_kitty + os.pathsep + ohne_terminal_pfad)
+    aktiv = [z for z in binds.splitlines() if z.startswith("hl.bind(")]
+    check(rc_b == 0 and '-- alpe-einrichten: belegt in ~/.config/hypr/hyprland.lua:4 – hl.bind("SUPER + M"' in binds
+          and '-- alpe-einrichten: belegt in ~/.config/hypr/meine/tasten.lua:1 – hl.bind("SUPER + T"' in binds
+          and not any(z.startswith(('hl.bind("SUPER + Q"', 'hl.bind("SUPER + M"', 'hl.bind("SUPER + N"', 'hl.bind("SUPER + T"'))
+                      for z in aktiv)
+          and len(aktiv) > 100,
+          "D4.2: im geplanten binds.lua stehen die belegten Tasten (auch klein geschrieben, auch aus einer geladenen Datei) "
+          "auskommentiert mit Marke und Fundstelle; die übrigen bleiben aktiv", binds[:1500])
+    h = heim_neu("tasten-keine")
+    baeume.datei(h, ".config/hypr/hyprland.lua", "hl.config({})\n")
+    probe("keine belegten Tasten (D4.2)", h, ["Tasten von Alpe, die deine Konfiguration schon belegt: keine"])
+    rc_k, binds_k = geplant(h, "binds", pfad=mit_kitty + os.pathsep + ohne_terminal_pfad)
+    rc_o, binds_o = geplant(h, "binds")
+    check(rc_k == 0 and "belegt in" not in binds_k and binds_k.count('hl.dsp.exec_cmd("kitty")') == 2
+          and "{{TERMINAL_COMMAND}}" not in binds_k
+          and rc_o == 0 and len([z for z in binds_o.splitlines() if z.startswith("-- alpe-einrichten: kein Terminal gefunden")]) == 2
+          and "{{TERMINAL_COMMAND}}\"))" not in "\n".join(z for z in binds_o.splitlines() if z.startswith("hl.bind(")),
+          "K19: geplantes binds.lua – mit kitty der Platzhalter ersetzt (zwei Zeilen), ohne Terminal genau zwei Zeilen "
+          "auskommentiert mit Marke", (binds_k[:600], binds_o[:600]))
+    rc_r, regeln = geplant(h, "regeln")
+    rc_s, start = geplant(h, "start")
+    check(rc_r == 0 and 'hl.layer_rule({ match = { namespace = "^(quickshell)$" }, no_anim = true })' in regeln
+          and 'hl.layer_rule({ match = { namespace = "^alpe:.*" }, no_anim = true })' in regeln
+          and "hl.window_rule(" in regeln and "require(" not in regeln
+          and rc_s == 0 and "systemctl --user start hyprland-session.target" in start and "ALPE_STARTUP_BEGIN" in start,
+          "K19: geplantes regeln.lua mit beiden Ebenenregeln und den Fensterregeln, ohne require; start.lua mit dem Start "
+          "von hyprland-session.target", (regeln[:800], start[:500]))
+    # alpe-namen-ausnahme: umzug-ende – Zeilen von «dms setup» ohne Spuren (K18)
+    h = heim_neu("dms-zeilen-ohne-spur")
+    baeume.datei(h, ".config/hypr/hyprland.lua", BEISPIEL + "require(\"dms.binds\")\n")
+    probe("Zeilen von dms setup ohne Spuren (K18)", h, ["Zeilen von «dms setup» in hyprland.lua gefunden", "Frage H5"],
+          nicht=("würde angelegt", "Alpe 1.0 ist eingerichtet"))
+    # alpe-namen-ausnahme: umzug-ende
     # --- vorhandene Datei unter hypr/alpe bleibt ------------------------------------------------------------------------
     h = heim_neu("vorhanden")
     baeume.datei(h, ".config/hypr/hyprland.lua", BEISPIEL)
@@ -139,7 +188,23 @@ try:
     h = heim_neu("nach-umzug")
     baeume.datei(h, ".config/hypr/hyprland.lua", BEISPIEL + "require(\"alpe.binds\")\n")
     baeume.datei(h, ".config/alpe/umzug-1.1/protokoll.json", '{"status": "fertig", "schritte": {}}\n')
-    probe("nach Umzug von 1.0", h, ["nichts zu tun – nach einem Umzug von Alpe 1.0"], nicht=("würde angelegt",))
+    probe("nach Umzug von 1.0", h, ["nichts zu tun – nach dem Umzug von Alpe 1.0"], nicht=("würde angelegt",))
+    # K17/K18 der Prüfung zu D4.1: der Stand kommt aus «umzug.py --auskunft umgezogen» (jüngste Generation, wie im Umzug)
+    baeume.datei(h, ".config/alpe/umzug-1.1/protokoll.json", '{"status": "laeuft", "schritte": {}}\n')
+    probe("Umzug läuft (K18)", h, ["ein Umzug von Alpe 1.0 ist nicht abgeschlossen (Stand: laeuft)", "«alpe umzug»"],
+          nicht=("würde angelegt", "nach dem Umzug"))
+    # alpe-namen-ausnahme: umzug-ende – Umzug von DMS
+    baeume.datei(h, ".config/alpe/umzug-1.1/protokoll.json", '{"status": "fertig", "quelle": "dms", "schritte": {}}\n')
+    probe("nach Umzug von DMS (K18)", h, ["nichts zu tun – nach dem Umzug von DMS"], nicht=("würde angelegt",))
+    # alpe-namen-ausnahme: umzug-ende
+    # jüngste Generation zurückgenommen, ältere fertig; dazu ein Aufbau-Ordner mit Protokoll (zählt im Umzug nicht) – kein
+    # «nach Umzug» (rot auf 4af8339: dort zählte jeder Ordner mit protokoll.json)
+    h = heim_neu("zurueckgenommen")
+    baeume.datei(h, ".config/hypr/hyprland.lua", BEISPIEL)
+    baeume.datei(h, ".config/alpe/umzug-1.1/protokoll.json", '{"status": "fertig", "schritte": {}}\n')
+    baeume.datei(h, ".config/alpe/umzug-1.1/20261207-100000/protokoll.json", '{"status": "zurueckgenommen", "schritte": {}}\n')
+    baeume.datei(h, ".config/alpe/umzug-1.1/zz-fremd/protokoll.json", '{"status": "fertig", "schritte": {}}\n')
+    probe("jüngste Generation zurückgenommen (K17)", h, ["start.lua: würde angelegt"], nicht=("nach dem Umzug", "nichts zu tun"))
     # alpe-namen-ausnahme: umzug-ende – Bäume von 1.0 und DMS
     # --- Alpe 1.0, noch nicht umgezogen (P5), auch mit ~/.config/alpe/settings.json -------------------------------------
     h = heim_neu("10-vor-umzug")
@@ -182,9 +247,8 @@ try:
           open(protokoll_fallen).read() if os.path.exists(protokoll_fallen) else "")
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
-    for n in os.listdir(baeume.TEMP):
-        if n.startswith("alpe-test-hypr-"):
-            shutil.rmtree(os.path.join(baeume.TEMP, n), ignore_errors=True)
+    for h_weg in heime if "heime" in dir() else []:
+        shutil.rmtree(h_weg, ignore_errors=True)
 
 print("\n%s" % ("alle Prüfungen bestanden" if not failures else "%d FEHLER" % failures))
 sys.exit(1 if failures else 0)

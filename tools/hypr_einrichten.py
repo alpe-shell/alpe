@@ -18,7 +18,6 @@ liegt (C1).
 Nie gegen das echte HOME in Tests: mit ALPE_HYPR_NUR_TEMP=1 bricht das Werkzeug ab, wenn HOME nicht unter dem Temp-Ordner
 liegt. Fremde Programme nur über ALPE_*-Variablen (ALPE_UMZUG: tools/umzug.py).
 """
-import json
 import os
 import re
 import shutil
@@ -34,7 +33,6 @@ HYPR = os.path.join(KONF, "hypr")
 ZIEL = os.path.join(HYPR, "alpe")
 LUA = os.path.join(HYPR, "hyprland.lua")
 CONF = os.path.join(HYPR, "hyprland.conf")
-UMZUG_ORDNER = os.path.join(KONF, "alpe", "umzug-1.1")
 UMZUG = os.environ.get("ALPE_UMZUG") or os.path.join(HIER, "umzug.py")
 MARKE = "-- alpe-einrichten"
 # T27 der Prüfung zur Aufteilung: «nach Umzug» erkennt das Werkzeug nur am Protokoll des Umzugs – require-Zeilen, die die
@@ -114,6 +112,54 @@ def regelblock(vorlage):
     return "\n".join(zeilen[a:e]).rstrip() + "\n"
 
 
+RE_BIND = re.compile(r'^\s*hl\.bind\(\s*"([^"]*)"')
+
+
+def tasten_schluessel(kombi):
+    """«SUPER + SHIFT + Q» → (frozenset der Modifikatoren, Taste), ohne Gross-/Kleinschreibung; None ohne Taste."""
+    teile = [t.strip() for t in kombi.split("+") if t.strip()]
+    if not teile:
+        return None
+    return frozenset(t.upper() for t in teile[:-1]), teile[-1].upper()
+
+
+def nutzer_tasten(text):
+    """D4.2 (4.3): die Tasten, die die Konfiguration des Nutzers schon belegt – {Schlüssel: "Datei:Zeile"} aus aktiven Zeilen
+    der Form hl.bind("…", …) in hyprland.lua und in den Dateien, die sie direkt mit require lädt (ohne die Teile von Alpe,
+    alpe.*). Grenzen (T35 der Prüfung zu D4.1): nur eine Stufe require tief, nur Bindungen mit der Taste als Text in der
+    Zeile – Bindungen über Variablen, in Schleifen über Listen oder in weiter verschachtelten Dateien erkennt es nicht."""
+    belegt = {}
+
+    def lesen(pfad, inhalt_text):
+        for nr, z in enumerate(inhalt_text.splitlines(), 1):
+            if z.lstrip().startswith("--"):
+                continue
+            m = RE_BIND.match(z)
+            k = tasten_schluessel(m.group(1)) if m else None
+            if k and k not in belegt:
+                belegt[k] = "%s:%d" % (zeige(pfad), nr)
+    lesen(LUA, text or "")
+    for _nr, modul, _z in requires(text):
+        if modul.startswith("alpe."):
+            continue
+        p = os.path.join(HYPR, modul.replace(".", "/") + ".lua")
+        t = lies(p)
+        if t:
+            lesen(p, t)
+    return belegt
+
+
+def belegte_alpe_tasten(vorlage_binds, belegt):
+    """[(Kombination wie in der Vorlage, Fundstelle beim Nutzer)] – die Tasten von Alpe, die der Nutzer schon belegt."""
+    aus = []
+    for z in (vorlage_binds or "").splitlines():
+        m = RE_BIND.match(z)
+        k = tasten_schluessel(m.group(1)) if m and not z.lstrip().startswith("--") else None
+        if k and k in belegt:
+            aus.append((m.group(1), belegt[k]))
+    return aus
+
+
 def terminal():
     """P2: $TERMINAL, wenn gesetzt und im PATH; sonst das erste vorhandene von kitty, ghostty, alacritty; sonst None."""
     t = os.environ.get("TERMINAL", "").strip()
@@ -122,8 +168,10 @@ def terminal():
     return next((n for n in TERMINALS if shutil.which(n)), None)
 
 
-def inhalt(name, vorlage_name, ordner, term):
-    """Der geplante Inhalt einer Datei unter hypr/alpe/ (Text) oder None, wenn die Vorlage fehlt."""
+def inhalt(name, vorlage_name, ordner, term, belegt=None):
+    """Der geplante Inhalt einer Datei unter hypr/alpe/ (Text) oder None, wenn die Vorlage fehlt. BELEGT (D4.2): die Tasten
+    des Nutzers – deren Bindungen stehen in binds.lua auskommentiert mit Marke (H3 entschieden: Hyprland führt mehrere
+    Bindungen einer Taste alle aus)."""
     haupt = lies(os.path.join(ordner, "hyprland.lua")) or ""
     kopf = "-- Alpe: %s (angelegt von «alpe einrichten», Vorlage %s)\n" % (
         name, vorlage_name or "hyprland.lua")
@@ -142,6 +190,13 @@ def inhalt(name, vorlage_name, ordner, term):
         else:
             text = "\n".join("%s: kein Terminal gefunden – %s" % (MARKE, z) if PLATZHALTER in z else z
                              for z in text.split("\n"))
+    if name == "binds" and belegt:
+        neu = []
+        for z in text.split("\n"):
+            m = RE_BIND.match(z)
+            k = tasten_schluessel(m.group(1)) if m and not z.lstrip().startswith("--") else None
+            neu.append("%s: belegt in %s – %s" % (MARKE, belegt[k], z) if k in belegt else z)
+        text = "\n".join(neu)
     return kopf + text
 
 
@@ -158,20 +213,16 @@ def umzug_auskunft(was):
 
 
 def umzug_generation():
-    """T27: gibt es eine Generation des Umzugs, die fertig ist oder läuft (nicht zurückgenommen)? (Status oder None)"""
-    if not os.path.isdir(UMZUG_ORDNER):
-        return None
-    kandidaten = [UMZUG_ORDNER] + sorted(os.path.join(UMZUG_ORDNER, n) for n in os.listdir(UMZUG_ORDNER)
-                                         if os.path.isfile(os.path.join(UMZUG_ORDNER, n, "protokoll.json")))
-    status = None
-    for o in kandidaten:
-        p = os.path.join(o, "protokoll.json")
-        if os.path.isfile(p):
-            try:
-                status = json.loads(lies(p) or "{}").get("status")
-            except ValueError:
-                status = "unlesbar"
-    return status if status and status != "zurueckgenommen" else None
+    """T27, K17 der Prüfung zu D4.1: Stand der jüngsten Generation des Umzugs, wenn sie nicht zurückgenommen ist – (Status,
+    Quelle) – über «umzug.py --auskunft umgezogen» (dieselbe Zählung der Generationen wie im Umzug, keine eigene Kopie);
+    sonst None. Ist der Stand nicht lesbar (Rückgabewert 3), gilt vorsichtig «Umzug läuft» mit Status «unlesbar»."""
+    rc, aus = umzug_auskunft("umgezogen")
+    if rc == 0 and aus:
+        teile = aus.split()
+        return teile[0], (teile[1] if len(teile) > 1 else "1.0")
+    if rc not in (0, 1, None):
+        return "unlesbar", "?"
+    return None
 
 
 def verweis_auf_weg():
@@ -199,24 +250,39 @@ def nicht_anlegen():
                 "starten, es legt eine Beispieldatei an, dann nochmals «alpe einrichten».")
     text = lies(LUA) or ""
     gen = umzug_generation()
+    # alpe-namen-ausnahme: umzug-ende – Umzug von 1.0 bzw. von DMS, Zeilen von «dms setup»
     if gen:
-        return ("nichts zu tun – nach einem Umzug von Alpe 1.0 (Protokoll des Umzugs: %s) liegen die Dateien unter "
-                "~/.config/hypr/alpe schon, eingebunden vom Umzug." % gen)
+        status, quelle = gen
+        von = "von DMS" if quelle == "dms" else "von Alpe 1.0"
+        if status == "fertig":
+            return ("nichts zu tun – nach dem Umzug %s liegen die Dateien unter ~/.config/hypr/alpe schon, eingebunden vom "
+                    "Umzug." % von)
+        if quelle == "?":
+            return ("nichts angelegt – der Stand des Umzugs ist nicht lesbar; zuerst «alpe umzug --offen» und «alpe doctor» "
+                    "ansehen.")
+        return ("nichts angelegt – ein Umzug %s ist nicht abgeschlossen (Stand: %s); zuerst «alpe umzug» zu Ende bringen "
+                "(er legt die Dateien unter ~/.config/hypr/alpe an)." % (von, status))
     rc_art, art = umzug_auskunft("art")
-    # alpe-namen-ausnahme: umzug-ende – Zeilen von 1.0 bzw. von «dms setup»
     dms_zeilen = [r for r in requires(text) if r[1].startswith("dms.") or r[1] == "dms"]
-    if (rc_art == 0 and art == "1.0") or (dms_zeilen and art != "dms"):
+    if rc_art == 0 and art == "1.0":
         return ("nichts zu tun – Alpe 1.0 ist eingerichtet und noch nicht umgezogen; der Weg ist «alpe umzug» (er zieht die "
                 "Dateien unter ~/.config/hypr mit um).")
     if dms_zeilen and art == "dms":
         return ("nichts zu tun – DMS ist mit «dms setup» eingerichtet (require(\"dms.…\") in hyprland.lua); die Einstellungen "
                 "von DMS übernimmt auf Wunsch «alpe umzug --von-dms» (Frage H5, bis zum Entscheid: nichts anlegen).")
+    if dms_zeilen:
+        # K18 der Prüfung zu D4.1: Zeilen von «dms setup», aber keine Spuren (die Art ist nicht 1.0 und nicht dms, oder
+        # nicht zu bestimmen) – weder «alpe umzug» noch «--von-dms» helfen dort
+        return ("nichts angelegt – Zeilen von «dms setup» in hyprland.lua gefunden (require(\"dms.…\")), aber weder Alpe 1.0 "
+                "noch eine Einrichtung von DMS erkannt; diese Zeilen zuerst von Hand prüfen (Frage H5).")
     # alpe-namen-ausnahme: umzug-ende
     return None
 
 
 def erste_bindung(zeilen):
-    """T29: Index der ersten hl.bind-Zeile oder des ersten require auf eine Datei des Nutzers mit Bindungen (sonst None)."""
+    """T29: Index der ersten hl.bind-Zeile oder des ersten require auf eine Datei des Nutzers mit Bindungen (sonst None).
+    Grenzen (T35 der Prüfung zu D4.1): nur Zeilen, die (nach Leerraum) mit hl.bind beginnen, und nur eine Stufe require tief –
+    Bindungen in Funktionen über Variablen oder in weiter verschachtelten Dateien erkennt es nicht."""
     for i, z in enumerate(zeilen):
         s = z.strip()
         if not s or s.startswith("--"):
@@ -269,6 +335,8 @@ def probelauf():
         print("  hielte an – Vorlagen nicht gefunden (share/alpe/hypr bzw. core/internal/config/embedded).")
         return 0
     term = terminal()
+    text = lies(LUA) or ""
+    belegt = nutzer_tasten(text)
     print("  Vorlagen: %s" % ordner)
     print("  Terminal für die Tasten: %s" % (term or "keines gefunden (kitty, ghostty, alacritty) – die zwei Zeilen mit dem "
                                              "Terminal stehen auskommentiert"))
@@ -281,13 +349,22 @@ def probelauf():
         elif os.path.lexists(p):
             print("  %s.lua: gibt es schon – bleibt, wird nie überschrieben" % name)
         else:
-            text = inhalt(name, vorlage_name, ordner, term)
-            if text is None:
+            geplant = inhalt(name, vorlage_name, ordner, term, belegt)
+            if geplant is None:
                 print("  %s.lua: Vorlage fehlt – würde nicht angelegt" % name)
             else:
-                print("  %s.lua: würde angelegt (%d Zeilen, aus %s)" % (name, len(text.splitlines()),
+                print("  %s.lua: würde angelegt (%d Zeilen, aus %s)" % (name, len(geplant.splitlines()),
                                                                        vorlage_name or "hyprland.lua"))
-    text = lies(LUA) or ""
+    # D4.2 (4.3): jede Taste von Alpe, die der Nutzer schon belegt – in binds.lua auskommentiert mit Marke
+    doppelt = belegte_alpe_tasten(lies(os.path.join(ordner, "hypr-binds.lua")), belegt)
+    if os.path.lexists(os.path.join(ZIEL, "binds.lua")):
+        print("Tasten: binds.lua gibt es schon – sie bleibt, wie sie ist (nichts auszukommentieren)")
+    elif doppelt:
+        print("Tasten von Alpe, die deine Konfiguration schon belegt – in binds.lua auskommentiert (deine Bindung gilt):")
+        for kombi, wo in doppelt:
+            print("  %s – belegt in %s" % (kombi, wo))
+    else:
+        print("Tasten von Alpe, die deine Konfiguration schon belegt: keine")
     plan = plan_zeilen(text)
     stempel = time.strftime("%Y%m%d-%H%M%S")
     print("Zeilen in %s:" % zeige(LUA))
@@ -308,7 +385,19 @@ def main(argv=None):
         return 2
     if args == ["--check"]:
         return probelauf()
-    print("Aufruf: hypr_einrichten.py --check  (Probelauf; das Anlegen kommt mit Stück D4.3)")
+    if len(args) == 2 and args[0] == "--inhalt":
+        # K19 der Prüfung zu D4.1: der geplante Inhalt einer Datei unter hypr/alpe/ (nur lesend), wie ihn das Anlegen schriebe
+        namen = dict(DATEIEN)
+        ordner = vorlagen_ordner()
+        if args[1] not in namen or ordner is None:
+            print("hypr_einrichten.py --inhalt: unbekannte Datei bzw. keine Vorlagen (%s)" % ", ".join(namen))
+            return 2
+        geplant = inhalt(args[1], namen[args[1]], ordner, terminal(), nutzer_tasten(lies(LUA) or ""))
+        if geplant is None:
+            return 1
+        sys.stdout.write(geplant)
+        return 0
+    print("Aufruf: hypr_einrichten.py --check | --inhalt NAME  (Probelauf; das Anlegen kommt mit Stück D4.3)")
     return 2
 
 

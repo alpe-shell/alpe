@@ -67,7 +67,8 @@ und «alpe entfernen --alles»): 0 und der Satz bzw. Pfad, wenn es etwas zu sage
 verbunden 2. Ebenso (F2.5, für «bootstrap.sh --undo») «--auskunft laeuft» (ein Lauf hält die Sperre oder die jüngste
 Generation ist weder fertig noch zurückgenommen) und «--auskunft generation» (der Ordner der jüngsten Generation).
 «--auskunft merkmale» (Plan 7.11, nur lesend): die Merkmale von Alpe 1.0 je Zeile (0), keines: 1. «--auskunft art»: «1.0»
-oder «dms» (0), sonst 1. «--auskunft zu-10»: «ja» (0), wenn die Ordner von DMS und dms.service zu Alpe 1.0 gehören, sonst 1.
+oder «dms» (0), sonst 1. «--auskunft zu-10»: «ja» (0), wenn die Ordner von DMS und dms.service zu Alpe 1.0 gehören, sonst 1. «--auskunft umgezogen»:
+«<status> <quelle>» der jüngsten Generation (0), wenn es eine gibt, die nicht zurückgenommen ist, sonst 1.
 """
 import argparse
 import contextlib
@@ -5363,6 +5364,14 @@ def auskunft(was):
     if was == "art":
         # Plan 7.11 (D3.3): «1.0» oder «dms» (Rückgabewert 0), sonst nichts (1)
         return dms_art() or None
+    if was == "umgezogen":
+        # Plan 7.12 (D4.2, K17 der Prüfung zu D4.1): Stand der jüngsten Generation für tools/hypr_einrichten.py – «<status>
+        # <quelle>» (quelle «1.0» oder «dms»), wenn sie nicht zurückgenommen ist (0); sonst nichts (1). Dieselbe Zählung der
+        # Generationen wie überall im Umzug (generationen())
+        _ordner, protokoll = aktuelle_generation()
+        if protokoll is None or protokoll.get("status") == "zurueckgenommen":
+            return None
+        return "%s %s" % (protokoll.get("status") or "laeuft", protokoll.get("quelle") or "1.0")
     if was == "zu-10":
         # Plan 7.11 (D3.5, K15 der Prüfung zu D3.5N): gehören die Ordner von DMS und dms.service zu Alpe 1.0? Ja (0) bei der
         # Art «1.0» und bei keinen Spuren mit einem Merkmal (Reste von 1.0, etwa nach «aufraeumen»); sonst nein (1). Die eine
@@ -5815,7 +5824,7 @@ def main(argv=None):
                        help="nur lesend: 0, wenn alpe-shell da ist; sonst 1 und die Befehle zum Installieren, je Zeile")
     # F1.13b: nur lesend, für «alpe doctor» und «alpe entfernen --alles»
     teile.add_argument("--auskunft", choices=["aufraeumen", "hyprland-sicherung", "zurueckgenommen", "xdg", "laeuft",
-                                              "generation", "merkmale", "art", "zu-10"],
+                                              "generation", "merkmale", "art", "zu-10", "umgezogen"],
                        help="nur lesend: 0 und der Satz bzw. Pfad, wenn es etwas zu sagen gibt; sonst 1")
     # Plan 7.11 (D3.4): die Einstellungen eines Rechners mit DMS ohne Alpe 1.0 übernehmen – nur auf ausdrücklichen Wunsch
     teile.add_argument("--von-dms", action="store_true",
