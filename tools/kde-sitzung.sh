@@ -33,15 +33,19 @@ systemd_boot() {
 # alpe.service und endet mit ihr, samt diesem Skript; darum laufen Anhalten und Start in einer kurzlebigen eigenen Unit
 # (systemd-run), die das überlebt. Die Unit von 1.0 hält sie mit an (bis Umzug-Ende).
 zu_plasma() {
-    local befehl
+    local befehl units
     # alpe-namen-ausnahme: umzug-ende – die Unit von 1.0 mit anhalten (E4.18)
-    befehl="$(printf '%q ' "$SYSTEMCTL")--user stop alpe.service dms.service; exec $(printf '%q ' "$SYSTEMCTL")--user start plasma-plasmashell.service"
+    units="alpe.service dms.service"
+    # Plan 7.11 (D3.5): mit ALPE_DMS_LASSEN=1 (alpe entfernen bei «DMS erkannt») nur alpe.service – dms.service gehört zu DMS
+    [ "${ALPE_DMS_LASSEN:-0}" = 1 ] && units="alpe.service"
+    befehl="$(printf '%q ' "$SYSTEMCTL")--user stop $units; exec $(printf '%q ' "$SYSTEMCTL")--user start plasma-plasmashell.service"
     say "Alpe wird angehalten, danach startet Plasma (ein Terminal aus dem Starter von Alpe schliesst sich dabei)."
     if command -v "$SYSTEMD_RUN" >/dev/null 2>&1; then
         "$SYSTEMD_RUN" --user --no-block --collect --quiet --unit="alpe-zu-plasma-$$" /bin/sh -c "$befehl" \
             || { say "Umschalten nicht gestartet – von Hand: systemctl --user stop alpe.service; systemctl --user start plasma-plasmashell.service"; return 1; }
     else
-        sc stop alpe.service dms.service 2>/dev/null
+        # shellcheck disable=SC2086 – $units sind zwei bzw. ein Name ohne Leerzeichen
+        sc stop $units 2>/dev/null
         sc start plasma-plasmashell.service && say "Plasma läuft jetzt."
     fi
     # alpe-namen-ausnahme: umzug-ende
@@ -132,7 +136,11 @@ aus)
     # Wie vor E4.12a: auch die Unit von 1.0 aus (eine mit 1.0 eingerichtete Sitzung) – sonst liefen ab der nächsten
     # Anmeldung plasmashell und die Shell von 1.0 nebeneinander (Plan 6.2; bis Umzug-Ende)
     # alpe-namen-ausnahme: umzug-ende – Unit von 1.0 abschalten
-    if sc is-enabled --quiet dms.service 2>/dev/null; then
+    # Plan 7.11 (D3.5): mit ALPE_DMS_LASSEN=1 (alpe entfernen bei «DMS erkannt») gehört die Unit zu DMS – nur genannt
+    if [ "${ALPE_DMS_LASSEN:-0}" = 1 ]; then
+        sc is-enabled --quiet dms.service 2>/dev/null \
+            && say "dms.service bleibt eingeschaltet (DMS erkannt) – startet bei der nächsten Anmeldung neben Plasma; ausschalten: systemctl --user disable dms.service"
+    elif sc is-enabled --quiet dms.service 2>/dev/null; then
         sc disable dms.service >/dev/null 2>&1 && say "dms.service (Alpe 1.0) ausgeschaltet"
     fi
     # alpe-namen-ausnahme: umzug-ende

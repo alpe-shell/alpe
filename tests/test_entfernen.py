@@ -864,6 +864,67 @@ try:
     # F2.6-6 (offen notiert am 07.12.): auf einem alten Stand ist der Ordner womöglich schon weg – kein Traceback
     shutil.rmtree(os.path.join(heim, ".local/share/alpe"), ignore_errors=True)
 
+    # alpe-namen-ausnahme: umzug-ende – Bäume mit reinem DMS (Plan 7.11, D3.5)
+    # Plan 7.11 (D3.5): «alpe entfernen --alles» bei «DMS erkannt» – die Ordner von DMS bleiben byte- und inodegleich, kein
+    # Anhalten oder Ausschalten von dms.service (nur die lesenden Abfragen is-active/is-enabled), unter KDE auch nicht über
+    # kde-sitzung.sh aus und plasma-jetzt (rot auf dem Stand vor D3.5: dort leerte --alles die Ordner und hielt dms.service
+    # an bzw. schaltete es unter KDE aus).
+    # Gegenfall: derselbe Baum mit einem Merkmal von 1.0 (hypr/alpe.conf) – dann wie bisher. Eigene Bäume und eine eigene
+    # Kopie des Skripts samt umzug.py und kde-sitzung.sh (--alles entfernt den Baum nicht, prüft aber das Repository)
+    sys.path.insert(0, os.path.join(REPO, "tests"))
+    import umzug_baeume as baeume  # noqa: E402
+    dms_ordner = [".config/dms", ".local/state/dms", ".cache/dms"]
+    d35 = []
+    for sitzung, desktop, merkmal in (("kde", "KDE", False), ("hyprland", "Hyprland", False),
+                                      ("hyprland", "Hyprland", True)):
+        h = baeume.neues_heim("alpe-test-entfernen-dms-")
+        try:
+            os.makedirs(os.path.join(h, "run"), mode=0o700, exist_ok=True)
+            baeume.baue_dms(h, sitzung)
+            if merkmal:
+                baeume.merkmal_setzen(h, "hypr-alpe-conf")
+            baum_d = os.path.join(tmp, "baum-dms-%s-%s" % (sitzung, merkmal))
+            os.makedirs(os.path.join(baum_d, "tools"))
+            for n in ("entfernen.sh", "umzug.py", "kde-sitzung.sh"):
+                shutil.copy2(os.path.join(REPO, "tools", n), os.path.join(baum_d, "tools", n))
+            wurzel_d = os.path.join(tmp, "wurzel-dms-leer")
+            os.makedirs(wurzel_d, exist_ok=True)
+            env_d = dict(basis, HOME=h, XDG_CONFIG_HOME=h + "/.config", XDG_DATA_HOME=h + "/.local/share",
+                         XDG_STATE_HOME=h + "/.local/state", XDG_CACHE_HOME=h + "/.cache", XDG_RUNTIME_DIR=h + "/run",
+                         XDG_CURRENT_DESKTOP=desktop, ATTRAPPE_DMS_AKTIV="1", ALPE_UMZUG_NUR_TEMP="1",
+                         ALPE_UMZUG_WURZEL=wurzel_d, ALPE_KREADCONFIG=os.path.join(tmp, "kein-kreadconfig"))
+            st_vor = baeume.stand(h, dms_ordner)
+            if os.path.exists(liste):
+                os.remove(liste)
+            aus_d = subprocess.run(["bash", os.path.join(baum_d, "tools", "entfernen.sh"), "--alles", "--ja"],
+                                   capture_output=True, text=True, env=env_d, timeout=120, stdin=subprocess.DEVNULL,
+                                   start_new_session=True)
+            auf_d = open(liste, encoding="utf-8").read().splitlines() if os.path.exists(liste) else []
+            st_nach = baeume.stand(h, dms_ordner)
+            # nur die lesenden Abfragen is-active/is-enabled sind erlaubt – kein stop, disable, mask, start
+            dms_anfass = [a for a in auf_d if "dms.service" in a and " is-active " not in a and " is-enabled " not in a]
+            fallen_d = [a for a in auf_d if a.startswith("FALLE ")]
+            if merkmal:
+                ok_d = (st_nach != st_vor and not os.path.exists(os.path.join(h, ".config/dms/settings.json"))
+                        and any(a.endswith("stop alpe.service dms.service") or a.endswith("stop dms.service")
+                                for a in auf_d) and "DMS erkannt" not in aus_d.stdout)
+            else:
+                ok_d = (baeume.unterschiede(st_vor, st_nach) == [] and not dms_anfass
+                        and "DMS erkannt (kein Alpe 1.0)" in aus_d.stdout
+                        and "bleibt: ~/.config/dms, ~/.local/state/dms, ~/.cache/dms" in aus_d.stdout
+                        and "DMS läuft (dms.service) – bleibt" in aus_d.stdout
+                        and (sitzung != "kde" or any("stop alpe.service" in a for a in auf_d)))
+            if not ok_d or fallen_d:
+                d35.append((sitzung, merkmal, aus_d.returncode, baeume.unterschiede(st_vor, st_nach)[:5], dms_anfass,
+                            fallen_d, auf_d[-8:], aus_d.stdout[-1200:]))
+        finally:
+            shutil.rmtree(h, ignore_errors=True)
+    check(d35 == [],
+          "D3.5: «alpe entfernen --alles» bei «DMS erkannt» (KDE und Hyprland, dms.service läuft) – Ordner von DMS byte- und "
+          "inodegleich, dms.service weder angehalten noch ausgeschaltet (auch nicht über plasma-jetzt), genannt; mit einem "
+          "Merkmal von 1.0 wie bisher (Ordner geleert, dms.service mit angehalten)", d35)
+    # alpe-namen-ausnahme: umzug-ende
+
     # Statisch: keine Paketentfernung im Skript (ausser im Text einer Meldung), kein sudo als Befehl
     zeilen = open(QUELLE, encoding="utf-8").read().splitlines()
     # «-Rns» nur in Zeilen mit pacman (Auflage zu E4.15c N1: «grep -RnsE» traf die Prüfung)
