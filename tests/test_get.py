@@ -450,6 +450,9 @@ try:
         h = baeume.neues_heim(PRAEFIX + "heim-")
         heime.append(h)
         vorbereitet = vorbereiten(h)
+        # Plan 7.11 (D3.6, Regel für bestehende Tests): ein Merkmal von 1.0, nach dem get.sh nicht anhält (~/dux-shell, nur
+        # in der Zeile «Merkmale von Alpe 1.0» genannt) – sonst hiesse eine einzelne Spur «DMS erkannt» (Fälle dazu bei D3.6)
+        baeume.merkmal_setzen(h, "repo-dux-shell")
         zusatz = dict(vorbereitet) if isinstance(vorbereitet, dict) else {}
         zusatz.update(extra or {})
         ergebnisse = []
@@ -556,15 +559,16 @@ try:
                            capture_output=True, text=True, timeout=120, env=env, stdin=subprocess.DEVNULL, cwd=h)
         return p.returncode
 
-    def nur(rel, ziel=None):
+    def nur(rel, ziel=None, merkmal=True):
         def bauen(h):
             if ziel is None:
                 baeume.datei(h, rel, "{}\n" if rel.endswith(".json") else "[Service]\n")
             else:
                 baeume.verweis(h, rel, ziel)
             # Plan 7.11 (D3.3, Regel für bestehende Tests): dazu ein Merkmal von 1.0, nach dem get.sh hier nicht anhält
-            # (~/dux-shell) – ohne Merkmal hiesse die Spur «DMS erkannt»; die Fälle mit reinem DMS für get.sh kommen mit D3.6
-            baeume.merkmal_setzen(h, "repo-dux-shell")
+            # (~/dux-shell) – ohne Merkmal heisst die Spur «DMS erkannt» (seit D3.6 die Fälle «ohne Merkmal» unten)
+            if merkmal:
+                baeume.merkmal_setzen(h, "repo-dux-shell")
         return bauen
     faelle = [("Baum KDE (1.0)", lambda h: baeume.baue_kde(h, mit_umzug_ordner=False)),
               ("Baum Hyprland (1.0)", lambda h: baeume.baue_hyprland(h, mit_umzug_ordner=False)),
@@ -576,7 +580,13 @@ try:
               ("nur Verweis in x.service.wants (ohne Target)",
                nur(".config/systemd/user/x.service.wants/dms.service", "/nirgends/dms.service")),
               ("settings.json als Ordner", lambda h: os.makedirs(os.path.join(h, ".config/dms/settings.json"))),
-              ("nichts von 1.0", lambda h: None)]
+              ("nichts von 1.0", lambda h: None),
+              # T1 der Prüfung zu D3.3 (Plan 7.11, D3.6): dieselben Spuren ohne Merkmal – «DMS erkannt», beide ohne Halt
+              # als 1.0 (rot auf dem Stand vor D3.6: dort hielt get.sh an, während «--offen» 1 sagt)
+              ("nur Einstellungen, ohne Merkmal", nur(".config/dms/settings.json", merkmal=False)),
+              ("nur Verweis in default.target.wants, ohne Merkmal",
+               nur(".config/systemd/user/default.target.wants/dms.service", "/nirgends/dms.service", merkmal=False)),
+              ("nur Drop-in, ohne Merkmal", nur(".config/systemd/user/dms.service.d/eigen.conf", merkmal=False))]
     abweichend = []
     for name, bauen in faelle:
         h = baeume.neues_heim(PRAEFIX + "heim-")
@@ -585,10 +595,61 @@ try:
         rc_u = umzug_rc(h, w_paru, "--offen")
         rc_g, aus_g = lauf(h, "KDE", w_paru, "--check")
         haelt = "Probelauf: get.sh hielte hier an" in aus_g
-        if haelt != (rc_u == 0) or rc_g != 0:
+        ohne = name.endswith("ohne Merkmal")
+        if haelt != (rc_u == 0) or rc_g != 0 or (ohne and ("DMS erkannt" not in aus_g or rc_u != 1)):
             abweichend.append((name, rc_u, rc_g, haelt))
-    check(abweichend == [], "K2 zu F2.2: get.sh hält vor dem Paket genau dann, wenn «alpe umzug --offen» 0 liefert (Bäume "
-                            "von 1.0, je ein Merkmal, kein Merkmal)", abweichend)
+    check(abweichend == [], "K2 zu F2.2, T1 zu D3.3: get.sh hält vor dem Paket genau dann, wenn «alpe umzug --offen» 0 "
+                            "liefert (Bäume von 1.0, je eine Spur mit und ohne Merkmal, keine Spur); ohne Merkmal beide "
+                            "«DMS erkannt»", abweichend)
+
+    # Plan 7.11 (D3.6): get.sh auf den Bäumen mit reinem DMS (Weg 1 der Erhebung 4.1; rot auf dem Stand vor D3.6: dort Halt
+    # «Alpe 1.0 ist eingerichtet»). Probelauf: Absatz «DMS erkannt» mit dem Befehl zum Ausschalten (ohne --now), unter KDE der
+    # Satz zu «alpe kde ein», unter Hyprland die Startzeile von DMS; kein Halt, kein Rat zum Entfernen der Pakete, weiter bis
+    # «4. Einrichten»; nichts geändert. Ohne Terminal: Rückgabewert 1, nichts geändert; am Terminal «n»: 1, «j»: weiter zum
+    # Paket. Mit installiertem alpe-shell: nur ein Hinweis, keine Frage.
+    d36 = []
+    for sitzung, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
+        h = baeume.neues_heim(PRAEFIX + "heim-dms-")
+        heime.append(h)
+        baeume.baue_dms(h, sitzung)
+        if sitzung == "hyprland":
+            baeume.datei(h, ".config/hypr/autostart.conf", "exec-once = dms run\n")
+        st = baeume.stand(h)
+        rc_c, aus_c = lauf(h, desktop, w_paru, "--check")
+        rc_o, aus_o = lauf(h, desktop, w_paru)
+        rc_n, aus_n = lauf(h, desktop, w_paru, tty="n")
+        st_n = baeume.stand(h)
+        rc_j, aus_j = lauf(h, desktop, w_paru, tty="j")
+        # nach dem Paket fragt get.sh «alpe umzug --offen» des Pakets (hier eine Attrappe) – auf diesem Baum sagt das echte
+        # Werkzeug 1 (K8 in tests/test_umzug_merkmale.py), die Attrappe darum ebenso
+        rc_a, aus_a = lauf(h, desktop, w_alpe, "--check", extra={"ATTRAPPE_ALPE_RC": "1"})
+        flach_c = " ".join(aus_c.split())
+        fehler_d = []
+        if not (rc_c == 0 and "DMS erkannt, aber kein Merkmal von Alpe 1.0" in aus_c and "hielte hier an" not in aus_c
+                and "Alpe 1.0 ist eingerichtet" not in aus_c and "systemctl --user disable dms.service" in aus_c
+                and "--now" in aus_c and "pacman -R" not in aus_c and "2. Paket alpe-shell" in aus_c
+                and "4. Einrichten" in aus_c and "fragte hier «Alpe neben DMS installieren?»" in aus_c):
+            fehler_d.append(("Probelauf", rc_c, aus_c[-1500:]))
+        if sitzung == "kde" and "Unter KDE schaltet Schritt 4 («alpe kde ein») dms.service aus" not in flach_c:
+            fehler_d.append(("KDE-Satz", aus_c[-800:]))
+        if sitzung == "hyprland" and "autostart.conf: 1: exec-once = dms run" not in aus_c:
+            fehler_d.append(("Startzeile", aus_c[-800:]))
+        if not (rc_o == 1 and "Kein Terminal – get.sh fragt hier, ob Alpe neben DMS" in aus_o and "2. Paket" not in aus_o):
+            fehler_d.append(("ohne Terminal", rc_o, aus_o[-600:]))
+        if not (rc_n == 1 and "Alpe neben DMS installieren?" in aus_n and "2. Paket" not in aus_n
+                and baeume.unterschiede(st, st_n) == []):
+            fehler_d.append(("n", rc_n, aus_n[-600:], baeume.unterschiede(st, st_n)[:5]))
+        if not ("Alpe neben DMS installieren?" in aus_j and "2. Paket alpe-shell" in aus_j):
+            fehler_d.append(("j", rc_j, aus_j[-800:]))
+        if not (rc_a == 0 and "Hinweis" in aus_a and "DMS erkannt, aber kein Merkmal" in aus_a
+                and "Alpe neben DMS installieren?" not in aus_a and "hielte hier an" not in aus_a
+                and "pacman -R" not in aus_a and "alpe doctor" not in aus_a):
+            fehler_d.append(("alpe-shell installiert", rc_a, aus_a[-1200:]))
+        if fehler_d:
+            d36.append((sitzung, fehler_d))
+    check(d36 == [], "D3.6: get.sh bei «DMS erkannt» (KDE und Hyprland) – Absatz statt Halt, Befehl zum Ausschalten ohne "
+          "--now, KDE: Satz zu «alpe kde ein», Hyprland: Startzeile genannt; ohne Terminal 1, «n» 1 (nichts geändert), «j» "
+          "weiter zum Paket; mit alpe-shell nur Hinweis, kein Rat zum Entfernen", d36)
     abweichend = []
     for name, wert in (("aussen", aussen), ("innen", "{h}/.eigen"), ("relativ", "rel/x"), ("HOME/../x", "{h}/../x")):
         for var in ("XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"):
@@ -700,6 +761,7 @@ try:
     h = baeume.neues_heim(PRAEFIX + "heim-")
     heime.append(h)
     baeume.datei(h, ".config/dms/settings.json", "{}\n")
+    baeume.merkmal_setzen(h, "repo-dux-shell")             # D3.6: Regel für bestehende Tests (wie halt_fall)
     a0 = stand_attrappen()
     rc, aus = lauf(h, "KDE", w_c)
     check(rc == 1 and "alpe doctor" in aus and "pacman -Rs --print dux-shell, dann: sudo pacman -Rns dux-shell" in aus
@@ -718,6 +780,8 @@ try:
                                       "ATTRAPPE_RPM_RC_ALPE_SHELL": "0"})):
         h = baeume.neues_heim(PRAEFIX + "heim-")
         heime.append(h)
+        # D3.6 (Regel für bestehende Tests): nur Pakete und kein Merkmal hiesse «DMS erkannt» – mit einem Merkmal Reste von 1.0
+        baeume.merkmal_setzen(h, "repo-dux-shell")
         a0 = stand_attrappen()
         rc_c, aus_c = lauf(h, desktop, w, "--check", extra=extra)
         rc, aus = lauf(h, desktop, w, extra=extra)
@@ -740,6 +804,7 @@ try:
     baeume.datei(w_prov, "var/lib/pacman/local/dgop-bin-1-1/desc", "%NAME%\ndgop-bin\n\n%PROVIDES%\ndux-gop\n")
     h = baeume.neues_heim(PRAEFIX + "heim-")
     heime.append(h)
+    baeume.merkmal_setzen(h, "repo-dux-shell")             # D3.6: Regel für bestehende Tests
     rc_p1, aus_p1 = lauf(h, "KDE", w_prov, "--check")
     baeume.datei(h, ".config/dms/settings.json", "{}\n")
     rc_p2, aus_p2 = lauf(h, "KDE", w_prov, "--check")
@@ -778,6 +843,7 @@ try:
     h = baeume.neues_heim(PRAEFIX + "heim-")
     heime.append(h)
     baeume.datei(h, ".config/dms/settings.json", "{}\n")
+    baeume.merkmal_setzen(h, "repo-dux-shell")             # D3.6: Regel für bestehende Tests
     _rc, aus_p = lauf(h, "KDE", w_paru)
     _rc, aus_o = lauf(h, "KDE", w_ohne, extra={"ALPE_PKGBUILD_URL": "https://example.invalid/PKGBUILD"})
     check("      paru -S --needed alpe-shell\n" in aus_p and "makepkg" not in aus_p
@@ -791,6 +857,7 @@ try:
     h = baeume.neues_heim(PRAEFIX + "heim-")
     heime.append(h)
     baeume.datei(h, ".config/dms/settings.json", "{}\n")
+    baeume.merkmal_setzen(h, "repo-dux-shell")             # D3.6: Regel für bestehende Tests
     _rc, aus = lauf(h, "KDE", w_paru)
     check("Ohne Repository von 1.0 unter ~/alpe: zuerst das Paket alpe-shell installieren:" in aus
           and "danach zeigt «alpe umzug --check», was der Umzug täte" in aus and "alpe update" not in aus,

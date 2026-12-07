@@ -61,21 +61,16 @@ ohne_umzug() {
     art="$(python3 -W ignore "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/umzug.py" --auskunft art 2>/dev/null)" || art=""
     [ "$art" != dms ]
 }
-# Plan 7.11 (D3.5, N2 der Prüfung): gehört dms.service zu Alpe 1.0 (dann ausschalten bzw. anhalten wie bisher)? Wie
-# «alpe entfernen»: ja bei der Art «1.0» und bei keinen Spuren mit einem Merkmal von 1.0 (Reste); nein bei «dms», bei keinen
-# Spuren ohne Merkmal und wenn die Art nicht zu bestimmen ist. ALPE_DMS_LASSEN (von «alpe entfernen», schon bestimmt) geht
-# vor: 1 heisst nein, 0 ja.
+# Plan 7.11 (D3.5, N2 der Prüfung): gehört dms.service zu Alpe 1.0 (dann ausschalten bzw. anhalten wie bisher)? Die eine
+# Regel in «alpe umzug --auskunft zu-10» (K15 der Prüfung zu D3.5N; wie «alpe entfernen»): ja bei der Art «1.0» und bei
+# keinen Spuren mit einem Merkmal von 1.0 (Reste); nein bei «dms», bei keinen Spuren ohne Merkmal und wenn es nicht zu
+# bestimmen ist. ALPE_DMS_LASSEN=1 (von «alpe entfernen») heisst nein; ein anderer Wert wirkt nicht (K14).
 dms_zu_10() {
-    case "${ALPE_DMS_LASSEN:-}" in 1) return 1 ;; 0) return 0 ;; esac
-    local u art rc=0
+    [ "${ALPE_DMS_LASSEN:-}" = 1 ] && return 1
+    local u
     u="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/umzug.py"
     { [ -f "$u" ] && command -v python3 >/dev/null 2>&1; } || return 1
-    art="$(python3 -W ignore "$u" --auskunft art 2>/dev/null)" || rc=$?
-    case "$rc" in
-        0) [ "$art" = 1.0 ] ;;
-        1) python3 -W ignore "$u" --auskunft merkmale >/dev/null 2>&1 ;;
-        *) return 1 ;;
-    esac
+    python3 -W ignore "$u" --auskunft zu-10 >/dev/null 2>&1
 }
 # alpe-namen-ausnahme: umzug-ende
 

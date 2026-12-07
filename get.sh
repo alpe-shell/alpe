@@ -686,7 +686,62 @@ if [ "${#pakete_10_da[@]}" -gt 0 ]; then
         pakete_zeile=("Pakete von 1.0 entfernen – zuerst anzeigen: pacman -Rs --print ${pakete_10_da[*]}, dann: sudo pacman -Rns ${pakete_10_da[*]}")
     fi
 fi
-if [ "${#befund_10[@]}" -gt 0 ] && [ "$alpe_11_da" = 1 ]; then
+# alpe-namen-ausnahme: umzug-ende – «DMS erkannt» (Plan 7.11)
+# Plan 7.11 (D3.6, 0.8 Nr. 157 (6)): Spuren oder Pakete von DMS, aber kein Merkmal von Alpe 1.0 – «DMS erkannt», wie
+# _art() in tools/umzug.py: kein Halt als 1.0, sondern ein Absatz (Alpe kommt neben DMS, DMS bleibt installiert, nicht
+# beide Shells zugleich, die Befehle zum Ausschalten), dann nach Rückfrage weiter; mit installiertem alpe-shell nur ein
+# Hinweis, kein Rat zum Entfernen der Pakete. Bis zum Entscheid über die geparkte Frage zu «alpe kde ein» (T14 der Prüfung
+# zu D3.5) sagt der Absatz unter KDE, dass Schritt 4 dms.service ausschaltet, und unter Hyprland, dass er die Startzeilen
+# von DMS nach Rückfrage auskommentiert – also keine Zusage «DMS bleibt unberührt» ohne Einschränkung.
+dms_erkannt=0
+[ "${#zeichen_10[@]}" -gt 0 ] && [ "${#merkmale_10_da[@]}" -eq 0 ] && dms_erkannt=1
+dms_absatz() {
+    local z f n=0
+    say "DMS erkannt, aber kein Merkmal von Alpe 1.0 ($(IFS=,; printf '%s' "${zeichen_10[*]}" | sed 's/,/, /g'))."
+    say "Alpe wird neben DMS installiert: DMS bleibt installiert, seine Einstellungen (~/.config/dms) bleiben, wie sie"
+    say "sind. Nicht beide Shells zugleich – alpe.service hält dms.service an (Conflicts=)."
+    case " ${zeichen_10[*]} " in
+        *"dms.service eingeschaltet"*)
+            say "dms.service ist eingeschaltet. Ausschalten (wirkt beim nächsten Anmelden; mit --now endete die laufende"
+            say "Oberfläche von DMS sofort):"
+            say "   systemctl --user disable dms.service" ;;
+    esac
+    if [ "$session" = hyprland ]; then
+        while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            [ "$n" = 0 ] && say "Startzeilen von DMS unter ~/.config/hypr (Schritt 4 kommentiert sie nach Rückfrage aus;"
+            [ "$n" = 0 ] && say "zurück: get.sh --zurueck-start):"
+            n=1
+            while IFS= read -r z; do say "   ${f/#"$HOME"/\~}: $z"; done \
+                < <(awk -v re="$START_RE" '$0 !~ /^[[:space:]]*(#|--)/ && $0 ~ re { print FNR ": " $0 }' "$f")
+        done < <(startzeilen_dateien aus)
+    elif [ "$session" = kde ]; then
+        say "Unter KDE schaltet Schritt 4 («alpe kde ein») dms.service aus – wieder einschalten: systemctl --user enable dms.service"
+    fi
+    say "Die Einstellungen von DMS übernimmt auf Wunsch später «alpe umzug --von-dms» (zuerst ansehen: --check --von-dms)."
+}
+if [ "$dms_erkannt" = 1 ] && [ "$alpe_11_da" = 1 ]; then
+    # mit installiertem alpe-shell: nur ein Hinweis, kein Halt, kein Rat zum Entfernen der Pakete von DMS
+    bold "Hinweis"
+    dms_absatz
+elif [ "$dms_erkannt" = 1 ]; then
+    bold "DMS erkannt"
+    dms_absatz
+    if [ "$CHECK" = 1 ]; then
+        say "Probelauf: get.sh fragte hier «Alpe neben DMS installieren?» – der Probelauf zeigt weiter, was folgte."
+    elif ! { : <"$TTY"; } 2>/dev/null; then
+        say "Kein Terminal – get.sh fragt hier, ob Alpe neben DMS installiert werden soll. Nichts installiert, nichts eingerichtet."
+        exit 1
+    else
+        printf '   Alpe neben DMS installieren? [j/N] '
+        read -r antwort_dms <"$TTY" || antwort_dms=""
+        case "$antwort_dms" in
+            j|J|ja|Ja|JA) ;;
+            *) say "Nichts installiert, nichts eingerichtet."; exit 1 ;;
+        esac
+    fi
+# alpe-namen-ausnahme: umzug-ende
+elif [ "${#befund_10[@]}" -gt 0 ] && [ "$alpe_11_da" = 1 ]; then
     # Weg (c) der Prüfung zu F2.2 (bestätigt mit Nr. 156 (1), (2)): 1.1 ist installiert, von 1.0 liegt noch, was befund()
     # als erkannt zählt – Halt mit «alpe doctor»; liegen auch Pakete von 1.0, dazu der Befehl zum Entfernen
     halt_vor_paket "Alpe 1.1 (alpe-shell) ist installiert; von Alpe 1.0 liegt noch: $(IFS=,; printf '%s' "${zeichen_10[*]}" \

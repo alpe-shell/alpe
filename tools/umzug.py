@@ -67,7 +67,7 @@ und «alpe entfernen --alles»): 0 und der Satz bzw. Pfad, wenn es etwas zu sage
 verbunden 2. Ebenso (F2.5, für «bootstrap.sh --undo») «--auskunft laeuft» (ein Lauf hält die Sperre oder die jüngste
 Generation ist weder fertig noch zurückgenommen) und «--auskunft generation» (der Ordner der jüngsten Generation).
 «--auskunft merkmale» (Plan 7.11, nur lesend): die Merkmale von Alpe 1.0 je Zeile (0), keines: 1. «--auskunft art»: «1.0»
-oder «dms» (0), sonst 1.
+oder «dms» (0), sonst 1. «--auskunft zu-10»: «ja» (0), wenn die Ordner von DMS und dms.service zu Alpe 1.0 gehören, sonst 1.
 """
 import argparse
 import contextlib
@@ -4706,11 +4706,14 @@ def _befehl_liste(plan, aufrufe, abweichend, gruende):
     zeilen += ["Bleibt:"] + ["    ~/%s – %s – bleibt" % (r, g) for r, g in sorted(abweichend.items())]
     sicht = dict(plan, ordner=[dict(o, status="bleibt") if o["pfad"] in halten else o for o in plan["ordner"]])
     zeilen += ["    " + b for b in _befehl_bleibt(sicht, gruende)]
-    if aufrufe:
+    # T16 der Prüfung zu D3.5N (Plan 7.11, D3.4): nach einem Umzug von DMS bleibt DMS installiert – kein Rat zum Entfernen
+    # seiner Pakete, und Aufrufe von «dms» gehen weiter
+    dms = (aktuelle_generation()[1] or {}).get("quelle") == "dms"
+    if aufrufe and not dms:
         zeilen.append("Zeilen der Hyprland-Konfiguration, die «dms» aufrufen – ohne den Bau und die Pakete von 1.0 gibt es "
                       "den Befehl nicht mehr; von Hand auf alpe-dienst bzw. alpe umstellen:")
         zeilen += ["    " + a for a in aufrufe]
-    zeilen += ["Nur gezeigt, nie ausgeführt:"] + ["    " + z for z in pakete_10_hinweise()]
+    zeilen += ["Nur gezeigt, nie ausgeführt:"] + ["    " + z for z in (pakete_dms_hinweise() if dms else pakete_10_hinweise())]
     return zeilen
 
 
@@ -5360,6 +5363,12 @@ def auskunft(was):
     if was == "art":
         # Plan 7.11 (D3.3): «1.0» oder «dms» (Rückgabewert 0), sonst nichts (1)
         return dms_art() or None
+    if was == "zu-10":
+        # Plan 7.11 (D3.5, K15 der Prüfung zu D3.5N): gehören die Ordner von DMS und dms.service zu Alpe 1.0? Ja (0) bei der
+        # Art «1.0» und bei keinen Spuren mit einem Merkmal (Reste von 1.0, etwa nach «aufraeumen»); sonst nein (1). Die eine
+        # Regel für «alpe entfernen» und tools/kde-sitzung.sh – ein Absturz (3) heisst dort «nein»
+        art = dms_art()
+        return "ja" if art == "1.0" or (art == "" and merkmale_10()) else None
     if was == "xdg":
         # K1 des Prüfers zu 0.2 (Nr. 155 (7)): liegt ein XDG-Basisordner ausserhalb von HOME, hält der volle Umzug in
         # Schritt 1 an – der Übergang («alpe update», install.sh) und doctor fragen das vorher ab, damit nichts geändert
@@ -5806,7 +5815,7 @@ def main(argv=None):
                        help="nur lesend: 0, wenn alpe-shell da ist; sonst 1 und die Befehle zum Installieren, je Zeile")
     # F1.13b: nur lesend, für «alpe doctor» und «alpe entfernen --alles»
     teile.add_argument("--auskunft", choices=["aufraeumen", "hyprland-sicherung", "zurueckgenommen", "xdg", "laeuft",
-                                              "generation", "merkmale", "art"],
+                                              "generation", "merkmale", "art", "zu-10"],
                        help="nur lesend: 0 und der Satz bzw. Pfad, wenn es etwas zu sagen gibt; sonst 1")
     # Plan 7.11 (D3.4): die Einstellungen eines Rechners mit DMS ohne Alpe 1.0 übernehmen – nur auf ausdrücklichen Wunsch
     teile.add_argument("--von-dms", action="store_true",

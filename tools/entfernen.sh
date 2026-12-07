@@ -160,26 +160,26 @@ fi
 # «?» – bleiben sie unberührt und werden genannt (N1 der Prüfung zu D3.5: gelöscht wird nie, wenn unklar ist, wem sie
 # gehören).
 dms_art="?"
-merkmal_10=0
+zu_10=0
 if [ -f "$HERE/tools/umzug.py" ] && command -v python3 >/dev/null 2>&1; then
     a_rc=0; a_aus="$(python3 -W ignore "$HERE/tools/umzug.py" --auskunft art 2>/dev/null)" || a_rc=$?
     case "$a_rc" in
         0) dms_art="$a_aus" ;;
         1) dms_art="" ;;
     esac
-    if [ "$dms_art" = "" ] && python3 -W ignore "$HERE/tools/umzug.py" --auskunft merkmale >/dev/null 2>&1; then
-        merkmal_10=1
+    # K15 der Prüfung zu D3.5N: die Regel steht an einer Stelle (alpe umzug --auskunft zu-10), wie in kde-sitzung.sh
+    if [ "$dms_art" != "?" ] && python3 -W ignore "$HERE/tools/umzug.py" --auskunft zu-10 >/dev/null 2>&1; then
+        zu_10=1
     fi
 fi
-zu_10=0
-if [ "$dms_art" = 1.0 ] || { [ "$dms_art" = "" ] && [ "$merkmal_10" = 1 ]; }; then zu_10=1; fi
 case "$dms_art" in
     dms) say "DMS erkannt (kein Alpe 1.0) – die Ordner von DMS und dms.service bleiben, wie sie sind." ;;
     "?") say "Ob die Ordner von DMS und dms.service zu Alpe 1.0 gehören, ist nicht zu bestimmen (alpe umzug --auskunft art) –"
          say "sie bleiben, wie sie sind; von Hand prüfen." ;;
 esac
-# kde-sitzung.sh (aus, plasma-jetzt) schaltet dms.service mit ALPE_DMS_LASSEN=1 weder aus noch hält es die Unit an
-if [ "$zu_10" = 1 ]; then export ALPE_DMS_LASSEN=0; else export ALPE_DMS_LASSEN=1; fi
+# kde-sitzung.sh (aus, plasma-jetzt) schaltet dms.service mit ALPE_DMS_LASSEN=1 weder aus noch hält es die Unit an; sonst
+# bestimmt es selbst (K14 der Prüfung zu D3.5N: nur «1» wirkt als Vorgabe – kein «0», das die Bestimmung übergeht)
+if [ "$zu_10" = 1 ]; then unset ALPE_DMS_LASSEN; else export ALPE_DMS_LASSEN=1; fi
 # alpe-namen-ausnahme: umzug-ende
 
 [ "$CHECK" = 1 ] && printf '\nProbelauf – nichts wird verändert.\n'

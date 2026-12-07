@@ -202,6 +202,28 @@ try:
     check(b.get("art") == "" and b.get("merkmale") == ["~/dux-shell"],
           "D3.1: Merkmal und Paket ohne Spuren (Einstellungen, Unit, Drop-ins) – «art» leer (Plan 7.11, A3)", b)
 
+    # --- K15 der Prüfung zu D3.5N: die eine Regel «gehört zu Alpe 1.0» (alpe umzug --auskunft zu-10) für «alpe entfernen» und
+    # tools/kde-sitzung.sh – ja bei 1.0 und bei keinen Spuren mit Merkmal, nein bei DMS erkannt, keinen Spuren ohne Merkmal
+    def zu10(heim):
+        r = lauf(heim, "KDE", "--auskunft", "zu-10")
+        return r.returncode, r.stdout.strip()
+    zf = []
+    heim_10, _s = baum("kde")
+    zf.append(("Baum von 1.0", zu10(heim_10), (0, "ja")))
+    heim_d = baeume.neues_heim("alpe-test-umzug-zu10-dms-")
+    g.heime.append(heim_d)
+    baeume.baue_dms(heim_d, "kde")
+    zf.append(("reines DMS", zu10(heim_d), (1, "")))
+    heim_r = baeume.neues_heim("alpe-test-umzug-zu10-rest-")
+    g.heime.append(heim_r)
+    baeume.datei(heim_r, ".local/state/dms/session.json", "{}\n")
+    zf.append(("keine Spur, kein Merkmal", zu10(heim_r), (1, "")))
+    baeume.merkmal_setzen(heim_r, "marke-titelleisten")
+    zf.append(("keine Spur, Merkmal (Reste von 1.0)", zu10(heim_r), (0, "ja")))
+    falsch_z = [f for f in zf if f[1] != f[2]]
+    check(falsch_z == [], "K15: «alpe umzug --auskunft zu-10» – 1.0 ja, reines DMS nein, keine Spur ohne Merkmal nein, keine "
+          "Spur mit Merkmal ja", zf)
+
     # --- D3.3, K4 der Prüfung zu D3.1: Fedora – die Pakete zählen an einer Datei unter der Wurzel, ohne rpm -------------
     FEDORA = 'NAME="Fedora Linux Asahi Remix"\nID=fedora-asahi-remix\nID_LIKE=fedora\n'
     w_fed = paketwurzel("wurzel-fedora-leer", FEDORA)

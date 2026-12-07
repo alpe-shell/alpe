@@ -154,6 +154,11 @@ try:
     # schaltet sie bis zum Entscheid (geparkte Frage B, Option (a)) aus und nennt den Befehl zum Wiedereinschalten
     # (rot auf 1cdee44 für «aus» und «plasma-jetzt»)
     aus_a, auf_a = sitzung("aus", ATTRAPPE_ALT_AN="0", **umg_dms)
+    # K14 der Prüfung zu D3.5N: ein «0» in der Umgebung übergeht die Bestimmung nicht (nur «1» wirkt als Vorgabe)
+    aus_0, auf_0 = sitzung("aus", ATTRAPPE_ALT_AN="0", ALPE_DMS_LASSEN="0", **umg_dms)
+    check(sc + "disable dms.service" not in auf_0 and "dms.service bleibt eingeschaltet" in aus_0.stdout,
+          "K14: «alpe kde aus» bei DMS erkannt mit ALPE_DMS_LASSEN=0 in der Umgebung – dms.service bleibt eingeschaltet",
+          [aus_0.stdout[-400:], auf_0])
     aus_p, auf_p = sitzung("plasma-jetzt", ATTRAPPE_PLASMA="enabled", **umg_dms)
     aus_s, _auf_s = sitzung("status", ATTRAPPE_ALT_AN="0", **umg_dms)
     aus_e, auf_e = sitzung("ein", ATTRAPPE_ALT_AN="0", **umg_dms)

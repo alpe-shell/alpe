@@ -148,7 +148,10 @@ try:
         st_nach_auf = baeume.stand(heim, [".config/dms", ".local/state/dms", ".cache/dms"]
                                    + ([".config/hypr/dms", ".config/hypr/hyprland.lua"] if sitzung == "hyprland" else []))
         check(ac.returncode == 0 and "Umzug von DMS: die Ordner von DMS" in ac.stdout and rc_a == 0
-              and baeume.unterschiede(st_vor_auf, st_nach_auf) == [],
+              and baeume.unterschiede(st_vor_auf, st_nach_auf) == []
+              # T16 der Prüfung zu D3.5N: auch «aufraeumen» rät nach einem Umzug von DMS nicht zum Entfernen der Pakete
+              and "Pakete von DMS" in ac.stdout and not any(r in ac.stdout + aus_a for r in RAT)
+              and "Pakete von 1.0" not in ac.stdout + aus_a,
               "D3.4 (%s): «alpe umzug aufraeumen» lässt nach einem Umzug von DMS dessen Ordner (und unter Hyprland "
               "hypr/dms/*.lua) unverändert und nennt sie" % sitzung,
               (ac.stdout[-1500:], rc_a, aus_a[-1500:], baeume.unterschiede(st_vor_auf, st_nach_auf)))
