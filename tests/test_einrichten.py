@@ -84,7 +84,10 @@ try:
                  ALPE_SYSTEMCTL=os.path.join(stubs, "systemctl"), ALPE_KREADCONFIG=os.path.join(stubs, "kreadconfig6"),
                  ALPE_KWRITECONFIG=os.path.join(STUB, "kwriteconfig6"), ALPE_BUSCTL=os.path.join(STUB, "busctl"),
                  ALPE_KWIN_VERSION="6.8.3", ALPE_SYSTEMD_RUN=os.path.join(stubs, "systemd-run"),
-                 ALPE_DIENST=os.path.join(stubs, "alpe-dienst"), ALPE_GREETER=os.path.join(tmp, "kein-greeter"))
+                 ALPE_DIENST=os.path.join(stubs, "alpe-dienst"), ALPE_GREETER=os.path.join(tmp, "kein-greeter"),
+                 # Plan 7.11 (D3.3): einrichten.sh fragt tools/umzug.py nach der Art – leere Paketwurzel, Werkzeug nur im
+                 # Temp-HOME
+                 ALPE_UMZUG_WURZEL=os.path.join(tmp, "wurzel-leer"), ALPE_UMZUG_NUR_TEMP="1")
     konf = os.path.join(heim, ".config")
 
     def einrichten(*args, **extra):
@@ -103,12 +106,18 @@ try:
     # alpe-namen-ausnahme: umzug-ende
     os.makedirs(os.path.dirname(alt))
     open(alt, "w").write("{}\n")
+    # alpe-namen-ausnahme: umzug-ende – Merkmal von 1.0 im Temp-HOME
+    # Plan 7.11 (D3.3): dazu ein Merkmal von 1.0, das einrichten.sh selbst nicht liest (~/dux-shell, A4 der Prüfung zur
+    # Aufteilung); ohne Merkmal hiesse es «DMS erkannt» (Bäume mit reinem DMS weiter unten)
+    os.makedirs(os.path.join(heim, "dux-shell"))
     vorher = dateien(heim)
     aus, aufrufe = einrichten()
     check(aus.returncode == 1 and "zuerst «alpe umzug»" in aus.stdout and aufrufe == [] and dateien(heim) == vorher,
           "E4.13: mit Einstellungen von 1.0 und ohne ~/.config/alpe/settings.json Abbruch vor allem anderen (kein enable)",
           [aus.stdout, aufrufe])
     os.remove(alt)
+    os.rmdir(os.path.join(heim, "dux-shell"))
+    # alpe-namen-ausnahme: umzug-ende
 
     # F1.12 (Plan 7.1, 0.8 Nr. 152 (2)): ein Umzug, der nicht abgeschlossen ist (hier: wartet auf das Paket), wird genannt,
     # aber nicht aufgerufen – kein Protokoll geändert, kein Archiv angelegt
@@ -290,30 +299,42 @@ try:
 
     # alpe-namen-ausnahme: umzug-ende – Baum mit reinem DMS (Plan 7.11)
     # Plan 7.11 (D3.2, A1 der Prüfung zur Aufteilung): auf einem Rechner mit reinem DMS (KDE und Hyprland, protonvpn-app da)
-    # legt «alpe einrichten» kein Merkmal von 1.0 an – mit ~/.config/alpe/settings.json, sonst hielte es bis D3.3 vorher an
+    # legt «alpe einrichten» kein Merkmal von 1.0 an – mit ~/.config/alpe/settings.json (D3.2) und ohne (D3.3: «DMS
+    # erkannt» hält nicht an; rot auf dem Stand vom 08.12.). K6 der Prüfung zu D3.2: die Schritte sind gelaufen (Marken
+    # von 1.1 da: kopfleiste in beiden Sitzungen, titelleisten unter KDE), «--auskunft art» sagt «dms»
     sys.path.insert(0, os.path.join(REPO, "tests"))
     import umzug_baeume as baeume  # noqa: E402
     dms_faelle = []
     for sitzung, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
-        h = os.path.join(tmp, "heim-dms-" + sitzung)
-        for d in (".config", ".local/share", ".local/state", ".cache", "run"):
-            os.makedirs(os.path.join(h, d), exist_ok=True)
-        baeume.baue_dms(h, sitzung)
-        baeume.datei(h, ".config/alpe/settings.json", "{}\n")
-        umg = dict(HOME=h, XDG_CONFIG_HOME=h + "/.config", XDG_DATA_HOME=h + "/.local/share",
-                   XDG_STATE_HOME=h + "/.local/state", XDG_CACHE_HOME=h + "/.cache", XDG_RUNTIME_DIR=h + "/run",
-                   XDG_CURRENT_DESKTOP=desktop)
-        aus_d, _a = einrichten(**umg)
-        merk = subprocess.run([sys.executable, "-I", os.path.join(REPO, "tools", "umzug.py"), "--auskunft", "merkmale"],
-                              capture_output=True, text=True, timeout=60, env=dict(basis, ALPE_UMZUG_NUR_TEMP="1", **umg),
-                              stdin=subprocess.DEVNULL)
-        alte = [f for f in ("kopfleiste-eingerichtet", "titelleisten-eingerichtet-2")
-                if os.path.exists(os.path.join(h, ".config/alpe", f))]
-        if aus_d.returncode != 0 or alte or merk.returncode != 1 or merk.stdout.strip():
-            dms_faelle.append((sitzung, aus_d.returncode, alte, merk.returncode, merk.stdout, aus_d.stdout[-400:]))
+        for mit_alpe in (True, False):
+            h = os.path.join(tmp, "heim-dms-%s-%s" % (sitzung, "mit" if mit_alpe else "ohne"))
+            for d in (".config", ".local/share", ".local/state", ".cache", "run"):
+                os.makedirs(os.path.join(h, d), exist_ok=True)
+            baeume.baue_dms(h, sitzung)
+            if mit_alpe:
+                baeume.datei(h, ".config/alpe/settings.json", "{}\n")
+            umg = dict(HOME=h, XDG_CONFIG_HOME=h + "/.config", XDG_DATA_HOME=h + "/.local/share",
+                       XDG_STATE_HOME=h + "/.local/state", XDG_CACHE_HOME=h + "/.cache", XDG_RUNTIME_DIR=h + "/run",
+                       XDG_CURRENT_DESKTOP=desktop)
+            aus_d, _a = einrichten(**umg)
+
+            def auskunft(was):
+                return subprocess.run([sys.executable, "-I", os.path.join(REPO, "tools", "umzug.py"), "--auskunft", was],
+                                      capture_output=True, text=True, timeout=60, env=dict(basis, **umg),
+                                      stdin=subprocess.DEVNULL)
+            merk, art = auskunft("merkmale"), auskunft("art")
+            alte = [f for f in ("kopfleiste-eingerichtet", "titelleisten-eingerichtet-2")
+                    if os.path.exists(os.path.join(h, ".config/alpe", f))]
+            neue = ["kopfleiste-eingerichtet-1.1"] + (["titelleisten-eingerichtet-1.1"] if sitzung == "kde" else [])
+            fehlen = [f for f in neue if not os.path.exists(os.path.join(h, ".config/alpe", f))]
+            if (aus_d.returncode != 0 or alte or fehlen or merk.returncode != 1 or merk.stdout.strip()
+                    or art.stdout.strip() != "dms" or "zuerst «alpe umzug»" in aus_d.stdout):
+                dms_faelle.append((sitzung, mit_alpe, aus_d.returncode, alte, fehlen, merk.returncode, merk.stdout,
+                                   art.stdout, aus_d.stdout[-400:]))
     check(dms_faelle == [],
-          "D3.2: «alpe einrichten» auf reinem DMS (KDE und Hyprland, Proton VPN da) legt keine Marke von 1.0 an – "
-          "«alpe umzug --auskunft merkmale» bleibt leer", dms_faelle)
+          "D3.2, D3.3: «alpe einrichten» auf reinem DMS (KDE und Hyprland, Proton VPN da, mit und ohne "
+          "~/.config/alpe/settings.json) läuft durch, legt die Marken von 1.1 und keine von 1.0 an – «--auskunft "
+          "merkmale» bleibt leer, «--auskunft art» sagt «dms»", dms_faelle)
     # alpe-namen-ausnahme: umzug-ende
 finally:
     shutil.rmtree(tmp, ignore_errors=True)

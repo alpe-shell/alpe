@@ -33,9 +33,14 @@ kde() { case "${XDG_CURRENT_DESKTOP:-}" in *KDE*|*kwin*|*KWIN*) return 0 ;; esac
 
 # E4.13 (Auftrag vom 02.12.2026, 1.3): Haken wie «alpe start» (E4.3, Plan 0.8 Nr. 100) – vor enable oder start
 # alpe-namen-ausnahme: umzug-ende – Einstellungen von 1.0
+# Plan 7.11 (D3.3): nur bei «Alpe 1.0» – Einstellungen von DMS ohne Merkmal von 1.0 («DMS erkannt») halten nicht an,
+# Alpe läuft daneben mit Werkseinstellungen; ist die Art nicht zu bestimmen, wie bisher anhalten
 if [ ! -f "$CONFIG/alpe/settings.json" ] && [ -f "$CONFIG/dms/settings.json" ]; then
-    say "Die Einstellungen von Alpe 1.0 sind noch nicht übernommen – zuerst «alpe umzug». Nichts eingerichtet."
-    exit 1
+    art="$(python3 -W ignore "$HERE/tools/umzug.py" --auskunft art 2>/dev/null)" || art=""
+    if [ "$art" != dms ]; then
+        say "Die Einstellungen von Alpe 1.0 sind noch nicht übernommen – zuerst «alpe umzug». Nichts eingerichtet."
+        exit 1
+    fi
 fi
 # alpe-namen-ausnahme: umzug-ende
 # F1.12 (Plan 7.1, 0.8 Nr. 152 (2)): steht ein Umzug an (etwa nach «alpe start», der nur die Einstellungen holt),

@@ -158,11 +158,23 @@ doctor_dienst() {
     else warn "alpe.service ist nicht eingeschaltet (KDE: alpe kde ein, Hyprland: alpe-dienst systemd enable)"; fi
     # Alpe 1.0 (bis Umzug-Ende): Unit und Pakete von 1.0 nur abfragen (E4.18)
     # alpe-namen-ausnahme: umzug-ende – Unit und Pakete von 1.0
-    "$SYSTEMCTL" --user is-active --quiet dms.service 2>/dev/null && warn "Alpe 1.0 läuft noch (dms.service) – zuerst alpe umzug"
-    # F1.12 (Plan 7.1, 0.8 Nr. 152 (2)): auch eine nur eingeschaltete Unit von 1.0 (unter Hyprland gewollt von
-    # hyprland-session.target) und ein Umzug, der ansteht – doctor nennt den Befehl, ruft ihn aber nicht auf
-    "$SYSTEMCTL" --user is-enabled --quiet dms.service 2>/dev/null \
-        && warn "Die Unit von Alpe 1.0 (dms.service) ist noch eingeschaltet – «alpe umzug» schaltet auf alpe.service um"
+    # Plan 7.11 (D3.3, 0.8 Nr. 157 (6)): ohne Merkmal von Alpe 1.0 ist es DMS – Alpe läuft daneben, kein Umzug, kein Rat
+    # zum Entfernen der Pakete; nur der Hinweis, dass nicht beide Shells zugleich laufen sollen
+    local art=""
+    if [ -f "$ALPE_DIR/tools/umzug.py" ] && command -v python3 >/dev/null 2>&1; then
+        art="$(python3 -W ignore "$ALPE_DIR/tools/umzug.py" --auskunft art 2>/dev/null)" || art=""
+    fi
+    if [ "$art" = dms ]; then
+        ok "DMS erkannt (kein Alpe 1.0) – Alpe läuft daneben, kein Umzug nötig"
+        "$SYSTEMCTL" --user is-active --quiet dms.service 2>/dev/null \
+            && warn "DMS läuft (dms.service) – nicht beide Shells zugleich; ausschalten: systemctl --user disable dms.service (beim nächsten Anmelden)"
+    else
+        "$SYSTEMCTL" --user is-active --quiet dms.service 2>/dev/null && warn "Alpe 1.0 läuft noch (dms.service) – zuerst alpe umzug"
+        # F1.12 (Plan 7.1, 0.8 Nr. 152 (2)): auch eine nur eingeschaltete Unit von 1.0 (unter Hyprland gewollt von
+        # hyprland-session.target) und ein Umzug, der ansteht – doctor nennt den Befehl, ruft ihn aber nicht auf
+        "$SYSTEMCTL" --user is-enabled --quiet dms.service 2>/dev/null \
+            && warn "Die Unit von Alpe 1.0 (dms.service) ist noch eingeschaltet – «alpe umzug» schaltet auf alpe.service um"
+    fi
     local umzug_grund rc_offen rc_auskunft
     # Befund 3 zu CG1: fehlt das Werkzeug (tools/umzug.py oder python3), heisst das nicht «Stand nicht lesbar»
     if [ ! -f "$ALPE_DIR/tools/umzug.py" ]; then
@@ -209,10 +221,18 @@ doctor_dienst() {
             [ -n "$n" ] || n="$p"
             case " ${alt_pakete[*]} " in *" $n "*) ;; *) alt_pakete+=("$n") ;; esac
         done
-        [ "${#alt_pakete[@]}" -gt 0 ] && warn "Pakete von Alpe 1.0 noch installiert: ${alt_pakete[*]} – nach dem Umzug zuerst zeigen: pacman -Rs --print ${alt_pakete[*]}, dann selbst: sudo pacman -Rns ${alt_pakete[*]}"
+        if [ "${#alt_pakete[@]}" -gt 0 ] && [ "$art" = dms ]; then
+            ok "Pakete von DMS installiert: ${alt_pakete[*]} (Alpe läuft daneben)"     # Plan 7.11: kein Rat zum Entfernen
+        elif [ "${#alt_pakete[@]}" -gt 0 ]; then
+            warn "Pakete von Alpe 1.0 noch installiert: ${alt_pakete[*]} – nach dem Umzug zuerst zeigen: pacman -Rs --print ${alt_pakete[*]}, dann selbst: sudo pacman -Rns ${alt_pakete[*]}"
+        fi
     elif command -v "$RPM" >/dev/null 2>&1; then
         for p in dms dms-cli dgop; do "$RPM" -q "$p" >/dev/null 2>&1 && alt_pakete+=("$p"); done
-        [ "${#alt_pakete[@]}" -gt 0 ] && warn "Pakete von Alpe 1.0 noch installiert: ${alt_pakete[*]} – nach dem Umzug zuerst zeigen: dnf remove --assumeno ${alt_pakete[*]}, dann selbst: sudo dnf remove ${alt_pakete[*]}"
+        if [ "${#alt_pakete[@]}" -gt 0 ] && [ "$art" = dms ]; then
+            ok "Pakete von DMS installiert: ${alt_pakete[*]} (Alpe läuft daneben)"
+        elif [ "${#alt_pakete[@]}" -gt 0 ]; then
+            warn "Pakete von Alpe 1.0 noch installiert: ${alt_pakete[*]} – nach dem Umzug zuerst zeigen: dnf remove --assumeno ${alt_pakete[*]}, dann selbst: sudo dnf remove ${alt_pakete[*]}"
+        fi
     fi
     # alpe-namen-ausnahme: umzug-ende
     if b="$(backend)"; then
@@ -881,6 +901,11 @@ start)
             if [ ! -f "$konf/alpe/settings.json" ]; then
                 if [[ $umzug_aus == *"Umzug schon erfolgt – Alpe startet mit Werkseinstellungen"* ]]; then
                     say "alpe start: Alpe startet mit Werkseinstellungen (Umzug schon erfolgt)"
+                # alpe-namen-ausnahme: umzug-ende – «DMS erkannt» (Plan 7.11)
+                # Plan 7.11 (D3.3): Einstellungen von DMS ohne Merkmal von Alpe 1.0 – nichts übernommen
+                elif [[ $umzug_aus == *"DMS erkannt"*"Alpe startet mit Werkseinstellungen"* ]]; then
+                    say "alpe start: Alpe startet mit Werkseinstellungen (DMS erkannt, nichts übernommen)"
+                # alpe-namen-ausnahme: umzug-ende
                 else
                     say "alpe start: ~/.config/alpe/settings.json fehlt nach dem Umzug der Einstellungen – alpe umzug"
                     exit 78

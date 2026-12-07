@@ -121,7 +121,10 @@ try:
                  ALPE_PGREP=os.path.join(stubs, "pgrep"), ALPE_RPM=os.path.join(tmp, "kein-rpm"),
                  ALPE_GIT=os.path.join(stubs, "git"),
                  # F1.1: «alpe start» ruft das echte tools/umzug.py – es bricht ab, wenn HOME nicht unter dem Temp-Ordner liegt
-                 ALPE_UMZUG_NUR_TEMP="1")
+                 ALPE_UMZUG_NUR_TEMP="1",
+                 # Plan 7.11 (D3.3): tools/umzug.py liest unter der Paketwurzel die Pakete der Vorlage (für «art») – hier
+                 # eine leere Wurzel, sonst hinge das Ergebnis vom Paketstand des Rechners ab
+                 ALPE_UMZUG_WURZEL=os.path.join(tmp, "wurzel-leer"))
 
     def alpe(*args, skript_pfad=ALPE, eingabe="", **extra):
         if os.path.exists(liste):
@@ -267,6 +270,21 @@ try:
     if os.path.exists(neue_settings):
         gerettet = open(neue_settings, encoding="utf-8").read()
         os.remove(neue_settings)
+    # alpe-namen-ausnahme: umzug-ende – «DMS erkannt» (Plan 7.11)
+    # Plan 7.11 (D3.3): ohne Merkmal von Alpe 1.0 hiessen die Einstellungen «DMS erkannt» – «alpe start» übernimmt nichts
+    # und startet mit Werkseinstellungen (rot auf dem Stand vom 08.12.: dort übernahm es die Einstellungen von DMS)
+    pid, rc, stdout, aufrufe = start("--session")
+    check(rc == 0 and aufrufe == ["alpe-dienst shell-path", "alpe-dienst pid=%d -c /srv/alpe/shell run --session" % pid]
+          and not os.path.exists(neue_settings) and "DMS erkannt" in stdout
+          and "alpe start: Alpe startet mit Werkseinstellungen (DMS erkannt, nichts übernommen)" in stdout
+          and not os.path.exists(os.path.join(konf_start, "alpe", "umzug-1.1")),
+          "D3.3: start mit Einstellungen von DMS ohne Merkmal von 1.0 – nichts übernommen, kein Umzug, Start mit "
+          "Werkseinstellungen", [rc, aufrufe, stdout])
+    # alpe-namen-ausnahme: umzug-ende
+    # Für die folgenden Fälle (Einstellungen von 1.0): ein Merkmal von 1.0, das «alpe start», doctor und update hier nicht
+    # lesen (A4 der Prüfung zur Aufteilung: neutral; alpe einrichten ist in diesem Test eine Attrappe)
+    with open(os.path.join(konf_start, "alpe", "titelleisten-eingerichtet-2"), "w", encoding="utf-8") as handle:
+        handle.write("")
     # Ohne tools/umzug.py (eigener Baum nur mit tools/alpe): Abbruch mit Hinweis auf «alpe umzug»
     baum_ohne = os.path.join(tmp, "baum-ohne-umzug")
     os.makedirs(os.path.join(baum_ohne, "tools"))
@@ -443,6 +461,20 @@ try:
           and not os.path.exists(os.path.join(heim, ".config", "alpe", "umzug-1.1")),
           "F1.12: doctor dienst nennt einen Umzug, der ansteht, und ruft ihn nicht auf (kein Protokoll angelegt)",
           aus.stdout)
+    # Plan 7.11 (D3.3): ohne das Merkmal von 1.0 ist es DMS – doctor nennt «DMS erkannt», keinen Umzug und als laufende
+    # Shell «DMS läuft», nicht «Alpe 1.0 läuft noch»
+    marke_10 = os.path.join(heim, ".config", "alpe", "titelleisten-eingerichtet-2")
+    marke_da = os.path.exists(marke_10)
+    if marke_da:
+        os.remove(marke_10)
+    aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", ATTRAPPE_ALT="0")
+    check("DMS erkannt (kein Alpe 1.0) – Alpe läuft daneben" in aus.stdout and "alpe umzug" not in aus.stdout
+          and "DMS läuft (dms.service) – nicht beide Shells zugleich" in aus.stdout
+          and "Alpe 1.0 läuft noch" not in aus.stdout,
+          "D3.3: doctor bei Einstellungen von DMS ohne Merkmal von 1.0 – «DMS erkannt», kein Umzug, «DMS läuft»",
+          aus.stdout)
+    if marke_da:
+        open(marke_10, "w").close()
     os.remove(alt_einst)
     # F1.13b (Plan-Zeile F1.13): nach einem fertigen Umzug erinnert doctor an «alpe umzug aufraeumen», bis es gelaufen ist;
     # nur lesend (der Ordner des Umzugs bleibt, wie er ist)

@@ -133,9 +133,22 @@ try:
         liste = vergleiche("DMS %s" % sitzung, heim, desktop=desktop)
         b = befund(heim, w_arch_dms, desktop)
         check(liste == [] and b.get("art") == "dms" and b.get("merkmale") == [] and b.get("spuren")
-              and b.get("erkannt") is True,
-              "D3.1 (reines DMS, %s): kein Merkmal von 1.0, «art» dms; «erkannt» behält in diesem Stück seine "
-              "Bedeutung (Spuren ohne Pakete)" % sitzung, b)
+              and b.get("erkannt") is False,
+              "D3.1, D3.3 (reines DMS, %s): kein Merkmal von 1.0, «art» dms; «erkannt» heisst seit D3.3 «Alpe 1.0» und "
+              "ist falsch" % sitzung, b)
+        # D3.3: Probelauf und Umzug sagen «DMS erkannt» (Rückgabewert 1) und ändern nichts; «--nur-dateien» (aus
+        # «alpe start») übernimmt nichts und endet mit 0 – Alpe startet mit Werkseinstellungen (rot auf dem Stand vom
+        # 08.12.: dort zog der Umzug die Einstellungen von DMS um)
+        vorher = baeume.stand(heim)
+        laeufe = [lauf(heim, desktop, "--check"), lauf(heim, desktop), lauf(heim, desktop, "--nur-dateien")]
+        diff = baeume.unterschiede(vorher, baeume.stand(heim))
+        rcs = [r.returncode for r in laeufe]
+        check(rcs == [1, 1, 0] and all("DMS erkannt, aber kein Merkmal von Alpe 1.0" in r.stdout for r in laeufe)
+              and "Alpe startet mit Werkseinstellungen" in laeufe[2].stdout and diff == []
+              and not os.path.exists(os.path.join(heim, ".config", "alpe", "umzug-1.1")),
+              "D3.3 (reines DMS, %s): «alpe umzug --check» und «alpe umzug» Hinweis mit Rückgabewert 1, «--nur-dateien» "
+              "übernimmt nichts (0) – nichts geändert, kein Protokoll" % sitzung,
+              (rcs, diff, [(r.stdout + r.stderr)[-500:] for r in laeufe]))
 
     # --- je Merkmal ein Baum mit reinem DMS und genau diesem Merkmal -----------------------------------------------------
     einzeln = []
@@ -180,6 +193,32 @@ try:
     check(b.get("art") == "" and b.get("merkmale") == ["~/dux-shell"],
           "D3.1: Merkmal und Paket ohne Spuren (Einstellungen, Unit, Drop-ins) – «art» leer (Plan 7.11, A3)", b)
 
+    # --- D3.3, K4 der Prüfung zu D3.1: Fedora – die Pakete zählen an einer Datei unter der Wurzel, ohne rpm -------------
+    FEDORA = 'NAME="Fedora Linux Asahi Remix"\nID=fedora-asahi-remix\nID_LIKE=fedora\n'
+    w_fed = paketwurzel("wurzel-fedora-leer", FEDORA)
+    heim_leer = baeume.neues_heim("alpe-test-umzug-fedora-leer-")
+    g.heime.append(heim_leer)
+    fedora = [("ohne Datei", befund(heim_leer, w_fed).get("art"), "")]
+    # alpe-namen-ausnahme: umzug-ende – Dateien der Pakete von DMS unter Fedora (dms, dms-cli, dgop)
+    for datei in ("usr/lib/systemd/user/dms.service", "usr/bin/dms", "usr/bin/dgop"):
+        w = paketwurzel("wurzel-fedora-" + datei.replace("/", "-"), FEDORA)
+        baeume.datei(w, datei, "Attrappe\n")
+        fedora.append((datei, befund(heim_leer, w).get("art"), "dms"))
+        b_f = befund(heim_leer, w)
+        fedora.append((datei + " erkannt", b_f.get("erkannt"), False))
+    # alpe-namen-ausnahme: umzug-ende
+    heim_f = baeume.neues_heim("alpe-test-umzug-fedora-dms-")
+    g.heime.append(heim_f)
+    baeume.baue_dms(heim_f, "hyprland")
+    fedora.append(("DMS-Baum, leere Wurzel", befund(heim_f, w_fed).get("art"), "dms"))
+    baeume.merkmal_setzen(heim_f, "hypr-alpe-conf")
+    fedora.append(("DMS-Baum mit Merkmal", befund(heim_f, w_fed).get("art"), "1.0"))
+    falsch = [f for f in fedora if f[1] != f[2]]
+    check(falsch == [] and len(fedora) == 9,
+          "D3.3 (K4): unter Fedora zählt je Datei eines Pakets (die Unit, /usr/bin/dms, /usr/bin/dgop) unter der Wurzel als "
+          "Paket – «art» dms, «erkannt» falsch; ohne Datei «art» leer; der Baum mit reinem DMS heisst «dms», mit einem "
+          "Merkmal «1.0»", (falsch, fedora))
+
     # --- K2 der Prüfung zu D3.1: die Plugin-ID in beiden Fassungen gleich gelesen ---------------------------------------
     heim = baeume.neues_heim("alpe-test-umzug-plugin-id-")
     g.heime.append(heim)
@@ -206,6 +245,24 @@ try:
           and sum(1 for e in liste_w if e[0] == "plugin") == 1,
           "K1: je Eintrag von MERKMALE_10 und je ID von PLUGIN_IDS_10 in tools/umzug.py ein Ein-Merkmal-Baum (ein neuer "
           "Eintrag nur im Werkzeug fiele hier auf)", "%s\n%s\n%s %s" % (pfade_w, pfade_b, ids_w, ids_b))
+
+    # --- K7 der Prüfung zu D3.2: die Kopie in get.sh (merkmale_10) nennt dieselben Pfade und IDs wie MERKMALE_10 --------
+    # (statisch – ein Eintrag nur in get.sh fiele im Vergleich der Bäume nicht auf, weil kein Baum ihn hat)
+    import re  # noqa: E402
+    with open(GET, encoding="utf-8") as handle:
+        get_text = handle.read()
+    anfang = get_text.find("\nmerkmale_10() {")
+    ende = get_text.find("\n}\n", anfang)
+    rumpf = get_text[anfang:ende] if anfang >= 0 and ende > anfang else ""
+    pfade_g = {("konf" if m.group(1) == "CONFIG" else "heim", m.group(2).rstrip("/"))
+               for m in re.finditer(r'\$(CONFIG|HOME)"?/([A-Za-z0-9_./-]+)', rumpf)}
+    pfade_g = {p for p in pfade_g if not any(p[0] == q[0] and p[1].startswith(q[1] + "/") for q in pfade_g)}
+    ids_g = sorted(m for z in re.findall(r'case "\$id" in ([A-Za-z0-9|]+)\)', rumpf) for m in z.split("|"))
+    pfade_u = {(basis, rel) for _art, basis, rel in liste_w}
+    check(rumpf != "" and pfade_g == pfade_u and ids_g == sorted(ids_w),
+          "K7: merkmale_10() in get.sh nennt genau die Pfade von MERKMALE_10 und die IDs von PLUGIN_IDS_10 (ein Eintrag "
+          "nur in get.sh fiele hier auf)", "nur get.sh: %s\nnur Umzug: %s\nIDs get.sh %s, Umzug %s"
+          % (sorted(pfade_g - pfade_u), sorted(pfade_u - pfade_g), ids_g, ids_w))
 
     # --- Vergleich get.sh gegen den Umzug ------------------------------------------------------------------------------
     erwartet_zahl = 2 + 2 + len(baeume.MERKMALE) + 1 + 1 + 1

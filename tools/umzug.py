@@ -63,7 +63,8 @@ Beide mit etwas anderem verbunden: 2. «--auskunft aufraeumen|hyprland-sicherung
 und «alpe entfernen --alles»): 0 und der Satz bzw. Pfad, wenn es etwas zu sagen gibt, sonst 1; 3 wie bei --offen;
 verbunden 2. Ebenso (F2.5, für «bootstrap.sh --undo») «--auskunft laeuft» (ein Lauf hält die Sperre oder die jüngste
 Generation ist weder fertig noch zurückgenommen) und «--auskunft generation» (der Ordner der jüngsten Generation).
-«--auskunft merkmale» (Plan 7.11, nur lesend): die Merkmale von Alpe 1.0 je Zeile (0), keines: 1.
+«--auskunft merkmale» (Plan 7.11, nur lesend): die Merkmale von Alpe 1.0 je Zeile (0), keines: 1. «--auskunft art»: «1.0»
+oder «dms» (0), sonst 1.
 """
 import argparse
 import contextlib
@@ -4048,6 +4049,12 @@ def nur_dateien():
     if not os.path.isfile(alt):
         print("alpe umzug --nur-dateien: keine Einstellungen von Alpe 1.0 – nichts zu tun.")
         return 0
+    if aktuelle_generation()[0] is None and not merkmale_10():
+        # Plan 7.11 (D3.3, 0.8 Nr. 157 (6)): Einstellungen von DMS, aber kein Merkmal von Alpe 1.0 und noch kein Umzug –
+        # «DMS erkannt»: nichts übernehmen, Alpe startet mit Werkseinstellungen (tools/alpe start erkennt den Satz). Die
+        # Spuren sind hier die Einstellungen selbst; befund() wäre für «alpe start» unter der Zeitgrenze zu teuer
+        print("alpe umzug --nur-dateien: %s Nichts übernommen – Alpe startet mit Werkseinstellungen." % DMS_ERKANNT)
+        return 0
     v = verweis_auf_weg(UMZUG)
     if v:
         # nichts durch einen Ordner-Verweis schreiben (Nr. 153 (5)); nur lesend prüfen, ob der Fall von Nr. 153 (8)
@@ -4969,6 +4976,13 @@ MERKMALE_10 = (
 )
 # alpe-namen-ausnahme: umzug-ende
 PLUGIN_IDS_10 = ("alpeMeteoSwiss", "alpeRadar", "alpeSport")              # plugins/ von v1.0
+# Plan 7.11 (D3.3): Dateien der Pakete von DMS unter Fedora (dms, dms-cli, dgop) – so zählt befund() sie ohne rpm
+# alpe-namen-ausnahme: umzug-ende – Pakete von DMS
+DATEIEN_DMS_FEDORA = ("usr/lib/systemd/user/dms.service", "usr/bin/dms", "usr/bin/dgop")
+# alpe-namen-ausnahme: umzug-ende
+# Meldung bei «DMS erkannt» (Plan 7.11): Alpe läuft daneben, nichts umzuziehen
+DMS_ERKANNT = ("DMS erkannt, aber kein Merkmal von Alpe 1.0 – Alpe läuft neben DMS mit eigenen Einstellungen; nichts "
+               "umzuziehen.")
 # K2 der Prüfung zu D3.1: zeilenweise wie grep in get.sh (nur Leerzeichen und Tabulatoren zwischen den Teilen, kein
 # Zeilenwechsel) – in beiden Fassungen gleich gelesen, nie der Ordnername
 _PLUGIN_ID_RE = re.compile(r'"id"[ \t]*:[ \t]*"([^"\n]*)"')
@@ -5007,6 +5021,45 @@ def merkmale_10():
     return aus
 
 
+def _pakete_dms():
+    """Nur lesend: liegt ein Paket von DMS (Arch über die Datenbank von pacman, auch über %PROVIDES%; Fedora an einer Datei
+    des Pakets unter der Wurzel – K4 der Prüfung zu D3.1: dms die Unit, dms-cli /usr/bin/dms nach distro/fedora/dms.spec
+    von DMS, dgop /usr/bin/dgop nach dgop.spec; ohne rpm)?"""
+    familie = os_familie()
+    if familie == "arch":
+        return any(_pacman_installiert(p) for p in PAKETE_10["arch"])
+    if familie == "fedora":
+        return any(os.path.exists(os.path.join(WURZEL, p)) for p in DATEIEN_DMS_FEDORA)
+    return False
+
+
+def _art(spuren, merkmale):
+    """Plan 7.11: «1.0» mit Spuren von DMS (ohne Pakete) und einem Merkmal, «dms» mit Spuren oder Paket ohne Merkmal,
+    sonst «»."""
+    if spuren and merkmale:
+        return "1.0"
+    if not merkmale and (spuren or _pakete_dms()):
+        return "dms"
+    return ""
+
+
+def dms_art():
+    """Nur lesend und schnell (ohne Platz und Archiv wie befund()): die Art des Rechners nach Plan 7.11 – für
+    «--auskunft art» (tools/einrichten.sh, tools/kde-sitzung.sh, alpe doctor)."""
+    systemd = os.path.join(KONF, "systemd", "user")
+    spuren = os.path.isfile(os.path.join(KONF, "dms", "settings.json"))
+    try:
+        namen = os.listdir(systemd)
+    except OSError:
+        namen = []
+    spuren = spuren or any(n.endswith(".wants") and os.path.lexists(os.path.join(systemd, n, "dms.service")) for n in namen)
+    try:
+        spuren = spuren or any(n.endswith(".conf") for n in os.listdir(os.path.join(systemd, "dms.service.d")))
+    except OSError:
+        pass
+    return _art(spuren, merkmale_10())
+
+
 def befund():
     """Was 1.0 hinterlassen hat (nur lesen): erkannt, System, Fundstellen, Paket, Platz. Plan 7.11: dazu «spuren» (von DMS,
     ohne Pakete – dasselbe, was «erkannt» zählt), «merkmale» (von Alpe 1.0) und «art» («1.0», «dms» oder «»); «erkannt»
@@ -5031,14 +5084,12 @@ def befund():
         namen = sorted(n for n in os.listdir(dropins) if n.endswith(".conf"))
         if namen:
             funde.append("Drop-ins an der Unit von 1.0: %s" % ", ".join(namen))
-    erkannt = bool(funde)
     spuren = list(funde)
     merkmale = merkmale_10()
-    pakete = False
-    # vorläufig bis D3.3 (Plan 7.11, K4 der Prüfung zu D3.1): unter Fedora zählen die Pakete hier noch nicht
-    if os_familie() == "arch":
-        pakete = any(_pacman_installiert(p) for p in PAKETE_10["arch"])
-    art = "1.0" if spuren and merkmale else ("dms" if (spuren or pakete) and not merkmale else "")
+    # Plan 7.11 (D3.3, 0.8 Nr. 157 (6)): «erkannt» heisst Alpe 1.0 – Spuren von DMS (ohne Pakete, Nr. 156 (2)) und mindestens
+    # ein Merkmal von 1.0; Spuren ohne Merkmal heissen «DMS erkannt» (art «dms»)
+    erkannt = bool(spuren) and bool(merkmale)
+    art = _art(bool(spuren), merkmale)
     lokal = os.path.join(HOME, ".local", "bin", "alpe")
     if os.path.islink(lokal):
         funde.append("%s → %s (verdeckt /usr/bin/alpe)" % (zeige(lokal), os.readlink(lokal)))
@@ -5167,6 +5218,9 @@ def probelauf():
     print("Alpe 1.0 → 1.1 – Probelauf (ändert nichts)")
     ordner, protokoll = aktuelle_generation()
     if not ctx["befund"]["erkannt"] and ordner is None:
+        if ctx["befund"]["art"] == "dms":         # Plan 7.11 (D3.3): Hinweis, nichts geändert, Rückgabewert 1
+            print(DMS_ERKANNT)
+            return 1
         print("Keine Einrichtung von Alpe 1.0 gefunden – nichts umzuziehen.")
         return 0
     v = verweis_auf_weg(UMZUG)
@@ -5218,6 +5272,9 @@ def auskunft(was):
     Merkmale von Alpe 1.0 auf diesem Rechner, je eine Zeile – zum Vergleich mit get.sh."""
     if was == "merkmale":
         return "\n".join(merkmale_10()) or None
+    if was == "art":
+        # Plan 7.11 (D3.3): «1.0» oder «dms» (Rückgabewert 0), sonst nichts (1)
+        return dms_art() or None
     if was == "xdg":
         # K1 des Prüfers zu 0.2 (Nr. 155 (7)): liegt ein XDG-Basisordner ausserhalb von HOME, hält der volle Umzug in
         # Schritt 1 an – der Übergang («alpe update», install.sh) und doctor fragen das vorher ab, damit nichts geändert
@@ -5300,6 +5357,9 @@ def umziehen(handgriffe=True):
     ctx = {"befund": befund()}
     ordner, protokoll = aktuelle_generation()
     if not ctx["befund"]["erkannt"] and (ordner is None or protokoll.get("status") == "zurueckgenommen"):
+        if ctx["befund"]["art"] == "dms":         # Plan 7.11 (D3.3): Hinweis, nichts geändert, Rückgabewert 1
+            print(DMS_ERKANNT)
+            return 1
         print("Keine Einrichtung von Alpe 1.0 gefunden – nichts umzuziehen.")
         return 0
     aussen = xdg_ausserhalb()
@@ -5624,7 +5684,7 @@ def main(argv=None):
                        help="nur lesend: 0, wenn alpe-shell da ist; sonst 1 und die Befehle zum Installieren, je Zeile")
     # F1.13b: nur lesend, für «alpe doctor» und «alpe entfernen --alles»
     teile.add_argument("--auskunft", choices=["aufraeumen", "hyprland-sicherung", "zurueckgenommen", "xdg", "laeuft",
-                                              "generation", "merkmale"],
+                                              "generation", "merkmale", "art"],
                        help="nur lesend: 0 und der Satz bzw. Pfad, wenn es etwas zu sagen gibt; sonst 1")
     args = teile.parse_args(argv)
     if args.auskunft:

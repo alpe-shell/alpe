@@ -49,7 +49,14 @@ zu_plasma() {
 # Haken wie bei «alpe start» (E4.3, Plan 0.8 Nr. 100): Ohne übernommene Einstellungen von 1.0 startet alpe.service nicht
 # (Rückgabewert 78) – dann gäbe es nach «ein» keine Oberfläche.
 # alpe-namen-ausnahme: umzug-ende – Einstellungen von 1.0
-ohne_umzug() { [ ! -f "$CONFIG/alpe/settings.json" ] && [ -f "$CONFIG/dms/settings.json" ]; }
+# Plan 7.11 (D3.3): nur bei «Alpe 1.0» – Einstellungen von DMS ohne Merkmal von 1.0 («DMS erkannt») zählen nicht; ist die
+# Art nicht zu bestimmen, wie bisher
+ohne_umzug() {
+    [ ! -f "$CONFIG/alpe/settings.json" ] && [ -f "$CONFIG/dms/settings.json" ] || return 1
+    local art
+    art="$(python3 -W ignore "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/umzug.py" --auskunft art 2>/dev/null)" || art=""
+    [ "$art" != dms ]
+}
 # alpe-namen-ausnahme: umzug-ende
 
 # E4.12c (Plan 2.2, 7.2 Schritt 7, 0.8 Nr. 150 (7)): Unter KDE braucht Alpe QT_QPA_PLATFORMTHEME=kde (KDE-Dialoge und

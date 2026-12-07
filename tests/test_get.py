@@ -562,6 +562,9 @@ try:
                 baeume.datei(h, rel, "{}\n" if rel.endswith(".json") else "[Service]\n")
             else:
                 baeume.verweis(h, rel, ziel)
+            # Plan 7.11 (D3.3, Regel für bestehende Tests): dazu ein Merkmal von 1.0, nach dem get.sh hier nicht anhält
+            # (~/dux-shell) – ohne Merkmal hiesse die Spur «DMS erkannt»; die Fälle mit reinem DMS für get.sh kommen mit D3.6
+            baeume.merkmal_setzen(h, "repo-dux-shell")
         return bauen
     faelle = [("Baum KDE (1.0)", lambda h: baeume.baue_kde(h, mit_umzug_ordner=False)),
               ("Baum Hyprland (1.0)", lambda h: baeume.baue_hyprland(h, mit_umzug_ordner=False)),

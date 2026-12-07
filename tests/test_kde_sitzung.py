@@ -79,7 +79,10 @@ try:
                  XDG_STATE_HOME=heim + "/.local/state", XDG_CACHE_HOME=heim + "/.cache", XDG_RUNTIME_DIR=lauf,
                  PATH=fallen + ":" + os.environ.get("PATH", ""),
                  ALPE_SYSTEMCTL=os.path.join(stubs, "systemctl"), ALPE_KREADCONFIG=os.path.join(stubs, "kreadconfig6"),
-                 ALPE_SYSTEMD_RUN=os.path.join(stubs, "systemd-run"))
+                 ALPE_SYSTEMD_RUN=os.path.join(stubs, "systemd-run"),
+                 # Plan 7.11 (D3.3): kde-sitzung.sh fragt tools/umzug.py nach der Art – leere Paketwurzel, Werkzeug nur im
+                 # Temp-HOME
+                 ALPE_UMZUG_WURZEL=os.path.join(tmp, "wurzel-leer"), ALPE_UMZUG_NUR_TEMP="1")
     sc = "systemctl --user "
     dropin = os.path.join(heim, ".config", "systemd", "user", "alpe.service.d", "kde.conf")
 
@@ -117,11 +120,28 @@ try:
     open(alt, "w").write("{}\n")
     os.makedirs(os.path.join(heim, ".config", "alpe"))
     open(os.path.join(heim, ".config", "alpe", "aus"), "w").write("\n")
+    # alpe-namen-ausnahme: umzug-ende – Merkmal von 1.0 im Temp-HOME, Baum mit reinem DMS
+    # Plan 7.11 (D3.3): dazu ein Merkmal von Alpe 1.0, das kde-sitzung.sh selbst nicht liest (~/dux-shell, A4 der Prüfung
+    # zur Aufteilung) – ohne Merkmal hiesse es «DMS erkannt» (Fall darunter, eigener Baum)
+    os.makedirs(os.path.join(heim, "dux-shell"))
     aus, aufrufe = sitzung("ein", "--jetzt")
     check(aus.returncode == 1 and "zuerst «alpe umzug»" in aus.stdout
           and not [a for a in aufrufe if re.search(r" (mask|enable|disable|stop|start) ", a)],
           "ein mit Einstellungen von 1.0 und ohne ~/.config/alpe/settings.json: Abbruch, nichts umgeschaltet", [aus.stdout, aufrufe])
     check(not os.path.exists(os.path.dirname(dropin)), "E4.12c: ein mit Abbruch legt keinen Drop-in an")
+    # Plan 7.11 (D3.3): Einstellungen von DMS ohne Merkmal von 1.0 («DMS erkannt», eigener Baum) – kein Abbruch, «ein»
+    # schaltet um wie ohne DMS (rot auf dem Stand vom 08.12.: dort Abbruch «zuerst alpe umzug»)
+    h_dms = os.path.join(tmp, "heim-dms")
+    for d in (".config/dms", ".local/share", ".local/state", ".cache", "run"):
+        os.makedirs(os.path.join(h_dms, d))
+    open(os.path.join(h_dms, ".config", "dms", "settings.json"), "w").write("{}\n")
+    umg_dms = dict(HOME=h_dms, XDG_CONFIG_HOME=h_dms + "/.config", XDG_DATA_HOME=h_dms + "/.local/share",
+                   XDG_STATE_HOME=h_dms + "/.local/state", XDG_CACHE_HOME=h_dms + "/.cache", XDG_RUNTIME_DIR=h_dms + "/run")
+    aus_d, aufrufe_d = sitzung("ein", **umg_dms)
+    check(aus_d.returncode == 0 and "zuerst «alpe umzug»" not in aus_d.stdout and sc + "enable alpe.service" in aufrufe_d,
+          "D3.3: ein mit Einstellungen von DMS ohne Merkmal von 1.0 – kein Abbruch, alpe.service eingeschaltet",
+          [aus_d.stdout, aufrufe_d])
+    # alpe-namen-ausnahme: umzug-ende
     open(os.path.join(heim, ".config", "alpe", "settings.json"), "w").write("{}\n")
 
     # ein: plasmashell maskiert, Unit von 1.0 aus (nur wenn an), alpe.service an
