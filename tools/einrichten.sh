@@ -91,19 +91,23 @@ if hyprland; then
         python3 "$HERE/tools/hypr_einrichten.py" --check | sed 's/^/   /'
         o_rc=0
         python3 "$HERE/tools/hypr_einrichten.py" --auskunft offen >/dev/null 2>&1 || o_rc=$?
+        # K28 der Prüfung zu D4.5N: --auskunft offen 2 heisst angehalten (5); ein anderer Wert (etwa ein Absturz mit
+        # Traceback, 1) bleibt ein Fehler (1)
         case "$o_rc" in
             0) say "   kein Terminal – nichts geschrieben; an einem Terminal fragt «alpe einrichten» vorher."; hypr_rc=5 ;;
             1) ;;
+            2) hypr_rc=5 ;;
             4) hypr_rc=4 ;;
-            *) hypr_rc=5 ;;
+            *) hypr_rc=1 ;;
         esac
     else
+        # K28: das Werkzeug gibt 3/4/5 selbst; jeder andere Wert ≠ 0 (Vorlagen fehlen, Absturz) ist ein Fehler (1)
         h_rc=0
         python3 "$HERE/tools/hypr_einrichten.py" || h_rc=$?
         case "$h_rc" in
             0) ;;
-            3|4) hypr_rc="$h_rc" ;;
-            *) hypr_rc=5 ;;
+            3|4|5) hypr_rc="$h_rc" ;;
+            *) hypr_rc=1 ;;
         esac
     fi
 fi
@@ -182,5 +186,6 @@ case "$hypr_rc" in
     0) ;;
     3) say "   Hyprland: nicht eingerichtet (abgelehnt) – später: alpe einrichten"; exit 3 ;;
     4) say "   Hyprland: noch keine Konfiguration – Hyprland einmal starten, dann: alpe einrichten"; exit 4 ;;
-    *) say "   Hyprland: nicht eingerichtet – Grund und nächster Schritt oben (Abschnitt «Hyprland»)"; exit 5 ;;
+    5) say "   Hyprland: nicht eingerichtet – Grund und nächster Schritt oben (Abschnitt «Hyprland»)"; exit 5 ;;
+    *) say "   Hyprland: FEHLER beim Einrichten (Ausgabe oben im Abschnitt «Hyprland»)"; exit 1 ;;
 esac

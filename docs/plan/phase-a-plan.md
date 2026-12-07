@@ -3232,15 +3232,18 @@ aber: Tasten in `~/.config/hypr/alpe/binds.lua` und `binds-user.lua` (`shell/Com
     - Ohne Terminal nur der Probelauf; `hypr_einrichten.py --auskunft offen` sagt, ob es etwas anzulegen gäbe. Dann
       endet «alpe einrichten» mit 1 (T46).
     - Am Terminal das Werkzeug selbst, das fragt.
-  - Rückgabewerte des Werkzeugs: 0 eingerichtet bzw. nichts zu tun, 1 angehalten oder ohne Terminal, 3 abgelehnt, 4 keine
-    Konfiguration von Hyprland (H9).
-  - Rückgabewerte von «alpe einrichten» (K26 der Prüfung zu D4.5): 3 und 4 wie das Werkzeug, 5 ohne Terminal nur gezeigt
-    bzw. angehalten (Grund oben, T51). Die 1 bleibt den Fehlern vorne (Haken für 1.0, `shell.qml` fehlt). «alpe update»
-    nennt 3–5 als Hinweis, nicht als Fehler.
+  - Rückgabewerte des Werkzeugs beim Anlegen (K28 der Prüfung zu D4.5N): 0 eingerichtet bzw. nichts zu tun, 3 abgelehnt,
+    4 keine Konfiguration von Hyprland (H9), 5 angehalten bzw. ohne Terminal nichts geschrieben, 1 Fehler (Vorlagen fehlen,
+    Absturz).
+  - Rückgabewerte von «alpe einrichten» (K26 der Prüfung zu D4.5, K28): 3, 4 und 5 wie das Werkzeug (Grund oben, T51),
+    jeder andere Wert ≠ 0 des Werkzeugs wird 1. Die 1 heisst immer Fehler (auch Haken für 1.0, `shell.qml` fehlt).
+    «alpe update» nennt 3–5 als Hinweis, nicht als Fehler.
   - `get.sh` Schritt 4 ruft «alpe einrichten» über `run_tty` und reiht 3–5 unter «Noch nicht getan» ein (4 als «Hyprland
     einmal starten, dann: alpe einrichten»). Jeder andere Wert ≠ 0 ist ein Fehler.
-  - Ist Hyprland nicht eingerichtet, sagt `get.sh` vor «Jetzt einschalten?», dass bis dahin nach dem Anlegen keine Shell
-    startet und die Startzeilen der bisherigen Shell auskommentiert wären (K27; Frage H11, bis zum Entscheid Weg (a)).
+  - Ist Hyprland nicht eingerichtet (3–5), sagt `get.sh` vor «Jetzt einschalten?», dass bis dahin nach dem Anmelden keine
+    Shell startet und die Startzeilen der bisherigen Shell auskommentiert wären (K27; Frage H11, bis zum Entscheid Weg
+    (a)); nach einem Fehler nur «Vor dem Einschalten die Ausgabe von «alpe einrichten» oben prüfen» (T54).
+  - Frage H12 (`alpe update` fragt bei jedem Update erneut nach Hyprland): bis zum Entscheid hingenommen (a).
   - `hyprland()` erkennt die Sitzung wie `kde()` und `get.sh` nur an `XDG_CURRENT_DESKTOP` (T52).
   - Das Werkzeug setzt einen angefangenen Lauf ohne Terminal selbst nicht fort (T46, doppelt gesichert). Ctrl+C bei der
     Frage gilt als «n».

@@ -419,6 +419,14 @@ try:
           and "Hyprland: nicht eingerichtet – Grund und nächster Schritt oben" in aus_hc,
           "D4.5 (K26, T51): am Terminal angehalten (nur hyprland.conf) – Rückgabewert 5, Verweis auf den Grund oben",
           aus_hc[-600:])
+    # K28 der Prüfung zu D4.5N: ein Absturz des Werkzeugs (hier ein Protokoll «läuft» ohne Plan – Traceback, 1) bleibt ein
+    # Fehler: «alpe einrichten» endet mit 1, nicht mit 5
+    h, umg = hypr_heim_e("absturz")
+    baeume.datei(h, ".config/alpe/hypr-einrichten.json", '{"status": "laeuft"}\n')
+    rc_x, aus_x = einrichten_tty("j", **umg)
+    check(rc_x == 1 and "Traceback" in aus_x and "Hyprland: FEHLER beim Einrichten" in aus_x
+          and "nicht eingerichtet – Grund und nächster Schritt oben" not in aus_x,
+          "D4.5 (K28): stürzt das Werkzeug ab, endet «alpe einrichten» mit 1 (Fehler), nicht mit 5", aus_x[-700:])
     # keine Konfiguration von Hyprland: Rückgabewert 4, Hinweis
     h, umg = hypr_heim_e("leer", mit_lua=False)
     aus_l, _a = einrichten(**umg)

@@ -1299,11 +1299,16 @@ case "$session" in
         # K27 der Prüfung zu D4.5 (Frage H11, bis zum Entscheid Weg (a)): ist ~/.config/hypr/alpe nicht angelegt, startet
         # niemand hyprland-session.target – das Einschalten bliebe ohne Wirkung, und die Startzeilen der bisherigen Shell
         # wären danach auskommentiert
-        if [ "$e_rc" != 0 ]; then
-            warn "Alpe startet unter Hyprland erst, wenn «alpe einrichten» durch ist (~/.config/hypr/alpe mit start.lua)."
-            say "Schaltest du jetzt ein, startet bis dahin nach dem Anmelden keine Shell – die Startzeilen deiner bisherigen"
-            say "Shell (unten) wären auskommentiert. Besser: zuerst «alpe einrichten», dann «alpe-dienst systemd enable»."
-        fi
+        # T54 der Prüfung zu D4.5N: nach einem Fehler (1 u. a.) ist unklar, ob der Schritt Hyprland berührt ist – dann nur
+        # der Verweis auf die Ausgabe
+        case "$e_rc" in
+            0) ;;
+            3|4|5)
+                warn "Alpe startet unter Hyprland erst, wenn «alpe einrichten» durch ist (~/.config/hypr/alpe mit start.lua)."
+                say "Schaltest du jetzt ein, startet bis dahin nach dem Anmelden keine Shell – die Startzeilen deiner bisherigen"
+                say "Shell (unten) wären auskommentiert. Besser: zuerst «alpe einrichten», dann «alpe-dienst systemd enable»." ;;
+            *) say "Vor dem Einschalten die Ausgabe von «alpe einrichten» oben prüfen." ;;
+        esac
         say "Hyprland startet Alpe über alpe.service (hyprland-session.target; zurück: alpe-dienst systemd disable)."
         if [ -n "$(startzeilen_dateien aus)" ]; then
             say "Diese Zeilen starten die Shell schon selbst; neben alpe.service liefen sonst zwei Shells. Auskommentiert"

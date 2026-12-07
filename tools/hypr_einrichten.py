@@ -9,8 +9,9 @@
     hypr_einrichten.py --auskunft offen   0 es gäbe etwas anzulegen, 1 nichts zu tun, 2 angehalten, 4 keine Konfiguration
                                           (nur lesend; für «alpe einrichten» ohne Terminal, D4.5)
 
-Rückgabewerte des Anlegens: 0 eingerichtet bzw. nichts zu tun, 1 angehalten oder nichts geschrieben (auch ohne Terminal),
-3 am Terminal abgelehnt, 4 keine Konfiguration von Hyprland (Hyprland einmal starten).
+Rückgabewerte des Anlegens: 0 eingerichtet bzw. nichts zu tun, 3 am Terminal abgelehnt, 4 keine Konfiguration von
+Hyprland (Hyprland einmal starten), 5 angehalten bzw. ohne Terminal nichts geschrieben, 1 Fehler (Vorlagen fehlen,
+Absturz).
 
 Legt unter ~/.config/hypr/alpe/ an, was der Deployer von 1.0 (core/internal/config) dort anlegte – die acht Dateien
 binds, binds-user, colors, layout, outputs, cursor, input, windowrules –, dazu start.lua (der Startblock der Vorlage
@@ -665,14 +666,14 @@ def frage(text):
 def anlegen():
     """D4.3: nur an einem Terminal und nach Rückfrage; Protokoll vor dem Schreiben, dann die Dateien (exklusiv), dann die
     Sicherung von hyprland.lua (exklusiv), dann die Zeilen (P3); ein Abbruch an jeder Stelle setzt beim nächsten Aufruf
-    fort (nur an einem Terminal, T46). Rückgabewerte: 0 eingerichtet bzw. nichts zu tun, 1 angehalten oder nichts
-    geschrieben (auch ohne Terminal), 3 am Terminal abgelehnt, 4 keine Konfiguration von Hyprland (H9: Hyprland einmal
-    starten) – D4.5."""
+    fort (nur an einem Terminal, T46). Rückgabewerte: 0 eingerichtet bzw. nichts zu tun, 3 am Terminal abgelehnt, 4 keine
+    Konfiguration von Hyprland (H9: Hyprland einmal starten), 5 angehalten bzw. ohne Terminal nichts geschrieben (Grund in
+    der Ausgabe), 1 Fehler (Vorlagen fehlen, Absturz) – D4.5, K28 der Prüfung zu D4.5N."""
     try:
         p = lies_protokoll()
     except ValueError:
         print("Hyprland einrichten: Protokoll %s nicht lesbar – nichts geschrieben." % zeige(PROTOKOLL))
-        return 1
+        return 5
     if p and p.get("status") == "fertig":
         print("Hyprland einrichten: schon eingerichtet (%s) – nichts zu tun." % zeige(PROTOKOLL))
         return 0
@@ -681,14 +682,14 @@ def anlegen():
         if not sys.stdin.isatty():
             print("Hyprland einrichten: ein angefangener Lauf (%s) wird nur an einem Terminal fortgesetzt – nichts "
                   "geschrieben." % zeige(PROTOKOLL))
-            return 1
+            return 5
         # T45 der Prüfung zu D4.3: nicht_anlegen() ganz zu wiederholen hiesse, die eigenen Dateien des angefangenen Laufs als
         # «nach Umzug» zu lesen; geprüft wird darum nur, was dazwischen neu sein kann – ein begonnener Umzug (er schreibt
         # dieselben Dateien) – und weiter unten die Verweise (C1) und der Stand von hyprland.lua
         if umzug_generation():
             print("Hyprland einrichten: angehalten – seit dem Beginn dieses Laufs ist ein Umzug da («alpe umzug --offen»); "
                   "nichts weiter geschrieben. Zurücknehmen mit «%s --zurueck»." % os.path.basename(__file__))
-            return 1
+            return 5
         print("Hyprland einrichten: ein angefangener Lauf wird fortgesetzt (%s)." % zeige(PROTOKOLL))
     else:
         grund = nicht_anlegen()
@@ -696,15 +697,15 @@ def anlegen():
             print("Hyprland einrichten: " + grund)
             if grund.startswith("nichts zu tun"):
                 return 0
-            return 4 if keine_konfiguration() else 1
+            return 4 if keine_konfiguration() else 5
         ordner = vorlagen_ordner()
         if ordner is None:
             print("Hyprland einrichten: Vorlagen nicht gefunden – nichts geschrieben.")
-            return 1
+            return 1                                       # K28: ein Fehler (das Paket ist unvollständig), kein Halt
         probelauf()
         if not sys.stdin.isatty():
             print("Hyprland einrichten: kein Terminal – nichts geschrieben (am Terminal fragt «alpe einrichten» vorher).")
-            return 1
+            return 5
         if not frage("Hyprland so für Alpe einrichten?"):
             print("Nichts geschrieben.")
             return 3                                       # D4.5: abgelehnt – «alpe einrichten» und get.sh nennen es offen
@@ -714,7 +715,7 @@ def anlegen():
     v = verweis_auf_weg()
     if v:
         print("Hyprland einrichten: angehalten – %s; nichts weiter geschrieben." % v)
-        return 1
+        return 5
     reste_entfernen()
     # 1. die Dateien unter hypr/alpe/ (P3: vor den Zeilen, die sie laden)
     if not os.path.isdir(ZIEL):
@@ -744,7 +745,7 @@ def anlegen():
             sich = os.path.join(HYPR, p["sicherung"])
             if not lege_exklusiv_an(sich, jetzt_b, rechte_von(LUA)) and sha256(lies_bytes(sich) or b"") != p["lua_vorher"]:
                 print("Hyprland einrichten: angehalten – %s gibt es schon mit anderem Inhalt; nichts eingefügt." % zeige(sich))
-                return 1
+                return 5
             abbruchstelle("nach der Sicherung")
             neu = neuer_text(jetzt_b.decode("utf-8"), [(z["modul"], z["zeile"], z["platz"]) for z in geplant]).encode("utf-8")
             p["lua_nachher"] = sha256(neu)
@@ -757,7 +758,7 @@ def anlegen():
             print("Hyprland einrichten: angehalten – %s hat sich seit dem Planen geändert; keine Zeile eingefügt. Weiter so: "
                   "«%s --zurueck» (bzw. «alpe entfernen») nimmt die Dateien unter %s zurück, danach plant ein neues «alpe "
                   "einrichten» mit dem neuen Stand." % (zeige(LUA), os.path.basename(__file__), zeige(ZIEL)))
-            return 1
+            return 5
         for z in geplant:
             z["status"] = "eingefuegt"
             print("  eingefügt: %s – %s" % (z["zeile"], z["platz"]))

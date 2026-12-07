@@ -1036,6 +1036,10 @@ try:
         hinweis_k27 = "Alpe startet unter Hyprland erst, wenn «alpe einrichten» durch ist"
         if rc_einr == "0":
             ok_d = ok_d and hinweis_k27 not in aus
+        elif rc_einr == "1":
+            # T54 der Prüfung zu D4.5N: nach einem Fehler nur der Verweis auf die Ausgabe, vor der Frage
+            ok_d = (ok_d and hinweis_k27 not in aus and "Vor dem Einschalten die Ausgabe von «alpe einrichten» oben prüfen."
+                    in aus and aus.index("Vor dem Einschalten die Ausgabe") < aus.index("Jetzt einschalten?"))
         else:
             ok_d = (ok_d and hinweis_k27 in aus and "Jetzt einschalten?" in aus
                     and aus.index(hinweis_k27) < aus.index("Jetzt einschalten?")

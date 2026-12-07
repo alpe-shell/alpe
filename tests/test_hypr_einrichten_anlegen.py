@@ -143,10 +143,10 @@ try:
     r = lauf(h)
     rc_n, aus_n = lauf_pty(h, "n")
     a_offen = lauf(h, "--auskunft", "offen")
-    check(r.returncode == 1 and "kein Terminal – nichts geschrieben" in r.stdout and rc_n == 3
+    check(r.returncode == 5 and "kein Terminal – nichts geschrieben" in r.stdout and rc_n == 3
           and "Hyprland so für Alpe einrichten?" in aus_n and "Nichts geschrieben." in aus_n
           and a_offen.returncode == 0 and baeume.unterschiede(st0, baeume.stand(h)) == [],
-          "D4.3, D4.5: ohne Terminal 1, am Terminal mit «n» 3 – nichts geschrieben (ganzer Baum samt Zeiten); "
+          "D4.3, D4.5, K28: ohne Terminal 5, am Terminal mit «n» 3 – nichts geschrieben (ganzer Baum samt Zeiten); "
           "«--auskunft offen» 0 (es gäbe etwas anzulegen)", (r.stdout[-600:], aus_n[-600:], a_offen.returncode))
     # D4.5: keine Konfiguration von Hyprland – Rückgabewert 4 (Anlegen und Auskunft), nichts geschrieben
     h = baeume.neues_heim("alpe-test-hypr-anlegen-leer-")
@@ -290,7 +290,7 @@ try:
     st_u = baeume.stand(h)
     r = lauf(h, "--check")
     rc_u, aus_u = lauf_pty(h, "j")
-    check(rc_u == 1 and "kein gültiges UTF-8" in r.stdout and "kein gültiges UTF-8" in aus_u
+    check(rc_u == 5 and "kein gültiges UTF-8" in r.stdout and "kein gültiges UTF-8" in aus_u
           and baeume.unterschiede(st_u, baeume.stand(h)) == [],
           "D4.3 (K25): eine hyprland.lua, die kein gültiges UTF-8 ist – Probelauf und Anlegen halten an, nichts geschrieben",
           (r.stdout[-400:], aus_u[-400:]))
@@ -312,7 +312,7 @@ try:
     with open(os.path.join(h, ".config/hypr/hyprland.lua"), "a", encoding="utf-8") as handle:
         handle.write("-- später geändert\n")
     rc_f, aus_f = lauf_pty(h, "j")
-    check(rc_ab == 99 and rc_f == 1 and "hat sich seit dem Planen geändert" in aus_f
+    check(rc_ab == 99 and rc_f == 5 and "hat sich seit dem Planen geändert" in aus_f
           and "-- alpe-einrichten" not in (lies_b(h, ".config/hypr/hyprland.lua") or b"").decode(),
           "D4.3: wurde hyprland.lua nach dem Planen geändert, hält das Fortsetzen an und fügt keine Zeile ein", aus_f[-800:])
 
@@ -322,7 +322,7 @@ try:
     baeume.datei(h, ".config/alpe/umzug-1.1/protokoll.json", '{"status": "laeuft", "schritte": {}}\n')
     st_t = baeume.stand(h)
     rc_f, aus_f = lauf_pty(h, "j")
-    check(rc_ab == 99 and rc_f == 1 and "seit dem Beginn dieses Laufs ist ein Umzug da" in aus_f
+    check(rc_ab == 99 and rc_f == 5 and "seit dem Beginn dieses Laufs ist ein Umzug da" in aus_f
           and baeume.unterschiede(st_t, baeume.stand(h)) == [],
           "D4.3 (T45): ist nach einem Abbruch ein Umzug da, hält das Fortsetzen an und schreibt nichts", aus_f[-600:])
 
@@ -332,7 +332,7 @@ try:
     st_o = baeume.stand(h)
     r_o = lauf(h)
     a_o = lauf(h, "--auskunft", "offen")
-    check(rc_ab == 99 and r_o.returncode == 1 and "wird nur an einem Terminal fortgesetzt" in r_o.stdout
+    check(rc_ab == 99 and r_o.returncode == 5 and "wird nur an einem Terminal fortgesetzt" in r_o.stdout
           and a_o.returncode == 0 and baeume.unterschiede(st_o, baeume.stand(h)) == [],
           "D4.5 (T46): ohne Terminal setzt ein angefangener Lauf nicht fort (1, nichts geschrieben); «--auskunft offen» 0",
           (r_o.stdout[-400:], a_o.returncode))
