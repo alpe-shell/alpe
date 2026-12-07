@@ -3174,7 +3174,13 @@ aber: Tasten in `~/.config/hypr/alpe/binds.lua` und `binds-user.lua` (`shell/Com
   **alle** ausführt (Doku, oben), ist das der einzige Weg, auf dem die Bindung des Nutzers allein gilt (H3 ist damit entschieden,
   A der Prüfung). Die Beispieldatei von Hyprland zählt bis zum Entscheid als Konfiguration des Nutzers (Frage H4, Weg (a)).
   «Vor der ersten Bindung des Nutzers» (P6) heisst: vor der ersten `hl.bind`-Zeile oder dem ersten `require` auf eine Datei des
-  Nutzers, die Bindungen enthält – je nachdem, was zuerst kommt (T29).
+  Nutzers, die Bindungen enthält – je nachdem, was zuerst kommt (T29); eine eingerückte Bindung (in einer Schleife oder
+  Funktion) zählt dafür nicht. **Lesen der Tasten (K20–K22 der Prüfung zu D4.2):** die erste Angabe von `hl.bind(…)` – auch in
+  `local x = hl.bind(…)` – als Text in `"…"`, `'…'` oder `[[…]]`, als Name mit festem Text aus derselben Datei (`local mainMod =
+  "SUPER"`) und als Verkettung mit `..`, so wie die Beispieldatei von Hyprland ihre Tasten schreibt; was so nicht bestimmbar ist
+  (etwa eine Schleifenvariable), nennt der Probelauf als «nicht geprüft: Datei:Zeile». Namen derselben Modifikatoren gelten als
+  gleich (SUPER/WIN/LOGO/MOD4, CTRL/CONTROL, ALT/MOD1; die Lua-Doku nennt keine Liste – im Zweifel kommentiert Alpe eine Taste
+  mehr aus), ebenso Gross- und Kleinschreibung.
 - **Nicht anlegen (4.4, P5, H5)** – mit Meldung, nichts geschrieben:
   - nach einem Umzug von 1.0: `hyprland.lua` lädt `require("alpe.…")` aus Zeilen ohne die Marke dieses Werkzeugs (der Umzug
     schreibt `require("dms.…")` auf `alpe.…` um, `tools/umzug.py`), oder die Dateien unter `hypr/alpe/` stehen im Protokoll des
@@ -3235,6 +3241,10 @@ gilt der vorsichtigere Weg):
 - **H9** Keine `hyprland.lua` vorhanden (Hyprland nie gestartet): (a) Halt mit dem Hinweis «Hyprland einmal starten»;
   (b) eine `hyprland.lua` nur mit den Zeilen von Alpe anlegen (mit Marke; der Rückweg entfernt sie samt Datei, wenn
   unverändert) – Hyprland legt dann keine Beispieldatei mehr an. Empfehlung (Prüfer) (a); bis zum Entscheid (a).
+- **H10** Tasten zur Laufzeit aus Hyprland lesen (`hyprctl binds -j`, auch aus Schleifen und Funktionen): (a) nur aus den
+  Dateien (K20–K22); (b) unter laufendem Hyprland zusätzlich `hyprctl binds` (Attrappe in Tests). Empfehlung (Prüfer) (a) jetzt,
+  (b) später prüfen – (b) bringt einen Aufruf eines fremden Programms ins Einrichten und sähe beim ersten Einrichten auch
+  die eigenen Tasten von Alpe. Bis zum Entscheid (a).
 - **Welche Sperre die Taste zeigt (T32):** `SUPER + ALT + L` ruft `alpe-dienst ipc call lock lock` (`hypr-binds.lua:49`), also
   die Sperre der Shell; `tools/maclock.sh` (Kopf, Z. 2–4) sagt dagegen «Seit Alpe 1.0 bleibt unter Hyprland hyprlock die
   Vorgabe». Was die Shell unter Hyprland für `lock lock` zeigt, ist nicht erhoben – Messung in den echten Tests (Mac).

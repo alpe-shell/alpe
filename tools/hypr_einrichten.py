@@ -112,32 +112,108 @@ def regelblock(vorlage):
     return "\n".join(zeilen[a:e]).rstrip() + "\n"
 
 
-RE_BIND = re.compile(r'^\s*hl\.bind\(\s*"([^"]*)"')
+# K20/K22 der Prüfung zu D4.2: die erste Angabe von hl.bind(…) lesen – Text in "…", '…' oder [[…]], Namen aus
+# «local NAME = "…"» bzw. «NAME = "…"» derselben Datei und Verkettungen mit «..»; auch «local x = hl.bind(…)»
+RE_TEXT = r'"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\'|\[\[.*?\]\]'
+RE_ZUWEISUNG = re.compile(r'^\s*(?:local\s+)?([A-Za-z_]\w*)\s*=\s*(' + RE_TEXT + r')\s*(?:--.*)?$')
+RE_BIND_IRGENDWO = re.compile(r'(?:^|[^\w.])hl\.bind\(')
+# K22: Namen derselben Modifikatoren auf eine Form – die Lua-Doku von Hyprland nennt keine Liste (nur Beispiele mit SUPER,
+# SHIFT; «Binding modkeys only»: «Usually it is a MOD key, suffixed with _L or _R»); die Aliase sind aus der Fassung mit .conf
+# bekannt. Zu viel gleichsetzen kommentiert höchstens eine Taste von Alpe mehr aus – die Bindung des Nutzers gilt dann
+ALIASE = {"WIN": "SUPER", "LOGO": "SUPER", "MOD4": "SUPER", "CONTROL": "CTRL", "MOD1": "ALT"}
+
+
+def _text_wert(lit):
+    return lit[2:-2] if lit.startswith("[[") else lit[1:-1]
+
+
+def _erstes_argument(zeile, start):
+    """Der Ausdruck der ersten Angabe nach «hl.bind(» ab START – bis zum ersten Komma bzw. zur schliessenden Klammer auf
+    oberster Ebene, Texte übersprungen; None, wenn die Zeile vorher endet."""
+    i, tiefe = start, 0
+    while i < len(zeile):
+        m = re.match(RE_TEXT, zeile[i:])
+        if m:
+            i += m.end()
+            continue
+        c = zeile[i]
+        if c in "([{":
+            tiefe += 1
+        elif c in ")]}":
+            if tiefe == 0:
+                return zeile[start:i]
+            tiefe -= 1
+        elif c == "," and tiefe == 0:
+            return zeile[start:i]
+        i += 1
+    return None
+
+
+def _ausdruck_wert(ausdruck, namen):
+    """Wert eines Ausdrucks aus Texten und bekannten Namen, verkettet mit «..»; None, wenn ein Teil nicht bestimmbar ist."""
+    teile, rest = [], ausdruck.strip()
+    while rest:
+        m = re.match(r"\s*(" + RE_TEXT + r"|[A-Za-z_]\w*)\s*", rest)
+        if not m:
+            return None
+        tok = m.group(1)
+        if tok[0] in "\"'[":
+            teile.append(_text_wert(tok))
+        elif tok in namen:
+            teile.append(namen[tok])
+        else:
+            return None
+        rest = rest[m.end():]
+        if rest.startswith(".."):
+            rest = rest[2:]
+        elif rest:
+            return None
+    return "".join(teile) if teile else None
+
+
+def bindungen(text):
+    """[(Zeilennummer, Kombination oder None, Zeile)] – je aktive Zeile mit hl.bind( die erste Angabe als Text (None: nicht
+    bestimmbar, etwa über eine Schleifenvariable). Namen gelten ab ihrer Zuweisung in derselben Datei."""
+    namen, aus = {}, []
+    for nr, z in enumerate((text or "").splitlines(), 1):
+        if z.lstrip().startswith("--"):
+            continue
+        m = RE_ZUWEISUNG.match(z)
+        if m:
+            namen[m.group(1)] = _text_wert(m.group(2))
+            continue
+        b = RE_BIND_IRGENDWO.search(z)
+        if b:
+            ausdruck = _erstes_argument(z, b.end())
+            aus.append((nr, _ausdruck_wert(ausdruck, namen) if ausdruck is not None else None, z))
+    return aus
 
 
 def tasten_schluessel(kombi):
-    """«SUPER + SHIFT + Q» → (frozenset der Modifikatoren, Taste), ohne Gross-/Kleinschreibung; None ohne Taste."""
+    """«SUPER + SHIFT + Q» → (frozenset der Modifikatoren, Taste), ohne Gross-/Kleinschreibung, Aliase vereinheitlicht (K22);
+    None ohne Taste."""
     teile = [t.strip() for t in kombi.split("+") if t.strip()]
     if not teile:
         return None
-    return frozenset(t.upper() for t in teile[:-1]), teile[-1].upper()
+    return frozenset(ALIASE.get(t.upper(), t.upper()) for t in teile[:-1]), teile[-1].upper()
 
 
-def nutzer_tasten(text):
-    """D4.2 (4.3): die Tasten, die die Konfiguration des Nutzers schon belegt – {Schlüssel: "Datei:Zeile"} aus aktiven Zeilen
-    der Form hl.bind("…", …) in hyprland.lua und in den Dateien, die sie direkt mit require lädt (ohne die Teile von Alpe,
-    alpe.*). Grenzen (T35 der Prüfung zu D4.1): nur eine Stufe require tief, nur Bindungen mit der Taste als Text in der
-    Zeile – Bindungen über Variablen, in Schleifen über Listen oder in weiter verschachtelten Dateien erkennt es nicht."""
-    belegt = {}
+def nutzer_tasten_und_offene(text):
+    """D4.2 (4.3): die Tasten, die die Konfiguration des Nutzers schon belegt – {Schlüssel: "Datei:Zeile"} – aus aktiven
+    Zeilen mit hl.bind( in hyprland.lua und in den Dateien, die sie direkt mit require lädt (ohne die Teile von Alpe,
+    alpe.*), dazu die Bindungen, deren Taste nicht bestimmbar ist (K21: ["Datei:Zeile – Zeile"]). Gelesen werden Texte und
+    Namen mit festem Text samt Verkettung (K20). Grenzen (T35): nur eine Stufe require tief; Tasten aus Schleifenvariablen,
+    Funktionsaufrufen oder weiter verschachtelten Dateien sind «nicht bestimmbar» bzw. nicht gesehen."""
+    belegt, offen = {}, []
 
     def lesen(pfad, inhalt_text):
-        for nr, z in enumerate(inhalt_text.splitlines(), 1):
-            if z.lstrip().startswith("--"):
-                continue
-            m = RE_BIND.match(z)
-            k = tasten_schluessel(m.group(1)) if m else None
-            if k and k not in belegt:
-                belegt[k] = "%s:%d" % (zeige(pfad), nr)
+        for nr, kombi, z in bindungen(inhalt_text):
+            wo = "%s:%d" % (zeige(pfad), nr)
+            k = tasten_schluessel(kombi) if kombi is not None else None
+            if k is None:
+                offen.append("%s – %s" % (wo, z.strip()))
+            elif k not in belegt:
+                belegt[k] = wo
     lesen(LUA, text or "")
     for _nr, modul, _z in requires(text):
         if modul.startswith("alpe."):
@@ -146,17 +222,20 @@ def nutzer_tasten(text):
         t = lies(p)
         if t:
             lesen(p, t)
-    return belegt
+    return belegt, offen
+
+
+def nutzer_tasten(text):
+    return nutzer_tasten_und_offene(text)[0]
 
 
 def belegte_alpe_tasten(vorlage_binds, belegt):
     """[(Kombination wie in der Vorlage, Fundstelle beim Nutzer)] – die Tasten von Alpe, die der Nutzer schon belegt."""
     aus = []
-    for z in (vorlage_binds or "").splitlines():
-        m = RE_BIND.match(z)
-        k = tasten_schluessel(m.group(1)) if m and not z.lstrip().startswith("--") else None
+    for _nr, kombi, _z in bindungen(vorlage_binds):
+        k = tasten_schluessel(kombi) if kombi is not None else None
         if k and k in belegt:
-            aus.append((m.group(1), belegt[k]))
+            aus.append((kombi, belegt[k]))
     return aus
 
 
@@ -193,8 +272,8 @@ def inhalt(name, vorlage_name, ordner, term, belegt=None):
     if name == "binds" and belegt:
         neu = []
         for z in text.split("\n"):
-            m = RE_BIND.match(z)
-            k = tasten_schluessel(m.group(1)) if m and not z.lstrip().startswith("--") else None
+            b = bindungen(z)                              # die Vorlage schreibt jede Taste als Text in einer Zeile
+            k = tasten_schluessel(b[0][1]) if b and b[0][1] is not None else None
             neu.append("%s: belegt in %s – %s" % (MARKE, belegt[k], z) if k in belegt else z)
         text = "\n".join(neu)
     return kopf + text
@@ -208,7 +287,7 @@ def umzug_auskunft(was):
         p = subprocess.run([sys.executable, "-I", UMZUG, "--auskunft", was], capture_output=True, text=True, timeout=60,
                            stdin=subprocess.DEVNULL)
     except (OSError, subprocess.TimeoutExpired):
-        return None, ""
+        return 3, ""                                       # T38 der Prüfung zu D4.2: gescheitert heisst «nicht lesbar»
     return p.returncode, p.stdout.strip()
 
 
@@ -260,8 +339,10 @@ def nicht_anlegen():
         if quelle == "?":
             return ("nichts angelegt – der Stand des Umzugs ist nicht lesbar; zuerst «alpe umzug --offen» und «alpe doctor» "
                     "ansehen.")
+        # T39 der Prüfung zu D4.2: lesbarer Stand statt des Werts aus dem Protokoll
+        stand = {"laeuft": "läuft", "wartet": "wartet", "fehler": "angehalten"}.get(status, status)
         return ("nichts angelegt – ein Umzug %s ist nicht abgeschlossen (Stand: %s); zuerst «alpe umzug» zu Ende bringen "
-                "(er legt die Dateien unter ~/.config/hypr/alpe an)." % (von, status))
+                "(er legt die Dateien unter ~/.config/hypr/alpe an)." % (von, stand))
     rc_art, art = umzug_auskunft("art")
     dms_zeilen = [r for r in requires(text) if r[1].startswith("dms.") or r[1] == "dms"]
     if rc_art == 0 and art == "1.0":
@@ -281,20 +362,21 @@ def nicht_anlegen():
 
 def erste_bindung(zeilen):
     """T29: Index der ersten hl.bind-Zeile oder des ersten require auf eine Datei des Nutzers mit Bindungen (sonst None).
-    Grenzen (T35 der Prüfung zu D4.1): nur Zeilen, die (nach Leerraum) mit hl.bind beginnen, und nur eine Stufe require tief –
-    Bindungen in Funktionen über Variablen oder in weiter verschachtelten Dateien erkennt es nicht."""
+    Grenzen (T35 der Prüfung zu D4.1): nur Zeilen ohne Einrückung mit hl.bind( (auch «local x = hl.bind(…)», K20) – eine
+    eingerückte Bindung steht in einem Block (Schleife, Funktion), davor eingefügt stünde die Zeile im Block –, und nur eine
+    Stufe require tief."""
     for i, z in enumerate(zeilen):
         s = z.strip()
         if not s or s.startswith("--"):
             continue
-        if s.startswith("hl.bind"):
+        if not z[:1].isspace() and RE_BIND_IRGENDWO.search(z):
             return i
         for m in RE_REQUIRE.finditer(z):
             modul = m.group(1)
             if modul.startswith("alpe.") or modul.startswith("alpe/"):
                 continue
             datei = os.path.join(HYPR, modul.replace(".", "/") + ".lua")
-            if "hl.bind" in "\n".join(aktive_zeilen(lies(datei))):
+            if bindungen(lies(datei)):
                 return i
     return None
 
@@ -336,7 +418,7 @@ def probelauf():
         return 0
     term = terminal()
     text = lies(LUA) or ""
-    belegt = nutzer_tasten(text)
+    belegt, offen = nutzer_tasten_und_offene(text)
     print("  Vorlagen: %s" % ordner)
     print("  Terminal für die Tasten: %s" % (term or "keines gefunden (kitty, ghostty, alacritty) – die zwei Zeilen mit dem "
                                              "Terminal stehen auskommentiert"))
@@ -358,13 +440,19 @@ def probelauf():
     # D4.2 (4.3): jede Taste von Alpe, die der Nutzer schon belegt – in binds.lua auskommentiert mit Marke
     doppelt = belegte_alpe_tasten(lies(os.path.join(ordner, "hypr-binds.lua")), belegt)
     if os.path.lexists(os.path.join(ZIEL, "binds.lua")):
-        print("Tasten: binds.lua gibt es schon – sie bleibt, wie sie ist (nichts auszukommentieren)")
+        # T40 der Prüfung zu D4.2
+        print("Tasten: binds.lua gibt es schon – sie bleibt, wie sie ist; ihre Tasten werden nicht gegen deine geprüft")
     elif doppelt:
         print("Tasten von Alpe, die deine Konfiguration schon belegt – in binds.lua auskommentiert (deine Bindung gilt):")
         for kombi, wo in doppelt:
             print("  %s – belegt in %s" % (kombi, wo))
     else:
         print("Tasten von Alpe, die deine Konfiguration schon belegt: keine")
+    if offen:
+        # K21 der Prüfung zu D4.2: was das Werkzeug nicht lesen kann, sagt es – dort kann eine Taste doppelt belegt sein
+        print("Bindungen deiner Konfiguration, deren Taste nicht bestimmbar ist (nicht geprüft):")
+        for o in offen:
+            print("  nicht geprüft: %s" % o)
     plan = plan_zeilen(text)
     stempel = time.strftime("%Y%m%d-%H%M%S")
     print("Zeilen in %s:" % zeige(LUA))

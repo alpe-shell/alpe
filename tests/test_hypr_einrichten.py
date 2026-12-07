@@ -154,6 +154,46 @@ try:
           and len(aktiv) > 100,
           "D4.2: im geplanten binds.lua stehen die belegten Tasten (auch klein geschrieben, auch aus einer geladenen Datei) "
           "auskommentiert mit Marke und Fundstelle; die übrigen bleiben aktiv", binds[:1500])
+    # K20–K22 der Prüfung zu D4.2: ein Baum im Aufbau der Beispieldatei von Hyprland (example/hyprland.lua; nachgebildet,
+    # nicht kopiert) – Modifikator über einen Namen, Verkettung, Zuweisung des Ergebnisses, Schleife, Medientaste als Text,
+    # dazu MOD4 als anderer Name für SUPER, einfache Anführungszeichen und [[…]] (rot auf a8b3932: dort nur Text in "…")
+    h = heim_neu("beispiel-hyprland")
+    baeume.datei(h, ".config/hypr/hyprland.lua", "\n".join([
+        '-- nachgebildet nach dem Aufbau der Beispieldatei von Hyprland (Testbaum)',
+        'local terminal = "kitty"',
+        'local mainMod = "SUPER"',
+        'hl.bind(mainMod .. " + Q", hl.dsp.exec_cmd(terminal))',
+        'local closeWindowBind = hl.bind(mainMod .. " + C", hl.dsp.window.close())',
+        'hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("command -v hyprshutdown"))',
+        'hl.bind(mainMod .. " + V", hl.dsp.window.float({ action = "toggle" }))',
+        'hl.bind(mainMod .. " + R", hl.dsp.exec_cmd("menu"))',
+        'hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"))',
+        'hl.bind(mainMod .. " + left", hl.dsp.focus({ direction = "l" }))',
+        'hl.bind(mainMod .. " + right", hl.dsp.focus({ direction = "r" }))',
+        'hl.bind(mainMod .. " + up", hl.dsp.focus({ direction = "u" }))',
+        'hl.bind(mainMod .. " + down", hl.dsp.focus({ direction = "d" }))',
+        'for i = 1, 10 do',
+        '    local key = i % 10',
+        '    hl.bind(mainMod .. " + " .. key, hl.dsp.focus({ workspace = i }))',
+        'end',
+        'hl.bind(mainMod .. " + mouse_down", hl.dsp.focus({ workspace = "e+1" }))',
+        'hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(), { mouse = true })',
+        'hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("wpctl set-volume"), { locked = true, repeating = true })',
+        "hl.bind('MOD4 + N', hl.dsp.exec_cmd('foot'))",
+        'hl.bind([[SUPER + comma]], hl.dsp.exec_cmd("foot"))',
+        ""]))
+    erwartet_k20 = ["SUPER + Q", "SUPER + M", "SUPER + V", "SUPER + R", "SUPER + J", "SUPER + left", "SUPER + right",
+                    "SUPER + up", "SUPER + down", "SUPER + mouse_down", "SUPER + mouse:272", "XF86AudioRaiseVolume",
+                    "SUPER + N", "SUPER + comma"]
+    r = probe("Beispieldatei von Hyprland (K20–K22)", h,
+              ["%s – belegt in ~/.config/hypr/hyprland.lua:" % k for k in erwartet_k20]
+              + ["nicht geprüft: ~/.config/hypr/hyprland.lua:16 – hl.bind(mainMod .. \" + \" .. key",
+                 'require("alpe.binds") -- alpe-einrichten – vor Zeile 4 (erste Bindung des Nutzers)'])
+    rc_b, binds = geplant(h, "binds")
+    noch_aktiv = [k for k in erwartet_k20 if any(z.startswith('hl.bind("%s"' % k) for z in binds.splitlines())]
+    check(rc_b == 0 and not noch_aktiv,
+          "K20–K22: im geplanten binds.lua stehen alle Tasten, die die Beispieldatei belegt (über Namen und Verkettung, "
+          "MOD4, '…', [[…]]), auskommentiert", noch_aktiv)
     h = heim_neu("tasten-keine")
     baeume.datei(h, ".config/hypr/hyprland.lua", "hl.config({})\n")
     probe("keine belegten Tasten (D4.2)", h, ["Tasten von Alpe, die deine Konfiguration schon belegt: keine"])
@@ -191,7 +231,7 @@ try:
     probe("nach Umzug von 1.0", h, ["nichts zu tun – nach dem Umzug von Alpe 1.0"], nicht=("würde angelegt",))
     # K17/K18 der Prüfung zu D4.1: der Stand kommt aus «umzug.py --auskunft umgezogen» (jüngste Generation, wie im Umzug)
     baeume.datei(h, ".config/alpe/umzug-1.1/protokoll.json", '{"status": "laeuft", "schritte": {}}\n')
-    probe("Umzug läuft (K18)", h, ["ein Umzug von Alpe 1.0 ist nicht abgeschlossen (Stand: laeuft)", "«alpe umzug»"],
+    probe("Umzug läuft (K18, T39)", h, ["ein Umzug von Alpe 1.0 ist nicht abgeschlossen (Stand: läuft)", "«alpe umzug»"],
           nicht=("würde angelegt", "nach dem Umzug"))
     # alpe-namen-ausnahme: umzug-ende – Umzug von DMS
     baeume.datei(h, ".config/alpe/umzug-1.1/protokoll.json", '{"status": "fertig", "quelle": "dms", "schritte": {}}\n')
