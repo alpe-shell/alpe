@@ -130,8 +130,10 @@ try:
                                                          "require(\"alpe.binds-user\")\n")
     baeume.datei(h, ".config/hypr/alpe/binds.lua", "")
     baeume.datei(h, ".config/hypr/alpe/binds-user.lua", "")
-    probe("Reparatur der Shell (T27, H7)", h, [
-        "binds.lua: liegt leer da", "Frage H7", "start.lua: würde angelegt", 'require("alpe.colors") -- alpe-einrichten'],
+    # D4.6 (H7 (b), Entscheid 3 der Fortsetzung): leere Teile werden gefüllt, der Rückweg leert sie wieder
+    probe("Reparatur der Shell (T27, H7 (b))", h, [
+        "binds.lua: liegt leer da", "würde gefüllt", "der Rückweg leert ihn wieder", "start.lua: würde angelegt",
+        'require("alpe.colors") -- alpe-einrichten'],
         nicht=("nach einem Umzug", 'require("alpe.binds") -- alpe-einrichten', 'require("alpe.binds-user") -- alpe-einrichten'))
     # --- D4.2: belegte Tasten (4.3, H3) – im Probelauf genannt, im geplanten binds.lua auskommentiert mit Marke ----------
     def geplant(h, name, pfad=None):

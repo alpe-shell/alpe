@@ -309,9 +309,15 @@ Was nur ein laufendes Hyprland zeigt; in den Tests nur mit Attrappen geprüft.
   - welche Datei Hyprland beim ersten Start angelegt hat (`hyprland.lua` oder `hyprland.conf`);
   - `ls -la ~/.config/hypr` und `sha256sum ~/.config/hypr/hyprland.lua`.
 
-27. Probelauf: `alpe einrichten --check` – die Dateien unter `~/.config/hypr/alpe/`, die Zeilen in `hyprland.lua` mit
-    Platz, die belegten Tasten (die der Beispieldatei: SUPER+Q, SUPER+M usw.) und «nicht geprüft: …» für die Schleife
-    über die Arbeitsflächen lesen; danach `sha256sum` wie vorher.
+27. Probelauf: `alpe einrichten --check` – die Dateien unter `~/.config/hypr/alpe/` und die Zeilen in `hyprland.lua` mit
+    Platz lesen; danach `sha256sum` wie vorher.
+    - D4.6 (H4 (b)): Zuerst `rpm -ql hyprland` und darin den Pfad der Beispieldatei suchen (erwartet
+      `/usr/share/hypr/hyprland.lua`, unter Arch so belegt). Dann `cmp ~/.config/hypr/hyprland.lua` gegen diesen Pfad:
+      Legt Hyprland beim ersten Start genau diese Datei an?
+    - Wenn ja, nennt der Probelauf «Beispieldatei von Hyprland unverändert …» und jede Bindungszeile «würde
+      auskommentieren», und keine Taste gilt als belegt.
+    - Wenn nicht (anderer Pfad oder andere Bytes), nennt er die belegten Tasten (SUPER+Q, SUPER+M usw.) und «nicht
+      geprüft: …» für die Schleife. Dann Pfad bzw. Unterschied notieren.
 28. Anlegen am Terminal: `alpe einrichten`, «j».
     - Danach `hyprctl configerrors` (erwartet leer), `cat ~/.config/hypr/hyprland.lua` (die Zeilen mit
       `-- alpe-einrichten`) und `ls -l ~/.config/hypr/alpe ~/.config/hypr/hyprland.lua*` (Rechte wie vorher bzw. 0644).

@@ -83,7 +83,7 @@ try:
     def rechte(h, rel):
         return stat.S_IMODE(os.lstat(os.path.join(h, rel)).st_mode)
 
-    def wie_vorher(vorher, nachher):
+    def wie_vorher(vorher, nachher, auch=()):
         """K23/K24 der Prüfung zu D4.3: Unterschiede des ganzen Baums nach Anlegen und Rückweg, ausser den erlaubten – neu
         das Protokoll (samt ~/.config/alpe) und die Sicherung des Laufs, die Änderungszeit der zwei Ordner, in denen etwas
         entstand oder verschwand, und Inode/Zeit von hyprland.lua (Nr. 157 (9)); Inhalt und Rechte überall gleich."""
@@ -95,8 +95,8 @@ try:
             if a is None and (rel in (".config/alpe", ".config/alpe/hypr-einrichten.json")
                               or rel.startswith(".config/hypr/hyprland.lua.vor-alpe-einrichten-")):
                 continue
-            if a and b and rel in (".config", ".config/hypr", ".config/hypr/hyprland.lua") and (a[0], a[1], a[4]) == (
-                    b[0], b[1], b[4]):
+            if a and b and rel in (".config", ".config/hypr", ".config/hypr/hyprland.lua") + tuple(auch) and (
+                    a[0], a[1], a[4]) == (b[0], b[1], b[4]):
                 continue
             aus.append((rel, a, b))
         return aus
@@ -105,7 +105,9 @@ try:
         env = {"HOME": h, "XDG_CONFIG_HOME": os.path.join(h, ".config"), "XDG_STATE_HOME": os.path.join(h, ".local/state"),
                "XDG_CACHE_HOME": os.path.join(h, ".cache"), "XDG_DATA_HOME": os.path.join(h, ".local/share"),
                "PATH": fallen, "LANG": "C.UTF-8", "ALPE_HYPR_NUR_TEMP": "1", "ALPE_UMZUG_NUR_TEMP": "1",
-               "ALPE_UMZUG_WURZEL": wurzel, "TMPDIR": baeume.TEMP}
+               "ALPE_UMZUG_WURZEL": wurzel, "TMPDIR": baeume.TEMP,
+               # D4.6: Paketwurzel für die Beispieldatei von Hyprland – leer, ausser ein Fall setzt eine eigene
+               "ALPE_HYPR_WURZEL": wurzel}
         env.update(extra or {})
         return env
 
@@ -416,6 +418,161 @@ try:
     check(stellen_k >= 20 and fehler_k == [],
           "D4.3 (K23), Punkt 2.2: Abbruch an jeder der %d Stellen des Anlegens, dann der Rückweg – der ganze Baum wie vorher "
           "samt Rechten (nur Protokoll und Sicherung neu), hypr/alpe weg, keine Temp-Reste" % stellen_k, fehler_k[:3])
+    # === D4.6 (Fortsetzung des Nachtlaufs, Entscheide 2 und 3): Beispieldatei von Hyprland (H4 (b)), leere Teile (H7 (b)) ==
+    # Die Beispieldatei liegt in einer eigenen Paketwurzel (ALPE_HYPR_WURZEL) unter usr/share/hypr/hyprland.lua – dort, wo
+    # das Paket hyprland sie ablegt (pacman -Ql hyprland). Nachgebildet im Aufbau der echten Datei (mainMod, Verkettung,
+    # «local x = hl.bind», Schleife, Medientaste), nicht kopiert.
+    BEISPIEL_PAKET = ('-- Beispielkonfiguration von Hyprland (Testbaum, nachgebildet)\n'
+                      'local terminal = "kitty"\n'
+                      'local mainMod = "SUPER"\n'
+                      'hl.bind(mainMod .. " + Q", hl.dsp.exec_cmd(terminal))\n'
+                      'local closeWindowBind = hl.bind(mainMod .. " + C", hl.dsp.window.close())\n'
+                      '-- closeWindowBind:set_enabled(false)\n'
+                      'hl.bind(mainMod .. " + M", hl.dsp.exit())\n'
+                      'for i = 1, 10 do\n'
+                      '    local key = i % 10\n'
+                      '    hl.bind(mainMod .. " + " .. key, hl.dsp.focus({ workspace = i }))\n'
+                      'end\n'
+                      'hl.bind("XF86AudioMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"), '
+                      '{ locked = true })\n')
+    BINDUNGS_NR = (4, 5, 7, 10, 12)                      # die Zeilen mit hl.bind (1-basiert)
+    paketwurzel = os.path.join(tmp, "paketwurzel-hyprland")
+    baeume.datei(paketwurzel, "usr/share/hypr/hyprland.lua", BEISPIEL_PAKET)
+    PAKET = {"ALPE_HYPR_WURZEL": paketwurzel}
+
+    def baum_beispiel(name, inhalt_lua=BEISPIEL_PAKET):
+        h_ = baeume.neues_heim("alpe-test-hypr-anlegen-%s-" % name)
+        heime.append(h_)
+        baeume.datei(h_, ".config/hypr/hyprland.lua", inhalt_lua, 0o640)
+        baeume.datei(h_, SICH[0], "-- Sicherung von Alpe (Testbaum)\n")
+        return h_
+
+    # Probelauf: jede Zeile genannt, keine Taste als belegt; ändert nichts
+    h = baum_beispiel("beispiel-probe")
+    st_b = baeume.stand(h)
+    r_b = lauf(h, "--check", extra=PAKET)
+    zeilen_b = BEISPIEL_PAKET.splitlines()
+    genannt = ["  würde auskommentieren – Zeile %d: %s" % (nr, zeilen_b[nr - 1].strip()) for nr in BINDUNGS_NR]
+    binds_b = lauf(h, "--inhalt", "binds", extra=PAKET).stdout
+    check(r_b.returncode == 0 and "Beispieldatei von Hyprland unverändert (byteweise gleich %s/usr/share/hypr/hyprland.lua)"
+          % paketwurzel in r_b.stdout and all(g_ in r_b.stdout.splitlines() for g_ in genannt)
+          and r_b.stdout.count("würde auskommentieren – Zeile") == len(BINDUNGS_NR)
+          and "Tasten von Alpe, die deine Konfiguration schon belegt: keine" in r_b.stdout
+          and "belegt in" not in binds_b and binds_b.strip() != ""
+          and baeume.unterschiede(st_b, baeume.stand(h)) == [],
+          "D4.6 (H4 (b)): hyprland.lua byteweise gleich der Beispieldatei des Pakets – der Probelauf nennt jede ihrer 5 "
+          "Bindungszeilen (auch in der Schleife und «local x = hl.bind»), keine Taste gilt als belegt; nichts geändert",
+          r_b.stdout[-1500:])
+    # ein Byte anders: die Tasten des Nutzers gewinnen wie bisher
+    h = baum_beispiel("beispiel-abweichend", BEISPIEL_PAKET + "-- eigene Zeile\n")
+    r_a = lauf(h, "--check", extra=PAKET)
+    binds_a = lauf(h, "--inhalt", "binds", extra=PAKET).stdout
+    check(r_a.returncode == 0 and "Beispieldatei von Hyprland unverändert" not in r_a.stdout
+          and "würde auskommentieren" not in r_a.stdout and "belegt in" in binds_a,
+          "D4.6: weicht hyprland.lua von der Beispieldatei ab, gilt weiter «die Tasten des Nutzers gewinnen» (D4.2)",
+          r_a.stdout[-800:])
+    # Anlegen: Bindungen mit Marke aus, Tasten von Alpe aktiv; Rückweg bytegleich, ganzer Baum wie vorher
+    h = baum_beispiel("beispiel-anlegen")
+    st_b = baeume.stand(h)
+    rc_b, aus_b = lauf_pty(h, "j", extra=PAKET)
+    lua_b = (lies_b(h, ".config/hypr/hyprland.lua") or b"").decode()
+    aus_zeilen = [z for z in lua_b.splitlines() if z.lstrip().startswith("-- alpe-einrichten-aus: ")]
+    erwartet_aus = [zeilen_b[nr - 1][:len(zeilen_b[nr - 1]) - len(zeilen_b[nr - 1].lstrip())] + "-- alpe-einrichten-aus: "
+                    + zeilen_b[nr - 1].lstrip() for nr in BINDUNGS_NR]
+    binds_ist = (lies_b(h, ".config/hypr/alpe/binds.lua") or b"").decode()
+    referenz_b = lua_b
+    rz_b = lauf(h, "--zurueck", "--check", extra=PAKET)
+    z_b = lauf(h, "--zurueck", extra=PAKET)
+    rest_b = wie_vorher(st_b, baeume.stand(h))
+    check(rc_b == 0 and aus_zeilen == erwartet_aus and "belegt in" not in binds_ist and binds_ist.strip() != ""
+          and 'require("alpe.binds") -- alpe-einrichten' in lua_b and rechte(h, ".config/hypr/hyprland.lua") == 0o640
+          and rz_b.stdout.count("würde wieder einsetzen – Zeile der Beispieldatei") == len(BINDUNGS_NR)
+          and z_b.returncode == 0 and lies_b(h, ".config/hypr/hyprland.lua") == BEISPIEL_PAKET.encode() and rest_b == [],
+          "D4.6 (H4 (b)): «j» – die 5 Bindungen der Beispieldatei mit Marke auskommentiert (Einrückung bleibt), die Tasten "
+          "von Alpe aktiv (nichts «belegt in»), Rechte bleiben; der Rückweg nennt jede Zeile und stellt hyprland.lua "
+          "bytegleich her, ganzer Baum wie vorher", (aus_zeilen, rest_b[:3], aus_b[-800:], z_b.stdout[-600:]))
+    # nach einer Änderung des Nutzers: der Rückweg Zeile für Zeile setzt die Bindungen wieder ein
+    h = baum_beispiel("beispiel-geaendert")
+    rc_g, _g = lauf_pty(h, "j", extra=PAKET)
+    with open(os.path.join(h, ".config/hypr/hyprland.lua"), "a", encoding="utf-8") as handle:
+        handle.write("-- vom Nutzer danach\n")
+    z_g = lauf(h, "--zurueck", extra=PAKET)
+    check(rc_g == 0 and z_g.returncode == 0
+          and lies_b(h, ".config/hypr/hyprland.lua") == (BEISPIEL_PAKET + "-- vom Nutzer danach\n").encode(),
+          "D4.6: nach einer Änderung des Nutzers setzt der Rückweg die Bindungen der Beispieldatei Zeile für Zeile wieder ein "
+          "(mit Einrückung) und entfernt die eigenen Zeilen; die Zeile des Nutzers bleibt",
+          (lies_b(h, ".config/hypr/hyprland.lua") or b"")[-600:])
+    # Punkt 2.2: Abbruch an jeder Stelle des Anlegens – fortgesetzt gleich wie ohne Abbruch bzw. danach der Rückweg
+    stellen_b, fehler_b = 0, []
+    for n in range(1, 200):
+        h = baum_beispiel("beispiel-abbruch")
+        st_v = baeume.stand(h)
+        rc_ab, aus_ab = lauf_pty(h, "j", extra=dict(PAKET, ALPE_HYPR_ABBRUCH=str(n)))
+        if rc_ab == 0:
+            break
+        if rc_ab != 99:
+            fehler_b.append((n, rc_ab, aus_ab[-300:]))
+            break
+        stellen_b += 1
+        h2 = baum_beispiel("beispiel-abbruch-zurueck")
+        st_v2 = baeume.stand(h2)
+        rc_ab2 = lauf_pty(h2, "j", extra=dict(PAKET, ALPE_HYPR_ABBRUCH=str(n)))[0]
+        rc_f, aus_f = lauf_pty(h, "j", extra=PAKET)
+        z2 = lauf(h2, "--zurueck", extra=PAKET)
+        rest2 = wie_vorher(st_v2, baeume.stand(h2))
+        if not (rc_f == 0 and (lies_b(h, ".config/hypr/hyprland.lua") or b"").decode() == referenz_b
+                and rc_ab2 == 99 and z2.returncode == 0 and lies_b(h2, ".config/hypr/hyprland.lua") == BEISPIEL_PAKET.encode()
+                and rest2 == [] and not reste(h) and not reste(h2) and st_v is not None):
+            fehler_b.append((n, rc_f, rest2[:3], aus_f[-300:]))
+        shutil.rmtree(h, ignore_errors=True)
+        shutil.rmtree(h2, ignore_errors=True)
+    check(stellen_b >= 20 and fehler_b == [],
+          "D4.6, Punkt 2.2: Beispieldatei – Abbruch an jeder der %d Stellen des Anlegens: fortgesetzt gleich wie ohne Abbruch; "
+          "bzw. danach der Rückweg – ganzer Baum wie vorher" % stellen_b, fehler_b[:3])
+
+    # H7 (b): leere Teile (Reparatur der Shell) werden gefüllt, ihre Rechte bleiben; der Rückweg leert sie wieder
+    def baum_leer(name):
+        h_ = baum(name)
+        baeume.datei(h_, ".config/hypr/alpe/colors.lua", "", 0o640)
+        baeume.datei(h_, ".config/hypr/alpe/binds.lua", "")
+        return h_
+    h = baum_leer("leer")
+    st_l = baeume.stand(h)
+    r_l = lauf(h, "--check")
+    geplant_l = {n: lauf(h, "--inhalt", n).stdout for n in ("colors", "binds")}
+    rc_l, aus_l = lauf_pty(h, "j")
+    gefuellt = all((lies_b(h, ".config/hypr/alpe/%s.lua" % n) or b"").decode() == geplant_l[n] != "" for n in geplant_l)
+    rechte_ok = rechte(h, ".config/hypr/alpe/colors.lua") == 0o640
+    z_l = lauf(h, "--zurueck")
+    auch_l = (".config/hypr/alpe", ".config/hypr/alpe/colors.lua", ".config/hypr/alpe/binds.lua")
+    rest_l = wie_vorher(st_l, baeume.stand(h), auch=auch_l)
+    check("colors.lua: liegt leer da" in r_l.stdout and "würde gefüllt" in r_l.stdout and rc_l == 0 and gefuellt
+          and rechte_ok and "gefüllt (war leer): ~/.config/hypr/alpe/colors.lua" in aus_l
+          and "geleert (war vorher leer): ~/.config/hypr/alpe/colors.lua" in z_l.stdout
+          and lies_b(h, ".config/hypr/alpe/colors.lua") == b"" and rechte(h, ".config/hypr/alpe/colors.lua") == 0o640
+          and lies_b(h, ".config/hypr/hyprland.lua") == BEISPIEL.encode() and rest_l == [],
+          "D4.6 (H7 (b)): leere Teile werden mit dem geplanten Inhalt gefüllt (Rechte bleiben), der Rückweg leert sie "
+          "wieder; der übrige Baum wie vorher (Inhalt und Rechte)", (r_l.stdout[-600:], rest_l[:3], z_l.stdout[-600:]))
+    # Punkt 2.2: Abbruch an jeder Stelle des Anlegens mit leeren Teilen, danach der Rückweg
+    stellen_l, fehler_l = 0, []
+    for n in range(1, 200):
+        h = baum_leer("leer-abbruch")
+        st_v = baeume.stand(h)
+        rc_ab, aus_ab = lauf_pty(h, "j", extra={"ALPE_HYPR_ABBRUCH": str(n)})
+        if rc_ab == 0:
+            break
+        if rc_ab != 99:
+            fehler_l.append((n, rc_ab, aus_ab[-300:]))
+            break
+        stellen_l += 1
+        z = lauf(h, "--zurueck")
+        rest = wie_vorher(st_v, baeume.stand(h), auch=auch_l)
+        if not (z.returncode == 0 and rest == [] and not reste(h)):
+            fehler_l.append((n, z.returncode, rest[:3], z.stdout[-300:]))
+        shutil.rmtree(h, ignore_errors=True)
+    check(stellen_l >= 20 and fehler_l == [],
+          "D4.6 (H7 (b)), Punkt 2.2: Abbruch an jeder der %d Stellen des Anlegens mit leeren Teilen, danach der Rückweg – "
+          "die leeren Teile wieder leer, ganzer Baum wie vorher" % stellen_l, fehler_l[:3])
     check(not os.path.exists(protokoll_fallen), "keine Falle aufgerufen",
           open(protokoll_fallen).read() if os.path.exists(protokoll_fallen) else "")
 finally:

@@ -440,7 +440,7 @@ def plan_zeilen(text):
     return plan
 
 
-def neuer_text(text, plan):
+def neuer_text(text, plan, auskommentieren=()):
     """P6: TEXT mit den Zeilen des PLANS – OBEN nach dem Startblock bzw. am Anfang, VOR_BINDUNG vor der ersten Bindung des
     Nutzers (sonst am Ende), der Rest am Ende. K25 der Prüfung zu D4.3: die Zeilen des Nutzers bleiben samt ihren Enden, wie
     sie sind; die eigenen Zeilen bekommen das Zeilenende der Datei (CRLF, wenn eine Zeile es hat, sonst LF). Nur wenn am Ende
@@ -453,6 +453,8 @@ def neuer_text(text, plan):
     nackt = [z.rstrip("\r\n") for z in zeilen]
     oben = startblock_ende(nackt)
     bindung = erste_bindung(nackt)
+    for i in auskommentieren:                              # D4.6 (H4 (b)): Bindungen der Beispieldatei mit Marke aus
+        zeilen[i] = auskommentiert(zeilen[i])
     einfuegen = {}
     for modul, zeile, _platz in plan:
         if modul in OBEN:
@@ -470,6 +472,71 @@ def neuer_text(text, plan):
         if i < len(zeilen):
             aus.append(zeilen[i])
     return "".join(aus)
+
+
+# --- D4.6: Beispieldatei von Hyprland (H4 (b)) ----------------------------------------------------------------------------
+# Fortsetzung des Nachtlaufs vom 09.12.2026, Entscheid 2: Ist hyprland.lua byteweise gleich der Beispieldatei, die das
+# installierte Hyprland mitliefert, kommentiert «alpe einrichten» deren Bindungen mit Marke aus (nach derselben Rückfrage,
+# mit Sicherung und Rückweg); weicht die Datei ab, gewinnen weiter die Tasten des Nutzers. Ort der Beispieldatei belegt an der
+# Dateiliste des Pakets (pacman -Ql hyprland 0.57.2: /usr/share/hypr/hyprland.lua); ALPE_HYPR_WURZEL ist die Paketwurzel,
+# ohne sie die des Umzugs (ALPE_UMZUG_WURZEL, ein Testhaken), sonst «/» – so lesen Tests nie die Datei des Rechners.
+WURZEL_HYPR = os.environ.get("ALPE_HYPR_WURZEL") or os.environ.get("ALPE_UMZUG_WURZEL") or "/"
+BEISPIEL_PFADE = ("usr/share/hypr/hyprland.lua",)
+MARKE_AUS = "-- alpe-einrichten-aus: "
+RE_AUS_B = re.compile(rb"^([ \t]*)" + re.escape(MARKE_AUS.encode("utf-8")) + rb"(.*)$", re.S)
+
+
+def beispiel_des_pakets(text_b):
+    """Der Pfad der Beispieldatei des Pakets, wenn TEXT_B (die Bytes von hyprland.lua) ihr byteweise gleicht, sonst None."""
+    if not text_b:
+        return None
+    for rel in BEISPIEL_PFADE:
+        p = os.path.join(WURZEL_HYPR, rel)
+        if lies_bytes(p) == text_b:
+            return p
+    return None
+
+
+def bindungs_zeilen(text):
+    """Die Indizes (wie zeilen_mit_ende) der aktiven Zeilen mit hl.bind( – auch eingerückte in einer Schleife und
+    «local x = hl.bind(…)»; in der Beispieldatei sind das alle ihre Bindungen."""
+    aus = []
+    for i, z in enumerate(zeilen_mit_ende(text)):
+        nackt = z.rstrip("\r\n")
+        if not nackt.lstrip().startswith("--") and RE_BIND_IRGENDWO.search(nackt):
+            aus.append(i)
+    return aus
+
+
+def auskommentiert(zeile):
+    """Die Zeile (samt Ende) mit der Marke MARKE_AUS hinter der Einrückung – der Rückweg nimmt genau diese Marke weg."""
+    nackt = zeile.rstrip("\r\n")
+    rest = nackt.lstrip(" \t")
+    return nackt[:len(nackt) - len(rest)] + MARKE_AUS + rest + zeile[len(nackt):]
+
+
+def wieder_aktiv(zeile_b):
+    """Rückweg (Bytes, samt Ende): eine mit MARKE_AUS auskommentierte Zeile wieder wie vorher, jede andere unverändert."""
+    m = RE_AUS_B.match(zeile_b)
+    return m.group(1) + m.group(2) if m else zeile_b
+
+
+def belegt_im_plan(text_b):
+    """Die belegten Tasten, gegen die binds.lua geplant wird: bei der unveränderten Beispieldatei keine (ihre Bindungen
+    werden auskommentiert, die Tasten von Alpe gelten), sonst die des Nutzers (D4.2)."""
+    if beispiel_des_pakets(text_b):
+        return {}
+    return nutzer_tasten(text_b.decode("utf-8", "replace"))
+
+
+def leerer_teil(pfad):
+    """D4.6 (H7 (b), Entscheid 3): eine gewöhnliche Datei mit 0 Byte (kein Verweis) – etwa von der Reparatur der Shell –
+    gilt als fehlend und wird gefüllt; der Rückweg leert sie wieder."""
+    try:
+        st = os.lstat(pfad)
+    except OSError:
+        return False
+    return stat.S_ISREG(st.st_mode) and st.st_size == 0
 
 
 # --- Anlegen und Rückweg (D4.3; Punkt 2.2 vom 04.12.2026) ---------------------------------------------------------------
@@ -635,7 +702,7 @@ def auskunft_offen():
         print("Vorlagen nicht gefunden")
         return AUSKUNFT_FEHLER
     plan = plan_anlegen(ordner)
-    return 0 if plan["dateien"] or plan["zeilen"] else AUSKUNFT_NICHTS
+    return 0 if plan["dateien"] or plan["zeilen"] or plan["aus"] else AUSKUNFT_NICHTS
 
 
 def plan_anlegen(ordner):
@@ -643,20 +710,28 @@ def plan_anlegen(ordner):
     term = terminal()
     text_b = lies_bytes(LUA) or b""
     text = text_b.decode("utf-8", "replace")
-    belegt = nutzer_tasten(text)
+    belegt = belegt_im_plan(text_b)
     dateien = []
     for name, vorlage_name in DATEIEN:
-        if os.path.lexists(os.path.join(ZIEL, name + ".lua")):
-            continue                                       # gibt es schon (auch leer, H7 (a)) – bleibt
+        pfad = os.path.join(ZIEL, name + ".lua")
+        leer = leerer_teil(pfad)
+        if os.path.lexists(pfad) and not leer:
+            continue                                       # gibt es schon – bleibt; leer (H7 (b)): wird gefüllt
         geplant = inhalt(name, vorlage_name, ordner, term, belegt)
         if geplant is not None:
             daten = geplant.encode("utf-8")
-            dateien.append({"name": name, "inhalt": geplant, "sha256": sha256(daten), "status": "geplant"})
+            dateien.append({"name": name, "inhalt": geplant, "sha256": sha256(daten), "status": "geplant",
+                            "vorher_leer": leer})
     zeilen = [{"modul": m, "zeile": z, "platz": p, "status": "geplant"} for m, z, p in plan_zeilen(text)]
+    beispiel = beispiel_des_pakets(text_b)
+    alle = zeilen_mit_ende(text)
+    aus = [{"index": i, "zeile": alle[i].rstrip("\r\n")} for i in bindungs_zeilen(text)] if beispiel else []
     return {"format": 1, "status": "laeuft", "begonnen": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "ziel_neu": not os.path.lexists(ZIEL), "dateien": dateien, "zeilen": zeilen,
+            "beispiel": beispiel, "aus": aus, "aus_status": "geplant" if aus else None,
             "lua_vorher": sha256(text_b), "lua_nachher": None,
-            "sicherung": ("hyprland.lua.vor-alpe-einrichten-%s" % time.strftime("%Y%m%d-%H%M%S")) if zeilen else None}
+            "sicherung": ("hyprland.lua.vor-alpe-einrichten-%s" % time.strftime("%Y%m%d-%H%M%S"))
+                         if zeilen or aus else None}
 
 
 def frage(text):
@@ -734,18 +809,24 @@ def anlegen():
             continue
         pfad = os.path.join(ZIEL, d["name"] + ".lua")
         daten = d["inhalt"].encode("utf-8")
-        if lege_exklusiv_an(pfad, daten) or sha256(lies_bytes(pfad) or b"") == d["sha256"]:
+        if d.get("vorher_leer") and leerer_teil(pfad):
+            # D4.6 (H7 (b)): ein leerer Teil (Reparatur der Shell) wird über Temp-Datei gefüllt, seine Rechte bleiben
+            schreibe_atomar(pfad, daten)
             d["status"] = "angelegt"
-            print("  angelegt: %s" % zeige(pfad))
+            print("  gefüllt (war leer): %s" % zeige(pfad))
+        elif lege_exklusiv_an(pfad, daten) or sha256(lies_bytes(pfad) or b"") == d["sha256"]:
+            d["status"] = "angelegt"
+            print("  %s %s" % ("gefüllt (war leer):" if d.get("vorher_leer") else "angelegt:", zeige(pfad)))
         else:
             d["status"] = "vorhanden"                     # entstand zwischen Planen und Anlegen – bleibt, nie überschrieben
             print("  %s gibt es inzwischen – bleibt, nicht überschrieben" % zeige(pfad))
         abbruchstelle("nach %s.lua" % d["name"])
         schreibe_protokoll(p)
         abbruchstelle("nach dem Protokoll zu %s.lua" % d["name"])
-    # 2. die Zeilen in hyprland.lua, vorher gesichert
+    # 2. die Zeilen in hyprland.lua, vorher gesichert; D4.6 (H4 (b)): dazu die Bindungen der Beispieldatei mit Marke aus
     geplant = [z for z in p["zeilen"] if z["status"] == "geplant"]
-    if geplant:
+    aus_offen = p.get("aus_status") == "geplant"
+    if geplant or aus_offen:
         jetzt_b = lies_bytes(LUA) or b""
         if p.get("lua_nachher") and sha256(jetzt_b) == p["lua_nachher"]:
             pass                                          # schon geschrieben (Abbruch danach)
@@ -755,7 +836,8 @@ def anlegen():
                 print("Hyprland einrichten: angehalten – %s gibt es schon mit anderem Inhalt; nichts eingefügt." % zeige(sich))
                 return 5
             abbruchstelle("nach der Sicherung")
-            neu = neuer_text(jetzt_b.decode("utf-8"), [(z["modul"], z["zeile"], z["platz"]) for z in geplant]).encode("utf-8")
+            neu = neuer_text(jetzt_b.decode("utf-8"), [(z["modul"], z["zeile"], z["platz"]) for z in geplant],
+                             [a["index"] for a in p.get("aus") or []] if aus_offen else ()).encode("utf-8")
             p["lua_nachher"] = sha256(neu)
             schreibe_protokoll(p)
             abbruchstelle("vor dem Schreiben von hyprland.lua")
@@ -770,6 +852,10 @@ def anlegen():
         for z in geplant:
             z["status"] = "eingefuegt"
             print("  eingefügt: %s – %s" % (z["zeile"], z["platz"]))
+        if aus_offen:
+            p["aus_status"] = "eingefuegt"
+            for a in p["aus"]:
+                print("  auskommentiert (Beispieldatei): Zeile %d: %s" % (a["index"] + 1, a["zeile"].strip()))
         print("  gesichert: %s" % zeige(os.path.join(HYPR, p["sicherung"])))
     p["status"] = "fertig"
     p["fertig"] = time.strftime("%Y-%m-%dT%H:%M:%S")
@@ -802,16 +888,22 @@ def zurueck(nur_zeigen):
     if not nur_zeigen:
         reste_entfernen()
     eigene = {z["zeile"] for z in p["zeilen"] if z["status"] in ("eingefuegt", "geplant")}
+    aus_aktiv = p.get("aus_status") in ("eingefuegt", "geplant")      # D4.6 (H4 (b))
     text_b = lies_bytes(LUA)
-    if text_b is not None and eigene:
+    if text_b is not None and (eigene or aus_aktiv):
         # K25 der Prüfung zu D4.3: auf Bytes, je Zeile mit ihrem Ende – kein Neuschreiben der Zeilenenden, kein Abbruch an
         # ungültigem UTF-8
         zeilen = text_b.splitlines(keepends=True)
         weg = [z for z in zeilen if z.decode("utf-8", "replace").strip() in eigene]
-        if weg:
+        wieder = [z for z in zeilen if aus_aktiv and RE_AUS_B.match(z)]
+        if weg or wieder:
             for z in weg:
                 print("  %s Zeile: %s" % ("würde entfernen –" if nur_zeigen else "entfernt –",
                                           z.decode("utf-8", "replace").strip()))
+            for z in wieder:
+                m = RE_AUS_B.match(z)
+                print("  %s Zeile der Beispieldatei: %s" % ("würde wieder einsetzen –" if nur_zeigen else "wieder eingesetzt –",
+                                                           (m.group(1) + m.group(2)).decode("utf-8", "replace").strip()))
             sich_b = lies_bytes(os.path.join(HYPR, p["sicherung"])) if p.get("sicherung") else None
             if (p.get("lua_nachher") and sha256(text_b) == p["lua_nachher"] and sich_b is not None
                     and sha256(sich_b) == p["lua_vorher"]):
@@ -819,7 +911,8 @@ def zurueck(nur_zeigen):
                 print("  %s %s wie vor dem Einrichten (aus der Sicherung, seither unverändert)"
                       % ("würde herstellen:" if nur_zeigen else "hergestellt:", zeige(LUA)))
             else:
-                neu = b"".join(z for z in zeilen if z.decode("utf-8", "replace").strip() not in eigene)
+                neu = b"".join(wieder_aktiv(z) if aus_aktiv else z
+                               for z in zeilen if z.decode("utf-8", "replace").strip() not in eigene)
             if not nur_zeigen:
                 schreibe_atomar(LUA, neu)
                 abbruchstelle("nach den Zeilen")
@@ -834,6 +927,14 @@ def zurueck(nur_zeigen):
             # eigene, wenn sie genau den geplanten Inhalt hat (geplant wird nur, was es beim Planen nicht gab)
             print("  bleibt (%s): %s" % ("seit dem Anlegen geändert" if d["status"] == "angelegt"
                                          else "nicht die geplante Datei", zeige(pfad)))
+            continue
+        if d.get("vorher_leer"):
+            # D4.6 (H7 (b)): war der Teil vorher leer (Reparatur der Shell), wird er wieder leer – nicht entfernt, eine Zeile
+            # der Shell lädt ihn womöglich weiter (wie vor dem Einrichten); Rechte bleiben
+            print("  %s %s" % ("würde leeren (war vorher leer):" if nur_zeigen else "geleert (war vorher leer):", zeige(pfad)))
+            if not nur_zeigen:
+                schreibe_atomar(pfad, b"")
+                abbruchstelle("nach dem Leeren von %s.lua" % d["name"])
             continue
         laden = noch_geladen(d["name"], eigene)
         if laden:
@@ -868,17 +969,21 @@ def probelauf():
         print("  hielte an – Vorlagen nicht gefunden (share/alpe/hypr bzw. core/internal/config/embedded).")
         return 0
     term = terminal()
-    text = lies(LUA) or ""
-    belegt, offen = nutzer_tasten_und_offene(text)
+    text_b = lies_bytes(LUA) or b""
+    text = text_b.decode("utf-8", "replace")
+    beispiel = beispiel_des_pakets(text_b)
+    # D4.6 (H4 (b)): bei der unveränderten Beispieldatei werden ihre Bindungen auskommentiert – keine Taste ist belegt
+    belegt, offen = ({}, []) if beispiel else nutzer_tasten_und_offene(text)
     print("  Vorlagen: %s" % ordner)
     print("  Terminal für die Tasten: %s" % (term or "keines gefunden (kitty, ghostty, alacritty) – die zwei Zeilen mit dem "
                                              "Terminal stehen auskommentiert"))
     print("Dateien unter %s/:" % zeige(ZIEL))
     for name, vorlage_name in DATEIEN:
         p = os.path.join(ZIEL, name + ".lua")
-        if os.path.lexists(p) and os.path.isfile(p) and os.path.getsize(p) == 0:
-            print("  %s.lua: liegt leer da (etwa von der Reparatur der Shell) – bleibt, wird nicht gefüllt (Frage H7, bis zum "
-                  "Entscheid)" % name)
+        if leerer_teil(p):
+            geplant = inhalt(name, vorlage_name, ordner, term, belegt)
+            print("  %s.lua: liegt leer da (etwa von der Reparatur der Shell) – würde gefüllt (%d Zeilen; H7 (b)); der "
+                  "Rückweg leert ihn wieder" % (name, len((geplant or "").splitlines())))
         elif os.path.lexists(p):
             print("  %s.lua: gibt es schon – bleibt, wird nie überschrieben" % name)
         else:
@@ -888,6 +993,13 @@ def probelauf():
             else:
                 print("  %s.lua: würde angelegt (%d Zeilen, aus %s)" % (name, len(geplant.splitlines()),
                                                                        vorlage_name or "hyprland.lua"))
+    if beispiel:
+        # D4.6 (H4 (b)): der Probelauf nennt jede Zeile
+        print("Beispieldatei von Hyprland unverändert (byteweise gleich %s): ihre Bindungen würden mit Marke "
+              "auskommentiert, die Tasten von Alpe gelten (der Rückweg setzt sie wieder ein):" % beispiel)
+        alle = zeilen_mit_ende(text)
+        for i in bindungs_zeilen(text):
+            print("  würde auskommentieren – Zeile %d: %s" % (i + 1, alle[i].strip()))
     # D4.2 (4.3): jede Taste von Alpe, die der Nutzer schon belegt – in binds.lua auskommentiert mit Marke
     doppelt = belegte_alpe_tasten(lies(os.path.join(ordner, "hypr-binds.lua")), belegt)
     if os.path.lexists(os.path.join(ZIEL, "binds.lua")):
@@ -911,7 +1023,7 @@ def probelauf():
         print("  keine – alle Teile sind schon aktiv eingebunden")
     for _modul, zeile, platz in plan:
         print("  %s – %s" % (zeile, platz))
-    if plan:
+    if plan or beispiel:
         print("  vorher gesichert als %s.vor-alpe-einrichten-%s (exklusiv)" % (zeige(LUA), stempel))
     print("Ohne --check fragt das Werkzeug am Terminal, bevor es etwas schreibt; ohne Terminal schreibt es nichts.")
     return 0
@@ -942,7 +1054,7 @@ def main(argv=None):
         if args[1] not in namen or ordner is None:
             print("hypr_einrichten.py --inhalt: unbekannte Datei bzw. keine Vorlagen (%s)" % ", ".join(namen))
             return 2
-        geplant = inhalt(args[1], namen[args[1]], ordner, terminal(), nutzer_tasten(lies(LUA) or ""))
+        geplant = inhalt(args[1], namen[args[1]], ordner, terminal(), belegt_im_plan(lies_bytes(LUA) or b""))
         if geplant is None:
             return 1
         sys.stdout.write(geplant)

@@ -3199,7 +3199,9 @@ aber: Tasten in `~/.config/hypr/alpe/binds.lua` und `binds-user.lua` (`shell/Com
   geladenen Dateien unter `hypr`, soweit `hl.bind("…"` lesbar) schon belegt ist, nennt der Probelauf gut sichtbar; in der
   angelegten `alpe/binds.lua` steht sie auskommentiert mit Marke («belegt in …»). Weil Hyprland mehrere Bindungen einer Taste
   **alle** ausführt (Doku, oben), ist das der einzige Weg, auf dem die Bindung des Nutzers allein gilt (H3 ist damit entschieden,
-  A der Prüfung). Die Beispieldatei von Hyprland zählt bis zum Entscheid als Konfiguration des Nutzers (Frage H4, Weg (a)).
+  A der Prüfung). Die Beispieldatei von Hyprland: entschieden H4 (b), umgesetzt in D4.6 – ist `hyprland.lua` byteweise gleich
+  der Beispieldatei des installierten Pakets, werden ihre Bindungen mit Marke auskommentiert und keine Taste gilt als belegt;
+  weicht sie ab, gewinnen die Tasten des Nutzers.
   «Vor der ersten Bindung des Nutzers» (P6) heisst: vor der ersten `hl.bind`-Zeile oder dem ersten `require` auf eine Datei des
   Nutzers, die Bindungen enthält – je nachdem, was zuerst kommt (T29); eine eingerückte Bindung (in einer Schleife oder
   Funktion) zählt dafür nicht – steht die erste Bindung nur in einem Block, kommen `binds`/`binds-user` ans Ende, hinter die
@@ -3288,7 +3290,16 @@ gilt der vorsichtigere Weg):
 - **H4** Beispieldatei von Hyprland: auf einem frischen Hyprland belegt sie viele Tasten von Alpe. (a) sie zählt als
   Konfiguration des Nutzers (Alpe kommentiert seine belegten Tasten aus); (b) ist `hyprland.lua` byteweise gleich der
   Beispieldatei des Pakets, kommentiert das Werkzeug deren Bindungen mit Marke aus, der Rückweg setzt sie wieder ein; (c) die
-  Beispieldatei durch die Vorlage ersetzen (mit Sicherung). Empfehlung (Prüfer) (b); bis zum Entscheid (a).
+  Beispieldatei durch die Vorlage ersetzen (mit Sicherung). **Entschieden (b)** (Fortsetzung des Nachtlaufs vom 09.12.2026,
+  Entscheid 2, Nachtrag zu 0.8 Nr. 157), umgesetzt in D4.6:
+  - Ort der Beispieldatei belegt an der Dateiliste des Pakets (`pacman -Ql hyprland`, 0.57.2): `/usr/share/hypr/hyprland.lua`;
+    unter Fedora gefolgert gleich (Hyprland legt sie selbst unter `share/hypr/` ab) – Prüfung am Mac.
+  - Die Paketwurzel ist `ALPE_HYPR_WURZEL`, sonst die des Umzugs (Testhaken), sonst `/`.
+  - Auskommentiert wird jede aktive Zeile mit `hl.bind(` (auch eingerückt in der Schleife und `local x = hl.bind(…)`), mit der
+    Marke `-- alpe-einrichten-aus: ` hinter der Einrückung; der Probelauf nennt jede Zeile.
+  - Nach derselben Rückfrage, in derselben Sicherung und demselben Schreiben wie die Zeilen mit `require`.
+  - Der Rückweg stellt `hyprland.lua` aus der Sicherung bytegleich her (seither unverändert) oder nimmt die Marke Zeile für
+    Zeile weg.
 - **H5** Reines DMS mit `dms setup` (`require("dms.…")`, `hypr/dms/*.lua`): (a) die Bindungen von DMS zählen als die des Nutzers;
   (b) nichts anlegen, auf `alpe umzug --von-dms` verweisen (danach gilt «nach Umzug»); (c) die `require("dms.…")`-Zeilen mit
   Marke auskommentieren. Empfehlung (b); bis zum Entscheid (b).
@@ -3296,8 +3307,10 @@ gilt der vorsichtigere Weg):
   `hypr/alpe/aussehen.lua` mit anlegen und einbinden. Bis zum Entscheid (a).
 - **H7** Leere Teile unter `hypr/alpe/` (0 Byte, von der Reparatur der Shell): (a) bleiben, werden genannt (Alpe hat dann keine
   Tasten); (b) eine Datei mit 0 Byte gilt als fehlend – gefüllt über Temp-Datei, im Protokoll, der Rückweg leert sie wieder (wie
-  der Deployer, `deployer.go:573`); (c) nennen und einen eigenen Befehl zum Füllen ausgeben. Empfehlung (Prüfer) (b); bis zum
-  Entscheid (a) mit deutlicher Meldung.
+  der Deployer, `deployer.go:573`); (c) nennen und einen eigenen Befehl zum Füllen ausgeben. **Entschieden (b)** (Fortsetzung,
+  Entscheid 3), umgesetzt in D4.6: eine gewöhnliche Datei mit 0 Byte (kein Verweis) wird wie eine fehlende geplant
+  («vorher_leer» im Protokoll), über Temp-Datei gefüllt (ihre Rechte bleiben), nur wenn sie beim Schreiben noch leer ist; der
+  Rückweg leert sie wieder (sha256 wie geplant), statt sie zu entfernen – eine Zeile der Shell lädt sie womöglich weiter.
 - **H8** Sperre bei Leerlauf und vor dem Ruhezustand: (a) nur die Taste; (b) ohne `hypridle.conf` eine anlegen (Sperrbefehl wie
   die Vorgabe von 1.1, `before_sleep_cmd = loginctl lock-session`), mit Protokoll und Rückweg. Die Pakete empfehlen hypridle
   (`PKGBUILD:32`, Spec Z. 63), `alpe doctor` warnt ohne. Empfehlung (Prüfer) (b), wenn das zu «was ein neuer Nutzer braucht»
@@ -3329,6 +3342,7 @@ gilt der vorsichtigere Weg):
 | **D4.3** Anlegen samt Rückweg | Terminal und Rückfrage; Protokoll; Dateien exklusiv über Temp-Datei, dann die Zeilen (P3); `hyprland.lua` mit Sicherung je Lauf; `--zurueck` (P3, P4) | Punkt 2.2: Sicherungen vor/nach (sha256, Inode, Zeit), keine vorhandene Datei überschrieben, Abbruchschleife im Anlegen und im Rückweg, Zeile der Shell ohne Marke (Datei bleibt) |
 | **D4.4** `alpe entfernen` | `entfernen.sh` nennt den Rückweg im Probelauf und führt ihn aus, vor dem Leeren von `~/.config/alpe` | `test_entfernen.py`: Probelauf, Ausführung, geänderte Datei bleibt |
 | **D4.5** Einbindung und echte Tests | `tools/einrichten.sh` unter Hyprland ruft das Werkzeug (Probelauf mit `--check`; ohne Terminal nur `--check`, T46); `get.sh` Schritt 4 ruft `alpe einrichten` am Terminal (P7); `echte-tests.md` Mac: Liste aus 4.5 | `test_einrichten.py` (Hyprland), `test_get.py` Schritt 4 (Terminal, ohne Terminal); Probelauf auf frischem Hyprland-Baum für «Für den Maintainer» |
+| **D4.6** Beispieldatei (H4 (b)) und leere Teile (H7 (b)) (nach D3.7; Fortsetzung, Entscheide 2 und 3) | Erkennung der unveränderten Beispieldatei des Pakets (byteweise, `/usr/share/hypr/hyprland.lua` unter der Paketwurzel); ihre Bindungen mit Marke `-- alpe-einrichten-aus: ` aus, keine Taste belegt; Probelauf nennt jede Zeile; Rückweg setzt sie wieder ein; leere Teile gefüllt, im Rückweg wieder geleert | Beispieldatei in einer Paketwurzel im Temp-Ordner: Probelauf (jede Zeile, nichts geändert), ein Byte anders (Tasten des Nutzers gewinnen), Anlegen und Rückweg (bytegleich, ganzer Baum), Rückweg Zeile für Zeile, Abbruchschleifen (fortsetzen bzw. Rückweg); leere Teile: gefüllt mit Rechten, Rückweg leert, Abbruchschleife mit Rückweg |
 
 ---
 
