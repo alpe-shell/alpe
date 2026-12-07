@@ -1047,7 +1047,11 @@ try:
     # Plan 0.8 Nr. 157 (3): die Meldung nennt den Zeitpunkt «nach Alpe 1.1» und den Weg über get.sh --aus-quelle, nicht
     # mehr «F2» (F2 ist umgesetzt); auch kein Kommentar in tools/alpe und tools/backend.sh nennt «mit/bis F2»
     flach = " ".join(aus.stdout.split())
+    # C1 der Prüfung zu Teil 2: das Repository, das get.sh baut (~/alpe bzw. $ALPE_HOME), und daemon-reload vor dem Start
     check("nach Alpe 1.1" in flach and "bash get.sh --aus-quelle" in flach and "systemctl --user stop alpe.service" in flach
+          and "(~/alpe bzw. $ALPE_HOME)" in flach
+          and flach.find("systemctl --user daemon-reload") > flach.find("bash get.sh --aus-quelle") > 0
+          and flach.find("systemctl --user start alpe.service") > flach.find("systemctl --user daemon-reload")
           and "F2" not in aus.stdout,
           "Nr. 157 (3): Weg ohne Paket – Meldung «nach Alpe 1.1», Handgriffe über get.sh --aus-quelle, ohne «F2»", aus.stdout)
     f2_stellen = []

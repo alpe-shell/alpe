@@ -597,9 +597,12 @@ cmd_update() {
     fi
     case "$ALPE_DIR" in
     "$HOME"/*)
-        say "Weg ohne Paket ($ALPE_DIR): «alpe update» kommt dafür erst nach Alpe 1.1. Bis dahin im Repository, aus"
-        say "dem «get.sh --aus-quelle» lief (etwa ~/alpe): git pull, systemctl --user stop alpe.service, bash get.sh"
-        say "--aus-quelle (ein zweiter Lauf baut neu und führt die Dateiliste weiter), systemctl --user start alpe.service"
+        # C1 der Prüfung zu Teil 2 vom 09.12.2026: get.sh baut immer ~/alpe bzw. $ALPE_HOME; nach dem Lauf daemon-reload
+        # (get.sh erneuert womöglich die Kopie der Unit); stop beendet auch ein Terminal, das aus Alpe heraus läuft
+        say "Weg ohne Paket ($ALPE_DIR): «alpe update» kommt dafür erst nach Alpe 1.1. Bis dahin im Repository, das"
+        say "«get.sh --aus-quelle» baut (~/alpe bzw. \$ALPE_HOME), aus einem Terminal ausserhalb von Alpe: git pull,"
+        say "systemctl --user stop alpe.service, bash get.sh --aus-quelle (ein zweiter Lauf baut neu und führt die"
+        say "Dateiliste weiter), systemctl --user daemon-reload, systemctl --user start alpe.service"
         say "(make install schreibt in den Baum, aus dem die Shell läuft)."
         exit 1 ;;
     */share/alpe) update_paket ;;

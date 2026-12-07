@@ -12,6 +12,8 @@ Test wird nur auf GitHub rot. Gemeldet wird hier statisch, in jeder Datei tests/
   statisch nicht bekannt, also muss der Helfer bash nehmen.
 Ein Skript ohne echo mit «$» (etwa «echo neu», «printf "%s\\n" "$*"») bleibt erlaubt. Die Erkennung prüft sich zuerst an
 Mustern selbst, damit sie nicht still blind wird. Unlesbare Dateien sind ein FEHLER, kein Abbruch.
+Grenzen (Befund 10 der Prüfung zu Teil 2): nicht erkannt wird ein Kopf in einer benannten Konstanten (KOPF = "#!/bin/sh\\n"
+und später KOPF + rumpf), ein Skript aus "\\n".join([…]) und eines, das über getrennte write()-Aufrufe entsteht.
 """
 import ast
 import glob
