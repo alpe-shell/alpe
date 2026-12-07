@@ -498,7 +498,15 @@ update_paket() {
         exit 1
     fi
     say "== alpe einrichten"
-    bash "$ALPE_DIR/tools/einrichten.sh" || { say "«alpe einrichten» meldete einen Fehler (oben) – das Paket ist aktualisiert."; exit 1; }
+    # K26 der Prüfung zu D4.5: 3–5 heissen «Hyprland nicht eingerichtet» (abgelehnt, keine Konfiguration, ohne Terminal
+    # bzw. angehalten) – ein Hinweis mit dem Befehl, kein Fehler; jeder andere Wert ≠ 0 bleibt ein Fehler
+    e_rc=0
+    bash "$ALPE_DIR/tools/einrichten.sh" || e_rc=$?
+    case "$e_rc" in
+        0) ;;
+        3|4|5) say "Hinweis: Hyprland ist noch nicht für Alpe eingerichtet (oben) – das Paket ist aktualisiert; später: alpe einrichten" ;;
+        *) say "«alpe einrichten» meldete einen Fehler (oben) – das Paket ist aktualisiert."; exit 1 ;;
+    esac
     # N3 (Plan 0.8 Nr. 151 (2)): alpe.service lädt den ersetzten Baum nicht selbst nach (ALPE_DISABLE_HOT_RELOAD=1)
     say "Die laufende Shell lädt die neue Fassung nicht von selbst – danach: alpe restart"
 }

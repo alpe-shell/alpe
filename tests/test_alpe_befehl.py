@@ -1077,6 +1077,18 @@ try:
     aus, aufrufe = alpe("update", skript_pfad=paket_alpe, ATTRAPPE_EINRICHTEN="1", **upd)
     check(aus.returncode == 1 and "meldete einen Fehler" in aus.stdout,
           "E4.10: einrichten endet mit 1 (etwa Nutzer von 1.0): update meldet das", aus.stdout)
+    # K26 der Prüfung zu D4.5: 3–5 von «alpe einrichten» (Hyprland nicht eingerichtet) sind ein Hinweis, kein Fehler;
+    # 2 bleibt ein Fehler
+    k26 = []
+    for rc_e, erwartet_rc in (("3", 0), ("4", 0), ("5", 0), ("2", 1)):
+        aus, aufrufe = alpe("update", skript_pfad=paket_alpe, ATTRAPPE_EINRICHTEN=rc_e, **upd)
+        hinweis = "Hinweis: Hyprland ist noch nicht für Alpe eingerichtet" in aus.stdout
+        if not (aus.returncode == erwartet_rc and hinweis == (erwartet_rc == 0)
+                and ("meldete einen Fehler" in aus.stdout) == (erwartet_rc == 1)
+                and (erwartet_rc == 1 or "danach: alpe restart" in aus.stdout)):
+            k26.append((rc_e, aus.returncode, aus.stdout[-500:]))
+    check(k26 == [], "K26 (D4.5): «alpe update» – einrichten endet mit 3, 4 oder 5: Hinweis, Rückgabewert 0, «alpe restart» "
+                     "genannt; mit 2: Fehler (1)", k26)
     fed = dict(upd, ALPE_PACMAN=os.path.join(tmp, "kein-pacman"), ALPE_DNF=os.path.join(stubs, "dnf"))
     aus, aufrufe = alpe("update", skript_pfad=paket_alpe, **fed)
     check(aus.returncode == 0 and aufrufe == ["sudo %s upgrade alpe-shell" % os.path.join(stubs, "dnf"), "einrichten "],

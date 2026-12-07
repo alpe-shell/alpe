@@ -1281,19 +1281,28 @@ case "$session" in
         # Frage B-2 der Prüfung zu F2.4 (entschieden (b), Nr. 156 (5)): ohne Terminal auch «alpe einrichten» nur zeigen.
         # D4.5 (Plan 7.12, P7, T33): am Terminal mit dem Terminal als Eingabe (run_tty) – «alpe einrichten» legt unter
         # Hyprland ~/.config/hypr/alpe an und fragt dafür selbst; «--ja» beantwortet diese Frage nicht. Rückgabewert 3:
-        # abgelehnt (offen, kein Fehler), 4: noch keine Konfiguration von Hyprland (offen: Hyprland einmal starten)
+        # abgelehnt, 4: noch keine Konfiguration von Hyprland (Hyprland einmal starten), 5: angehalten (Grund oben) – offen,
+        # kein Fehler (K26 der Prüfung zu D4.5); jeder andere Wert ≠ 0 ist ein Fehler
+        e_rc=0
         if [ "$CHECK" = 1 ]; then say "würde: $alpe_bin einrichten (legt unter Hyprland ~/.config/hypr/alpe an, fragt vorher)"
         elif kein_terminal; then say "kein Terminal – nicht ausgeführt: $alpe_bin einrichten"; schritt4_offen=1
         else
-            e_rc=0
             run_tty "$alpe_bin" einrichten || e_rc=$?
             case "$e_rc" in
                 0) ;;
-                3) offene_befehle+=("$alpe_bin einrichten") ;;
+                3|5) offene_befehle+=("$alpe_bin einrichten") ;;
                 4) offene_befehle+=("Hyprland einmal starten (es legt ~/.config/hypr/hyprland.lua an), dann: $alpe_bin einrichten") ;;
                 *) warn "«alpe einrichten» ging nicht ganz durch – Ausgabe oben"
                    offene_befehle+=("$alpe_bin einrichten"); schritt4_fehler=1 ;;
             esac
+        fi
+        # K27 der Prüfung zu D4.5 (Frage H11, bis zum Entscheid Weg (a)): ist ~/.config/hypr/alpe nicht angelegt, startet
+        # niemand hyprland-session.target – das Einschalten bliebe ohne Wirkung, und die Startzeilen der bisherigen Shell
+        # wären danach auskommentiert
+        if [ "$e_rc" != 0 ]; then
+            warn "Alpe startet unter Hyprland erst, wenn «alpe einrichten» durch ist (~/.config/hypr/alpe mit start.lua)."
+            say "Schaltest du jetzt ein, startet bis dahin nach dem Anmelden keine Shell – die Startzeilen deiner bisherigen"
+            say "Shell (unten) wären auskommentiert. Besser: zuerst «alpe einrichten», dann «alpe-dienst systemd enable»."
         fi
         say "Hyprland startet Alpe über alpe.service (hyprland-session.target; zurück: alpe-dienst systemd disable)."
         if [ -n "$(startzeilen_dateien aus)" ]; then

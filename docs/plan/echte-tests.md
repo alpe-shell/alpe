@@ -300,7 +300,10 @@ Was nur ein laufendes Hyprland zeigt; in den Tests nur mit Attrappen geprüft.
 - Wo: in einem eigenen, frischen Benutzerkonto am Mac (ohne Alpe 1.0, ohne Umzug), damit die eigene Konfiguration
   unberührt bleibt, z. B. `sudo useradd -m alpetest`, dort einmal Hyprland starten (es legt die Beispieldatei an), dann
   abmelden.
-- Zuerst: `ls -la ~/.config/hypr` und `sha256sum ~/.config/hypr/hyprland.lua` festhalten.
+- Zuerst festhalten:
+  - `hyprctl version` (H1: Alpe braucht 0.55 oder neuer mit Lua);
+  - welche Datei Hyprland beim ersten Start angelegt hat (`hyprland.lua` oder `hyprland.conf`);
+  - `ls -la ~/.config/hypr` und `sha256sum ~/.config/hypr/hyprland.lua`.
 
 27. Probelauf: `alpe einrichten --check` – die Dateien unter `~/.config/hypr/alpe/`, die Zeilen in `hyprland.lua` mit
     Platz, die belegten Tasten (die der Beispieldatei: SUPER+Q, SUPER+M usw.) und «nicht geprüft: …» für die Schleife
@@ -311,7 +314,7 @@ Was nur ein laufendes Hyprland zeigt; in den Tests nur mit Attrappen geprüft.
     - Lädt Hyprland nach dem Schreiben sofort neu, auch die geladenen Module? `hyprctl binds -j | grep -c alpe-dienst`
       vor und nach dem Anlegen.
 29. Start über das Target: abmelden, anmelden; `systemctl --user status hyprland-session.target alpe.service` und
-    `pgrep -a qs` (genau eine Shell, gestartet über `alpe.service`).
+    `pgrep -u alpetest -a qs` (genau eine Shell dieses Kontos, gestartet über `alpe.service`).
 30. Tasten:
     - Eine Taste von Alpe, die die Beispieldatei nicht belegt, drücken (etwa `SUPER + ALT + L`): Welche Sperre zeigt sie
       – die der Shell oder hyprlock (T32)?
@@ -326,7 +329,10 @@ Was nur ein laufendes Hyprland zeigt; in den Tests nur mit Attrappen geprüft.
     (`bash get.sh </dev/null`): nur gezeigt, Rückgabewert 1. Vor dem ersten Start von Hyprland (keine `hyprland.lua`):
     der Schluss nennt «Hyprland einmal starten».
 33. Rückweg: `alpe entfernen --check` (nennt Zeilen und Dateien), dann `alpe entfernen` – danach
-    `sha256sum ~/.config/hypr/hyprland.lua` gleich wie vor Punkt 28, `~/.config/hypr/alpe` weg,
-    `hyprland.lua.vor-alpe-einrichten-*` liegt; `hyprctl configerrors` (erwartet leer, kein fehlendes Modul).
-34. Abbruch: Punkt 28 wiederholen und `alpe einrichten` während der Frage mit Ctrl+C beenden – nichts geschrieben;
-    danach `alpe einrichten` und «j» – eingerichtet.
+    `sha256sum ~/.config/hypr/hyprland.lua` gleich wie vor Punkt 28, `hyprland.lua.vor-alpe-einrichten-*` liegt;
+    `~/.config/hypr/alpe` ist weg bis auf die Teile, die die Shell seit Punkt 29 geändert hat (etwa `colors.lua` über
+    matugen, `outputs.lua`) – der Rückweg nennt sie «bleibt (seit dem Anlegen geändert)», `alpe entfernen --alles` nähme
+    sie mit; `hyprctl configerrors` (erwartet leer, kein fehlendes Modul).
+34. Abbruch: Punkt 28 wiederholen und `alpe einrichten` während der Frage mit Ctrl+C beenden – nichts geschrieben,
+    Rückgabewert 3; danach `alpe einrichten` und «j» – eingerichtet.
+35. Aufräumen (vom Maintainer selbst): abmelden, dann `sudo userdel -r alpetest`.

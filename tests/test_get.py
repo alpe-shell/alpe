@@ -1017,6 +1017,7 @@ try:
             ((), "3", 0, "   /usr/bin/alpe einrichten", False),
             ((), "4", 0, "   Hyprland einmal starten (es legt ~/.config/hypr/hyprland.lua an), dann: /usr/bin/alpe einrichten",
              False),
+            ((), "5", 0, "   /usr/bin/alpe einrichten", False),
             ((), "1", 1, "   /usr/bin/alpe einrichten", True)):
         h = baeume.neues_heim(PRAEFIX + "heim-")
         heime.append(h)
@@ -1031,11 +1032,20 @@ try:
                 and (im_schluss is None or im_schluss.strip() in [z.strip() for z in schluss_d.splitlines()])
                 and (im_schluss is not None or "/usr/bin/alpe einrichten" not in schluss_d)
                 and (("«alpe einrichten» ging nicht ganz durch" in aus) == warnung))
+        # K27 der Prüfung zu D4.5: ist Hyprland nicht eingerichtet, steht vor «Jetzt einschalten?» der Hinweis
+        hinweis_k27 = "Alpe startet unter Hyprland erst, wenn «alpe einrichten» durch ist"
+        if rc_einr == "0":
+            ok_d = ok_d and hinweis_k27 not in aus
+        else:
+            ok_d = (ok_d and hinweis_k27 in aus and "Jetzt einschalten?" in aus
+                    and aus.index(hinweis_k27) < aus.index("Jetzt einschalten?")
+                    and "die Startzeilen deiner bisherigen" in aus)
         if not ok_d:
             d45.append((args_d, rc_einr, rc, stdin_d, aufrufe(a0), aus[-900:]))
     check(d45 == [],
           "D4.5 (P7, T33): Hyprland – «alpe einrichten» läuft am Terminal mit dem Terminal als Eingabe (auch mit --ja, das "
-          "get.sh nicht weitergibt); 3 und 4 stehen im Schluss als offen (Rückgabewert 0), 1 ist ein Fehler (1)", d45)
+          "get.sh nicht weitergibt); 3, 4 und 5 stehen im Schluss als offen (Rückgabewert 0), 1 ist ein Fehler (1); ist "
+          "Hyprland nicht eingerichtet, steht vor «Jetzt einschalten?» der Hinweis (K27)", d45)
 
     # KDE, «j» bei allen drei Fragen: einrichten, kde ein --jetzt, design apply – in dieser Folge über /usr/bin/alpe
     h = baeume.neues_heim(PRAEFIX + "heim-")

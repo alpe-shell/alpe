@@ -383,11 +383,12 @@ try:
     aus_o, _a = einrichten(**umg)
     check(aus_c.returncode == 0 and "== Hyprland (~/.config/hypr/alpe)" in aus_c.stdout
           and "Hyprland einrichten – Probelauf (ändert nichts)" in aus_c.stdout
-          and aus_o.returncode == 1 and "kein Terminal – nichts geschrieben; an einem Terminal fragt" in aus_o.stdout
-          and "Hyprland: nicht eingerichtet (oben)" in aus_o.stdout
-          and baeume.unterschiede(st_e, hypr_teil(h)) == [],
-          "D4.5 (T46): unter Hyprland zeigen «alpe einrichten --check» (0) und «alpe einrichten» ohne Terminal (1) nur den "
-          "Probelauf – nichts unter ~/.config/hypr geschrieben, kein Protokoll", (aus_c.stdout[-600:], aus_o.stdout[-600:]))
+          and aus_o.returncode == 5 and "kein Terminal – nichts geschrieben; an einem Terminal fragt" in aus_o.stdout
+          and "Hyprland: nicht eingerichtet – Grund und nächster Schritt oben" in aus_o.stdout
+          and "startet niemand" not in aus_o.stdout and baeume.unterschiede(st_e, hypr_teil(h)) == [],
+          "D4.5 (T46, K26, T51): unter Hyprland zeigen «alpe einrichten --check» (0) und «alpe einrichten» ohne Terminal "
+          "(5) nur den Probelauf – nichts unter ~/.config/hypr geschrieben, kein Protokoll",
+          (aus_c.stdout[-600:], aus_o.stdout[-600:]))
     # am Terminal: «n» – 3, nichts geschrieben; «j» – angelegt, 0
     rc_n, aus_n = einrichten_tty("n", **umg)
     unveraendert_n = baeume.unterschiede(st_e, hypr_teil(h)) == []
@@ -406,10 +407,18 @@ try:
     rc_ab, _ab = einrichten_tty("j", ALPE_HYPR_ABBRUCH="3", **umg)
     st_ab = hypr_teil(h)
     aus_ab, _a = einrichten(**umg)
-    check(rc_ab != 0 and aus_ab.returncode == 1 and baeume.unterschiede(st_ab, hypr_teil(h)) == []
+    check(rc_ab != 0 and aus_ab.returncode == 5 and baeume.unterschiede(st_ab, hypr_teil(h)) == []
           and '"status": "laeuft"' in open(os.path.join(h, ".config/alpe/hypr-einrichten.json")).read(),
-          "D4.5 (T46): ein angefangener Lauf – «alpe einrichten» ohne Terminal setzt ihn nicht fort (1, nichts geändert)",
+          "D4.5 (T46): ein angefangener Lauf – «alpe einrichten» ohne Terminal setzt ihn nicht fort (5, nichts geändert)",
           aus_ab.stdout[-600:])
+    # K26: angehalten am Terminal (hier: nur hyprland.conf, H1) – Rückgabewert 5, nicht 1; die 1 bleibt den Fehlern vorne
+    h, umg = hypr_heim_e("nur-conf", mit_lua=False)
+    baeume.datei(h, ".config/hypr/hyprland.conf", "monitor = , preferred, auto, 1\n")
+    rc_hc, aus_hc = einrichten_tty("j", **umg)
+    check(rc_hc == 5 and "es gibt nur ~/.config/hypr/hyprland.conf" in aus_hc
+          and "Hyprland: nicht eingerichtet – Grund und nächster Schritt oben" in aus_hc,
+          "D4.5 (K26, T51): am Terminal angehalten (nur hyprland.conf) – Rückgabewert 5, Verweis auf den Grund oben",
+          aus_hc[-600:])
     # keine Konfiguration von Hyprland: Rückgabewert 4, Hinweis
     h, umg = hypr_heim_e("leer", mit_lua=False)
     aus_l, _a = einrichten(**umg)

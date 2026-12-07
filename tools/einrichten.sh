@@ -3,7 +3,8 @@
 #
 #   alpe einrichten [--check]   Plugins einschalten; unter KDE Sperrbildschirm und Titelleisten; unter
 #                               Hyprland ~/.config/hypr/alpe anlegen und einbinden (fragt am Terminal; ohne
-#                               Terminal nur zeigen; Rückgabewert 3 nach «n», 4 ohne Konfiguration von Hyprland);
+#                               Terminal nur zeigen; Rückgabewert 3 nach «n», 4 ohne Konfiguration von Hyprland,
+#                               5 ohne Terminal nur gezeigt bzw. angehalten);
 #                               fastfetch und Proton VPN, wenn eingerichtet; Kürzel unter KDE einmal,
 #                               wenn die Shell läuft. Zeigt, ob alpe.service mit der Sitzung startet,
 #                               und nennt den Befehl zum Umschalten – es schaltet selbst nie um (kein
@@ -75,8 +76,12 @@ fi
 
 # D4.5 (Plan 7.12): unter Hyprland legt tools/hypr_einrichten.py ~/.config/hypr/alpe an und bindet es in hyprland.lua
 # ein – es fragt selbst am Terminal. Ohne Terminal nur der Probelauf (T46: ein angefangener Lauf setzte sonst ohne
-# Rückfrage fort); gäbe es etwas anzulegen, endet «alpe einrichten» mit 1. Abgelehnt («n») endet es mit 3, ohne
-# Konfiguration von Hyprland mit 4 (Hyprland einmal starten) – get.sh Schritt 4 nennt beides als offen.
+# Rückfrage fort). Ist Hyprland danach nicht eingerichtet, endet «alpe einrichten» mit einem eigenen Rückgabewert (K26
+# der Prüfung zu D4.5 – die 1 bleibt den Fehlern vorne): 3 abgelehnt («n»), 4 keine Konfiguration von Hyprland (Hyprland
+# einmal starten), 5 ohne Terminal nur gezeigt oder angehalten (Grund oben). «alpe update» und get.sh Schritt 4 nennen
+# 3–5 als offen, nicht als Fehler.
+# Die Sitzung erkennt es wie kde() und wie get.sh (das «alpe einrichten» in Schritt 4 aufruft) nur an XDG_CURRENT_DESKTOP
+# (T52 der Prüfung zu D4.5): so richtet es unter Hyprland genau dann ein, wenn get.sh die Sitzung als Hyprland zeigt.
 hypr_rc=0
 if hyprland; then
     schritt "Hyprland (~/.config/hypr/alpe)"
@@ -87,13 +92,19 @@ if hyprland; then
         o_rc=0
         python3 "$HERE/tools/hypr_einrichten.py" --auskunft offen >/dev/null 2>&1 || o_rc=$?
         case "$o_rc" in
-            0) say "   kein Terminal – nichts geschrieben; an einem Terminal fragt «alpe einrichten» vorher."; hypr_rc=1 ;;
+            0) say "   kein Terminal – nichts geschrieben; an einem Terminal fragt «alpe einrichten» vorher."; hypr_rc=5 ;;
             1) ;;
             4) hypr_rc=4 ;;
-            *) hypr_rc=1 ;;
+            *) hypr_rc=5 ;;
         esac
     else
-        python3 "$HERE/tools/hypr_einrichten.py" || hypr_rc=$?
+        h_rc=0
+        python3 "$HERE/tools/hypr_einrichten.py" || h_rc=$?
+        case "$h_rc" in
+            0) ;;
+            3|4) hypr_rc="$h_rc" ;;
+            *) hypr_rc=5 ;;
+        esac
     fi
 fi
 
@@ -165,10 +176,11 @@ fi
 schritt "Fertig"
 if [ "$sitzung" = 1 ]; then say "   Wirksam ab der nächsten Anmeldung."
 else say "   Eingerichtet – Alpe startet erst nach dem Umschalten (Befehl oben)."; fi
-# D4.5: Hyprland nicht eingerichtet – Rückgabewert 1 (angehalten, ohne Terminal), 3 (abgelehnt), 4 (keine Konfiguration)
+# D4.5: Hyprland nicht eingerichtet – Rückgabewert 3 (abgelehnt), 4 (keine Konfiguration), 5 (ohne Terminal nur gezeigt
+# oder angehalten); T51 der Prüfung zu D4.5: bei 5 nur der Verweis auf den Grund oben (Umzug, 1.0, Zeilen anderer Shells …)
 case "$hypr_rc" in
     0) ;;
     3) say "   Hyprland: nicht eingerichtet (abgelehnt) – später: alpe einrichten"; exit 3 ;;
     4) say "   Hyprland: noch keine Konfiguration – Hyprland einmal starten, dann: alpe einrichten"; exit 4 ;;
-    *) say "   Hyprland: nicht eingerichtet (oben) – ohne ~/.config/hypr/alpe startet niemand hyprland-session.target"; exit 1 ;;
+    *) say "   Hyprland: nicht eingerichtet – Grund und nächster Schritt oben (Abschnitt «Hyprland»)"; exit 5 ;;
 esac

@@ -3232,10 +3232,16 @@ aber: Tasten in `~/.config/hypr/alpe/binds.lua` und `binds-user.lua` (`shell/Com
     - Ohne Terminal nur der Probelauf; `hypr_einrichten.py --auskunft offen` sagt, ob es etwas anzulegen gäbe. Dann
       endet «alpe einrichten» mit 1 (T46).
     - Am Terminal das Werkzeug selbst, das fragt.
-  - Rückgabewerte von Werkzeug und «alpe einrichten»: 0 eingerichtet bzw. nichts zu tun, 1 angehalten oder ohne Terminal,
-    3 abgelehnt, 4 keine Konfiguration von Hyprland (H9).
-  - `get.sh` Schritt 4 ruft «alpe einrichten» über `run_tty` und reiht 3 und 4 unter «Noch nicht getan» ein (4 als
-    «Hyprland einmal starten, dann: alpe einrichten»). 1 ist ein Fehler.
+  - Rückgabewerte des Werkzeugs: 0 eingerichtet bzw. nichts zu tun, 1 angehalten oder ohne Terminal, 3 abgelehnt, 4 keine
+    Konfiguration von Hyprland (H9).
+  - Rückgabewerte von «alpe einrichten» (K26 der Prüfung zu D4.5): 3 und 4 wie das Werkzeug, 5 ohne Terminal nur gezeigt
+    bzw. angehalten (Grund oben, T51). Die 1 bleibt den Fehlern vorne (Haken für 1.0, `shell.qml` fehlt). «alpe update»
+    nennt 3–5 als Hinweis, nicht als Fehler.
+  - `get.sh` Schritt 4 ruft «alpe einrichten» über `run_tty` und reiht 3–5 unter «Noch nicht getan» ein (4 als «Hyprland
+    einmal starten, dann: alpe einrichten»). Jeder andere Wert ≠ 0 ist ein Fehler.
+  - Ist Hyprland nicht eingerichtet, sagt `get.sh` vor «Jetzt einschalten?», dass bis dahin nach dem Anlegen keine Shell
+    startet und die Startzeilen der bisherigen Shell auskommentiert wären (K27; Frage H11, bis zum Entscheid Weg (a)).
+  - `hyprland()` erkennt die Sitzung wie `kde()` und `get.sh` nur an `XDG_CURRENT_DESKTOP` (T52).
   - Das Werkzeug setzt einen angefangenen Lauf ohne Terminal selbst nicht fort (T46, doppelt gesichert). Ctrl+C bei der
     Frage gilt als «n».
   - Aus der Prüfung zu D4.4:
@@ -3280,6 +3286,13 @@ gilt der vorsichtigere Weg):
   Dateien (K20–K22); (b) unter laufendem Hyprland zusätzlich `hyprctl binds` (Attrappe in Tests). Empfehlung (Prüfer) (a) jetzt,
   (b) später prüfen – (b) bringt einen Aufruf eines fremden Programms ins Einrichten und sähe beim ersten Einrichten auch
   die eigenen Tasten von Alpe. Bis zum Entscheid (a).
+- **H11** (Prüfung zu D4.5) «Jetzt einschalten?» in `get.sh` unter Hyprland, wenn `~/.config/hypr/alpe` nicht angelegt ist
+  («alpe einrichten» abgelehnt, keine Konfiguration oder angehalten):
+  - (a) Weiter anbieten, mit dem deutlichen Hinweis (K27).
+  - (b) Nicht anbieten; der Schluss nennt «zuerst `alpe einrichten`, dann `alpe-dienst systemd enable`».
+  - Empfehlung (Prüfer): (b) – ohne `start.lua` bewirkt das Einschalten nur das Auskommentieren der bisherigen
+    Startzeilen, und der Nutzer steht ohne Shell da.
+  - Bis zum Entscheid (a).
 - **Welche Sperre die Taste zeigt (T32):** `SUPER + ALT + L` ruft `alpe-dienst ipc call lock lock` (`hypr-binds.lua:49`), also
   die Sperre der Shell; `tools/maclock.sh` (Kopf, Z. 2–4) sagt dagegen «Seit Alpe 1.0 bleibt unter Hyprland hyprlock die
   Vorgabe». Was die Shell unter Hyprland für `lock lock` zeigt, ist nicht erhoben – Messung in den echten Tests (Mac).
