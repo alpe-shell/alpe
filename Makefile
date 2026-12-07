@@ -44,7 +44,11 @@ SHARE := $(DESTDIR)$(PREFIX)/share/alpe
 # Entwicklungsskripte (test.sh, test-commit.sh, node-tests.py, namen-*, werte-*, neue-dateien-pruefen.sh,
 # release-pruefen.sh, standbild.py, build-basemap.py, radar-probe.py, backend.sh) kommen nicht ins Paket.
 TOOLS := alpe activate-plugins.py design.py einrichten.sh entfernen.sh fastfetch.py hyprlock2qml.py kde-sitzung.sh \
-	kopfleiste.py kuerzel.py lockscreen.sh maclock.sh titelleisten.py umzug.py
+	kopfleiste.py kuerzel.py lockscreen.sh maclock.sh titelleisten.py umzug.py hypr_einrichten.py
+# Plan 7.12 (D4.1, Frage H2 (a) bis zum Entscheid): die Vorlagen des Deployers für Hyprland, eine Quelle – unter
+# share/alpe/hypr liest sie tools/hypr_einrichten.py (../hypr), im Repository unter core/internal/config/embedded
+HYPR_VORLAGEN := hyprland.lua hypr-binds.lua hypr-binds-user.lua hypr-colors.lua hypr-cursor.lua hypr-input.lua \
+	hypr-layout.lua hypr-outputs.lua hypr-windowrules.lua
 
 # Was aus shell/ und plugins/ nicht ins Paket gehört: Tests und Testdaten (dieselbe Liste wie beim Einbetten,
 # core/shell-test-excludes.txt), Werkzeuge der Entwicklung, Zwischendateien.
@@ -157,6 +161,8 @@ install: $(BUILD_ABS)/alpe-dienst $(SPERR)/$(SPERR_MARKE) $(KOMPL)/alpe-dienst.f
 	# E4.11 (Plan 6.1, Frage 3 vom 27.11.2026, Option (a)): unter share/alpe/lockscreen nur die neutrale Vorlage, die
 	# lockscreen.sh liest; das Sperrpaket selbst liegt einmal unter share/plasma/shells (kein Doppelgänger)
 	install -m644 lockscreen/hyprlock.conf $(SHARE)/lockscreen/hyprlock.conf
+	install -d $(SHARE)/hypr
+	for v in $(HYPR_VORLAGEN); do install -m644 core/internal/config/embedded/$$v $(SHARE)/hypr/$$v || exit 1; done
 	for t in $(TOOLS); do \
 		if [ -x tools/$$t ]; then install -m755 tools/$$t $(SHARE)/tools/$$t; else install -m644 tools/$$t $(SHARE)/tools/$$t; fi || exit 1; \
 	done

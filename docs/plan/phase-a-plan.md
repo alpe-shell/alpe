@@ -1372,6 +1372,7 @@ oder fälschlich Entferntes übrig bleibt, und führe danach die Ladeprüfung de
 /usr/bin/alpe -> ../share/alpe/tools/alpe    CLI
 /usr/share/alpe/{shell,plugins,tools,design,lockscreen}/   (lockscreen/ seit E4.11 nur hyprlock.conf, die Vorlage)
 /usr/share/alpe/assets/fastfetch-logo.txt    Logo für tools/fastfetch.py (liest ../assets/)
+/usr/share/alpe/hypr/   Vorlagen für Hyprland aus core/internal/config/embedded (Plan 7.12, D4.1; tools/hypr_einrichten.py)
 /usr/share/plasma/shells/org.alpe.desktop/   KDE-Sperre, beim Bau mit der Ansicht aus shell/Modules/Lock/Alpe zusammengesetzt
                                              (HyprlockView.qml, layout.js, ganzer Ordner fonts; Version aus Brand.qml),
                                              dazu die Marke alpe-sperrpaket (seit E4.7, 0.8 Nr. 139 (2))
@@ -3141,7 +3142,7 @@ aber: Tasten in `~/.config/hypr/alpe/binds.lua` und `binds-user.lua` (`shell/Com
   liegen.
 - Ziel: `~/.config/hypr/alpe/` mit den acht Dateien des Deployers, `start.lua` (der Startblock der Vorlage) und `regeln.lua`
   (die Fenster- und Ebenenregeln der Vorlage `hyprland.lua`, Z. 61–82; P1 der Prüfung zur Aufteilung); den Rest der Vorlage
-  (`hl.config` mit Abständen, Rundung, Schatten, Animationen, Eingabe) nicht (Frage B6). Jede vorhandene Datei dort wird nie
+  (`hl.config` mit Abständen, Rundung, Schatten, Animationen, Eingabe) nicht (Frage H6). Jede vorhandene Datei dort wird nie
   überschrieben, sondern genannt – auch `binds.lua` (anders als der Deployer).
 - **Terminal (P2):** `{{TERMINAL_COMMAND}}` in `binds.lua` wird ersetzt durch `$TERMINAL`, wenn es gesetzt und im PATH ist,
   sonst das erste vorhandene von `kitty`, `ghostty`, `alacritty` (die Terminals des Deployers, kitty zuerst wie die empfohlenen
@@ -3154,11 +3155,12 @@ aber: Tasten in `~/.config/hypr/alpe/binds.lua` und `binds-user.lua` (`shell/Com
   Shell gewinnen). Eine Zeile `require("alpe.X")`, die es schon aktiv gibt (etwa von der Shell angehängt), wird nicht doppelt
   eingefügt. Geschrieben wird `hyprland.lua` über Temp-Datei und Umbenennen, nur wenn sie seit dem Lesen unverändert ist, mit
   einer Sicherung je Lauf `hyprland.lua.vor-alpe-einrichten-<Zeit>` (exklusiv; der Name fällt unter `*.vor-alpe-*` beider
-  Schutzlisten; T25). Gibt es nur `hyprland.conf` (Hyprland vor 0.55), hält das Werkzeug an und nennt es (Frage B1).
+  Schutzlisten; T25). Gibt es nur `hyprland.conf` (Hyprland vor 0.55), hält das Werkzeug an und nennt es (Frage H1).
 - **Reihenfolge (P3):** anlegen zuerst die Dateien unter `hypr/alpe/`, dann die Zeilen (Hyprland lädt `hyprland.lua` sofort neu,
   ein fehlendes Modul hielte die ganze Konfiguration an; `deployer.go:455`); der Rückweg zuerst die Zeilen, dann die Dateien –
   und eine Datei nur, wenn **keine** aktive Zeile irgendeiner Datei unter `hypr` sie noch lädt (auch keine, die die Shell ohne
-  Marke angehängt hat; wie `entfernen.sh` es für `hypr/alpe` prüft), sonst bleibt sie und wird genannt.
+  Marke angehängt hat; wie `entfernen.sh` es für `hypr/alpe` prüft), sonst bleibt sie und wird genannt. Sicherungen zählen
+  dabei nicht (`*.vor-*`, `.dms-backups`, `.alpe-backups` – dieselbe Prüfung wie `in_sicherung` in `entfernen.sh`; T28).
 - Verweise und Dateien ausserhalb von `~/.config/hypr` wie in `get.sh` (C1): ist `hypr`, `hypr/alpe` oder `hyprland.lua` ein
   Verweis bzw. liegt sein Ziel ausserhalb, wird dort nichts geschrieben, nur genannt. Kein Schritt schreibt in eine Sicherung
   oder unter `.dms-backups`, `.alpe-backups`.
@@ -3169,50 +3171,70 @@ aber: Tasten in `~/.config/hypr/alpe/binds.lua` und `binds-user.lua` (`shell/Com
 - **Tasten (4.3):** Jede Taste aus `binds.lua` von Alpe, die in der Konfiguration des Nutzers (`hyprland.lua` und die von ihr
   geladenen Dateien unter `hypr`, soweit `hl.bind("…"` lesbar) schon belegt ist, nennt der Probelauf gut sichtbar; in der
   angelegten `alpe/binds.lua` steht sie auskommentiert mit Marke («belegt in …»). Weil Hyprland mehrere Bindungen einer Taste
-  **alle** ausführt (Doku, oben), ist das der einzige Weg, auf dem die Bindung des Nutzers allein gilt (B3 ist damit entschieden,
-  A der Prüfung). Die Beispieldatei von Hyprland zählt bis zum Entscheid als Konfiguration des Nutzers (Frage B4, Weg (a)).
-- **Nicht anlegen (4.4, P5, B5)** – mit Meldung, nichts geschrieben:
+  **alle** ausführt (Doku, oben), ist das der einzige Weg, auf dem die Bindung des Nutzers allein gilt (H3 ist damit entschieden,
+  A der Prüfung). Die Beispieldatei von Hyprland zählt bis zum Entscheid als Konfiguration des Nutzers (Frage H4, Weg (a)).
+  «Vor der ersten Bindung des Nutzers» (P6) heisst: vor der ersten `hl.bind`-Zeile oder dem ersten `require` auf eine Datei des
+  Nutzers, die Bindungen enthält – je nachdem, was zuerst kommt (T29).
+- **Nicht anlegen (4.4, P5, H5)** – mit Meldung, nichts geschrieben:
   - nach einem Umzug von 1.0: `hyprland.lua` lädt `require("alpe.…")` aus Zeilen ohne die Marke dieses Werkzeugs (der Umzug
     schreibt `require("dms.…")` auf `alpe.…` um, `tools/umzug.py`), oder die Dateien unter `hypr/alpe/` stehen im Protokoll des
     Umzugs;
   - bei «Alpe 1.0», noch nicht umgezogen (`alpe umzug --auskunft art` «1.0», oder `require("dms.…")` ohne Generation des
     Umzugs) – Verweis auf `alpe umzug` (auch wenn `~/.config/alpe/settings.json` schon da ist und `einrichten.sh` darum nicht
     anhält);
-  - bei «DMS erkannt» mit `require("dms.…")` (`dms setup`): bis zum Entscheid B5 nichts, Verweis auf `alpe umzug --von-dms`.
+  - bei «DMS erkannt» mit `require("dms.…")` (`dms setup`): bis zum Entscheid H5 nichts, Verweis auf `alpe umzug --von-dms`.
+  - **Erkennung «nach Umzug» (T27):** nur am Protokoll des Umzugs (eine Generation fertig oder laufend) bzw. an Zeilen, die der
+    Umzug geschrieben hat (`require("alpe.…")` an der Stelle früherer `require("dms.…")`, im Protokoll vermerkt). Zeilen unter
+    dem Kopf der Shell («Alpe: eingebundene Dateien», auch der alte «DMS Include Configs», `ConfigIncludeResolve.js`
+    `buildRepairScript`) zählen nicht, ebenso die leeren Teile, die diese Reparatur anlegt (Frage H7).
 - **Rückweg (P4):** `tools/hypr_einrichten.py --zurueck` entsteht mit dem Anlegen im selben Stück (Punkt 2.2): erst die Zeilen
   mit der Marke, dann nur Dateien, deren sha256 dem Protokoll entspricht und die keine aktive Zeile mehr lädt (P3); eine
   geänderte Datei bleibt und wird genannt; die Sicherung bleibt. `alpe entfernen` nennt ihn im Probelauf und führt ihn aus
   (vor dem Leeren von `~/.config/alpe`, wo das Protokoll liegt).
 - **`get.sh` Schritt 4 (P7):** ruft `alpe einrichten` unter Hyprland heute mit `</dev/null` (Nr. 156 (5): ohne Terminal nur
   zeigen). Mit Teil 4 fragt `alpe einrichten` dort selbst: Aufruf am Terminal (`$TTY`, wie `run_tty`), ohne Terminal weiter nur
-  gezeigt – Nr. 156 (5) bleibt so gewahrt, die Rückfrage stellt das Werkzeug statt `get.sh`.
-- **Verpackung (P8):** `share/alpe/hypr/` in `packaging/arch/PKGBUILD` (über `make install`), in `%files` der Spec und in der
-  Prüfung der Dateiliste des Jobs «fedora» (Plan 6.1–6.3); `tests/test_makefile.py`. Die Vorlagen stammen von DMS (MIT), durch
-  LICENSE/NOTICE gedeckt.
+  gezeigt – Nr. 156 (5) bleibt so gewahrt, die Rückfrage stellt das Werkzeug statt `get.sh`. `get.sh --ja` beantwortet diese
+  Rückfrage nicht (wie `ask_paket`), sonst schriebe es ohne Frage in die Konfiguration von Hyprland (T33).
+- **Verpackung (P8, T30):** abgedeckt – das PKGBUILD baut mit `make install DESTDIR="$pkgdir" PREFIX=/usr`
+  (`packaging/arch/PKGBUILD:86`) und packt alles, die Spec führt `%{_datadir}/alpe/` als ganzen Ordner in `%files`
+  (`packaging/fedora/alpe-shell.spec:153`); zu ändern ist nur die erwartete Dateiliste in `tests/test_makefile.py`, und die
+  Dateiliste der CI muss die neuen Dateien zeigen. Die Vorlagen stammen von DMS (MIT), durch LICENSE/NOTICE gedeckt.
 - Was sich nur an einem laufenden Hyprland zeigt (startet es das Target, greifen die Tasten, laufen doppelte Tasten beide, lädt
   es nach dem Schreiben neu, auch geladene Module): als Liste mit Handgriff in `docs/plan/echte-tests.md`, am Mac (4.5).
 
-**Offene Fragen (B, Maintainer; bis zum Entscheid gilt der vorsichtigere Weg):**
-- **B1** Nur `hyprland.conf`: (a) anhalten und nennen (Alpe braucht Hyprland ≥ 0.55 mit Lua, wie der Deployer); (b) eine
+**Offene Fragen** (Maintainer, Präfix H für Teil 4 – «B4» ist im Auftrag vom 09.12. schon vergeben, T31; bis zum Entscheid
+gilt der vorsichtigere Weg):
+- **H1** Nur `hyprland.conf`: (a) anhalten und nennen (Alpe braucht Hyprland ≥ 0.55 mit Lua, wie der Deployer); (b) eine
   `.conf`-Fassung der Dateien. Empfehlung (a); bis zum Entscheid (a).
-- **B2** Vorlagen: (a) `make install` legt die Dateien aus `core/internal/config/embedded/` unter `share/alpe/hypr/` ab;
+- **H2** Vorlagen: (a) `make install` legt die Dateien aus `core/internal/config/embedded/` unter `share/alpe/hypr/` ab;
   (b) ein Unterbefehl von `alpe-dienst`, der die eingebetteten Vorlagen ausgibt. Empfehlung (a) – kein Go, eine Quelle.
-- **B3** entschieden (A, nach der Doku von Hyprland): belegte Tasten in `alpe/binds.lua` auskommentiert mit Marke.
-- **B4** Beispieldatei von Hyprland: auf einem frischen Hyprland belegt sie viele Tasten von Alpe. (a) sie zählt als
+- **H3** entschieden (A, nach der Doku von Hyprland): belegte Tasten in `alpe/binds.lua` auskommentiert mit Marke.
+- **H4** Beispieldatei von Hyprland: auf einem frischen Hyprland belegt sie viele Tasten von Alpe. (a) sie zählt als
   Konfiguration des Nutzers (Alpe kommentiert seine belegten Tasten aus); (b) ist `hyprland.lua` byteweise gleich der
   Beispieldatei des Pakets, kommentiert das Werkzeug deren Bindungen mit Marke aus, der Rückweg setzt sie wieder ein; (c) die
   Beispieldatei durch die Vorlage ersetzen (mit Sicherung). Empfehlung (Prüfer) (b); bis zum Entscheid (a).
-- **B5** Reines DMS mit `dms setup` (`require("dms.…")`, `hypr/dms/*.lua`): (a) die Bindungen von DMS zählen als die des Nutzers;
+- **H5** Reines DMS mit `dms setup` (`require("dms.…")`, `hypr/dms/*.lua`): (a) die Bindungen von DMS zählen als die des Nutzers;
   (b) nichts anlegen, auf `alpe umzug --von-dms` verweisen (danach gilt «nach Umzug»); (c) die `require("dms.…")`-Zeilen mit
   Marke auskommentieren. Empfehlung (b); bis zum Entscheid (b).
-- **B6** Rest der Vorlage `hyprland.lua` (Abstände, Rundung, Schatten, Animationen, Eingabe): (a) bleibt beim Nutzer; (b) als
+- **H6** Rest der Vorlage `hyprland.lua` (Abstände, Rundung, Schatten, Animationen, Eingabe): (a) bleibt beim Nutzer; (b) als
   `hypr/alpe/aussehen.lua` mit anlegen und einbinden. Bis zum Entscheid (a).
+- **H7** Leere Teile unter `hypr/alpe/` (0 Byte, von der Reparatur der Shell): (a) bleiben, werden genannt (Alpe hat dann keine
+  Tasten); (b) eine Datei mit 0 Byte gilt als fehlend – gefüllt über Temp-Datei, im Protokoll, der Rückweg leert sie wieder (wie
+  der Deployer, `deployer.go:573`); (c) nennen und einen eigenen Befehl zum Füllen ausgeben. Empfehlung (Prüfer) (b); bis zum
+  Entscheid (a) mit deutlicher Meldung.
+- **H8** Sperre bei Leerlauf und vor dem Ruhezustand: (a) nur die Taste; (b) ohne `hypridle.conf` eine anlegen (Sperrbefehl wie
+  die Vorgabe von 1.1, `before_sleep_cmd = loginctl lock-session`), mit Protokoll und Rückweg. Die Pakete empfehlen hypridle
+  (`PKGBUILD:32`, Spec Z. 63), `alpe doctor` warnt ohne. Empfehlung (Prüfer) (b), wenn das zu «was ein neuer Nutzer braucht»
+  gehört – vorher an der Quelle klären, welche Sperre die Vorgabe ist (T32). Bis zum Entscheid (a).
+- **Welche Sperre die Taste zeigt (T32):** `SUPER + ALT + L` ruft `alpe-dienst ipc call lock lock` (`hypr-binds.lua:49`), also
+  die Sperre der Shell; `tools/maclock.sh` (Kopf, Z. 2–4) sagt dagegen «Seit Alpe 1.0 bleibt unter Hyprland hyprlock die
+  Vorgabe». Was die Shell unter Hyprland für `lock lock` zeigt, ist nicht erhoben – Messung in den echten Tests (Mac).
 
 **Stücke** (jedes einzeln geprüft; Punkt 2.2 vom 04.12.2026 gilt für jedes; Reihenfolge nach der Prüfung zur Aufteilung):
 
 | Stück | Inhalt | Tests |
 |---|---|---|
-| **D4.1** Vorlagen und Probelauf | `make install` mit `share/alpe/hypr/`, PKGBUILD, Spec, CI-Dateiliste (P8); `tools/hypr_einrichten.py --check`: Ziel (`hyprland.lua`, nur `.conf` → Halt B1, Verweise C1), «nicht anlegen» (4.4, P5, B5), geplanter Inhalt samt Terminal (P2), `start.lua`/`regeln.lua` (P1), Zeilen mit Platz (P6), belegte Tasten; ändert nichts | frischer Hyprland-Baum (Beispiel-`hyprland.lua`), nach Umzug von 1.0, 1.0 nicht umgezogen (mit `settings.json`), DMS mit `dms setup`, nur `hyprland.conf`, Verweise; ganzer Baum samt Zeiten unverändert; `test_makefile.py`, `test_spec*.py` |
+| **D4.1** Vorlagen und Probelauf | `make install` mit `share/alpe/hypr/` (P8, T30); `tools/hypr_einrichten.py --check`: Ziel (`hyprland.lua`, nur `.conf` → Halt H1, Verweise C1), «nicht anlegen» (4.4, P5, H5, T27), geplanter Inhalt samt Terminal (P2), `start.lua`/`regeln.lua` (P1), Zeilen mit Platz (P6); ändert nichts (die belegten Tasten kommen mit D4.2) | frischer Hyprland-Baum (Beispiel-`hyprland.lua`), nach Umzug von 1.0, 1.0 nicht umgezogen (mit `settings.json`), DMS mit `dms setup`, Reparatur der Shell (T27), nur `hyprland.conf`, Verweise; ganzer Baum samt Zeiten unverändert; `test_makefile.py` |
 | **D4.2** Tasten im geplanten Inhalt | belegte Tasten aus der Konfiguration des Nutzers lesen (auch aus geladenen Dateien), in der geplanten `alpe/binds.lua` auskommentiert mit Marke, im Probelauf genannt | eigene Bindung auf einer Taste von Alpe, in einer geladenen Datei, Beispieldatei von Hyprland, Gegenfall ohne Belegung |
 | **D4.3** Anlegen samt Rückweg | Terminal und Rückfrage; Protokoll; Dateien exklusiv über Temp-Datei, dann die Zeilen (P3); `hyprland.lua` mit Sicherung je Lauf; `--zurueck` (P3, P4) | Punkt 2.2: Sicherungen vor/nach (sha256, Inode, Zeit), keine vorhandene Datei überschrieben, Abbruchschleife im Anlegen und im Rückweg, Zeile der Shell ohne Marke (Datei bleibt) |
 | **D4.4** `alpe entfernen` | `entfernen.sh` nennt den Rückweg im Probelauf und führt ihn aus, vor dem Leeren von `~/.config/alpe` | `test_entfernen.py`: Probelauf, Ausführung, geänderte Datei bleibt |

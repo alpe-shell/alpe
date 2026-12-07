@@ -145,8 +145,19 @@ try:
     check(os.readlink(os.path.join(usr, "bin", "alpe")) == "../share/alpe/tools/alpe" if os.path.islink(os.path.join(usr, "bin", "alpe")) else False,
           "/usr/bin/alpe -> ../share/alpe/tools/alpe")
     share = os.path.join(usr, "share", "alpe")
-    check(sorted(os.listdir(share)) == ["assets", "design", "lockscreen", "plugins", "shell", "tools"],
-          "/usr/share/alpe/{shell,plugins,tools,design,lockscreen,assets}")
+    check(sorted(os.listdir(share)) == ["assets", "design", "hypr", "lockscreen", "plugins", "shell", "tools"],
+          "/usr/share/alpe/{shell,plugins,tools,design,lockscreen,assets,hypr}")
+    # Plan 7.12 (D4.1, P8/T30): die Vorlagen für Hyprland aus core/internal/config/embedded, bytegleich, 0644 – genau die
+    # Liste HYPR_VORLAGEN des Makefile (PKGBUILD und Spec packen share/alpe ganz)
+    m_hypr = re.search(r"^HYPR_VORLAGEN := (.*?)(?<!\\)\n", makefile, re.M | re.S)
+    hypr_liste = m_hypr.group(1).replace("\\\n", " ").split() if m_hypr else []
+    hypr_da = sorted(os.listdir(os.path.join(share, "hypr"))) if os.path.isdir(os.path.join(share, "hypr")) else []
+    check(hypr_liste and hypr_da == sorted(hypr_liste)
+          and all(open(os.path.join(share, "hypr", v), "rb").read()
+                  == open(os.path.join(REPO, "core", "internal", "config", "embedded", v), "rb").read()
+                  and os.stat(os.path.join(share, "hypr", v)).st_mode & 0o777 == 0o644 for v in hypr_da),
+          "D4.1: /usr/share/alpe/hypr enthält genau die Vorlagen von HYPR_VORLAGEN, bytegleich, 0644 (Liste %s; da %s)"
+          % (hypr_liste, hypr_da))
     check(os.listdir(os.path.join(share, "assets")) == ["fastfetch-logo.txt"]
           and os.path.isfile(os.path.join(share, "tools", "..", "assets", "fastfetch-logo.txt")),
           "Logo für fastfetch dort, wo tools/fastfetch.py es liest (../assets/fastfetch-logo.txt), sonst nichts aus assets/")
