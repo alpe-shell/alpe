@@ -727,6 +727,16 @@ if [ "$dms_erkannt" = 1 ] && [ "$alpe_11_da" = 1 ]; then
 elif [ "$dms_erkannt" = 1 ]; then
     bold "DMS erkannt"
     dms_absatz
+    # K16 der Prüfung zu D3.6 (bis zum Entscheid über die geparkte Frage zu den Merkmalen 3 und 6): der Weg ohne Paket
+    # klont nach ~/alpe und legt ~/.local/bin/alpe → …/tools/alpe an – heute zwei Merkmale von Alpe 1.0. Neben DMS hiesse
+    # der Rechner danach «Alpe 1.0»: «alpe entfernen --alles» leerte die Ordner von DMS, «alpe start» übernähme dessen
+    # Einstellungen ohne Rückfrage. Darum hier gesperrt, vor jeder Frage
+    if [ "$AUS_QUELLE" = 1 ]; then
+        halt_vor_paket "--aus-quelle ist neben DMS vorerst gesperrt: der Weg ohne Paket legt ~/alpe (Repository) und" \
+            "~/.local/bin/alpe an, die heute als Merkmale von Alpe 1.0 zählen – danach hielte Alpe diesen Rechner für" \
+            "Alpe 1.0 (und «alpe entfernen --alles» leerte die Ordner von DMS). Der Weg neben DMS ist das Paket:" \
+            "bash get.sh (ohne --aus-quelle)."
+    fi
     if [ "$CHECK" = 1 ]; then
         say "Probelauf: get.sh fragte hier «Alpe neben DMS installieren?» – der Probelauf zeigt weiter, was folgte."
     elif ! { : <"$TTY"; } 2>/dev/null; then

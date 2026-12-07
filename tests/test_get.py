@@ -623,8 +623,19 @@ try:
         # nach dem Paket fragt get.sh «alpe umzug --offen» des Pakets (hier eine Attrappe) – auf diesem Baum sagt das echte
         # Werkzeug 1 (K8 in tests/test_umzug_merkmale.py), die Attrappe darum ebenso
         rc_a, aus_a = lauf(h, desktop, w_alpe, "--check", extra={"ATTRAPPE_ALPE_RC": "1"})
-        flach_c = " ".join(aus_c.split())
         fehler_d = []
+        # K16 der Prüfung zu D3.6: --aus-quelle neben DMS gesperrt (bis zum Entscheid über die Merkmale 3 und 6) – Halt vor
+        # jeder Frage, Probelauf 0, am Terminal mit «j» 1; kein ~/alpe, kein Aufruf (rot auf cd0c39d: dort ging es weiter)
+        st_q = baeume.stand(h)
+        a_q = stand_attrappen()
+        rc_qc, aus_qc = lauf(h, desktop, w_paru, "--aus-quelle", "--check")
+        rc_qj, aus_qj = lauf(h, desktop, w_paru, "--aus-quelle", tty="j")
+        if not (rc_qc == 0 and rc_qj == 1 and all("--aus-quelle ist neben DMS vorerst gesperrt" in a for a in (aus_qc, aus_qj))
+                and "Alpe neben DMS installieren?" not in aus_qj and "2. Aus der Quelle" not in aus_qc + aus_qj
+                and not os.path.lexists(os.path.join(h, "alpe")) and aufrufe(a_q) == []
+                and baeume.unterschiede(st_q, baeume.stand(h)) == []):
+            fehler_d.append(("--aus-quelle", rc_qc, rc_qj, aufrufe(a_q), aus_qj[-800:]))
+        flach_c = " ".join(aus_c.split())
         if not (rc_c == 0 and "DMS erkannt, aber kein Merkmal von Alpe 1.0" in aus_c and "hielte hier an" not in aus_c
                 and "Alpe 1.0 ist eingerichtet" not in aus_c and "systemctl --user disable dms.service" in aus_c
                 and "--now" in aus_c and "pacman -R" not in aus_c and "2. Paket alpe-shell" in aus_c
@@ -649,7 +660,7 @@ try:
             d36.append((sitzung, fehler_d))
     check(d36 == [], "D3.6: get.sh bei «DMS erkannt» (KDE und Hyprland) – Absatz statt Halt, Befehl zum Ausschalten ohne "
           "--now, KDE: Satz zu «alpe kde ein», Hyprland: Startzeile genannt; ohne Terminal 1, «n» 1 (nichts geändert), «j» "
-          "weiter zum Paket; mit alpe-shell nur Hinweis, kein Rat zum Entfernen", d36)
+          "weiter zum Paket; mit alpe-shell nur Hinweis, kein Rat zum Entfernen; --aus-quelle gesperrt (K16)", d36)
     abweichend = []
     for name, wert in (("aussen", aussen), ("innen", "{h}/.eigen"), ("relativ", "rel/x"), ("HOME/../x", "{h}/../x")):
         for var in ("XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"):

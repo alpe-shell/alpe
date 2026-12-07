@@ -144,13 +144,16 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
 30. Rechner mit reinem DMS (Plan 7.11, Nachtlauf vom 09.12.2026, Teil 3; nur in Attrappen geprüft). **Vom Snapshot
     «frisch» aus** – ein Rechner, auf dem ein früherer Stand von `phase-a` `alpe einrichten` ausführte (PC, Mac, ältere
     VM-Stände), trägt die Marken `kopfleiste-eingerichtet`/`titelleisten-eingerichtet-2` und zählt als Alpe 1.0 (U5 der
-    Prüfung zu D3.2). DMS aus seinem Paket installieren und einmal starten, eine Einstellung ändern (DMS schreibt
+    Prüfung zu D3.2). DMS aus seinem Paket installieren (unter Arch heisst es `dux-shell`, dazu `dux-gop` – wie
+    `PAKETE_10` in `tools/umzug.py`; die Bezugsquelle für die CachyOS-VM vorher nachsehen, sie ist hier nicht geprüft) und
+    einmal starten, eine Einstellung ändern (DMS schreibt
     `~/.config/dms/settings.json` erst beim ersten Speichern), `systemctl --user is-enabled dms.service` notieren. Dann:
     (a) `bash get.sh --check` – erwartet den Absatz «DMS erkannt, aber kein Merkmal von Alpe 1.0» mit
     `systemctl --user disable dms.service` (ohne `--now`) und dem Satz zu «alpe kde ein», keinen Halt «Alpe 1.0 ist
     eingerichtet», keinen Rat zum Entfernen der Pakete; die Zeile «Merkmale von Alpe 1.0: keine». (b) `bash get.sh` an
-    einem Terminal, «Alpe neben DMS installieren?» mit «j», Paket installieren, `alpe umzug --offen; echo $status` – erwartet
-    1. (c) Nach dem Anmelden: `alpe doctor` nennt «DMS erkannt (kein Alpe 1.0)», keinen Umzug; `ls ~/.config/alpe` – keine
+    einem Terminal, «Alpe neben DMS installieren?» mit «j», Paket installieren, dann je auf einer eigenen Zeile
+    `alpe umzug --offen` und `echo $status` – erwartet 1. Dazu `bash get.sh --aus-quelle --check` – erwartet den Halt
+    «--aus-quelle ist neben DMS vorerst gesperrt» (bis zum Entscheid über die Merkmale 3 und 6). (c) Nach dem Anmelden: `alpe doctor` nennt «DMS erkannt (kein Alpe 1.0)», keinen Umzug; `ls ~/.config/alpe` – keine
     Marke ohne «-1.1». (d) `alpe umzug --check --von-dms` lesen; `alpe umzug --von-dms` mit «n» – nichts geändert. (e) Zum
     Schluss `alpe entfernen --alles --check` – erwartet «bleibt: ~/.config/dms …» und kein Anhalten von `dms.service`.
     Ob `dms.service` danach wieder eingeschaltet werden muss (geparkte Frage zu `alpe kde ein`), notieren.
