@@ -3015,9 +3015,11 @@ DMS, nie Alpe) als Alpe 1.0 – Halt mit «alpe update», stille Übernahme der 
 der Pakete von DMS.
 
 **Begriffe** (gelten für `befund()`, `get.sh`, `alpe start`, `--offen` und `alpe doctor`):
-- **Spuren von DMS** (was bisher «erkannt» hiess): `~/.config/dms/settings.json`, ein Paket von DMS (Arch `dux-shell`, `dux-gop`,
-  auch über `%PROVIDES%`; Fedora `dms`, `dms-cli`, `dgop`), `dms.service` eingeschaltet (`*.wants/dms.service`), Drop-ins
-  `dms.service.d/*.conf`.
+- **Spuren von DMS**: `~/.config/dms/settings.json`, ein Paket von DMS (Arch `dux-shell`, `dux-gop`, auch über `%PROVIDES%`;
+  Fedora `dms`, `dms-cli`, `dgop`), `dms.service` eingeschaltet (`*.wants/dms.service`), Drop-ins `dms.service.d/*.conf`.
+  Für «Alpe 1.0» in `befund()`/`offen_grund()` (D3.3) und für den Weg (c) in `get.sh` (D3.6) zählen die Spuren **ohne** Pakete,
+  wie bisher `erkannt` (Nr. 156 (2)); Pakete allein entscheiden nur zwischen «dms» und «» (etwa in `alpe doctor`) – sonst hätte
+  ein Rechner mit nur einem Paket und `~/dux-shell` plötzlich einen offenen Umzug (A3 der Prüfung zur Aufteilung).
 - **Merkmale von Alpe 1.0** – die eine Liste `MERKMALE_10` in `tools/umzug.py`. `get.sh` führt eine Kopie derselben Liste, weil
   es vor dem Paket läuft (ohne `tools/umzug.py`); ein Vergleichstest hält beide gleich (wie die Paketliste seit F2.2). Gelesen
   aus `install.sh`, `bootstrap.sh`, `tools/backend.sh` und `plugins/` von v1.0:
@@ -3059,7 +3061,9 @@ erkannt» die Ordner von DMS und ein laufendes `dms.service` unberührt.
 **Bestehende Tests mit Spuren von DMS ohne Merkmal** (Prüfung zur Aufteilung, N5; keine Prüfung wird abgeschwächt): Jeder
 Test, der heute mit nur `~/.config/dms/settings.json` (bzw. Paket oder Unit) «Alpe 1.0» erwartet, bekommt im Stück, das das
 Verhalten umschaltet, ein Merkmal von 1.0 (meist `~/.config/alpe/kopfleiste-eingerichtet`) und bleibt ein Test für 1.0; für
-denselben Fall ohne Merkmal kommt ein neuer Test für «DMS erkannt» dazu. Betroffen nach Durchsicht: `tests/test_get.py`
+denselben Fall ohne Merkmal kommt ein neuer Test für «DMS erkannt» dazu. Das Merkmal darf den geprüften Weg nicht ändern (A4:
+eine Marke `kopfleiste-eingerichtet` überspränge in `test_einrichten.py` den Schritt Proton VPN) – je Test ein neutrales
+Merkmal (etwa `~/dux-shell` oder ein Drop-in), im Bericht des Stücks genannt. Betroffen nach Durchsicht: `tests/test_get.py`
 (Halte bei 1.0, Weg (c), nur Pakete), `tests/test_alpe_befehl.py` (`alpe start`, doctor), `tests/test_einrichten.py`,
 `tests/test_kde_sitzung.py`, `tests/test_umzug_pruefen_bis_dateien.py` (`--nur-dateien`), `tests/test_umzug_aufraeumen_rueckweg.py`
 (`--offen`, Auskünfte); die Zuordnung je Fall steht im Bericht des Stücks.
@@ -3071,11 +3075,11 @@ Erhebung 4.1: 1 = `get.sh --check`, 2 = `alpe umzug --offen`, 3 = `alpe start` (
 | Stück | Inhalt | Tests |
 |---|---|---|
 | **D3.1** Merkmale an einer Stelle (ohne neues Verhalten) | `MERKMALE_10`, `merkmale_10()` und `--auskunft merkmale` (nur lesend, je Merkmal eine Zeile) in `tools/umzug.py`; `befund()` bekommt `spuren`, `merkmale` und `art` («1.0», «dms», «») – `erkannt` behält seine Bedeutung bis D3.3; `get.sh` mit `merkmale_10()` derselben Liste, im Probelauf eine Zeile «Merkmale von Alpe 1.0: …»; Testbäume in `tests/umzug_baeume.py`: «reines DMS» (Arch mit Paket `dux-shell`, Fedora mit `dms`; Einstellungen, Session, Unit eingeschaltet) und auf dieser Grundlage je ein Baum mit genau einem Merkmal: die drei Drop-ins einzeln, die zwei Marken einzeln, der Verweis `~/.local/bin/alpe`, je Plugin-ID ein Plugin, `hypr/alpe.conf`, `~/alpe`, `~/dux-shell` | Vergleichstest: Liste aus `get.sh --check` gleich `--auskunft merkmale` je Baum; beide Bäume von 1.0 haben alle Merkmale und `art` «1.0»; jeder Ein-Merkmal-Baum «1.0»; reines DMS «dms» (Arch und Fedora); ohne Spuren «» (diese Tests halten Neues fest und sind vorher nicht rot) |
-| **D3.2** 1.1 legt kein Merkmal an | `tools/einrichten.sh` schreibt seine Marken unter neuen Namen (`~/.config/alpe/kopfleiste-1.1`, `titelleisten-1.1`) und liest die alten als «schon eingerichtet»; `alpe entfernen`, `alpe restore` und der Umzug kennen die neuen Namen, wo sie die alten kennen | auf den DMS-Bäumen (KDE und Hyprland, mit `protonvpn-app` als Attrappe) nach `alpe einrichten` bleibt `art` «dms» (vorher «1.0», rot auf `147cb51`); nach einem Umzug von 1.0 läuft «titelleisten aus» nicht nochmals; `test_einrichten.py` auf die neuen Namen |
+| **D3.2** 1.1 legt kein Merkmal an | `tools/einrichten.sh` schreibt seine Marken unter neuen Namen (`~/.config/alpe/kopfleiste-eingerichtet-1.1`, `titelleisten-eingerichtet-1.1`, wie die eigene Marke `kuerzel-eingerichtet`) und liest die alten als «schon eingerichtet»; `alpe entfernen`, `alpe restore` und der Umzug kennen die neuen Namen, wo sie die alten kennen | auf den DMS-Bäumen (KDE und Hyprland, mit `protonvpn-app` als Attrappe) **mit** `~/.config/alpe/settings.json` (sonst hält `einrichten.sh` bis D3.3 vorher an) entstehen nach `alpe einrichten` weder `kopfleiste-eingerichtet` noch `titelleisten-eingerichtet-2`, `--auskunft merkmale` bleibt leer (rot auf D3.1 bzw. an den Dateien auf `147cb51`, A1); nach einem Umzug von 1.0 läuft «titelleisten aus» nicht nochmals; `test_einrichten.py` auf die neuen Namen |
 | **D3.3** Umzug, Start und Einrichten bei «DMS erkannt» | `erkannt` heisst jetzt «Alpe 1.0»; `offen_grund()` (`--offen` 1), `--nur-dateien` übernimmt nichts (Meldung endet wie die bisherige mit «Alpe startet mit Werkseinstellungen», `tools/alpe` start erkennt beide), `alpe start` startet; `tools/einrichten.sh` und `tools/kde-sitzung.sh` halten nur bei «Alpe 1.0» an; `alpe umzug`/`--check` ohne `--von-dms`: Hinweis, nichts geändert (1); `alpe doctor`: «DMS erkannt», Pakete «von DMS» ohne Rat; bestehende Tests nach der Regel oben | Wege 2, 3 und 4 (`--check`) auf den DMS-Bäumen rot auf `147cb51`; `alpe einrichten`/`kde ein` auf dem DMS-Baum; die Bäume von 1.0 unverändert |
 | **D3.4** `alpe umzug --von-dms` | `--check --von-dms` zeigt; der volle Umzug nur am Terminal nach Rückfrage («Die Einstellungen von DMS übernehmen?»), ohne Terminal 2; Protokoll vermerkt `quelle: dms`; Texte «Pakete von DMS», kein Rat zum Entfernen (Schritt 10, «Nächste Handgriffe»); `aufraeumen` lässt die Quellen von DMS liegen; Rückweg wie bei 1.0 | Weg 4 (voller Umzug) auf dem DMS-Baum; Punkt 2.2 (Sicherungen vor/nach mit sha256, Inode, Zeit; Probelauf; Abbrüche mit Fortsetzen; Rückweg) mit dem DMS-Baum |
-| **D3.5** `get.sh` bei «DMS erkannt» | der Absatz, die Befehle zum Ausschalten, Rückfrage; mit installiertem `alpe-shell` Hinweis statt Halt bzw. Rat zum Entfernen; `--aus-quelle` erlaubt; nach dem Paket weiter `alpe umzug --offen` (dann 1); `docs/plan/echte-tests.md`: ein Punkt für einen Rechner mit reinem DMS (VM) | Weg 1 (`get.sh --check`) auf den DMS-Bäumen rot auf `147cb51`; die Halte bei 1.0 unverändert |
-| **D3.6** `alpe entfernen` bei «DMS erkannt» | `--alles` leert die Ordner von DMS nur bei «Alpe 1.0»; ein laufendes `dms.service` wird bei «DMS erkannt» nicht angehalten, nur genannt | `alpe entfernen --alles` auf dem DMS-Baum: Ordner von DMS byte- und inodegleich, kein `systemctl` an `dms.service` (vorher rot) |
+| **D3.5** `alpe entfernen` bei «DMS erkannt» | `--alles` leert die Ordner von DMS nur bei «Alpe 1.0»; ein laufendes `dms.service` wird bei «DMS erkannt» nicht angehalten, nur genannt (vor `get.sh`, damit dessen Zusage «DMS bleibt unberührt» erst erscheint, wenn sie stimmt – A2) | `alpe entfernen --alles` auf dem DMS-Baum: Ordner von DMS byte- und inodegleich, kein `systemctl` an `dms.service` (vorher rot) |
+| **D3.6** `get.sh` bei «DMS erkannt» | der Absatz, die Befehle zum Ausschalten, Rückfrage; mit installiertem `alpe-shell` Hinweis statt Halt bzw. Rat zum Entfernen; `--aus-quelle` erlaubt; nach dem Paket weiter `alpe umzug --offen` (dann 1); `docs/plan/echte-tests.md`: ein Punkt für einen Rechner mit reinem DMS (VM) | Weg 1 (`get.sh --check`) auf den DMS-Bäumen rot auf `147cb51`; die Halte bei 1.0 unverändert |
 
 6.4 (Halt bei 1.0), 7.1 (Auslösen) und 7.2 Schritt 1 (Erkennung) gelten mit diesen Begriffen; dort steht ein Verweis hierher.
 

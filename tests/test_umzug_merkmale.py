@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Alpe: Merkmale von Alpe 1.0 und reines DMS (Plan 7.11, 0.8 Nr. 157 (6); Nachtlauf vom 09.12.2026, Teil 3, Stück D3.1).
+Teil von tests/test_umzug_*.py (Gerüst und gemeinsame Helfer in tests/umzug_gemeinsam.py).
+
+    bash tools/test.sh                      (gibt dem Test ein eigenes Temp-HOME und eine eigene Temp-Wurzel)
+    env HOME="$(mktemp -d)" python3 tests/test_umzug_merkmale.py
+
+Geprüft wird die eine Liste MERKMALE_10 in tools/umzug.py (über «--auskunft merkmale» und befund()) gegen ihre Kopie in
+get.sh (Zeile «Merkmale von Alpe 1.0: …» im Probelauf) – je Testbaum: die zwei Bäume von 1.0, reines DMS (KDE und Hyprland),
+je Merkmal ein Baum mit genau diesem Merkmal, Gegenfälle (Plugin mit fremder ID, Verweis auf ein anderes Ziel, leeres HOME).
+befund() bekommt «spuren», «merkmale» und «art» («1.0», «dms», «»); «erkannt» behält in diesem Stück seine Bedeutung.
+
+Nie gegen das laufende System: Als Erstes prüft der Test sein eigenes HOME (Abbruch mit 2); fremde Programme nur als
+Attrappen über ALPE_*-Variablen, vorne im PATH Fallen unter den echten Namen.
+"""
+import os
+import pwd
+import shutil  # noqa: F401 – für den Fall, dass aufbau() vor dem Import der Helfer scheitert
+import sys
+import tempfile
+
+
+def _heim_ist_temp_oder_abbruch():
+    """Als Erstes (vor jedem Anlegen und jedem Import aus dem Repository): HOME des Testprozesses unter dem
+    Temp-Ordner, weder das echte Home noch darin – sonst Rückgabewert 2."""
+    temp = os.path.realpath(tempfile.gettempdir())
+    heim = os.path.realpath(os.environ.get("HOME", "") or "/")
+    try:
+        echt = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
+    except KeyError:
+        echt = ""
+    if (not heim.startswith(temp + os.sep)
+            or (echt and (heim == echt or heim.startswith(echt + os.sep) or echt.startswith(heim + os.sep)))):
+        print("ABBRUCH: HOME=%r liegt nicht unter einem Temp-Ordner (%s) – der Test des Umzugs läuft nur mit eigenem "
+              "Temp-HOME (bash tools/test.sh gibt ihm eines)" % (os.environ.get("HOME", ""), temp))
+        sys.exit(2)
+
+
+_heim_ist_temp_oder_abbruch()
+if os.environ.get("ALPE_UMZUG_SELBSTPROBE"):
+    print("WÄCHTER LIESS DURCH: HOME=%r" % os.environ.get("HOME", ""))
+    sys.exit(3)
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import umzug_gemeinsam as g  # noqa: E402
+
+try:
+    g.aufbau(__file__)
+    from umzug_gemeinsam import *  # noqa: E402, F401, F403 – Gerüst und Helfer, nach aufbau()
+    import json  # noqa: E402
+    import subprocess  # noqa: E402
+
+    GET = os.path.join(REPO, "get.sh")
+
+    # Paketwurzeln: Arch mit bzw. ohne das Paket von DMS (dux-shell), Fedora (Pakete fragt get.sh dort über rpm)
+    def paketwurzel(name, os_release, pakete=()):
+        w = os.path.join(g.tmp, name)
+        baeume.datei(w, "etc/os-release", os_release)
+        os.makedirs(os.path.join(w, "var/lib/pacman/local"), exist_ok=True)
+        os.makedirs(os.path.join(w, "usr/bin"), exist_ok=True)
+        for p in pakete:
+            baeume.datei(w, "var/lib/pacman/local/%s-1.0-1/desc" % p, "%%NAME%%\n%s\n\n%%VERSION%%\n1.0-1\n" % p)
+        return w
+    ARCH = 'NAME="CachyOS Linux"\nPRETTY_NAME="CachyOS Linux"\nID=cachyos\nID_LIKE=arch\n'
+    # alpe-namen-ausnahme: umzug-ende – Paket von DMS unter Arch (PAKETE_10)
+    w_arch_dms = paketwurzel("wurzel-arch-dms", ARCH, ("dux-shell",))
+    # alpe-namen-ausnahme: umzug-ende
+    w_arch = paketwurzel("wurzel-arch-leer", ARCH)
+
+    def auskunft(heim, desktop="Hyprland"):
+        r = lauf(heim, desktop, "--auskunft", "merkmale")
+        return r.returncode, [z for z in r.stdout.splitlines() if z.strip()]
+
+    def befund(heim, w=None, desktop="Hyprland"):
+        code = ("u.WURZEL = %r\n" % w if w else "") + \
+            "b = u.befund()\nprint(json.dumps({k: b[k] for k in ('art', 'merkmale', 'spuren', 'erkannt')}))\n"
+        r = werkzeug_umzug(heim, desktop, code)
+        try:
+            return json.loads(r.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return {"fehler": (r.stdout + r.stderr)[-400:]}
+
+    def getsh_merkmale(heim, w, desktop="Hyprland"):
+        """get.sh --check im Temp-HOME HEIM mit Paketwurzel W; die Merkmale aus der Zeile «Merkmale von Alpe 1.0: …»
+        (None, wenn die Zeile fehlt) und der Rückgabewert."""
+        baeume.heim_pruefen(heim, "Lauf von get.sh")
+        zusatz = dict(g.attrappen)
+        zusatz.update({"ALPE_GET_WURZEL": w, "ALPE_GET_NUR_TEMP": "1", "TMPDIR": baeume.TEMP,
+                       "ALPE_TTY": os.path.join(g.tmp, "kein-terminal")})
+        env = baeume.umgebung(heim, desktop, pfad_vorne=[g.fallen], extra=zusatz)
+        p = subprocess.run(["bash", GET, "--check"], capture_output=True, text=True, timeout=120, env=env,
+                           stdin=subprocess.DEVNULL, cwd=heim)
+        zeile = [z.strip() for z in p.stdout.splitlines() if z.strip().startswith("Merkmale von Alpe 1.0: ")]
+        if not zeile:
+            return p.returncode, None, (p.stdout + p.stderr)[-600:]
+        wert = zeile[0][len("Merkmale von Alpe 1.0: "):]
+        return p.returncode, ([] if wert == "keine" else wert.split(", ")), ""
+
+    vergleich = []                 # (Baum, Liste get.sh, Liste Umzug) für jeden Baum, in dem beide nicht übereinstimmen
+
+    def vergleiche(name, heim, w=w_arch_dms, desktop="Hyprland"):
+        rc_a, liste_u = auskunft(heim, desktop)
+        rc_g, liste_g, rest = getsh_merkmale(heim, w, desktop)
+        if liste_g is None or sorted(liste_g) != sorted(liste_u) or rc_g != 0 or rc_a != (0 if liste_u else 1):
+            vergleich.append((name, rc_g, liste_g, rc_a, liste_u, rest))
+        return liste_u
+
+    # --- die zwei Bäume von 1.0 -------------------------------------------------------------------------------------
+    for art_b, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
+        heim, _sich = baum(art_b)
+        liste = vergleiche("1.0 %s" % art_b, heim, desktop=desktop)
+        b = befund(heim, w_arch_dms, desktop)
+        erwartet = {"~/" + baeume.MERKMALE[n] for n in ("dropin-name", "marke-kopfleiste", "marke-titelleisten",
+                                                         "verweis-bin", "plugin-alpeMeteoSwiss", "repo-alpe",
+                                                         "repo-dux-shell")}
+        erwartet |= {"~/.config/dms/plugins/alpeRadar", "~/.config/dms/plugins/alpeSport",
+                     "~/.config/dms/plugins/sport-kopie"}
+        if art_b == "hyprland":
+            erwartet |= {"~/" + baeume.MERKMALE["dropin-bootstrap"], "~/" + baeume.MERKMALE["hypr-alpe-conf"]}
+        else:                                     # der KDE-Baum hat den eigenen Bau von tools/backend.sh (PC)
+            erwartet |= {"~/" + baeume.MERKMALE["dropin-backend"]}
+        check(set(liste) == erwartet and b.get("art") == "1.0" and b.get("erkannt") is True and b.get("spuren"),
+              "D3.1 (%s): der Baum von 1.0 hat alle seine Merkmale (%d) und heisst «1.0»; erkannt bleibt wahr"
+              % (art_b, len(erwartet)), "%s\n%s" % (sorted(set(liste) ^ erwartet), b))
+
+    # --- reines DMS (Arch mit Paket dux-shell, KDE und Hyprland) --------------------------------------------------------
+    for sitzung, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
+        heim = baeume.neues_heim("alpe-test-umzug-dms-%s-" % sitzung)
+        g.heime.append(heim)
+        baeume.baue_dms(heim, sitzung)
+        liste = vergleiche("DMS %s" % sitzung, heim, desktop=desktop)
+        b = befund(heim, w_arch_dms, desktop)
+        check(liste == [] and b.get("art") == "dms" and b.get("merkmale") == [] and b.get("spuren")
+              and b.get("erkannt") is True,
+              "D3.1 (reines DMS, %s): kein Merkmal von 1.0, «art» dms; «erkannt» behält in diesem Stück seine "
+              "Bedeutung (Spuren ohne Pakete)" % sitzung, b)
+
+    # --- je Merkmal ein Baum mit reinem DMS und genau diesem Merkmal -----------------------------------------------------
+    einzeln = []
+    for name in sorted(baeume.MERKMALE):
+        heim = baeume.neues_heim("alpe-test-umzug-merkmal-")
+        g.heime.append(heim)
+        baeume.baue_dms(heim, "hyprland")
+        baeume.merkmal_setzen(heim, name)
+        liste = vergleiche("ein Merkmal %s" % name, heim)
+        b = befund(heim, w_arch_dms)
+        if liste != ["~/" + baeume.MERKMALE[name]] or b.get("art") != "1.0":
+            einzeln.append((name, liste, b))
+    check(len(baeume.MERKMALE) == 12 and einzeln == [],
+          "D3.1: je Merkmal ein Baum mit reinem DMS und genau diesem Merkmal – die Liste nennt genau es, «art» 1.0 "
+          "(%d Merkmale: drei Drop-ins, zwei Marken, Verweis, drei Plugin-IDs, hypr/alpe.conf, ~/alpe, ~/dux-shell)"
+          % len(baeume.MERKMALE), einzeln)
+
+    # --- Gegenfälle ---------------------------------------------------------------------------------------------------
+    heim = baeume.neues_heim("alpe-test-umzug-gegen-")
+    g.heime.append(heim)
+    baeume.baue_dms(heim, "hyprland")
+    baeume._plugin(heim, ".config/dms/plugins/alpeRadar", "fremdesRadar", "import QtQuick\nItem {}\n")
+    baeume.verweis(heim, ".local/bin/alpe", "/usr/bin/alpe")
+    baeume.datei(heim, ".config/alpe/pakete", "kitty\n")            # schreibt auch 1.1 – kein Merkmal
+    baeume.datei(heim, "alpe/README", "kein Repository (Testbaum)\n")  # ~/alpe ohne .git
+    liste = vergleiche("Gegenfälle", heim)
+    b = befund(heim, w_arch_dms)
+    check(liste == [] and b.get("art") == "dms",
+          "D3.1: kein Merkmal – Ordner alpeRadar mit fremder ID, ~/.local/bin/alpe auf ein anderes Ziel, "
+          "~/.config/alpe/pakete, ~/alpe ohne .git", (liste, b))
+    heim = baeume.neues_heim("alpe-test-umzug-leer-")
+    g.heime.append(heim)
+    vergleiche("leeres HOME", heim, w=w_arch)
+    b_leer, b_paket = befund(heim, w_arch), befund(heim, w_arch_dms)
+    check(b_leer.get("art") == "" and b_paket.get("art") == "dms" and b_paket.get("erkannt") is False,
+          "D3.1: ohne Spuren «art» leer; nur das Paket von DMS: «dms», aber nicht «erkannt» (Pakete zählen dort nicht, "
+          "Nr. 156 (2))", (b_leer, b_paket))
+    heim = baeume.neues_heim("alpe-test-umzug-nur-merkmal-")
+    g.heime.append(heim)
+    baeume.merkmal_setzen(heim, "repo-dux-shell")
+    b = befund(heim, w_arch_dms)
+    check(b.get("art") == "" and b.get("merkmale") == ["~/dux-shell"],
+          "D3.1: Merkmal und Paket ohne Spuren (Einstellungen, Unit, Drop-ins) – «art» leer (Plan 7.11, A3)", b)
+
+    # --- Vergleich get.sh gegen den Umzug ------------------------------------------------------------------------------
+    check(vergleich == [] and len(baeume.MERKMALE) + 6 >= 18,
+          "D3.1: die Kopie der Liste in get.sh (Probelauf) nennt in jedem Baum dieselben Merkmale wie «alpe umzug "
+          "--auskunft merkmale» (zwei Bäume von 1.0, zwei mit reinem DMS, %d mit einem Merkmal, Gegenfälle, leer)"
+          % len(baeume.MERKMALE), vergleich)
+    g.keine_falle(__file__)
+finally:
+    g.aufraeumen()
+
+g.schluss()

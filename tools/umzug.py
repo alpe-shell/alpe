@@ -63,6 +63,7 @@ Beide mit etwas anderem verbunden: 2. «--auskunft aufraeumen|hyprland-sicherung
 und «alpe entfernen --alles»): 0 und der Satz bzw. Pfad, wenn es etwas zu sagen gibt, sonst 1; 3 wie bei --offen;
 verbunden 2. Ebenso (F2.5, für «bootstrap.sh --undo») «--auskunft laeuft» (ein Lauf hält die Sperre oder die jüngste
 Generation ist weder fertig noch zurückgenommen) und «--auskunft generation» (der Ordner der jüngsten Generation).
+«--auskunft merkmale» (Plan 7.11, nur lesend): die Merkmale von Alpe 1.0 je Zeile (0), keines: 1.
 """
 import argparse
 import contextlib
@@ -4950,8 +4951,64 @@ def aufraeumen_befehl(nur_zeigen):
         os.close(sperre)
 
 
+# Plan 7.11 (0.8 Nr. 157 (6)): Merkmale von Alpe 1.0 – die eine Liste. get.sh führt eine Kopie (merkmale_10 dort; es läuft
+# vor dem Paket, ohne dieses Werkzeug), ein Test hält beide gleich. Je Eintrag (Art, Basis, Pfad): Basis «konf» =
+# XDG_CONFIG_HOME, «heim» = HOME. Gelesen aus install.sh, bootstrap.sh, tools/backend.sh und plugins/ von v1.0.
+# alpe-namen-ausnahme: umzug-ende – Merkmale von 1.0 (Unit und Ordner von 1.0)
+MERKMALE_10 = (
+    ("datei", "konf", "systemd/user/dms.service.d/zz-alpe-name.conf"),      # install.sh
+    ("datei", "konf", "systemd/user/dms.service.d/alpe.conf"),              # bootstrap.sh
+    ("datei", "konf", "systemd/user/dms.service.d/zz-alpe-backend.conf"),   # tools/backend.sh use alpe
+    ("datei", "konf", "alpe/kopfleiste-eingerichtet"),                      # install.sh (Marke)
+    ("datei", "konf", "alpe/titelleisten-eingerichtet-2"),                  # install.sh (Marke)
+    ("verweis-tools-alpe", "heim", ".local/bin/alpe"),                      # install.sh: Verweis auf …/tools/alpe
+    ("plugin", "konf", "dms/plugins"),                                      # ID in plugin.json, siehe PLUGIN_IDS_10
+    ("datei", "konf", "hypr/alpe.conf"),                                    # bootstrap.sh
+    ("repo", "heim", "alpe"),                                               # Repository von 1.0 (mit .git)
+    ("ordner", "heim", "dux-shell"),                                        # Shell-Code von 1.0
+)
+# alpe-namen-ausnahme: umzug-ende
+PLUGIN_IDS_10 = ("alpeMeteoSwiss", "alpeRadar", "alpeSport")              # plugins/ von v1.0
+_PLUGIN_ID_RE = re.compile(r'"id"\s*:\s*"([^"]*)"')
+
+
+def merkmale_10():
+    """Nur lesend: die Merkmale von Alpe 1.0, die auf diesem Rechner liegen, je eine Zeile (Pfad wie zeige()), in der
+    Reihenfolge von MERKMALE_10; Plugins nach Ordnername. Ein Plugin zählt an der ersten «"id": "…"» in plugin.json (wie
+    get.sh, nicht am Ordnernamen)."""
+    aus = []
+    for art, basis, rel in MERKMALE_10:
+        pfad = os.path.join(KONF if basis == "konf" else HOME, rel)
+        if art == "datei":
+            if os.path.lexists(pfad) and not os.path.isdir(pfad):
+                aus.append(zeige(pfad))
+        elif art == "verweis-tools-alpe":
+            if os.path.islink(pfad) and os.readlink(pfad).endswith("/tools/alpe"):
+                aus.append(zeige(pfad))
+        elif art == "plugin":
+            try:
+                ordner = sorted(os.listdir(pfad))
+            except OSError:
+                ordner = []
+            for name in ordner:
+                if name.startswith(".") or not os.path.isdir(os.path.join(pfad, name)):
+                    continue                      # wie der Glob */ in get.sh: keine versteckten Ordner, keine Dateien
+                m = _PLUGIN_ID_RE.search(_lies(os.path.join(pfad, name, "plugin.json")))
+                if m and m.group(1) in PLUGIN_IDS_10:
+                    aus.append(zeige(os.path.join(pfad, name)))
+        elif art == "repo":
+            if os.path.isdir(pfad) and os.path.lexists(os.path.join(pfad, ".git")):
+                aus.append(zeige(pfad))
+        elif art == "ordner":
+            if os.path.isdir(pfad):
+                aus.append(zeige(pfad))
+    return aus
+
+
 def befund():
-    """Was 1.0 hinterlassen hat (nur lesen): erkannt, System, Fundstellen, Paket, Platz."""
+    """Was 1.0 hinterlassen hat (nur lesen): erkannt, System, Fundstellen, Paket, Platz. Plan 7.11: dazu «spuren» (von DMS,
+    ohne Pakete – dasselbe, was «erkannt» zählt), «merkmale» (von Alpe 1.0) und «art» («1.0», «dms» oder «»); «erkannt»
+    behält bis D3.3 seine Bedeutung."""
     systemd = os.path.join(KONF, "systemd", "user")
     funde = []
     einstellungen = os.path.join(KONF, "dms", "settings.json")
@@ -4973,6 +5030,12 @@ def befund():
         if namen:
             funde.append("Drop-ins an der Unit von 1.0: %s" % ", ".join(namen))
     erkannt = bool(funde)
+    spuren = list(funde)
+    merkmale = merkmale_10()
+    pakete = False
+    if os_familie() == "arch":                    # Fedora: kein rpm im Umzug – Pakete zählen dort hier nicht
+        pakete = any(_pacman_installiert(p) for p in PAKETE_10["arch"])
+    art = "1.0" if spuren and merkmale else ("dms" if (spuren or pakete) and not merkmale else "")
     lokal = os.path.join(HOME, ".local", "bin", "alpe")
     if os.path.islink(lokal):
         funde.append("%s → %s (verdeckt /usr/bin/alpe)" % (zeige(lokal), os.readlink(lokal)))
@@ -5019,7 +5082,7 @@ def befund():
     else:
         frei = shutil.disk_usage(KONF if os.path.isdir(KONF) else HOME).free
     return {"erkannt": erkannt, "system": system, "funde": funde, "paket": len(paket) == 2, "noetig": noetig,
-            "frei": frei}
+            "frei": frei, "spuren": spuren, "merkmale": merkmale, "art": art}
 
 
 def _mb(n):
@@ -5148,7 +5211,10 @@ def auskunft(was):
     """F1.13b, nur lesend, für «alpe doctor» und «alpe entfernen --alles»: der Satz dazu oder None.
     «aufraeumen»: der jüngste Umzug ist fertig, «alpe umzug aufraeumen» noch nicht gelaufen (Plan-Zeile F1.13: doctor
     erinnert daran). «hyprland-sicherung»: Pfad der ältesten hyprland.lua unter ~/.config/hypr/.dms-backups aus dem
-    Protokoll (Nr. 152 (10)), die älteste Generation zuerst, nur wenn die Datei noch da ist."""
+    Protokoll (Nr. 152 (10)), die älteste Generation zuerst, nur wenn die Datei noch da ist. «merkmale» (Plan 7.11): die
+    Merkmale von Alpe 1.0 auf diesem Rechner, je eine Zeile – zum Vergleich mit get.sh."""
+    if was == "merkmale":
+        return "\n".join(merkmale_10()) or None
     if was == "xdg":
         # K1 des Prüfers zu 0.2 (Nr. 155 (7)): liegt ein XDG-Basisordner ausserhalb von HOME, hält der volle Umzug in
         # Schritt 1 an – der Übergang («alpe update», install.sh) und doctor fragen das vorher ab, damit nichts geändert
@@ -5555,7 +5621,7 @@ def main(argv=None):
                        help="nur lesend: 0, wenn alpe-shell da ist; sonst 1 und die Befehle zum Installieren, je Zeile")
     # F1.13b: nur lesend, für «alpe doctor» und «alpe entfernen --alles»
     teile.add_argument("--auskunft", choices=["aufraeumen", "hyprland-sicherung", "zurueckgenommen", "xdg", "laeuft",
-                                              "generation"],
+                                              "generation", "merkmale"],
                        help="nur lesend: 0 und der Satz bzw. Pfad, wenn es etwas zu sagen gibt; sonst 1")
     args = teile.parse_args(argv)
     if args.auskunft:

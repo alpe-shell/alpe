@@ -622,6 +622,41 @@ done
 # Entscheid Nr. 156 (2): was befund() als «erkannt» zählt – alles ausser den Paketen
 befund_10=()
 for z in "${zeichen_10[@]}"; do case "$z" in "Paket "*) ;; *) befund_10+=("$z") ;; esac; done
+# Plan 7.11 (0.8 Nr. 157 (6)): Merkmale von Alpe 1.0 – eine Kopie der Liste MERKMALE_10 in tools/umzug.py (get.sh läuft
+# vor dem Paket, ohne dieses Werkzeug); tests/test_umzug_merkmale.py vergleicht beide je Testbaum. Pfade wie zeige() dort.
+# alpe-namen-ausnahme: umzug-ende – Merkmale von 1.0 (Unit und Ordner von 1.0)
+merkmal_zeige() { case "$1" in "$HOME"/*) printf '%s\n' "~/${1#"$HOME"/}" ;; *) printf '%s\n' "$1" ;; esac; }
+merkmale_10() {   # gibt die Merkmale je Zeile aus, in der Reihenfolge der Liste
+    local p ordner id
+    for p in "$CONFIG/systemd/user/dms.service.d/zz-alpe-name.conf" "$CONFIG/systemd/user/dms.service.d/alpe.conf" \
+             "$CONFIG/systemd/user/dms.service.d/zz-alpe-backend.conf" "$CONFIG/alpe/kopfleiste-eingerichtet" \
+             "$CONFIG/alpe/titelleisten-eingerichtet-2"; do
+        if { [ -e "$p" ] || [ -L "$p" ]; } && [ ! -d "$p" ]; then merkmal_zeige "$p"; fi
+    done
+    p="$HOME/.local/bin/alpe"
+    if [ -L "$p" ]; then case "$(readlink -- "$p")" in */tools/alpe) merkmal_zeige "$p" ;; esac; fi
+    for ordner in "$CONFIG"/dms/plugins/*/; do
+        [ -d "$ordner" ] || continue
+        ordner="${ordner%/}"
+        id="$(grep -o '"id"[[:space:]]*:[[:space:]]*"[^"]*"' "$ordner/plugin.json" 2>/dev/null | head -n 1 \
+              | sed 's/.*"\([^"]*\)"$/\1/')" || true
+        case "$id" in alpeMeteoSwiss|alpeRadar|alpeSport) merkmal_zeige "$ordner" ;; esac
+    done
+    p="$CONFIG/hypr/alpe.conf"
+    if { [ -e "$p" ] || [ -L "$p" ]; } && [ ! -d "$p" ]; then merkmal_zeige "$p"; fi
+    if [ -d "$HOME/alpe" ] && { [ -e "$HOME/alpe/.git" ] || [ -L "$HOME/alpe/.git" ]; }; then merkmal_zeige "$HOME/alpe"; fi
+    if [ -d "$HOME/dux-shell" ]; then merkmal_zeige "$HOME/dux-shell"; fi
+}
+# alpe-namen-ausnahme: umzug-ende
+merkmale_10_da=()
+while IFS= read -r z; do [ -n "$z" ] && merkmale_10_da+=("$z"); done < <(merkmale_10)
+if [ "$CHECK" = 1 ]; then
+    if [ "${#merkmale_10_da[@]}" -gt 0 ]; then
+        say "Merkmale von Alpe 1.0: $(printf '%s|' "${merkmale_10_da[@]}" | sed 's/|$//; s/|/, /g')"
+    else
+        say "Merkmale von Alpe 1.0: keine"
+    fi
+fi
 # KB2 der Prüfung zu F2.3: ein früherer Lauf brach zwischen Paketbefehl und Merkliste ab – jetzt nachtragen, vor den
 # Halten (nicht im Probelauf)
 nachtragen || true

@@ -482,6 +482,72 @@ def baue_hyprland(heim, mit_umzug_ordner=True):
                          ".config/hypr.vor-d7"], mit_umzug_ordner)
 
 
+# --- Plan 7.11 (Nachtlauf vom 09.12.2026, Teil 3): reines DMS und Bäume von 1.0 mit genau einem Merkmal ---------------
+
+# alpe-namen-ausnahme: umzug-ende – Einstellungen, Unit und Ordner von DMS bzw. 1.0 im Testbaum
+def baue_dms(heim, sitzung="hyprland"):
+    """Ein Rechner mit reinem DMS, nie Alpe (Erhebung 4.1 vom 08.12.2026): Einstellungen und Session von DMS, ein fremdes
+    Plugin, Ausgabedateien von DMS, die Unit eingeschaltet – kein Merkmal von Alpe 1.0 (Plan 7.11). Das Paket von DMS
+    liegt in der Paketwurzel des Tests, nicht hier. SITZUNG «hyprland» oder «kde». Gibt die Sicherungen (relativ) zurück."""
+    heim_pruefen(heim, "Aufbau des Baums mit reinem DMS")
+    datei(heim, ".config/dms/settings.json", '{\n  "currentThemeName": "purple",\n  "useAutoLocation": true,\n'
+                                             '  "showDock": false\n}\n')
+    datei(heim, ".config/dms/settings.json.bak", '{\n  "currentThemeName": "blue"\n}\n')
+    datei(heim, ".config/dms/plugin_settings.json", "{}\n")
+    _plugin(heim, ".config/dms/plugins/wetterFremd", "wetterFremd", "import QtQuick\nItem {}\n")
+    datei(heim, ".local/state/DankMaterialShell/session.json", '{"wallpaperPath": ""}\n')
+    datei(heim, ".cache/dms/notification_history.json", "[]\n")
+    datei(heim, ".config/kitty/kitty.conf", "include dank-theme.conf\n")
+    datei(heim, ".config/kitty/dank-theme.conf", "foreground #e0e0e0\n")
+    ziel = "graphical-session.target.wants" if sitzung == "kde" else "hyprland-session.target.wants"
+    verweis(heim, ".config/systemd/user/%s/dms.service" % ziel, "/usr/lib/systemd/user/dms.service")
+    if sitzung == "kde":
+        datei(heim, ".config/kglobalshortcutsrc", "[kwin]\nShow Desktop=Meta+D,Meta+D,Arbeitsfläche anzeigen\n")
+    else:
+        datei(heim, ".config/hypr/hyprland.conf", "monitor = , preferred, auto, 1\nbind = SUPER, Q, exec, kitty\n")
+    _ordner_alt(heim)
+    return [".config/dms/settings.json.bak"]
+
+
+# Je Merkmal von 1.0 (MERKMALE_10 in tools/umzug.py, merkmale_10 in get.sh) ein Name, was es anlegt und was die Ausgabe
+# nennt (relativ zu HOME; XDG_CONFIG_HOME liegt in den Testbäumen unter HOME)
+MERKMALE = {
+    "dropin-name": ".config/systemd/user/dms.service.d/zz-alpe-name.conf",
+    "dropin-bootstrap": ".config/systemd/user/dms.service.d/alpe.conf",
+    "dropin-backend": ".config/systemd/user/dms.service.d/zz-alpe-backend.conf",
+    "marke-kopfleiste": ".config/alpe/kopfleiste-eingerichtet",
+    "marke-titelleisten": ".config/alpe/titelleisten-eingerichtet-2",
+    "verweis-bin": ".local/bin/alpe",
+    "plugin-alpeMeteoSwiss": ".config/dms/plugins/alpeMeteoSwiss",
+    "plugin-alpeRadar": ".config/dms/plugins/radar-kopie",
+    "plugin-alpeSport": ".config/dms/plugins/alpeSport",
+    "hypr-alpe-conf": ".config/hypr/alpe.conf",
+    "repo-alpe": "alpe",
+    "repo-dux-shell": "dux-shell",
+}
+
+
+def merkmal_setzen(heim, name):
+    """Legt genau das Merkmal NAME (Schlüssel von MERKMALE) im Baum HEIM an. alpeRadar liegt unter einem anderen
+    Ordnernamen – erkannt wird an der ID in plugin.json."""
+    heim_pruefen(heim, "Merkmal %s" % name)
+    rel = MERKMALE[name]
+    if name.startswith("dropin-") or name.startswith("marke-") or name == "hypr-alpe-conf":
+        datei(heim, rel, "# Merkmal von Alpe 1.0 (Testbaum)\n")
+    elif name == "verweis-bin":
+        verweis(heim, rel, os.path.join(heim, "alpe/tools/alpe"))
+    elif name.startswith("plugin-"):
+        _plugin(heim, rel, name[len("plugin-"):], "import QtQuick\nItem {}\n")
+    elif name == "repo-alpe":
+        datei(heim, "alpe/.git/HEAD", "ref: refs/heads/main\n")
+        datei(heim, "alpe/tools/alpe", "#!/usr/bin/env bash\necho 'alpe 1.0 (Testbaum)'\n", 0o755)
+    elif name == "repo-dux-shell":
+        datei(heim, "dux-shell/.git/HEAD", "ref: refs/heads/alpe\n")
+        datei(heim, "dux-shell/quickshell/shell.qml", "// Shell-Code von 1.0 (Testbaum)\n")
+    _ordner_alt(heim)
+# alpe-namen-ausnahme: umzug-ende
+
+
 # --- Stand und Vergleich ---------------------------------------------------------------------------------------------
 
 def _eintrag(pfad):
