@@ -5007,11 +5007,11 @@ MERKMALE_10 = (
     ("datei", "konf", "systemd/user/dms.service.d/zz-alpe-backend.conf"),   # tools/backend.sh use alpe
     ("datei", "konf", "alpe/kopfleiste-eingerichtet"),                      # install.sh (Marke)
     ("datei", "konf", "alpe/titelleisten-eingerichtet-2"),                  # install.sh (Marke)
-    ("verweis-tools-alpe", "heim", ".local/bin/alpe"),                      # install.sh: Verweis auf …/tools/alpe
+    ("verweis-tools-alpe", "heim", ".local/bin/alpe"),                      # install.sh: Verweis auf …/tools/alpe (Baum wie 1.0)
     ("plugin", "konf", "dms/plugins"),                                      # ID in plugin.json, siehe PLUGIN_IDS_10
     ("datei", "konf", "hypr/alpe.conf"),                                    # bootstrap.sh
-    ("repo", "heim", "alpe"),                                               # Repository von 1.0 (mit .git)
-    ("ordner", "heim", "dux-shell"),                                        # Shell-Code von 1.0
+    ("repo", "heim", "alpe"),                                               # Repository von 1.0 (.git, BASE, Patches)
+    ("ordner-zweig-alpe", "heim", "dux-shell"),                             # Shell-Code von 1.0 (Zweig alpe)
 )
 # alpe-namen-ausnahme: umzug-ende
 PLUGIN_IDS_10 = ("alpeMeteoSwiss", "alpeRadar", "alpeSport")              # plugins/ von v1.0
@@ -5041,10 +5041,37 @@ def von_dms(ctx):
 _PLUGIN_ID_RE = re.compile(r'"id"[ \t]*:[ \t]*"([^"\n]*)"')
 
 
+def baum_wie_10(baum):
+    """D3.7 (Nachtrag zu 0.8 Nr. 157, Merkmale 3 und 6, Weg (c)): ist BAUM aufgebaut wie das Repository von Alpe 1.0 – eine
+    Datei BASE und mindestens eine shell/*.patch, aber kein shell/shell.qml (das hat erst 1.1)? Gelesen an v1.0: BASE,
+    shell/0000-…patch, shell/0001-Alpe-1.0-Zugerberg.patch."""
+    shell = os.path.join(baum, "shell")
+    try:
+        patches = [n for n in os.listdir(shell) if n.endswith(".patch") and not n.startswith(".")]   # wie der Glob in get.sh
+    except OSError:
+        patches = []
+    return (os.path.isfile(os.path.join(baum, "BASE")) and bool(patches)
+            and not os.path.lexists(os.path.join(shell, "shell.qml")))
+
+
+def zweig_alpe(baum):
+    """D3.7: steht der Git-Arbeitsbaum BAUM auf dem Zweig «alpe» (wie install.sh von 1.0 es verlangte: HEAD
+    «ref: refs/heads/alpe»)? .git als Ordner oder als Datei «gitdir: …»."""
+    git = os.path.join(baum, ".git")
+    if os.path.isfile(git):
+        zeilen = [m.group(1).strip() for m in (re.match(r"\s*gitdir:\s*(.*)", z) for z in _lies(git).splitlines()) if m]
+        if not zeilen or not zeilen[0]:
+            return False
+        git = zeilen[0] if os.path.isabs(zeilen[0]) else os.path.join(baum, zeilen[0])
+    return (_lies(os.path.join(git, "HEAD")).splitlines() or [""])[0].strip() == "ref: refs/heads/alpe"   # wie get.sh
+
+
 def merkmale_10():
     """Nur lesend: die Merkmale von Alpe 1.0, die auf diesem Rechner liegen, je eine Zeile (Pfad wie zeige()), in der
     Reihenfolge von MERKMALE_10; Plugins nach Ordnername. Ein Plugin zählt an der ersten «"id": "…"» in plugin.json (wie
-    get.sh, nicht am Ordnernamen)."""
+    get.sh, nicht am Ordnernamen). D3.7 (Weg (c)): ~/alpe nur als Repository im Aufbau von 1.0 (baum_wie_10, mit .git),
+    ~/dux-shell nur auf dem Zweig alpe, ~/.local/bin/alpe nur mit einem Ziel …/tools/alpe in einem Baum wie 1.0 – so
+    zählen das Repository von 1.1 (etwa von «get.sh --aus-quelle») und der Verweis aus dessen Installation nie."""
     aus = []
     for art, basis, rel in MERKMALE_10:
         pfad = os.path.join(KONF if basis == "konf" else HOME, rel)
@@ -5052,7 +5079,8 @@ def merkmale_10():
             if os.path.lexists(pfad) and not os.path.isdir(pfad):
                 aus.append(zeige(pfad))
         elif art == "verweis-tools-alpe":
-            if os.path.islink(pfad) and os.readlink(pfad).endswith("/tools/alpe"):
+            if (os.path.islink(pfad) and os.readlink(pfad).endswith("/tools/alpe")
+                    and baum_wie_10(os.path.dirname(os.path.dirname(os.path.realpath(pfad))))):
                 aus.append(zeige(pfad))
         elif art == "plugin":
             try:
@@ -5066,10 +5094,10 @@ def merkmale_10():
                 if m and m.group(1) in PLUGIN_IDS_10:
                     aus.append(zeige(os.path.join(pfad, name)))
         elif art == "repo":
-            if os.path.isdir(pfad) and os.path.lexists(os.path.join(pfad, ".git")):
+            if os.path.isdir(pfad) and os.path.lexists(os.path.join(pfad, ".git")) and baum_wie_10(pfad):
                 aus.append(zeige(pfad))
-        elif art == "ordner":
-            if os.path.isdir(pfad):
+        elif art == "ordner-zweig-alpe":
+            if os.path.isdir(pfad) and zweig_alpe(pfad):
                 aus.append(zeige(pfad))
     return aus
 

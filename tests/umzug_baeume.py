@@ -215,12 +215,20 @@ def _sicherungsordner(heim, name, zeit, rel, inhalt):
     datei(heim, ".config/hypr/%s/%s/%s" % (name, zeit, rel), inhalt)
 
 
+def _aufbau_10(heim, rel):
+    """D3.7: der Aufbau des Repositorys von 1.0 unter REL (wie v1.0: BASE und Patches unter shell/, kein shell/shell.qml) –
+    ohne .git; so zählt ~/alpe als Merkmal nur mit .git, ein Verweis …/tools/alpe in diesen Baum auch ohne."""
+    datei(heim, rel + "/BASE", "0000000000000000000000000000000000000000\n")
+    datei(heim, rel + "/shell/0001-Alpe-1.0-Zugerberg.patch", "From 0000 (Testbaum)\n")
+
+
 def _gemeinsam(heim, art, mit_umzug_ordner):
     """Was 1.0 unter KDE und unter Hyprland hinterlässt (Plan 7.9, «Gemeinsam»)."""
     # Repository von 1.0 und der Shell-Code von 1.0 (install.sh baut ihn in ~/dux-shell)
     datei(heim, "alpe/tools/alpe", "#!/usr/bin/env bash\necho 'alpe 1.0 (Testbaum)'\n", 0o755)
     datei(heim, "alpe/install.sh", "#!/usr/bin/env bash\necho 'install.sh von 1.0 (Testbaum)'\n", 0o755)
     datei(heim, "alpe/.git/HEAD", "ref: refs/heads/main\n")
+    _aufbau_10(heim, "alpe")
     datei(heim, "dux-shell/.git/HEAD", "ref: refs/heads/alpe\n")
     datei(heim, "dux-shell/quickshell/shell.qml", "// Shell-Code von 1.0 (Testbaum)\n")
     # ~/.config/dms: Einstellungen, Sicherung *.bak, Plugins (Kopien der Alpe-Plugins, fremde, .repos)
@@ -554,12 +562,16 @@ def merkmal_setzen(heim, name):
     if name.startswith("dropin-") or name.startswith("marke-") or name == "hypr-alpe-conf":
         datei(heim, rel, "# Merkmal von Alpe 1.0 (Testbaum)\n")
     elif name == "verweis-bin":
+        # D3.7: das Ziel liegt in einem Baum wie 1.0 – ohne .git, damit ~/alpe selbst kein Merkmal ist
+        _aufbau_10(heim, "alpe")
+        datei(heim, "alpe/tools/alpe", "#!/usr/bin/env bash\necho 'alpe 1.0 (Testbaum)'\n", 0o755)
         verweis(heim, rel, os.path.join(heim, "alpe/tools/alpe"))
     elif name.startswith("plugin-"):
         _plugin(heim, rel, name[len("plugin-"):], "import QtQuick\nItem {}\n")
     elif name == "repo-alpe":
         datei(heim, "alpe/.git/HEAD", "ref: refs/heads/main\n")
         datei(heim, "alpe/tools/alpe", "#!/usr/bin/env bash\necho 'alpe 1.0 (Testbaum)'\n", 0o755)
+        _aufbau_10(heim, "alpe")                          # D3.7: wie das Repository von 1.0
     elif name == "repo-dux-shell":
         datei(heim, "dux-shell/.git/HEAD", "ref: refs/heads/alpe\n")
         datei(heim, "dux-shell/quickshell/shell.qml", "// Shell-Code von 1.0 (Testbaum)\n")

@@ -626,6 +626,28 @@ for z in "${zeichen_10[@]}"; do case "$z" in "Paket "*) ;; *) befund_10+=("$z") 
 # vor dem Paket, ohne dieses Werkzeug); tests/test_umzug_merkmale.py vergleicht beide je Testbaum. Pfade wie zeige() dort.
 # alpe-namen-ausnahme: umzug-ende – Merkmale von 1.0 (Unit und Ordner von 1.0)
 merkmal_zeige() { case "$1" in "$HOME"/*) printf '%s\n' "~/${1#"$HOME"/}" ;; *) printf '%s\n' "$1" ;; esac; }
+# D3.7 (Nachtrag zu Nr. 157, Merkmale 3 und 6, Weg (c)) – wie baum_wie_10() und zweig_alpe() in tools/umzug.py: ein Baum im
+# Aufbau des Repositorys von 1.0 (BASE und mindestens eine shell/*.patch, kein shell/shell.qml); ein Arbeitsbaum auf dem
+# Zweig alpe (erste Zeile von HEAD, .git als Ordner oder Datei «gitdir: …»)
+baum_wie_10() {
+    local b="$1" p
+    [ -f "$b/BASE" ] || return 1
+    { [ -e "$b/shell/shell.qml" ] || [ -L "$b/shell/shell.qml" ]; } && return 1
+    for p in "$b"/shell/*.patch; do { [ -e "$p" ] || [ -L "$p" ]; } && return 0; done
+    return 1
+}
+zweig_alpe() {
+    local g="$1/.git" z
+    if [ -f "$g" ]; then
+        z="$(sed -n 's/^[[:space:]]*gitdir:[[:space:]]*//p' "$g" | head -n 1)"
+        z="${z%"${z##*[![:space:]]}"}"
+        [ -n "$z" ] || return 1
+        case "$z" in /*) g="$z" ;; *) g="$1/$z" ;; esac
+    fi
+    z="$(head -n 1 "$g/HEAD" 2>/dev/null)" || return 1
+    z="${z#"${z%%[![:space:]]*}"}"; z="${z%"${z##*[![:space:]]}"}"
+    [ "$z" = "ref: refs/heads/alpe" ]
+}
 merkmale_10() {   # gibt die Merkmale je Zeile aus, in der Reihenfolge der Liste
     local p ordner id
     for p in "$CONFIG/systemd/user/dms.service.d/zz-alpe-name.conf" "$CONFIG/systemd/user/dms.service.d/alpe.conf" \
@@ -634,7 +656,11 @@ merkmale_10() {   # gibt die Merkmale je Zeile aus, in der Reihenfolge der Liste
         if { [ -e "$p" ] || [ -L "$p" ]; } && [ ! -d "$p" ]; then merkmal_zeige "$p"; fi
     done
     p="$HOME/.local/bin/alpe"
-    if [ -L "$p" ]; then case "$(readlink -- "$p")" in */tools/alpe) merkmal_zeige "$p" ;; esac; fi
+    if [ -L "$p" ]; then
+        case "$(readlink -- "$p")" in
+            */tools/alpe) baum_wie_10 "$(dirname -- "$(dirname -- "$(readlink -f -- "$p")")")" && merkmal_zeige "$p" ;;
+        esac
+    fi
     for ordner in "$CONFIG"/dms/plugins/*/; do
         [ -d "$ordner" ] || continue
         ordner="${ordner%/}"
@@ -646,8 +672,10 @@ merkmale_10() {   # gibt die Merkmale je Zeile aus, in der Reihenfolge der Liste
     done
     p="$CONFIG/hypr/alpe.conf"
     if { [ -e "$p" ] || [ -L "$p" ]; } && [ ! -d "$p" ]; then merkmal_zeige "$p"; fi
-    if [ -d "$HOME/alpe" ] && { [ -e "$HOME/alpe/.git" ] || [ -L "$HOME/alpe/.git" ]; }; then merkmal_zeige "$HOME/alpe"; fi
-    if [ -d "$HOME/dux-shell" ]; then merkmal_zeige "$HOME/dux-shell"; fi
+    if [ -d "$HOME/alpe" ] && { [ -e "$HOME/alpe/.git" ] || [ -L "$HOME/alpe/.git" ]; } && baum_wie_10 "$HOME/alpe"; then
+        merkmal_zeige "$HOME/alpe"
+    fi
+    if [ -d "$HOME/dux-shell" ] && zweig_alpe "$HOME/dux-shell"; then merkmal_zeige "$HOME/dux-shell"; fi
 }
 # alpe-namen-ausnahme: umzug-ende
 merkmale_10_da=()
@@ -727,16 +755,10 @@ if [ "$dms_erkannt" = 1 ] && [ "$alpe_11_da" = 1 ]; then
 elif [ "$dms_erkannt" = 1 ]; then
     bold "DMS erkannt"
     dms_absatz
-    # K16 der Prüfung zu D3.6 (bis zum Entscheid über die geparkte Frage zu den Merkmalen 3 und 6): der Weg ohne Paket
-    # klont nach ~/alpe und legt ~/.local/bin/alpe → …/tools/alpe an – heute zwei Merkmale von Alpe 1.0. Neben DMS hiesse
-    # der Rechner danach «Alpe 1.0»: «alpe entfernen --alles» leerte die Ordner von DMS, «alpe start» übernähme dessen
-    # Einstellungen ohne Rückfrage. Darum hier gesperrt, vor jeder Frage
-    if [ "$AUS_QUELLE" = 1 ]; then
-        halt_vor_paket "--aus-quelle ist neben DMS vorerst gesperrt: der Weg ohne Paket legt ~/alpe (Repository) und" \
-            "~/.local/bin/alpe an, die heute als Merkmale von Alpe 1.0 zählen – danach hielte Alpe diesen Rechner für" \
-            "Alpe 1.0 (und «alpe entfernen --alles» leerte die Ordner von DMS). Der Weg neben DMS ist das Paket:" \
-            "bash get.sh (ohne --aus-quelle)."
-    fi
+    # D3.7 (Nachtrag zu Nr. 157, Merkmale 3 und 6, Weg (c)): die Sperre von --aus-quelle neben DMS (K16 der Prüfung zu
+    # D3.6) ist aufgehoben – das Repository von 1.1 unter ~/alpe (mit shell/shell.qml, ohne BASE) und der Verweis
+    # ~/.local/bin/alpe aus dessen Installation zählen nicht mehr als Merkmale von Alpe 1.0, der Rechner heisst danach
+    # weiter «DMS erkannt»
     if [ "$CHECK" = 1 ]; then
         say "Probelauf: get.sh fragte hier «Alpe neben DMS installieren?» – der Probelauf zeigt weiter, was folgte."
     elif ! { : <"$TTY"; } 2>/dev/null; then

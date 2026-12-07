@@ -628,17 +628,16 @@ try:
         # Werkzeug 1 (K8 in tests/test_umzug_merkmale.py), die Attrappe darum ebenso
         rc_a, aus_a = lauf(h, desktop, w_alpe, "--check", extra={"ATTRAPPE_ALPE_RC": "1"})
         fehler_d = []
-        # K16 der Prüfung zu D3.6: --aus-quelle neben DMS gesperrt (bis zum Entscheid über die Merkmale 3 und 6) – Halt vor
-        # jeder Frage, Probelauf 0, am Terminal mit «j» 1; kein ~/alpe, kein Aufruf (rot auf cd0c39d: dort ging es weiter)
+        # D3.7 (Nachtrag zu Nr. 157, Weg (c)): die Sperre K16 von --aus-quelle neben DMS ist aufgehoben – der Probelauf
+        # zeigt den Absatz «DMS erkannt» und die Frage, hält nicht an und ändert nichts (der ganze Weg samt «alpe entfernen
+        # --alles» unten bei F2.6 bzw. in tests/test_entfernen.py)
         st_q = baeume.stand(h)
         a_q = stand_attrappen()
         rc_qc, aus_qc = lauf(h, desktop, w_paru, "--aus-quelle", "--check")
-        rc_qj, aus_qj = lauf(h, desktop, w_paru, "--aus-quelle", tty="j")
-        if not (rc_qc == 0 and rc_qj == 1 and all("--aus-quelle ist neben DMS vorerst gesperrt" in a for a in (aus_qc, aus_qj))
-                and "Alpe neben DMS installieren?" not in aus_qj and "2. Aus der Quelle" not in aus_qc + aus_qj
-                and not os.path.lexists(os.path.join(h, "alpe")) and aufrufe(a_q) == []
-                and baeume.unterschiede(st_q, baeume.stand(h)) == []):
-            fehler_d.append(("--aus-quelle", rc_qc, rc_qj, aufrufe(a_q), aus_qj[-800:]))
+        if not (rc_qc == 0 and "gesperrt" not in aus_qc and "DMS erkannt, aber kein Merkmal von Alpe 1.0" in aus_qc
+                and "fragte hier «Alpe neben DMS installieren?»" in aus_qc and "hielte hier an" not in aus_qc
+                and aufrufe(a_q) == [] and baeume.unterschiede(st_q, baeume.stand(h)) == []):
+            fehler_d.append(("--aus-quelle", rc_qc, aufrufe(a_q), aus_qc[-800:]))
         flach_c = " ".join(aus_c.split())
         if not (rc_c == 0 and "DMS erkannt, aber kein Merkmal von Alpe 1.0" in aus_c and "hielte hier an" not in aus_c
                 and "Alpe 1.0 ist eingerichtet" not in aus_c and "systemctl --user disable dms.service" in aus_c
@@ -664,7 +663,7 @@ try:
             d36.append((sitzung, fehler_d))
     check(d36 == [], "D3.6: get.sh bei «DMS erkannt» (KDE und Hyprland) – Absatz statt Halt, Befehl zum Ausschalten ohne "
           "--now, KDE: Satz zu «alpe kde ein», Hyprland: Startzeile genannt; ohne Terminal 1, «n» 1 (nichts geändert), «j» "
-          "weiter zum Paket; mit alpe-shell nur Hinweis, kein Rat zum Entfernen; --aus-quelle gesperrt (K16)", d36)
+          "weiter zum Paket; mit alpe-shell nur Hinweis, kein Rat zum Entfernen; --aus-quelle nicht mehr gesperrt (D3.7)", d36)
     abweichend = []
     for name, wert in (("aussen", aussen), ("innen", "{h}/.eigen"), ("relativ", "rel/x"), ("HOME/../x", "{h}/../x")):
         for var in ("XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"):
@@ -848,7 +847,9 @@ try:
     # des Systems und danach «alpe umzug --check»
     halt_fall("1.0 mit ~/alpe als Repository", "KDE", w_paru,
               lambda h: (baeume.datei(h, ".config/dms/settings.json", "{}\n"),
-                         baeume.datei(h, "alpe/.git/HEAD", "ref: refs/heads/main\n")) and None,
+                         baeume.datei(h, "alpe/.git/HEAD", "ref: refs/heads/main\n"),
+                         # D3.7: ~/alpe zählt nur im Aufbau des Repositorys von 1.0
+                         baeume._aufbau_10(h, "alpe")) and None,
               erwartet="Der Weg auf 1.1 ist der Umzug: «alpe update» in ~/alpe")
     halt_fall("1.0 ohne Repository (Arch)", "KDE", w_paru,
               lambda h: baeume.datei(h, ".config/dms/settings.json", "{}\n"),
@@ -1621,6 +1622,25 @@ try:
     check(ok_hin and rc3 == 99 and zwischen2 and rc4 == 0 and aq_dateien(h) == [] and not os.path.lexists(os.path.join(h, unit_aq)),
           "F2.6: Abbruch vor dem Verknüpfen der Unit-Kopie bzw. im Rückweg – fortgesetzt vollständig, keine Reste",
           aus2[-300:] + aus4[-300:])
+    # D3.7 (Nachtrag zu Nr. 157, Merkmale 3 und 6, Weg (c)): --aus-quelle neben DMS – am Terminal «j» zu «Alpe neben DMS
+    # installieren?» und zum Bau; danach heisst der Rechner weiter «DMS erkannt» (umzug.py --auskunft art «dms», keine
+    # Merkmale), obwohl ~/alpe (Repository von 1.1) und ~/.local/bin/alpe liegen. Rot auf dem Stand vor D3.7 (Sperre K16:
+    # nichts gebaut; ohne die Sperre zählten ~/alpe und der Verweis als Merkmale)
+    h = aq_heim()
+    baeume.datei(h, "alpe/shell/shell.qml", "// Alpe 1.1 (Testbaum)\n")        # das Repository von 1.1
+    baeume.baue_dms(h, "kde")
+    rc_37, aus_37 = lauf(h, "KDE", w_aq, "--aus-quelle", tty="j\nj", extra=MAKE_X)
+    env_37 = baeume.umgebung(h, "KDE", pfad_vorne=[fallen], extra={"ALPE_UMZUG_WURZEL": w_aq, "ALPE_UMZUG_NUR_TEMP": "1"})
+    art_37 = subprocess.run([sys.executable, "-I", os.path.join(REPO, "tools", "umzug.py"), "--auskunft", "art"],
+                            capture_output=True, text=True, timeout=120, env=env_37, stdin=subprocess.DEVNULL, cwd=h)
+    merk_37 = subprocess.run([sys.executable, "-I", os.path.join(REPO, "tools", "umzug.py"), "--auskunft", "merkmale"],
+                             capture_output=True, text=True, timeout=120, env=env_37, stdin=subprocess.DEVNULL, cwd=h)
+    check(rc_37 == 0 and "Alpe neben DMS installieren?" in aus_37 and "gesperrt" not in aus_37
+          and os.path.islink(os.path.join(h, ".local/bin/alpe")) and os.path.isfile(os.path.join(h, liste_aq))
+          and art_37.stdout.strip() == "dms" and merk_37.returncode == 1 and merk_37.stdout.strip() == "",
+          "D3.7: «get.sh --aus-quelle» neben DMS baut nach den Rückfragen (Sperre K16 aufgehoben); danach heisst der "
+          "Rechner weiter «DMS erkannt» – ~/alpe (1.1) und ~/.local/bin/alpe sind keine Merkmale von 1.0",
+          (rc_37, art_37.stdout, merk_37.returncode, merk_37.stdout, aus_37[-900:]))
     # Halte: fremde Unit-Kopie, Paket installiert, ohne Terminal – nichts gebaut
     halte_aq = []
     h = aq_heim()

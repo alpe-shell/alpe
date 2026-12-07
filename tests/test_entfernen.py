@@ -895,7 +895,19 @@ try:
         baeume.datei(h, ".config/dms/plugin_settings.json", "{}\n")
         baeume.datei(h, ".local/state/dms/session.json", '{"wallpaperPath": ""}\n')
         baeume.datei(h, ".cache/dms/notification_history.json", "[]\n")
-    faelle_d35 = (("DMS erkannt, KDE", "kde", "KDE", baeume.baue_dms, False, True, "bleibt"),
+    def nach_aus_quelle(h, sitzung):
+        """D3.7: reines DMS und was «get.sh --aus-quelle» danach hinterlässt – ~/alpe als Repository von 1.1, die
+        Installation unter ~/.local samt Dateiliste und dem Verweis ~/.local/bin/alpe → ../share/alpe/tools/alpe."""
+        baeume.baue_dms(h, sitzung)
+        baeume.datei(h, "alpe/.git/HEAD", "ref: refs/heads/main\n")
+        baeume.datei(h, "alpe/shell/shell.qml", "// Alpe 1.1 (Testbaum)\n")
+        baeume.datei(h, "alpe/tools/alpe", "#!/usr/bin/env bash\necho 'alpe 1.1 (Testbaum)'\n", 0o755)
+        baeume.datei(h, ".local/share/alpe/tools/alpe", "alpe (Testbaum)\n")
+        baeume.datei(h, ".local/share/alpe/aus-quelle-dateien", "%s\tshare/alpe/tools/alpe\n" % ("0" * 64))
+        baeume.verweis(h, ".local/bin/alpe", "../share/alpe/tools/alpe")
+    faelle_d35 = (("DMS erkannt nach «get.sh --aus-quelle» (D3.7)", "hyprland", "Hyprland", nach_aus_quelle, False, True,
+                   "bleibt"),
+                  ("DMS erkannt, KDE", "kde", "KDE", baeume.baue_dms, False, True, "bleibt"),
                   ("DMS erkannt, Hyprland", "hyprland", "Hyprland", baeume.baue_dms, False, True, "bleibt"),
                   ("1.0 (hypr/alpe.conf)", "hyprland", "Hyprland", baeume.baue_dms, True, True, "weg"),
                   ("keine Spur, kein Merkmal", "hyprland", "Hyprland", ohne_spur, False, True, "bleibt"),

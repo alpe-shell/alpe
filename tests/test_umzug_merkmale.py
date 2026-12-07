@@ -188,6 +188,48 @@ try:
     check(liste == [] and b.get("art") == "dms",
           "D3.1: kein Merkmal – Ordner alpeRadar mit fremder ID, ~/.local/bin/alpe auf ein anderes Ziel, "
           "~/.config/alpe/pakete, ~/alpe ohne .git", (liste, b))
+    # D3.7 (Nachtrag zu Nr. 157, Merkmale 3 und 6, Weg (c)): ~/alpe nur im Aufbau des Repositorys von 1.0 (mit .git),
+    # ~/dux-shell nur auf dem Zweig alpe, ~/.local/bin/alpe nur mit einem Ziel in einem Baum wie 1.0 – je Baum reines DMS
+    # (Hyprland) und genau der Fall; in get.sh und im Umzug gleich (rot auf dem Stand vor D3.7: dort zählten die
+    # Gegenfälle als Merkmal)
+    def d37_baum(name, bauen):
+        h_ = baeume.neues_heim("alpe-test-umzug-d37-")
+        g.heime.append(h_)
+        baeume.baue_dms(h_, "hyprland")
+        bauen(h_)
+        return vergleiche("D3.7 " + name, h_), befund(h_, w_arch_dms).get("art")
+
+    def repo_11(h_):                                   # das Repository von 1.1 (etwa von get.sh --aus-quelle)
+        baeume.datei(h_, "alpe/.git/HEAD", "ref: refs/heads/main\n")
+        baeume.datei(h_, "alpe/shell/shell.qml", "// Alpe 1.1 (Testbaum)\n")
+        baeume.datei(h_, "alpe/tools/alpe", "#!/usr/bin/env bash\necho 'alpe 1.1 (Testbaum)'\n", 0o755)
+    d37 = []
+    for name_d, bauen_d, erwartet_d in (
+            ("~/alpe als Repository von 1.1, Verweis darauf",
+             lambda h_: (repo_11(h_), baeume.verweis(h_, ".local/bin/alpe", os.path.join(h_, "alpe/tools/alpe"))), []),
+            ("Verweis aus «get.sh --aus-quelle» (../share/alpe/tools/alpe)",
+             lambda h_: (repo_11(h_), baeume.datei(h_, ".local/share/alpe/tools/alpe", "alpe (Testbaum)\n"),
+                         baeume.verweis(h_, ".local/bin/alpe", "../share/alpe/tools/alpe")), []),
+            ("~/alpe mit BASE und Patch, aber auch shell/shell.qml",
+             lambda h_: (baeume.datei(h_, "alpe/.git/HEAD", "ref: refs/heads/main\n"), baeume._aufbau_10(h_, "alpe"),
+                         baeume.datei(h_, "alpe/shell/shell.qml", "// gemischt (Testbaum)\n")), []),
+            ("~/alpe im Aufbau von 1.0, ohne Patch",
+             lambda h_: (baeume.datei(h_, "alpe/.git/HEAD", "ref: refs/heads/main\n"),
+                         baeume.datei(h_, "alpe/BASE", "0\n")), []),
+            ("~/dux-shell auf einem anderen Zweig",
+             lambda h_: baeume.datei(h_, "dux-shell/.git/HEAD", "ref: refs/heads/master\n"), []),
+            ("~/dux-shell ohne .git", lambda h_: baeume.datei(h_, "dux-shell/README", "x\n"), []),
+            ("~/dux-shell als Worktree (.git als Datei gitdir:) auf dem Zweig alpe",
+             lambda h_: (baeume.datei(h_, "dux-shell/.git", "gitdir: ../dux-git\n"),
+                         baeume.datei(h_, "dux-git/HEAD", "ref: refs/heads/alpe\n")), ["~/dux-shell"]),
+            ("~/alpe im Aufbau von 1.0 mit .git", lambda h_: (baeume.datei(h_, "alpe/.git/HEAD", "ref: refs/heads/x\n"),
+                                                              baeume._aufbau_10(h_, "alpe")), ["~/alpe"])):
+        liste_d, art_d = d37_baum(name_d, bauen_d)
+        if liste_d != erwartet_d or art_d != ("1.0" if erwartet_d else "dms"):
+            d37.append((name_d, liste_d, art_d))
+    check(d37 == [], "D3.7: ~/alpe nur im Aufbau von 1.0 (BASE, shell/*.patch, kein shell/shell.qml, mit .git), ~/dux-shell "
+                     "nur auf dem Zweig alpe (auch über «gitdir:»), ~/.local/bin/alpe nur mit einem Ziel in einem Baum wie "
+                     "1.0 – das Repository von 1.1 und der Verweis von «get.sh --aus-quelle» zählen nicht («art» dms)", d37)
     heim = baeume.neues_heim("alpe-test-umzug-leer-")
     g.heime.append(heim)
     vergleiche("leeres HOME", heim, w=w_arch)
@@ -296,7 +338,7 @@ try:
           % (sorted(pfade_g - pfade_u), sorted(pfade_u - pfade_g), ids_g, ids_w))
 
     # --- Vergleich get.sh gegen den Umzug ------------------------------------------------------------------------------
-    erwartet_zahl = 2 + 2 + len(baeume.MERKMALE) + 1 + 1 + 1
+    erwartet_zahl = 2 + 2 + len(baeume.MERKMALE) + 1 + 8 + 1 + 1                 # 8: die Bäume zu D3.7
     check(vergleich == [] and len(verglichen) == erwartet_zahl,
           "D3.1: die Kopie der Liste in get.sh (Probelauf) nennt in jedem verglichenen Baum dieselben Merkmale wie «alpe "
           "umzug --auskunft merkmale» – %d Bäume (zwei von 1.0, zwei mit reinem DMS, %d mit einem Merkmal, Gegenfälle, "
