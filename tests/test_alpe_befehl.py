@@ -473,6 +473,18 @@ try:
           and "Alpe 1.0 läuft noch" not in aus.stdout,
           "D3.3: doctor bei Einstellungen von DMS ohne Merkmal von 1.0 – «DMS erkannt», kein Umzug, «DMS läuft»",
           aus.stdout)
+    # K9 der Prüfung zu D3.3: dieselben Spuren mit installierten Paketen – Arch (pacman -Q) und Fedora (rpm -q): «Pakete
+    # von DMS installiert» als ok-Zeile, kein Rat zum Entfernen (rot auf dem Stand vor D3.3: dort «Pakete von Alpe 1.0»)
+    k9 = []
+    for umg, namen, rat in (({"ATTRAPPE_DUX": "0", "ATTRAPPE_GOP": "0"}, "dux-shell dux-gop", "pacman -R"),
+                            ({"ALPE_PACMAN": os.path.join(tmp, "kein-pacman"), "ALPE_RPM": os.path.join(stubs, "rpm"),
+                              "ATTRAPPE_RPM_ALT": "dms dgop"}, "dms dgop", "dnf remove")):
+        aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", **umg)
+        if ("Pakete von DMS installiert: %s (Alpe läuft daneben)" % namen not in aus.stdout or rat in aus.stdout
+                or "Pakete von Alpe 1.0" in aus.stdout):
+            k9.append((namen, aus.stdout[-800:]))
+    check(k9 == [], "K9: doctor bei «DMS erkannt» mit Paketen von DMS (Arch und Fedora) – ok-Zeile «Pakete von DMS "
+          "installiert», kein Rat zum Entfernen", k9)
     if marke_da:
         open(marke_10, "w").close()
     os.remove(alt_einst)

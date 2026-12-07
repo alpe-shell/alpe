@@ -149,6 +149,15 @@ try:
               "D3.3 (reines DMS, %s): «alpe umzug --check» und «alpe umzug» Hinweis mit Rückgabewert 1, «--nur-dateien» "
               "übernimmt nichts (0) – nichts geändert, kein Protokoll" % sitzung,
               (rcs, diff, [(r.stdout + r.stderr)[-500:] for r in laeufe]))
+        # K8 der Prüfung zu D3.3: Weg 2 («alpe umzug --offen», gefragt von doctor, einrichten, kde ein, get.sh) – ohne
+        # Merkmal 1 und keine Ausgabe, mit einem Merkmal 0 und der Satz zu 1.0 (rot auf dem Stand vor D3.3: dort 0)
+        of_ohne = lauf(heim, desktop, "--offen")
+        baeume.merkmal_setzen(heim, "marke-kopfleiste")
+        of_mit = lauf(heim, desktop, "--offen")
+        check(of_ohne.returncode == 1 and of_ohne.stdout.strip() == "" and of_mit.returncode == 0
+              and "Alpe 1.0 ist eingerichtet und noch nicht auf 1.1 umgezogen" in of_mit.stdout,
+              "K8 (reines DMS, %s): «alpe umzug --offen» ohne Merkmal 1 und stumm, mit einem Merkmal 0 und der Satz zu 1.0"
+              % sitzung, [(r.returncode, (r.stdout + r.stderr)[-300:]) for r in (of_ohne, of_mit)])
 
     # --- je Merkmal ein Baum mit reinem DMS und genau diesem Merkmal -----------------------------------------------------
     einzeln = []

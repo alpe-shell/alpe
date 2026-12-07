@@ -872,7 +872,9 @@ design) shift; ALPE_SHELL_DIR="$SHELL_DIR" exec python3 "$ALPE_DIR/tools/design.
 # (E4.2). Haken (Entscheid vom 28.11.2026, 3.1): Fehlt ~/.config/alpe/settings.json und gibt es die von 1.0, kommen erst
 # die Dateien von 1.0 herüber (alpe umzug --nur-dateien, F1); gibt es den Umzug noch nicht oder scheitert er: Abbruch mit
 # Rückgabewert 78 (EX_CONFIG) – alpe.service startet dann nicht neu (RestartPreventExitStatus=78). Ein Ordner
-# ~/.config/alpe mit «aus», plugins/ oder hyprlock.conf, aber ohne settings.json zählt nicht (Nr. 100).
+# ~/.config/alpe mit «aus», plugins/ oder hyprlock.conf, aber ohne settings.json zählt nicht (Nr. 100). Plan 7.11 (D3.3,
+# T2 der Prüfung): Sagt --nur-dateien «… erkannt, aber kein Merkmal von Alpe 1.0 … Alpe startet mit Werkseinstellungen»
+# (Shell der Vorlage ohne Merkmal von 1.0, kein Umzug), startet Alpe ohne Übernahme – kein Abbruch mit 78.
 start)
     shift
     b="$(backend)" || { say "kein Hintergrunddienst gefunden"; exit 1; }

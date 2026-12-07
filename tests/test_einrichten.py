@@ -108,15 +108,18 @@ try:
     open(alt, "w").write("{}\n")
     # alpe-namen-ausnahme: umzug-ende – Merkmal von 1.0 im Temp-HOME
     # Plan 7.11 (D3.3): dazu ein Merkmal von 1.0, das einrichten.sh selbst nicht liest (~/dux-shell, A4 der Prüfung zur
-    # Aufteilung); ohne Merkmal hiesse es «DMS erkannt» (Bäume mit reinem DMS weiter unten)
-    os.makedirs(os.path.join(heim, "dux-shell"))
+    # Aufteilung); ohne Merkmal hiesse es «DMS erkannt» (Bäume mit reinem DMS weiter unten). K10 der Prüfung zu D3.3: über
+    # merkmal_setzen (mit .git, Zweig alpe), damit es auch nach einer engeren Regel für dieses Merkmal eines bleibt
+    sys.path.insert(0, os.path.join(REPO, "tests"))
+    import umzug_baeume as baeume  # noqa: E402
+    baeume.merkmal_setzen(heim, "repo-dux-shell")
     vorher = dateien(heim)
     aus, aufrufe = einrichten()
     check(aus.returncode == 1 and "zuerst «alpe umzug»" in aus.stdout and aufrufe == [] and dateien(heim) == vorher,
           "E4.13: mit Einstellungen von 1.0 und ohne ~/.config/alpe/settings.json Abbruch vor allem anderen (kein enable)",
           [aus.stdout, aufrufe])
     os.remove(alt)
-    os.rmdir(os.path.join(heim, "dux-shell"))
+    shutil.rmtree(os.path.join(heim, "dux-shell"))
     # alpe-namen-ausnahme: umzug-ende
 
     # F1.12 (Plan 7.1, 0.8 Nr. 152 (2)): ein Umzug, der nicht abgeschlossen ist (hier: wartet auf das Paket), wird genannt,

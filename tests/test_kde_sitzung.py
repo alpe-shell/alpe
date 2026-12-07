@@ -122,8 +122,11 @@ try:
     open(os.path.join(heim, ".config", "alpe", "aus"), "w").write("\n")
     # alpe-namen-ausnahme: umzug-ende – Merkmal von 1.0 im Temp-HOME, Baum mit reinem DMS
     # Plan 7.11 (D3.3): dazu ein Merkmal von Alpe 1.0, das kde-sitzung.sh selbst nicht liest (~/dux-shell, A4 der Prüfung
-    # zur Aufteilung) – ohne Merkmal hiesse es «DMS erkannt» (Fall darunter, eigener Baum)
-    os.makedirs(os.path.join(heim, "dux-shell"))
+    # zur Aufteilung) – ohne Merkmal hiesse es «DMS erkannt» (Fall darunter, eigener Baum). K10 der Prüfung zu D3.3: über
+    # merkmal_setzen (mit .git, Zweig alpe), damit es auch nach einer engeren Regel für dieses Merkmal eines bleibt
+    sys.path.insert(0, os.path.join(REPO, "tests"))
+    import umzug_baeume as baeume  # noqa: E402
+    baeume.merkmal_setzen(heim, "repo-dux-shell")
     aus, aufrufe = sitzung("ein", "--jetzt")
     check(aus.returncode == 1 and "zuerst «alpe umzug»" in aus.stdout
           and not [a for a in aufrufe if re.search(r" (mask|enable|disable|stop|start) ", a)],
