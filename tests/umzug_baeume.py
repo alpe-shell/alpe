@@ -485,17 +485,21 @@ def baue_hyprland(heim, mit_umzug_ordner=True):
 # --- Plan 7.11 (Nachtlauf vom 09.12.2026, Teil 3): reines DMS und Bäume von 1.0 mit genau einem Merkmal ---------------
 
 # alpe-namen-ausnahme: umzug-ende – Einstellungen, Unit und Ordner von DMS bzw. 1.0 im Testbaum
-def baue_dms(heim, sitzung="hyprland"):
+def baue_dms(heim, sitzung="hyprland", alter_verweis=False):
     """Ein Rechner mit reinem DMS, nie Alpe (Erhebung 4.1 vom 08.12.2026): Einstellungen und Session von DMS, ein fremdes
     Plugin, Ausgabedateien von DMS, die Unit eingeschaltet – kein Merkmal von Alpe 1.0 (Plan 7.11). Das Paket von DMS
-    liegt in der Paketwurzel des Tests, nicht hier. SITZUNG «hyprland» oder «kde». Gibt die Sicherungen (relativ) zurück."""
+    liegt in der Paketwurzel des Tests, nicht hier. SITZUNG «hyprland» oder «kde». Die Session liegt wie bei DMS unter
+    ~/.local/state/dms (SessionData.qml); ALTER_VERWEIS: dazu der alte Verweis DankMaterialShell → dms (K3 der Prüfung
+    zu D3.1). Gibt die Sicherungen (relativ) zurück."""
     heim_pruefen(heim, "Aufbau des Baums mit reinem DMS")
     datei(heim, ".config/dms/settings.json", '{\n  "currentThemeName": "purple",\n  "useAutoLocation": true,\n'
                                              '  "showDock": false\n}\n')
     datei(heim, ".config/dms/settings.json.bak", '{\n  "currentThemeName": "blue"\n}\n')
     datei(heim, ".config/dms/plugin_settings.json", "{}\n")
     _plugin(heim, ".config/dms/plugins/wetterFremd", "wetterFremd", "import QtQuick\nItem {}\n")
-    datei(heim, ".local/state/DankMaterialShell/session.json", '{"wallpaperPath": ""}\n')
+    datei(heim, ".local/state/dms/session.json", '{"wallpaperPath": ""}\n')
+    if alter_verweis:
+        verweis(heim, ".local/state/DankMaterialShell", "dms")
     datei(heim, ".cache/dms/notification_history.json", "[]\n")
     datei(heim, ".config/kitty/kitty.conf", "include dank-theme.conf\n")
     datei(heim, ".config/kitty/dank-theme.conf", "foreground #e0e0e0\n")

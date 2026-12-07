@@ -4969,7 +4969,9 @@ MERKMALE_10 = (
 )
 # alpe-namen-ausnahme: umzug-ende
 PLUGIN_IDS_10 = ("alpeMeteoSwiss", "alpeRadar", "alpeSport")              # plugins/ von v1.0
-_PLUGIN_ID_RE = re.compile(r'"id"\s*:\s*"([^"]*)"')
+# K2 der Prüfung zu D3.1: zeilenweise wie grep in get.sh (nur Leerzeichen und Tabulatoren zwischen den Teilen, kein
+# Zeilenwechsel) – in beiden Fassungen gleich gelesen, nie der Ordnername
+_PLUGIN_ID_RE = re.compile(r'"id"[ \t]*:[ \t]*"([^"\n]*)"')
 
 
 def merkmale_10():
@@ -5033,7 +5035,8 @@ def befund():
     spuren = list(funde)
     merkmale = merkmale_10()
     pakete = False
-    if os_familie() == "arch":                    # Fedora: kein rpm im Umzug – Pakete zählen dort hier nicht
+    # vorläufig bis D3.3 (Plan 7.11, K4 der Prüfung zu D3.1): unter Fedora zählen die Pakete hier noch nicht
+    if os_familie() == "arch":
         pakete = any(_pacman_installiert(p) for p in PAKETE_10["arch"])
     art = "1.0" if spuren and merkmale else ("dms" if (spuren or pakete) and not merkmale else "")
     lokal = os.path.join(HOME, ".local", "bin", "alpe")

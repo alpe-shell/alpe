@@ -638,7 +638,9 @@ merkmale_10() {   # gibt die Merkmale je Zeile aus, in der Reihenfolge der Liste
     for ordner in "$CONFIG"/dms/plugins/*/; do
         [ -d "$ordner" ] || continue
         ordner="${ordner%/}"
-        id="$(grep -o '"id"[[:space:]]*:[[:space:]]*"[^"]*"' "$ordner/plugin.json" 2>/dev/null | head -n 1 \
+        # K2 der Prüfung zu D3.1: wie _PLUGIN_ID_RE im Umzug – zeilenweise, nur Leerzeichen und Tabulatoren ([:blank:]),
+        # -a: auch eine Datei mit NUL-Byte wird als Text gelesen (sonst gäbe grep nichts aus)
+        id="$(grep -a -o '"id"[[:blank:]]*:[[:blank:]]*"[^"]*"' "$ordner/plugin.json" 2>/dev/null | head -n 1 \
               | sed 's/.*"\([^"]*\)"$/\1/')" || true
         case "$id" in alpeMeteoSwiss|alpeRadar|alpeSport) merkmal_zeige "$ordner" ;; esac
     done

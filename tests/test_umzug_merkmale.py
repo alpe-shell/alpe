@@ -97,8 +97,10 @@ try:
         return p.returncode, ([] if wert == "keine" else wert.split(", ")), ""
 
     vergleich = []                 # (Baum, Liste get.sh, Liste Umzug) für jeden Baum, in dem beide nicht übereinstimmen
+    verglichen = []                # K1 der Prüfung zu D3.1: die Namen aller verglichenen Bäume
 
     def vergleiche(name, heim, w=w_arch_dms, desktop="Hyprland"):
+        verglichen.append(name)
         rc_a, liste_u = auskunft(heim, desktop)
         rc_g, liste_g, rest = getsh_merkmale(heim, w, desktop)
         if liste_g is None or sorted(liste_g) != sorted(liste_u) or rc_g != 0 or rc_a != (0 if liste_u else 1):
@@ -178,11 +180,39 @@ try:
     check(b.get("art") == "" and b.get("merkmale") == ["~/dux-shell"],
           "D3.1: Merkmal und Paket ohne Spuren (Einstellungen, Unit, Drop-ins) – «art» leer (Plan 7.11, A3)", b)
 
+    # --- K2 der Prüfung zu D3.1: die Plugin-ID in beiden Fassungen gleich gelesen ---------------------------------------
+    heim = baeume.neues_heim("alpe-test-umzug-plugin-id-")
+    g.heime.append(heim)
+    baeume.baue_dms(heim, "hyprland")
+    # «"id":» und der Wert auf zwei Zeilen – zeilenweise gelesen kein Treffer, in beiden Fassungen
+    baeume.datei(heim, ".config/dms/plugins/zweizeilig/plugin.json", '{\n    "id":\n        "alpeRadar"\n}\n')
+    # ein NUL-Byte vor der ID – grep -a liest die Datei als Text wie Python
+    baeume.datei(heim, ".config/dms/plugins/mit-nul/plugin.json", b'{"x": "\x00",\n    "id": "alpeSport"\n}\n')
+    liste = vergleiche("Plugin-ID zweizeilig bzw. mit NUL-Byte", heim)
+    check(liste == ["~/.config/dms/plugins/mit-nul"],
+          "K2: ID auf der nächsten Zeile zählt nicht, eine plugin.json mit NUL-Byte schon – in get.sh und im Umzug gleich",
+          liste)
+
+    # --- K1 der Prüfung zu D3.1: die Bäume decken die Liste MERKMALE_10 des Werkzeugs ganz ab --------------------------
+    r = werkzeug_code(heim, "print(json.dumps([list(u.MERKMALE_10), list(u.PLUGIN_IDS_10)]))\n")
+    try:
+        liste_w, ids_w = json.loads(r.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        liste_w, ids_w = [], []
+    pfade_w = sorted((".config/" + rel if basis == "konf" else rel) for art, basis, rel in liste_w if art != "plugin")
+    pfade_b = sorted(v for n, v in baeume.MERKMALE.items() if not n.startswith("plugin-"))
+    ids_b = sorted(n[len("plugin-"):] for n in baeume.MERKMALE if n.startswith("plugin-"))
+    check(liste_w != [] and pfade_w == pfade_b and sorted(ids_w) == ids_b
+          and sum(1 for e in liste_w if e[0] == "plugin") == 1,
+          "K1: je Eintrag von MERKMALE_10 und je ID von PLUGIN_IDS_10 in tools/umzug.py ein Ein-Merkmal-Baum (ein neuer "
+          "Eintrag nur im Werkzeug fiele hier auf)", "%s\n%s\n%s %s" % (pfade_w, pfade_b, ids_w, ids_b))
+
     # --- Vergleich get.sh gegen den Umzug ------------------------------------------------------------------------------
-    check(vergleich == [] and len(baeume.MERKMALE) + 6 >= 18,
-          "D3.1: die Kopie der Liste in get.sh (Probelauf) nennt in jedem Baum dieselben Merkmale wie «alpe umzug "
-          "--auskunft merkmale» (zwei Bäume von 1.0, zwei mit reinem DMS, %d mit einem Merkmal, Gegenfälle, leer)"
-          % len(baeume.MERKMALE), vergleich)
+    erwartet_zahl = 2 + 2 + len(baeume.MERKMALE) + 1 + 1 + 1
+    check(vergleich == [] and len(verglichen) == erwartet_zahl,
+          "D3.1: die Kopie der Liste in get.sh (Probelauf) nennt in jedem verglichenen Baum dieselben Merkmale wie «alpe "
+          "umzug --auskunft merkmale» – %d Bäume (zwei von 1.0, zwei mit reinem DMS, %d mit einem Merkmal, Gegenfälle, "
+          "leer, Plugin-IDs)" % (len(verglichen), len(baeume.MERKMALE)), (vergleich, verglichen))
     g.keine_falle(__file__)
 finally:
     g.aufraeumen()
