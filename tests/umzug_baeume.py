@@ -509,6 +509,21 @@ def baue_dms(heim, sitzung="hyprland", alter_verweis=False):
         datei(heim, ".config/kglobalshortcutsrc", "[kwin]\nShow Desktop=Meta+D,Meta+D,Arbeitsfläche anzeigen\n")
     else:
         datei(heim, ".config/hypr/hyprland.conf", "monitor = , preferred, auto, 1\nbind = SUPER, Q, exec, kitty\n")
+        # K5 der Prüfung zu D3.1 (Plan 7.11, D3.4): was «dms setup» unter Hyprland mit Lua anlegt – hyprland.lua mit den
+        # require-Zeilen, die Teile unter hypr/dms/ und die Sicherung der vorigen hyprland.lua unter
+        # hypr/.dms-backups/<Zeit>/ (Aufbau wie deployer.go, gleich wie im Baum von 1.0)
+        datei(heim, ".config/hypr/hyprland.lua",
+              "-- Hyprland (Testbaum, von dms setup)\n"
+              "require(\"dms.colors\")\nrequire(\"dms.layout\")\nrequire(\"dms.binds\")\nrequire(\"dms.binds-user\")\n")
+        datei(heim, ".config/hypr/dms/binds.lua",
+              "hl.bind(\"SUPER + SPACE\", hl.dsp.exec_cmd(\"dms ipc call spotlight toggle\"))\n")
+        datei(heim, ".config/hypr/dms/binds-user.lua", "hl.bind(\"SUPER + T\", hl.dsp.exec_cmd(\"kitty\"))\n")
+        datei(heim, ".config/hypr/dms/colors.lua", "-- Farben (Testbaum)\nlocal akzent = \"rgb(8a5cf5)\"\n")
+        datei(heim, ".config/hypr/dms/layout.lua", "-- Layout (Testbaum)\n")
+        _sicherungsordner(heim, ".dms-backups", "2026-08-15_09-30-00", "hyprland.lua",
+                          "-- Hyprland vor DMS (Testbaum)\n")
+        _ordner_alt(heim)
+        return [".config/dms/settings.json.bak", ".config/hypr/.dms-backups"]
     _ordner_alt(heim)
     return [".config/dms/settings.json.bak"]
 

@@ -10,6 +10,9 @@
                                einem Terminal, nach Rückfrage; --check: nur die Liste)
     Option --jetzt             Units sofort umschalten (nur an einem Terminal und nach Rückfrage; seit F1.7): daemon-reload,
                                dms.service anhalten, alpe.service starten – ohne --jetzt nichts davon
+    Option --von-dms           Rechner mit DMS ohne Alpe 1.0 («DMS erkannt», Plan 7.11): dessen Einstellungen übernehmen –
+                               nur auf diesen Wunsch, nur an einem Terminal und nach Rückfrage (mit --check nur zeigen);
+                               Protokoll «quelle: dms», die Pakete und Ordner von DMS bleiben (auch nach «aufraeumen»)
 
 Aufbau (Plan 7.10): ein Schritt je Funktion mit Probelauf (probe), Ausführung (aus) und Rückweg (zurueck). Das Protokoll
 ~/.config/alpe/umzug-1.1/protokoll.json hält je Schritt den Status (begonnen, fertig, fehler – angezeigt «angehalten»,
@@ -4049,10 +4052,13 @@ def nur_dateien():
     if not os.path.isfile(alt):
         print("alpe umzug --nur-dateien: keine Einstellungen von Alpe 1.0 – nichts zu tun.")
         return 0
-    if aktuelle_generation()[0] is None and not merkmale_10():
-        # Plan 7.11 (D3.3, 0.8 Nr. 157 (6)): Einstellungen von DMS, aber kein Merkmal von Alpe 1.0 und noch kein Umzug –
-        # «DMS erkannt»: nichts übernehmen, Alpe startet mit Werkseinstellungen (tools/alpe start erkennt den Satz). Die
-        # Spuren sind hier die Einstellungen selbst; befund() wäre für «alpe start» unter der Zeitgrenze zu teuer
+    _g, prot = aktuelle_generation()
+    if (prot is None or prot.get("status") == "zurueckgenommen") and not merkmale_10():
+        # Plan 7.11 (D3.3, 0.8 Nr. 157 (6)): Einstellungen von DMS, aber kein Merkmal von Alpe 1.0 und kein Umzug, der
+        # läuft oder fertig ist – «DMS erkannt»: nichts übernehmen, Alpe startet mit Werkseinstellungen (tools/alpe start
+        # erkennt den Satz). Auch nach einem zurückgenommenen Umzug (T3 (a) der Prüfung zu D3.3: sonst übernähme «alpe
+        # start» nach «--von-dms» und Rückweg die Einstellungen von DMS ohne Rückfrage). Die Spuren sind hier die
+        # Einstellungen selbst; befund() wäre für «alpe start» unter der Zeitgrenze zu teuer
         print("alpe umzug --nur-dateien: %s Nichts übernommen – Alpe startet mit Werkseinstellungen." % DMS_ERKANNT)
         return 0
     v = verweis_auf_weg(UMZUG)
@@ -4241,6 +4247,16 @@ def fremde_coprs():
     return aus
 
 
+def pakete_dms_hinweise():
+    """Plan 7.11 (D3.4): nach einem Umzug von DMS heissen die Pakete «Pakete von DMS» – sie bleiben, kein Rat zum
+    Entfernen (Alpe läuft daneben bzw. zurück zu DMS über den Rückweg)."""
+    namen = _pakete_10_namen_arch() if os_familie() == "arch" else [
+        n for n, p in (("dms", DATEIEN_DMS_FEDORA[0]), ("dms-cli", DATEIEN_DMS_FEDORA[1]), ("dgop", DATEIEN_DMS_FEDORA[2]))
+        if os_familie() == "fedora" and os.path.exists(os.path.join(WURZEL, p))]
+    return ["Pakete von DMS%s: bleiben installiert – der Umzug entfernt keines und rät nicht dazu"
+            % (" (%s)" % ", ".join(namen) if namen else "")]
+
+
 def pakete_10_hinweise():
     """Nur gezeigt, nie ausgeführt (Nr. 152 (5), 6.6): die Pakete von 1.0 zum Entfernen (zuerst anzeigen, dann der Befehl
     mit sudo), die IgnorePkg-Zeile in /etc/pacman.conf, fremde COPRs."""
@@ -4297,6 +4313,10 @@ def aufraeumen_probe(ctx):
     weg, genannt = _aufraeumen_kandidaten()
     zeilen = ["entfernt, wenn unverändert seit dem Sichern (liegt im Archiv): ~/%s – %s" % (e["pfad"], e["was"])
               for e in weg] or ["unter ~/.local nichts von 1.0 zu entfernen"]
+    if von_dms(ctx):                              # Plan 7.11 (D3.4)
+        zeilen += genannt + pakete_dms_hinweise()
+        zeilen.append("Die Ordner von DMS (%s) bleiben, auch nach «alpe umzug aufraeumen»" % QUELLEN_DMS_TEXT)
+        return zeilen
     zeilen += genannt + pakete_10_hinweise()
     zeilen.append("Der Bau und die alten Ordner von 1.0 bleiben bis «alpe umzug aufraeumen» (nach dem Neustart)")
     return zeilen
@@ -4357,7 +4377,7 @@ def aufraeumen_aus(ctx):
             abbruchstelle("nach dem Entfernen von %s" % rel(LOKAL_LIB))
             print("    ~/%s entfernt (leer)" % rel(LOKAL_LIB))
     schreibe_protokoll(ordner, protokoll)
-    for z in plan["genannt"] + pakete_10_hinweise():
+    for z in plan["genannt"] + (pakete_dms_hinweise() if von_dms(ctx) else pakete_10_hinweise()):
         print("    " + z)
     return {"entfernt": [e["pfad"] for e in plan["weg"] if e["status"] == "fertig"],
             "bleibt": [e["pfad"] for e in plan["weg"] if e["status"] == "bleibt"]}
@@ -4500,7 +4520,14 @@ def _befehl_plan(ordner, protokoll):
     bau, genannt = _aufraeumen_kandidaten(bau=True)                      # Option (c)
     for e in bau:
         nimm(os.path.join(HOME, e["pfad"]), "bau")
-    d = s.get("dateien", {})
+    dms = protokoll.get("quelle") == "dms"
+    if dms:
+        # Plan 7.11 (D3.4): nach einem Umzug von DMS bleiben seine Quellen – die Dateien unter den Ordnern von DMS, seine
+        # Plugins und die Dateien unter ~/.config/hypr, aus denen der Schritt «Hyprland» kopierte; nur genannt. Die
+        # Marken in den umgeschriebenen Dateien von Alpe gehen wie nach 1.0
+        genannt.append("Umzug von DMS: die Ordner von DMS (%s) und seine Dateien unter ~/.config/hypr bleiben – DMS ist "
+                       "weiter installiert" % QUELLEN_DMS_TEXT)
+    d = {} if dms else s.get("dateien", {})
     quellen = [os.path.join(KONF, "dms"), os.path.join(STATE, "dms"), os.path.join(CACHE, "dms")]
     for e in d.get("dateien", []):
         q = os.path.join(HOME, e["quelle"])
@@ -4520,7 +4547,7 @@ def _befehl_plan(ordner, protokoll):
                 nimm(os.path.join(ort, n), "plugin")
     hp, marken = s.get("hyprland", {}).get("plan") or {}, []
     if hp.get("system") == "hyprland":
-        for e in hp.get("kopien", []):
+        for e in [] if dms else hp.get("kopien", []):
             if e.get("status") == "fertig" and e.get("fall") in ("neu", "gleich", "ersetzen"):
                 nimm(os.path.join(HOME, e["quelle"]), "hypr")
         kand = [u["datei"] for u in hp.get("umschreiben", []) if u.get("status") == "fertig"]
@@ -4982,7 +5009,15 @@ DATEIEN_DMS_FEDORA = ("usr/lib/systemd/user/dms.service", "usr/bin/dms", "usr/bi
 # alpe-namen-ausnahme: umzug-ende
 # Meldung bei «DMS erkannt» (Plan 7.11): Alpe läuft daneben, nichts umzuziehen
 DMS_ERKANNT = ("DMS erkannt, aber kein Merkmal von Alpe 1.0 – Alpe läuft neben DMS mit eigenen Einstellungen; nichts "
-               "umzuziehen.")
+               "umzuziehen. Die Einstellungen von DMS übernimmt auf Wunsch «alpe umzug --von-dms» (zuerst ansehen: "
+               "«alpe umzug --check --von-dms»).")
+# Plan 7.11 (D3.4): die Ordner von DMS, die ein Umzug von DMS als Quelle liest und die «aufraeumen» danach liegen lässt
+QUELLEN_DMS_TEXT = "~/.config/dms, ~/.local/state/dms, ~/.cache/dms"
+
+
+def von_dms(ctx):
+    """Plan 7.11 (D3.4): kommt dieser Umzug von DMS ohne Alpe 1.0 (Protokoll «quelle: dms»; im Probelauf ctx["quelle"])?"""
+    return ctx.get("quelle") == "dms" or (ctx.get("protokoll") or {}).get("quelle") == "dms"
 # K2 der Prüfung zu D3.1: zeilenweise wie grep in get.sh (nur Leerzeichen und Tabulatoren zwischen den Teilen, kein
 # Zeilenwechsel) – in beiden Fassungen gleich gelesen, nie der Ordnername
 _PLUGIN_ID_RE = re.compile(r'"id"[ \t]*:[ \t]*"([^"\n]*)"')
@@ -5213,16 +5248,51 @@ def aktuelle_generation():
     return liste[-1], lies_protokoll(liste[-1])
 
 
-def probelauf():
+def _von_dms_abweisen(b):
+    """Plan 7.11 (D3.4): «--von-dms» ohne «DMS erkannt» – Rückgabewert und Meldung (nichts geändert)."""
+    if b["erkannt"]:
+        print("Alpe 1.0 erkannt – «--von-dms» gilt nur für einen Rechner mit DMS ohne Alpe 1.0; den Umzug von 1.0 zeigt "
+              "«alpe umzug --check». Nichts geändert.")
+        return 1
+    print("Keine Einstellungen von DMS gefunden – nichts umzuziehen.")
+    return 0
+
+
+def _eigene_einstellungen_zeile():
+    """T3 (b) der Prüfung zu D3.3: hat Alpe schon eigene Einstellungen, bleiben sie (Kollision, nie überschrieben)."""
+    neu = os.path.join(KONF, "alpe", "settings.json")
+    if os.path.lexists(neu):
+        return ("Alpe hat schon eigene Einstellungen (%s) – sie bleiben; die Einstellungen von DMS werden dafür nicht "
+                "übernommen (Kollision, nie überschrieben). Wer die von DMS will: die eigene Datei vorher selbst "
+                "umbenennen." % zeige(neu))
+    return None
+
+
+def probelauf(von_dms_gewuenscht=False):
     ctx = {"befund": befund()}
-    print("Alpe 1.0 → 1.1 – Probelauf (ändert nichts)")
     ordner, protokoll = aktuelle_generation()
-    if not ctx["befund"]["erkannt"] and ordner is None:
-        if ctx["befund"]["art"] == "dms":         # Plan 7.11 (D3.3): Hinweis, nichts geändert, Rückgabewert 1
-            print(DMS_ERKANNT)
-            return 1
+    neu = protokoll is None or protokoll.get("status") == "zurueckgenommen"
+    art = ctx["befund"]["art"]
+    if neu and von_dms_gewuenscht and art == "dms":
+        ctx["quelle"] = "dms"
+    elif not neu:
+        ctx["protokoll"] = protokoll
+    print("%s – Probelauf (ändert nichts)" % ("DMS → Alpe 1.1" if von_dms(ctx) else "Alpe 1.0 → 1.1"))
+    if neu and von_dms_gewuenscht and art != "dms":
+        return _von_dms_abweisen(ctx["befund"])
+    if neu and art == "dms" and not von_dms(ctx):
+        # Plan 7.11 (D3.3, D3.4): Hinweis, nichts geändert, Rückgabewert 1 – auch nach einem zurückgenommenen Umzug
+        print(DMS_ERKANNT)
+        return 1
+    if not ctx["befund"]["erkannt"] and ordner is None and not von_dms(ctx):
         print("Keine Einrichtung von Alpe 1.0 gefunden – nichts umzuziehen.")
         return 0
+    if von_dms(ctx) and neu:
+        print("Der Umzug von DMS übernimmt die Einstellungen von DMS für Alpe 1.1 (nur am Terminal, nach Rückfrage). DMS "
+              "bleibt installiert; seine Ordner (%s) bleiben auch nach «alpe umzug aufraeumen»." % QUELLEN_DMS_TEXT)
+        eigene = _eigene_einstellungen_zeile()
+        if eigene:
+            print(eigene)
     v = verweis_auf_weg(UMZUG)
     if v:                                         # derselbe Halt wie beim Umzug (Nr. 153 (5); Prüfer zu 0.1, Frage 2)
         print("Der Umzug hielte sofort an und schriebe nichts (Rückgabewert 4): " + verweis_meldung(v))
@@ -5251,12 +5321,14 @@ def offen_grund():
     Repository von 1.0, «alpe einrichten», «alpe kde ein» und «alpe doctor» fragen hier nach."""
     _ordner, protokoll = aktuelle_generation()
     if protokoll is not None and protokoll.get("status") not in ("fertig", "zurueckgenommen"):
+        # Plan 7.11 (D3.4): ein angefangener Umzug von DMS heisst so
+        von = "von DMS auf Alpe 1.1" if protokoll.get("quelle") == "dms" else "von Alpe 1.0 auf 1.1"
         for nr, (name, titel, _probe, _aus, _zurueck) in enumerate(SCHRITTE, 1):
             e = protokoll.get("schritte", {}).get(name, {})
             if e.get("status") != "fertig":
-                return "Der Umzug von Alpe 1.0 auf 1.1 ist nicht abgeschlossen (Schritt %d – %s: %s)" % (
-                    nr, titel, status_text(e.get("status", "offen"), e.get("wartet_auf")))
-        return "Der Umzug von Alpe 1.0 auf 1.1 ist nicht abgeschlossen (alle Schritte erledigt, die Marke fehlt)"
+                return "Der Umzug %s ist nicht abgeschlossen (Schritt %d – %s: %s)" % (
+                    von, nr, titel, status_text(e.get("status", "offen"), e.get("wartet_auf")))
+        return "Der Umzug %s ist nicht abgeschlossen (alle Schritte erledigt, die Marke fehlt)" % von
     if (protokoll is None or protokoll.get("status") == "zurueckgenommen") and befund()["erkannt"]:
         if protokoll is not None:                 # Nr. 155 (1): nicht «noch nicht umgezogen» nach einem Rückweg
             return "Alpe 1.0 ist eingerichtet; auf 1.1 umgezogen und zurückgenommen"
@@ -5327,9 +5399,10 @@ def auskunft(was):
     return None
 
 
-def generation_sicherstellen():
+def generation_sicherstellen(quelle=None):
     """Unter der Sperre: Reste entfernen, die jüngste laufende Generation lesen oder eine neue anlegen (die erste
-    direkt in umzug-1.1/, jede weitere erst vollständig im Aufbau-Ordner, dann umbenennen). Gibt (Ordner, Protokoll)."""
+    direkt in umzug-1.1/, jede weitere erst vollständig im Aufbau-Ordner, dann umbenennen). Gibt (Ordner, Protokoll).
+    QUELLE «dms» (Plan 7.11, D3.4): die neue Generation vermerkt «quelle: dms»."""
     reste_entfernen(UMZUG)
     ordner, protokoll = aktuelle_generation()
     if protokoll is None or protokoll.get("status") == "zurueckgenommen":
@@ -5337,6 +5410,8 @@ def generation_sicherstellen():
         protokoll = {"format": FORMAT, "programm": "alpe umzug", "begonnen": time.strftime("%Y-%m-%dT%H:%M:%S"),
                      "generation": os.path.relpath(ordner, UMZUG), "status": "laeuft", "schritte": {},
                      "eintraege": []}
+        if quelle:
+            protokoll["quelle"] = quelle
         if ordner == UMZUG:
             schreibe_protokoll(ordner, protokoll)
         else:
@@ -5352,16 +5427,40 @@ def generation_sicherstellen():
     return ordner, protokoll
 
 
-def umziehen(handgriffe=True):
-    """Der volle Umzug. HANDGRIFFE: am Ende «Nächste Handgriffe» (bei «--jetzt» gibt sie main nach dem Umschalten aus)."""
+def umziehen(handgriffe=True, von_dms_gewuenscht=False):
+    """Der volle Umzug. HANDGRIFFE: am Ende «Nächste Handgriffe» (bei «--jetzt» gibt sie main nach dem Umschalten aus).
+    VON_DMS_GEWUENSCHT (Plan 7.11, D3.4): bei «DMS erkannt» die Einstellungen von DMS übernehmen – eine neue Generation
+    nur am Terminal nach Rückfrage, im Protokoll «quelle: dms»; eine angefangene setzt jeder Aufruf ohne neue Frage fort."""
     ctx = {"befund": befund()}
     ordner, protokoll = aktuelle_generation()
-    if not ctx["befund"]["erkannt"] and (ordner is None or protokoll.get("status") == "zurueckgenommen"):
-        if ctx["befund"]["art"] == "dms":         # Plan 7.11 (D3.3): Hinweis, nichts geändert, Rückgabewert 1
+    neu = ordner is None or protokoll.get("status") == "zurueckgenommen"
+    quelle = None
+    if neu and von_dms_gewuenscht and ctx["befund"]["art"] != "dms":
+        return _von_dms_abweisen(ctx["befund"])
+    if not ctx["befund"]["erkannt"] and neu:
+        if ctx["befund"]["art"] == "dms" and von_dms_gewuenscht:
+            quelle = "dms"
+        elif ctx["befund"]["art"] == "dms":       # Plan 7.11 (D3.3): Hinweis, nichts geändert, Rückgabewert 1
             print(DMS_ERKANNT)
             return 1
-        print("Keine Einrichtung von Alpe 1.0 gefunden – nichts umzuziehen.")
-        return 0
+        else:
+            print("Keine Einrichtung von Alpe 1.0 gefunden – nichts umzuziehen.")
+            return 0
+    if quelle == "dms":
+        # Plan 7.11 (D3.4): vor allem anderen (nichts geschrieben) – nur am Terminal, nach Rückfrage
+        if not sys.stdin.isatty():
+            print("alpe umzug --von-dms: nur an einem Terminal (es fragt vor dem Umzug) – nichts geändert. Zuerst "
+                  "ansehen: «alpe umzug --check --von-dms».")
+            return 2
+        eigene = _eigene_einstellungen_zeile()
+        if eigene:
+            print(eigene)
+        print("Die Einstellungen von DMS übernehmen? Alpe 1.1 übernimmt sie und startet statt DMS; DMS bleibt installiert, "
+              "seine Ordner (%s) bleiben. Zurück: «alpe umzug --zurueck». [j/N] " % QUELLEN_DMS_TEXT, end="")
+        sys.stdout.flush()
+        if sys.stdin.readline().strip().lower() not in ("j", "ja", "y"):
+            print("Nichts übernommen, nichts geändert.")
+            return 1
     aussen = xdg_ausserhalb()
     if aussen:
         # Nr. 155 (7): XDG-Ordner ausserhalb von HOME – vor Sperre, Protokoll und Archiv anhalten, nichts schreiben
@@ -5377,7 +5476,7 @@ def umziehen(handgriffe=True):
         print("Ein anderer Umzug läuft gerade (Sperre %s) – später nochmals «alpe umzug»." % zeige(os.path.join(UMZUG, "sperre")))
         return 75
     try:
-        ordner, protokoll = generation_sicherstellen()
+        ordner, protokoll = generation_sicherstellen(quelle)
         ctx["ordner"], ctx["protokoll"] = ordner, protokoll
         for nr, (name, titel, _probe, aus, _zurueck) in enumerate(SCHRITTE, 1):
             eintrag = protokoll["schritte"].setdefault(name, {})
@@ -5471,6 +5570,14 @@ def naechste_handgriffe(system, umgeschaltet=False):
         punkte.append("Fremde Plugins anpassen, sonst laden sie unter 1.1 nicht: %s. %s"
                       % (", ".join(sorted(fremde)), anleitung_zeile()))
         ANLEITUNG_OFFEN["offen"] = False
+    dms = (aktuelle_generation()[1] or {}).get("quelle") == "dms"     # Plan 7.11 (D3.4)
+    if dms:
+        punkte.append("Wenn Alpe 1.1 läuft%s: zuerst «alpe umzug aufraeumen --check» (die Liste), dann «alpe umzug "
+                      "aufraeumen» – die Ordner von DMS (%s) bleiben dabei."
+                      % ("" if umgeschaltet else " (nach dem Neustart)", QUELLEN_DMS_TEXT))
+        punkte.append("Die Pakete von DMS bleiben installiert – der Umzug rät nicht, sie zu entfernen.")
+        punkte.append("Zurück zu DMS: «alpe umzug --zurueck» (zuerst ansehen: «alpe umzug --zurueck --check»).")
+        return ["", "Nächste Handgriffe:"] + ["  %d. %s" % (i, p) for i, p in enumerate(punkte, 1)]
     punkte.append("Wenn Alpe 1.1 läuft%s: zuerst «alpe umzug aufraeumen --check» (die Liste), dann «alpe umzug "
                   "aufraeumen» – entfernt den Bau und die umgezogenen Dateien von 1.0."
                   % ("" if umgeschaltet else " (nach dem Neustart)"))
@@ -5656,7 +5763,8 @@ def zuruecknehmen(nur_zeigen):
         protokoll["status"] = "zurueckgenommen"
         protokoll["zurueckgenommen"] = time.strftime("%Y-%m-%dT%H:%M:%S")
         schreibe_protokoll(ordner, protokoll)
-        print("Rückweg fertig. Ein neuer «alpe umzug» legt eine weitere Generation an; diese bleibt liegen.")
+        print("Rückweg fertig. Ein neuer «alpe umzug%s» legt eine weitere Generation an; diese bleibt liegen."
+              % (" --von-dms" if von_dms(ctx) else ""))           # Plan 7.11 (D3.4)
         print("\n".join(rueckweg_liste(_system(ctx))))
         return 0
     finally:
@@ -5686,7 +5794,13 @@ def main(argv=None):
     teile.add_argument("--auskunft", choices=["aufraeumen", "hyprland-sicherung", "zurueckgenommen", "xdg", "laeuft",
                                               "generation", "merkmale", "art"],
                        help="nur lesend: 0 und der Satz bzw. Pfad, wenn es etwas zu sagen gibt; sonst 1")
+    # Plan 7.11 (D3.4): die Einstellungen eines Rechners mit DMS ohne Alpe 1.0 übernehmen – nur auf ausdrücklichen Wunsch
+    teile.add_argument("--von-dms", action="store_true",
+                       help="DMS ohne Alpe 1.0: dessen Einstellungen übernehmen (Terminal, Rückfrage; mit --check nur zeigen)")
     args = teile.parse_args(argv)
+    if args.von_dms and (args.befehl or args.zurueck or args.nur_dateien or args.offen or args.paket or args.auskunft):
+        print("alpe umzug: --von-dms lässt sich nur mit --check oder --jetzt verbinden – nichts geändert.")
+        return 2
     if args.auskunft:
         if args.befehl or args.check or args.zurueck or args.nur_dateien or args.jetzt or args.offen or args.paket:
             print("alpe umzug: --auskunft lässt sich mit nichts verbinden – nichts geändert.")
@@ -5732,7 +5846,7 @@ def main(argv=None):
         if not sys.stdin.isatty():
             print("alpe umzug --jetzt: nur an einem Terminal (es fragt vor dem Umschalten) – nichts geändert.")
             return 2
-        rc = umziehen(handgriffe=False)
+        rc = umziehen(handgriffe=False, von_dms_gewuenscht=args.von_dms)
         if rc != 0:
             return anleitung_nachtragen(rc)
         _ordner, protokoll = aktuelle_generation()
@@ -5752,8 +5866,8 @@ def main(argv=None):
     if args.zurueck:
         return zuruecknehmen(args.check)
     if args.check:
-        return probelauf()
-    return anleitung_nachtragen(umziehen())
+        return probelauf(von_dms_gewuenscht=args.von_dms)
+    return anleitung_nachtragen(umziehen(von_dms_gewuenscht=args.von_dms))
 
 
 if __name__ == "__main__":
