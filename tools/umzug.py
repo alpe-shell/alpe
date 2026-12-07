@@ -3790,11 +3790,13 @@ def dienste_probe(ctx):
     wants, dropins = dienste_befund()
     zeilen = []
     for w in wants:
-        zeilen.append("Unit von 1.0 aus, alpe.service ein: ~/%s → ~/%s (Verweis auf %s); der alte Verweis kommt ins Archiv"
-                      % (w["alt"], w["neu"], UNIT_PAKET))
+        zeilen.append("Unit von %s aus, alpe.service ein: ~/%s → ~/%s (Verweis auf %s); der alte Verweis kommt ins Archiv"
+                      % ("DMS" if von_dms(ctx) else "1.0", w["alt"], w["neu"], UNIT_PAKET))     # T7 zu D3.4
     kde_neu = _system(ctx) == "kde" and not os.path.lexists(KDE_CONF)
     for d in dropins:
-        zeilen.append("Drop-in ~/%s: ins Archiv, dann entfernt" % d["datei"])
+        zeilen.append("Drop-in ~/%s: ins Archiv, dann entfernt%s" % (
+            d["datei"], " (ein Drop-in an der Unit von DMS – «alpe umzug --zurueck» stellt ihn wieder her)"
+            if von_dms(ctx) else ""))
         zeilen += ["    " + z for z in _dropin_zeilen(d, kde_neu)]
     if _system(ctx) == "kde":
         if os.path.lexists(KDE_CONF):
@@ -4123,17 +4125,22 @@ PAKETE_10 = {"arch": ("dux-shell", "dux-gop"), "fedora": ("dms", "dms-cli", "dgo
 PAKETE_WANN = "nach dem Neustart, wenn Alpe 1.1 läuft und «alpe doctor» ohne Fehler endet"
 
 
-def _aufraeumen_kandidaten(bau=False):
+def _aufraeumen_kandidaten(bau=False, umzug_von_dms=False):
     """Nur lesend: (zu entfernen, nur genannt). Schritt 10 (BAU=False): der Verweis ~/.local/bin/alpe (install.sh von
     1.0, verdeckt /usr/bin/alpe) und dev.duxlabs.shell.desktop (install.sh von 1.0). «alpe umzug aufraeumen» (BAU=True;
     Option (c) aus Plan 7.2 Schritt 9, bis zum Entscheid): der Bau von 1.0 – ~/.local/bin/dms als Verweis auf den eigenen
     Bau (backend.sh), ~/.local/lib/alpe/alpe und alpe.prev (nie alpe-dienst von «alpe entwicklung»); Schritt 10 nennt ihn
     nur. So bleibt der Bau, auf den die geladene ExecStart-Zeile von 1.0 zeigt, bis nach dem Rechnerneustart da (ein
     Neustart von dms.service davor findet ihn; Prüfer zu F1.10a, Befund 1). Alles andere an diesen Orten bleibt; die
-    Sicherungen werden genannt."""
+    Sicherungen werden genannt. DMS (Plan 7.11, K11 der Prüfung zu D3.4): nach einem Umzug von DMS gehören der Befehl
+    ~/.local/bin/alpe und dev.duxlabs.shell.desktop nicht zu Alpe 1.0 (DMS bringt die Desktop-Datei selbst mit, etwa bei
+    «make install PREFIX=~/.local») – sie werden in Schritt 10 nur genannt, nie entfernt."""
     weg, genannt = [], []
 
     def nimm(p, was, ist_bau):
+        if umzug_von_dms and not ist_bau and not bau:
+            genannt.append("~/%s – bleibt (Umzug von DMS: gehört zu DMS, nicht zu Alpe 1.0)" % rel(p))
+            return
         if ist_bau != bau:
             if not bau:
                 genannt.append("~/%s – %s: bleibt bis «alpe umzug aufraeumen» (nach dem Neustart)" % (rel(p), was))
@@ -4310,9 +4317,9 @@ def pakete_10_punkt():
 
 
 def aufraeumen_probe(ctx):
-    weg, genannt = _aufraeumen_kandidaten()
+    weg, genannt = _aufraeumen_kandidaten(umzug_von_dms=von_dms(ctx))
     zeilen = ["entfernt, wenn unverändert seit dem Sichern (liegt im Archiv): ~/%s – %s" % (e["pfad"], e["was"])
-              for e in weg] or ["unter ~/.local nichts von 1.0 zu entfernen"]
+              for e in weg] or ["unter ~/.local nichts %szu entfernen" % ("" if von_dms(ctx) else "von 1.0 ")]
     if von_dms(ctx):                              # Plan 7.11 (D3.4)
         zeilen += genannt + pakete_dms_hinweise()
         zeilen.append("Die Ordner von DMS (%s) bleiben, auch nach «alpe umzug aufraeumen»" % QUELLEN_DMS_TEXT)
@@ -4335,7 +4342,7 @@ def aufraeumen_aus(ctx):
     # nie durch einen Ordner-Verweis entfernen (Nr. 153 (5)) – bei jedem Lauf geprüft, auch beim Fortsetzen (CA1 zu
     # F1.10a); beim ersten Lauf vor dem Plan, damit der Rückweg eines wartenden Schritts nichts vorfindet
     if plan is None:
-        weg, genannt = _aufraeumen_kandidaten()
+        weg, genannt = _aufraeumen_kandidaten(umzug_von_dms=von_dms(ctx))     # K11 der Prüfung zu D3.4
         wege = _aufraeumen_wege(weg, False)
     else:
         wege = _aufraeumen_wege([e for e in plan["weg"] if e["status"] != "fertig"], plan.get("lib_ordner") == "entfernen")
@@ -5013,6 +5020,12 @@ DMS_ERKANNT = ("DMS erkannt, aber kein Merkmal von Alpe 1.0 – Alpe läuft nebe
                "«alpe umzug --check --von-dms»).")
 # Plan 7.11 (D3.4): die Ordner von DMS, die ein Umzug von DMS als Quelle liest und die «aufraeumen» danach liegen lässt
 QUELLEN_DMS_TEXT = "~/.config/dms, ~/.local/state/dms, ~/.cache/dms"
+# T7 der Prüfung zu D3.4: was der Umzug von DMS ändert – derselbe Satz im Probelauf und vor der Rückfrage
+VON_DMS_UMFANG = ("Alpe 1.1 übernimmt die Einstellungen von DMS (Kopien; die von DMS bleiben in %s) und startet statt DMS: "
+                  "dms.service wird ausgeschaltet und alpe.service eingeschaltet, Drop-ins an dms.service kommen ins "
+                  "Archiv, unter Hyprland werden hyprland.lua und die Teile unter hypr/dms auf Alpe umgeschrieben bzw. "
+                  "kopiert. DMS bleibt installiert, seine Ordner bleiben auch nach «alpe umzug aufraeumen». «alpe umzug "
+                  "--zurueck» nimmt alles zurück." % QUELLEN_DMS_TEXT)
 
 
 def von_dms(ctx):
@@ -5181,7 +5194,8 @@ def _mb(n):
 def pruefen_probe(ctx):
     b = ctx["befund"]
     zeilen = ["System: %s" % {"kde": "KDE Plasma mit KWin", "hyprland": "Hyprland"}.get(b["system"], "nicht erkannt")]
-    zeilen += ["gefunden: " + f for f in b["funde"]]
+    # T7 der Prüfung zu D3.4: im Umzug von DMS heissen die Fundstellen «von DMS» (nur die Anzeige)
+    zeilen += ["gefunden: " + (f.replace(" von 1.0", " von DMS") if von_dms(ctx) else f) for f in b["funde"]]
     zeilen.append("Paket alpe-shell: %s" % ("installiert" if b["paket"] else
                                            "fehlt (der Umzug zeigt den Befehl zum Installieren und wartet)"))
     zeilen.append("Platz: frei %s, nötig etwa %s" % (_mb(b["frei"]), _mb(b["noetig"])))
@@ -5288,8 +5302,7 @@ def probelauf(von_dms_gewuenscht=False):
         print("Keine Einrichtung von Alpe 1.0 gefunden – nichts umzuziehen.")
         return 0
     if von_dms(ctx) and neu:
-        print("Der Umzug von DMS übernimmt die Einstellungen von DMS für Alpe 1.1 (nur am Terminal, nach Rückfrage). DMS "
-              "bleibt installiert; seine Ordner (%s) bleiben auch nach «alpe umzug aufraeumen»." % QUELLEN_DMS_TEXT)
+        print("Der Umzug von DMS (nur am Terminal, nach Rückfrage): " + VON_DMS_UMFANG)
         eigene = _eigene_einstellungen_zeile()
         if eigene:
             print(eigene)
@@ -5455,8 +5468,7 @@ def umziehen(handgriffe=True, von_dms_gewuenscht=False):
         eigene = _eigene_einstellungen_zeile()
         if eigene:
             print(eigene)
-        print("Die Einstellungen von DMS übernehmen? Alpe 1.1 übernimmt sie und startet statt DMS; DMS bleibt installiert, "
-              "seine Ordner (%s) bleiben. Zurück: «alpe umzug --zurueck». [j/N] " % QUELLEN_DMS_TEXT, end="")
+        print("Die Einstellungen von DMS übernehmen? %s [j/N] " % VON_DMS_UMFANG, end="")
         sys.stdout.flush()
         if sys.stdin.readline().strip().lower() not in ("j", "ja", "y"):
             print("Nichts übernommen, nichts geändert.")

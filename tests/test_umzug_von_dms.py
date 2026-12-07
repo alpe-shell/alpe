@@ -94,9 +94,14 @@ try:
         p = os.path.join(heim, rel)
         return hashlib.sha256(open(p, "rb").read()).hexdigest() if os.path.isfile(p) else None
 
+    DESKTOP_DMS = ".local/share/applications/dev.duxlabs.shell.desktop"
     for sitzung, desktop, w, paketnamen in FAELLE:
         heim, sich = dms_baum(sitzung)
+        # K11 der Prüfung zu D3.4: die Desktop-Datei bringt DMS selbst mit («make install PREFIX=~/.local») – nach einem
+        # Umzug von DMS nur genannt, nie entfernt (rot auf 6884c3e: dort entfernte Schritt 10 sie wie nach 1.0)
+        baeume.datei(heim, DESKTOP_DMS, "[Desktop Entry]\nType=Application\nName=DMS (Testbaum)\nExec=dms run\n")
         st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+        st_desktop = baeume.stand(heim, [DESKTOP_DMS])
         # --- Probelauf mit Schalter: zeigt, ändert nichts (ganzer Baum samt Änderungszeiten) ---------------------------
         pr = lauf(heim, desktop, "--check", "--von-dms", extra=ex(w))
         check(pr.returncode == 0 and baeume.unterschiede(st0, baeume.stand(heim)) == []
@@ -125,6 +130,11 @@ try:
               "D3.4 (%s): mit «j» der volle Umzug – Protokoll «quelle: dms», Einstellungen übernommen, Pakete von DMS ohne "
               "Rat, «Zurück zu DMS»; die Sicherungen unverändert (sha256, Inode, Zeit), keine Temp-Reste" % sitzung,
               (rc_j, p.get("quelle"), p.get("status"), aus_j[-2500:]))
+        check(baeume.stand(heim, [DESKTOP_DMS]) == st_desktop
+              and "~/%s – " % DESKTOP_DMS in pr.stdout and "bleibt (Umzug von DMS" in pr.stdout
+              and "bleibt (Umzug von DMS" in aus_j and "entfernt (liegt im Archiv): ~/" + DESKTOP_DMS not in aus_j,
+              "K11 (%s): Schritt 10 nennt nach einem Umzug von DMS dessen Desktop-Datei nur und lässt sie unverändert"
+              % sitzung, (pr.stdout[-1500:], aus_j[-1500:]))
         of = lauf(heim, desktop, "--offen", extra=ex(w))
         check(of.returncode == 1 and of.stdout.strip() == "",
               "D3.4 (%s): nach dem fertigen Umzug von DMS steht kein Umzug an (--offen 1)" % sitzung, of.stdout)
@@ -170,6 +180,19 @@ try:
           and ".config/alpe/settings.json" in koll,
           "D3.4, T3 (b): eine eigene ~/.config/alpe/settings.json bleibt beim Umzug von DMS (im Probelauf und vor der "
           "Rückfrage genannt, im Protokoll als Kollision)", (pr.stdout[-800:], aus_j[-800:], koll))
+
+    # --- K12 der Prüfung zu D3.4: nur Pakete von DMS, keine Einstellungen – «art» dms, der Probelauf mit Schalter zeigt einen
+    # Umzug von DMS ohne Dateien und ändert nichts; ohne Schalter Hinweis wie bei Spuren (Verhalten festgehalten, Plan 7.11)
+    heim_p = baeume.neues_heim("alpe-test-umzug-vondms-paket-")
+    g.heime.append(heim_p)
+    st_p = baeume.stand(heim_p)
+    pp = lauf(heim_p, "KDE", "--check", "--von-dms", extra=ex(w_arch))
+    po = lauf(heim_p, "KDE", "--check", extra=ex(w_arch))
+    check(pp.returncode == 0 and pp.stdout.startswith("DMS → Alpe 1.1 – Probelauf") and "0 Dateien aus" in pp.stdout
+          and "Pakete von DMS (dux-shell): bleiben installiert" in pp.stdout and po.returncode == 1
+          and "DMS erkannt" in po.stdout and baeume.unterschiede(st_p, baeume.stand(heim_p)) == [],
+          "K12: nur das Paket von DMS (keine Einstellungen) – «--check --von-dms» zeigt einen Umzug ohne Dateien (0), "
+          "ohne Schalter «DMS erkannt» (1); nichts geändert", (pp.stdout[-1500:], po.stdout[-400:]))
 
     # --- «--von-dms» ohne «DMS erkannt» und in falscher Verbindung -----------------------------------------------------
     heim10, _s10 = baum("kde")
