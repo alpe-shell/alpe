@@ -419,14 +419,28 @@ try:
           and "Hyprland: nicht eingerichtet – Grund und nächster Schritt oben" in aus_hc,
           "D4.5 (K26, T51): am Terminal angehalten (nur hyprland.conf) – Rückgabewert 5, Verweis auf den Grund oben",
           aus_hc[-600:])
-    # K28 der Prüfung zu D4.5N: ein Absturz des Werkzeugs (hier ein Protokoll «läuft» ohne Plan – Traceback, 1) bleibt ein
-    # Fehler: «alpe einrichten» endet mit 1, nicht mit 5
+    # K28 der Prüfung zu D4.5N: endet das Werkzeug mit einem anderen Wert als 0/3/4/5 (hier über die Abbruchstelle des
+    # Testhakens mit 99 – unabhängig davon, wo das Werkzeug abstürzen könnte; Vorschlag der Prüfung zu b67fc63), bleibt das
+    # ein Fehler: «alpe einrichten» endet mit 1, nicht mit 5
     h, umg = hypr_heim_e("absturz")
-    baeume.datei(h, ".config/alpe/hypr-einrichten.json", '{"status": "laeuft"}\n')
-    rc_x, aus_x = einrichten_tty("j", **umg)
-    check(rc_x == 1 and "Traceback" in aus_x and "Hyprland: FEHLER beim Einrichten" in aus_x
+    rc_x, aus_x = einrichten_tty("j", ALPE_HYPR_ABBRUCH="1", **umg)
+    check(rc_x == 1 and "ABBRUCH (erzwungen)" in aus_x and "Hyprland: FEHLER beim Einrichten" in aus_x
           and "nicht eingerichtet – Grund und nächster Schritt oben" not in aus_x,
-          "D4.5 (K28): stürzt das Werkzeug ab, endet «alpe einrichten» mit 1 (Fehler), nicht mit 5", aus_x[-700:])
+          "D4.5 (K28): endet das Werkzeug mit einem Fehlerwert (99), endet «alpe einrichten» mit 1, nicht mit 5", aus_x[-700:])
+    # K29 der Prüfung zu b67fc63: ohne Terminal – stürzt die Auskunft ab (Protokoll [1]: AttributeError, abgefangen, 6) oder
+    # ist das Protokoll nicht lesbar (6), endet «alpe einrichten» mit 1 und «FEHLER beim Einrichten», nicht mit 0
+    k29 = []
+    for inhalt_k in ("[1]\n", "{kaputt\n"):
+        h, umg = hypr_heim_e("auskunft-%d" % len(k29) + ("-a" if inhalt_k.startswith("[") else "-b"))
+        baeume.datei(h, ".config/alpe/hypr-einrichten.json", inhalt_k)
+        st_k = hypr_teil(h)
+        aus_k, _a = einrichten(**umg)
+        if not (aus_k.returncode == 1 and "Hyprland: FEHLER beim Einrichten" in aus_k.stdout
+                and "«hypr_einrichten.py --auskunft offen» endete mit 6" in aus_k.stdout
+                and baeume.unterschiede(st_k, hypr_teil(h)) == []):
+            k29.append((inhalt_k, aus_k.returncode, aus_k.stdout[-600:]))
+    check(k29 == [], "K29: ohne Terminal endet «alpe einrichten» bei einem Fehler der Auskunft (Protokoll [1] bzw. nicht "
+                     "lesbar) mit 1 und nennt ihn; nichts geschrieben", k29)
     # keine Konfiguration von Hyprland: Rückgabewert 4, Hinweis
     h, umg = hypr_heim_e("leer", mit_lua=False)
     aus_l, _a = einrichten(**umg)

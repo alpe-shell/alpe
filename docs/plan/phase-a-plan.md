@@ -3235,11 +3235,14 @@ aber: Tasten in `~/.config/hypr/alpe/binds.lua` und `binds-user.lua` (`shell/Com
   - `tools/einrichten.sh` hat unter Hyprland den Schritt «Hyprland (~/.config/hypr/alpe)».
     - `--check`: der Probelauf des Werkzeugs.
     - Ohne Terminal nur der Probelauf; `hypr_einrichten.py --auskunft offen` sagt, ob es etwas anzulegen gäbe. Dann
-      endet «alpe einrichten» mit 1 (T46).
+      endet «alpe einrichten» mit 5, sonst mit 0 (T46, T55 der Prüfung zu b67fc63).
+    - Die Auskunft (K29 der Prüfung zu b67fc63): 0 es gäbe etwas anzulegen, 7 nichts zu tun, 2 angehalten, 4 keine
+      Konfiguration, 6 Fehler (Protokoll nicht lesbar, Vorlagen fehlen, abgefangene Ausnahme). «alpe einrichten» macht
+      aus jedem anderen Wert, auch aus 1 (Absturz von Python), einen Fehler (1).
     - Am Terminal das Werkzeug selbst, das fragt.
   - Rückgabewerte des Werkzeugs beim Anlegen (K28 der Prüfung zu D4.5N): 0 eingerichtet bzw. nichts zu tun, 3 abgelehnt,
     4 keine Konfiguration von Hyprland (H9), 5 angehalten bzw. ohne Terminal nichts geschrieben, 1 Fehler (Vorlagen fehlen,
-    Absturz).
+    Protokoll nicht lesbar – Frage 1 der Prüfung zu b67fc63 –, Absturz).
   - Rückgabewerte von «alpe einrichten» (K26 der Prüfung zu D4.5, K28): 3, 4 und 5 wie das Werkzeug (Grund oben, T51),
     jeder andere Wert ≠ 0 des Werkzeugs wird 1. Die 1 heisst immer Fehler (auch Haken für 1.0, `shell.qml` fehlt).
     «alpe update» nennt 3–5 als Hinweis, nicht als Fehler.

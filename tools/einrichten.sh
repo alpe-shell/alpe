@@ -91,14 +91,15 @@ if hyprland; then
         python3 "$HERE/tools/hypr_einrichten.py" --check | sed 's/^/   /'
         o_rc=0
         python3 "$HERE/tools/hypr_einrichten.py" --auskunft offen >/dev/null 2>&1 || o_rc=$?
-        # K28 der Prüfung zu D4.5N: --auskunft offen 2 heisst angehalten (5); ein anderer Wert (etwa ein Absturz mit
-        # Traceback, 1) bleibt ein Fehler (1)
+        # K28 der Prüfung zu D4.5N, K29/T57 der Prüfung zu b67fc63: --auskunft offen – 0 es gäbe etwas anzulegen (5), 7 nichts
+        # zu tun, 2 angehalten (5), 4 keine Konfiguration; jeder andere Wert ist ein Fehler (1): 6 (Protokoll nicht lesbar,
+        # Vorlagen fehlen, Ausnahme) und auch 1 (Absturz von Python beim Laden)
         case "$o_rc" in
             0) say "   kein Terminal – nichts geschrieben; an einem Terminal fragt «alpe einrichten» vorher."; hypr_rc=5 ;;
-            1) ;;
+            7) ;;
             2) hypr_rc=5 ;;
             4) hypr_rc=4 ;;
-            *) hypr_rc=1 ;;
+            *) say "   FEHLER: «hypr_einrichten.py --auskunft offen» endete mit $o_rc"; hypr_rc=1 ;;
         esac
     else
         # K28: das Werkzeug gibt 3/4/5 selbst; jeder andere Wert ≠ 0 (Vorlagen fehlen, Absturz) ist ein Fehler (1)

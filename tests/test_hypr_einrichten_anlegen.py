@@ -193,9 +193,23 @@ try:
     st1 = baeume.stand(h)
     rc_2, aus_2 = lauf_pty(h, "j")
     a_2 = lauf(h, "--auskunft", "offen")
-    check(rc_2 == 0 and "schon eingerichtet" in aus_2 and a_2.returncode == 1
+    check(rc_2 == 0 and "schon eingerichtet" in aus_2 and a_2.returncode == 7
           and baeume.unterschiede(st1, baeume.stand(h)) == [],
-          "D4.3: ein zweiter Aufruf – «schon eingerichtet», nichts geändert; «--auskunft offen» 1", aus_2[-500:])
+          "D4.3, K29: ein zweiter Aufruf – «schon eingerichtet», nichts geändert; «--auskunft offen» 7 (nichts zu tun)",
+          aus_2[-500:])
+    # K29 der Prüfung zu b67fc63: ein Protokoll, das kein Objekt ist ([1]) – die Auskunft endet mit 6 (Fehler), nicht mit 1
+    # oder 7; das Anlegen mit 1 (Absturz bzw. Fehler), beides ohne zu schreiben; ein nicht lesbares Protokoll: Anlegen 1
+    h_k = baum("protokoll-kaputt")                     # eigener Name: h braucht der Rückweg unten noch
+    baeume.datei(h_k, ".config/alpe/hypr-einrichten.json", "[1]\n")
+    a_k = lauf(h_k, "--auskunft", "offen")
+    baeume.datei(h_k, ".config/alpe/hypr-einrichten.json", "{kaputt\n")
+    st_k2 = baeume.stand(h_k)
+    rc_k, aus_k = lauf_pty(h_k, "j")
+    a_k2 = lauf(h_k, "--auskunft", "offen")
+    check(a_k.returncode == 6 and "Fehler – AttributeError" in a_k.stdout and rc_k == 1 and "FEHLER – Protokoll" in aus_k
+          and a_k2.returncode == 6 and baeume.unterschiede(st_k2, baeume.stand(h_k)) == [],
+          "K29: Protokoll [1] – «--auskunft offen» 6 (Fehler, abgefangen); Protokoll nicht lesbar – Anlegen 1 (Fehler, "
+          "Frage 1), Auskunft 6; nichts geschrieben", (a_k.returncode, a_k.stdout[-300:], rc_k, aus_k[-300:]))
     # --- Rückweg: Probelauf, dann zurück --------------------------------------------------------------------------------
     rz = lauf(h, "--zurueck", "--check")
     check(rz.returncode == 0 and "würde entfernen – Zeile: require(\"alpe.binds\") -- alpe-einrichten" in rz.stdout
@@ -334,7 +348,7 @@ try:
     a_o = lauf(h, "--auskunft", "offen")
     check(rc_ab == 99 and r_o.returncode == 5 and "wird nur an einem Terminal fortgesetzt" in r_o.stdout
           and a_o.returncode == 0 and baeume.unterschiede(st_o, baeume.stand(h)) == [],
-          "D4.5 (T46): ohne Terminal setzt ein angefangener Lauf nicht fort (1, nichts geschrieben); «--auskunft offen» 0",
+          "D4.5 (T46): ohne Terminal setzt ein angefangener Lauf nicht fort (5, nichts geschrieben); «--auskunft offen» 0",
           (r_o.stdout[-400:], a_o.returncode))
 
     # --- Punkt 2.2: Abbruch an jeder Stelle des Anlegens, dann fortgesetzt ------------------------------------------------

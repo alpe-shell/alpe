@@ -6,8 +6,8 @@
     hypr_einrichten.py --zurueck [--check]  Rückweg: erst die Zeilen mit der Marke, dann die eigenen, unveränderten Dateien,
                                           die keine aktive Zeile mehr lädt; Protokoll ~/.config/alpe/hypr-einrichten.json
     hypr_einrichten.py --inhalt NAME      der geplante Inhalt einer Datei unter hypr/alpe/ (nur lesend)
-    hypr_einrichten.py --auskunft offen   0 es gäbe etwas anzulegen, 1 nichts zu tun, 2 angehalten, 4 keine Konfiguration
-                                          (nur lesend; für «alpe einrichten» ohne Terminal, D4.5)
+    hypr_einrichten.py --auskunft offen   0 es gäbe etwas anzulegen, 7 nichts zu tun, 2 angehalten, 4 keine Konfiguration,
+                                          6 Fehler (nur lesend; für «alpe einrichten» ohne Terminal, D4.5, K29)
 
 Rückgabewerte des Anlegens: 0 eingerichtet bzw. nichts zu tun, 3 am Terminal abgelehnt, 4 keine Konfiguration von
 Hyprland (Hyprland einmal starten), 5 angehalten bzw. ohne Terminal nichts geschrieben, 1 Fehler (Vorlagen fehlen,
@@ -605,31 +605,37 @@ def keine_konfiguration():
     return not verweis_auf_weg() and not os.path.lexists(LUA) and not os.path.lexists(CONF)
 
 
+AUSKUNFT_NICHTS = 7       # K29 der Prüfung zu b67fc63: «nichts zu tun» – nicht 1, das hiesse auch ein Absturz von Python
+AUSKUNFT_FEHLER = 6       # K29: Fehler (Protokoll nicht lesbar, Vorlagen fehlen, Ausnahme) – «alpe einrichten» macht 1 daraus
+
+
 def auskunft_offen():
-    """D4.5 (T46): ohne zu schreiben – 0 das Anlegen schriebe etwas (oder ein angefangener Lauf steht an), 1 nichts zu tun,
-    2 angehalten (Grund in der Ausgabe), 4 keine Konfiguration von Hyprland. Für «alpe einrichten» ohne Terminal."""
+    """D4.5 (T46), K29: ohne zu schreiben – 0 das Anlegen schriebe etwas (oder ein angefangener Lauf steht an),
+    AUSKUNFT_NICHTS (7) nichts zu tun, 2 angehalten (Grund in der Ausgabe), 4 keine Konfiguration von Hyprland,
+    AUSKUNFT_FEHLER (6) Fehler. Jeder andere Wert (etwa 1 nach einem Absturz beim Laden) gilt dem Aufrufer als Fehler.
+    Für «alpe einrichten» ohne Terminal."""
     try:
         p = lies_protokoll()
     except ValueError:
         print("Protokoll %s nicht lesbar" % zeige(PROTOKOLL))
-        return 2
+        return AUSKUNFT_FEHLER
     if p and p.get("status") == "laeuft":
         print("ein angefangener Lauf steht an (%s)" % zeige(PROTOKOLL))
         return 0
     if p and p.get("status") == "fertig":
-        return 1
+        return AUSKUNFT_NICHTS
     grund = nicht_anlegen()
     if grund:
         print(grund)
         if grund.startswith("nichts zu tun"):
-            return 1
+            return AUSKUNFT_NICHTS
         return 4 if keine_konfiguration() else 2
     ordner = vorlagen_ordner()
     if ordner is None:
         print("Vorlagen nicht gefunden")
-        return 2
+        return AUSKUNFT_FEHLER
     plan = plan_anlegen(ordner)
-    return 0 if plan["dateien"] or plan["zeilen"] else 1
+    return 0 if plan["dateien"] or plan["zeilen"] else AUSKUNFT_NICHTS
 
 
 def plan_anlegen(ordner):
@@ -672,8 +678,10 @@ def anlegen():
     try:
         p = lies_protokoll()
     except ValueError:
-        print("Hyprland einrichten: Protokoll %s nicht lesbar – nichts geschrieben." % zeige(PROTOKOLL))
-        return 5
+        # Frage 1 der Prüfung zu b67fc63: ein Fehler (1), kein Halt mit nächstem Schritt
+        print("Hyprland einrichten: FEHLER – Protokoll %s nicht lesbar; nichts geschrieben. Die Datei von Hand ansehen."
+              % zeige(PROTOKOLL))
+        return 1
     if p and p.get("status") == "fertig":
         print("Hyprland einrichten: schon eingerichtet (%s) – nichts zu tun." % zeige(PROTOKOLL))
         return 0
@@ -921,7 +929,12 @@ def main(argv=None):
     if args in (["--zurueck"], ["--zurueck", "--check"]):
         return zurueck(nur_zeigen="--check" in args)
     if args == ["--auskunft", "offen"]:
-        return auskunft_offen()                            # D4.5: für «alpe einrichten» ohne Terminal (T46)
+        # D4.5: für «alpe einrichten» ohne Terminal (T46); K29: eine Ausnahme ergibt AUSKUNFT_FEHLER, nie «nichts zu tun»
+        try:
+            return auskunft_offen()
+        except Exception as fehler:                       # noqa: BLE001 – jede Ausnahme ist hier ein Fehler der Auskunft
+            print("hypr_einrichten.py --auskunft offen: Fehler – %s: %s" % (type(fehler).__name__, fehler))
+            return AUSKUNFT_FEHLER
     if len(args) == 2 and args[0] == "--inhalt":
         # K19 der Prüfung zu D4.1: der geplante Inhalt einer Datei unter hypr/alpe/ (nur lesend), wie ihn das Anlegen schriebe
         namen = dict(DATEIEN)
