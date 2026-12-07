@@ -65,9 +65,13 @@ if [ -e "$CONFIG/fastfetch/config.jsonc" ] || [ -e "$CONFIG/fastfetch/config.jso
     if [ "$CHECK" = 1 ]; then python3 "$HERE/tools/fastfetch.py" --check; else python3 "$HERE/tools/fastfetch.py"; fi
 fi
 
+# Plan 7.11 (D3.2): 1.1 legt kein Merkmal von Alpe 1.0 an – seine Marken heissen *-eingerichtet-1.1; die Marken von 1.0
+# (kopfleiste-eingerichtet, titelleisten-eingerichtet-2; Merkmale in MERKMALE_10) gelten weiter als «schon eingerichtet»,
+# damit nach einem Umzug von 1.0 nichts zum zweiten Mal läuft. Sonst hiesse ein Rechner, auf dem nur die Shell neben Alpe
+# liegt, nach «alpe einrichten» «Alpe 1.0».
 # Proton VPN mit schlanker Kopfleiste – einmalig; «alpe kopfleiste aus» bleibt aus
-marke="$CONFIG/alpe/kopfleiste-eingerichtet"
-if command -v protonvpn-app >/dev/null 2>&1 && [ ! -e "$marke" ]; then
+marke="$CONFIG/alpe/kopfleiste-eingerichtet-1.1"
+if command -v protonvpn-app >/dev/null 2>&1 && [ ! -e "$marke" ] && [ ! -e "$CONFIG/alpe/kopfleiste-eingerichtet" ]; then
     schritt "Proton VPN"
     if [ "$CHECK" = 1 ]; then say "   würde: Kopfleiste schlank (alpe kopfleiste)"
     else python3 "$HERE/tools/kopfleiste.py" schlank | sed 's/^/   /' && mkdir -p "$(dirname "$marke")" && touch "$marke"; fi
@@ -76,12 +80,12 @@ fi
 # Fenster ohne Titelleiste als KWin-Regel – einmalig; «alpe titelleisten an» bleibt an
 if kde; then
     schritt "Titelleisten (KWin)"
-    marke="$CONFIG/alpe/titelleisten-eingerichtet-2"
+    marke="$CONFIG/alpe/titelleisten-eingerichtet-1.1"
     if [ "$CHECK" = 1 ]; then
         ALPE_SHELL_DIR="$SHELL_DIR" python3 "$HERE/tools/titelleisten.py" status | sed 's/^/   /'
     else
         python3 -I "$SHELL_DIR/scripts/alpe-kwin.py" migrate >/dev/null || say "   kwinrulesrc nicht ins Format von KWin 6.8 gebracht"
-        if [ ! -e "$marke" ]; then
+        if [ ! -e "$marke" ] && [ ! -e "$CONFIG/alpe/titelleisten-eingerichtet-2" ]; then
             ALPE_SHELL_DIR="$SHELL_DIR" python3 "$HERE/tools/titelleisten.py" aus | sed 's/^/   /' \
                 && mkdir -p "$(dirname "$marke")" && touch "$marke"
         else

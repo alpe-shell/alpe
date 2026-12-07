@@ -160,8 +160,11 @@ try:
           and "Wirksam ab der nächsten Anmeldung." in aus_an.stdout,
           "N2: Hyprland: eingeschaltete Unit wird als solche gezeigt, nichts geschaltet", [aus_an.stdout[-600:], aufrufe_an])
     check(open(entwicklung).read() == "# entwicklung\n", "E4.13: entwicklung.conf bleibt unberührt")
-    check(os.path.isfile(os.path.join(konf, "alpe", "kopfleiste-eingerichtet")) and "== Proton VPN" in aus.stdout,
-          "E4.13: Proton VPN einmal eingerichtet (Marke)", aus.stdout[-600:])
+    # Plan 7.11 (D3.2): die Marke von 1.1 heisst kopfleiste-eingerichtet-1.1 – die von 1.0 (ein Merkmal von 1.0) entsteht nie
+    check(os.path.isfile(os.path.join(konf, "alpe", "kopfleiste-eingerichtet-1.1")) and "== Proton VPN" in aus.stdout
+          and not os.path.exists(os.path.join(konf, "alpe", "kopfleiste-eingerichtet")),
+          "E4.13, D3.2: Proton VPN einmal eingerichtet (Marke kopfleiste-eingerichtet-1.1, nicht die von 1.0)",
+          aus.stdout[-600:])
     aus, aufrufe = einrichten()
     check(aus.returncode == 0 and "== Proton VPN" not in aus.stdout, "E4.13: zweiter Lauf: Proton VPN nicht noch einmal", aus.stdout)
 
@@ -171,7 +174,8 @@ try:
     kde_conf = os.path.join(konf, "systemd", "user", "alpe.service.d", "kde.conf")
     check(aus.returncode == 0 and "Sperrbildschirm übersprungen" in aus.stdout
           and "alpe kuerzel vorgaben" in aus.stdout and not os.path.exists(os.path.join(heim, ".local", "share", "plasma"))
-          and os.path.isfile(os.path.join(konf, "alpe", "titelleisten-eingerichtet-2"))
+          and os.path.isfile(os.path.join(konf, "alpe", "titelleisten-eingerichtet-1.1"))
+          and not os.path.exists(os.path.join(konf, "alpe", "titelleisten-eingerichtet-2"))
           and not [a for a in aufrufe if " start " in a or " restart" in a],
           "E4.13: KDE: Sperrbildschirm ohne Paket übersprungen, Titelleisten einmal, nichts gestartet, keine "
           "Kopie des Sperrpakets ins Home", [aus.stdout[-1200:], aufrufe])
@@ -215,10 +219,12 @@ try:
           [aus.stdout[-900:], aufrufe])
     # Auflage zu E4.13: zweiter KDE-Lauf – Titelleisten nicht noch einmal (Marke bleibt unverändert); --check unter KDE
     # schreibt nichts
-    marke_t = os.path.join(konf, "alpe", "titelleisten-eingerichtet-2")
-    zeit_t = os.stat(marke_t).st_mtime_ns
+    marke_t = os.path.join(konf, "alpe", "titelleisten-eingerichtet-1.1")
+    zeit_t = os.stat(marke_t).st_mtime_ns if os.path.exists(marke_t) else None
     aus, aufrufe = einrichten(XDG_CURRENT_DESKTOP="KDE")
-    check(aus.returncode == 0 and os.stat(marke_t).st_mtime_ns == zeit_t and "== Titelleisten" in aus.stdout,
+    # robust für Gegenproben: auf einem Stand mit den alten Markennamen fehlt die Marke – FEHLER statt Abbruch
+    check(aus.returncode == 0 and zeit_t is not None and os.path.exists(marke_t) and os.stat(marke_t).st_mtime_ns == zeit_t
+          and "== Titelleisten" in aus.stdout,
           "E4.13: zweiter KDE-Lauf: Titelleisten nicht noch einmal ausgeschaltet (Marke unverändert)", aus.stdout[-600:])
     vorher_kde = {f: os.stat(os.path.join(heim, f)).st_mtime_ns for f in dateien(heim)}
     aus, aufrufe = einrichten("--check", XDG_CURRENT_DESKTOP="KDE")
@@ -261,6 +267,54 @@ try:
     roh = [z for z in zeilen if re.search(r"(^|[\s;&|(])(systemctl|kwriteconfig6|kreadconfig6|busctl|qdbus6) ", z)
            and "say " not in z and not z.lstrip().startswith("#")]
     check(not roh, "E4.13: systemctl und KDE-Werkzeuge nur über Variablen bzw. die Unterskripte", roh)
+
+    # Plan 7.11 (D3.2): nach einem Umzug von 1.0 liegen dessen Marken – sie gelten als «schon eingerichtet»: kein zweites
+    # «titelleisten aus», kein zweites Proton VPN, keine neue Marke
+    for f in ("kopfleiste-eingerichtet-1.1", "titelleisten-eingerichtet-1.1"):
+        if os.path.exists(os.path.join(konf, "alpe", f)):
+            os.remove(os.path.join(konf, "alpe", f))
+    for f in ("kopfleiste-eingerichtet", "titelleisten-eingerichtet-2"):
+        open(os.path.join(konf, "alpe", f), "w").close()
+    # «titelleisten aus» schriebe eine Regel nach kwinrulesrc – nach dem Lauf muss die Datei gleich sein (KWin-Format schon
+    # migriert, die Läufe oben)
+    regeln = os.path.join(konf, "kwinrulesrc")
+    regeln_vorher = open(regeln, encoding="utf-8").read() if os.path.exists(regeln) else None
+    aus_alt, _a = einrichten(XDG_CURRENT_DESKTOP="KDE")
+    regeln_nachher = open(regeln, encoding="utf-8").read() if os.path.exists(regeln) else None
+    check(aus_alt.returncode == 0 and "== Proton VPN" not in aus_alt.stdout and "== Titelleisten" in aus_alt.stdout
+          and not os.path.exists(os.path.join(konf, "alpe", "kopfleiste-eingerichtet-1.1"))
+          and not os.path.exists(os.path.join(konf, "alpe", "titelleisten-eingerichtet-1.1"))
+          and regeln_nachher == regeln_vorher,
+          "D3.2: die Marken von 1.0 gelten als «schon eingerichtet» – kein zweites Proton VPN, kein zweites «titelleisten "
+          "aus», keine neue Marke", aus_alt.stdout[-900:])
+
+    # alpe-namen-ausnahme: umzug-ende – Baum mit reinem DMS (Plan 7.11)
+    # Plan 7.11 (D3.2, A1 der Prüfung zur Aufteilung): auf einem Rechner mit reinem DMS (KDE und Hyprland, protonvpn-app da)
+    # legt «alpe einrichten» kein Merkmal von 1.0 an – mit ~/.config/alpe/settings.json, sonst hielte es bis D3.3 vorher an
+    sys.path.insert(0, os.path.join(REPO, "tests"))
+    import umzug_baeume as baeume  # noqa: E402
+    dms_faelle = []
+    for sitzung, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
+        h = os.path.join(tmp, "heim-dms-" + sitzung)
+        for d in (".config", ".local/share", ".local/state", ".cache", "run"):
+            os.makedirs(os.path.join(h, d), exist_ok=True)
+        baeume.baue_dms(h, sitzung)
+        baeume.datei(h, ".config/alpe/settings.json", "{}\n")
+        umg = dict(HOME=h, XDG_CONFIG_HOME=h + "/.config", XDG_DATA_HOME=h + "/.local/share",
+                   XDG_STATE_HOME=h + "/.local/state", XDG_CACHE_HOME=h + "/.cache", XDG_RUNTIME_DIR=h + "/run",
+                   XDG_CURRENT_DESKTOP=desktop)
+        aus_d, _a = einrichten(**umg)
+        merk = subprocess.run([sys.executable, "-I", os.path.join(REPO, "tools", "umzug.py"), "--auskunft", "merkmale"],
+                              capture_output=True, text=True, timeout=60, env=dict(basis, ALPE_UMZUG_NUR_TEMP="1", **umg),
+                              stdin=subprocess.DEVNULL)
+        alte = [f for f in ("kopfleiste-eingerichtet", "titelleisten-eingerichtet-2")
+                if os.path.exists(os.path.join(h, ".config/alpe", f))]
+        if aus_d.returncode != 0 or alte or merk.returncode != 1 or merk.stdout.strip():
+            dms_faelle.append((sitzung, aus_d.returncode, alte, merk.returncode, merk.stdout, aus_d.stdout[-400:]))
+    check(dms_faelle == [],
+          "D3.2: «alpe einrichten» auf reinem DMS (KDE und Hyprland, Proton VPN da) legt keine Marke von 1.0 an – "
+          "«alpe umzug --auskunft merkmale» bleibt leer", dms_faelle)
+    # alpe-namen-ausnahme: umzug-ende
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 
