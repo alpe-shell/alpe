@@ -252,6 +252,16 @@ try:
           "D4.3 (K25): nach einer Änderung des Nutzers entfernt der Rückweg nur die eigenen Zeilen – die übrigen samt CRLF "
           "bleiben (die letzte Zeile behält das beim Einfügen ergänzte Ende), Rechte 0640",
           (lies_b(h, ".config/hypr/hyprland.lua") or b"")[-200:])
+    # T47 der Prüfung zu D4.3N: ein Seitenvorschub (\x0c) in einem Kommentar trennt keine Zeile
+    FF = b'-- Notiz\x0chl.bind("SUPER + Q", hl.dsp.exit())\nhl.bind("SUPER + M", hl.dsp.exit())\n'
+    h = baum("seitenvorschub")
+    with open(os.path.join(h, ".config/hypr/hyprland.lua"), "wb") as handle:
+        handle.write(FF)
+    rc_ff, aus_ff = lauf_pty(h, "j")
+    neu_ff = lies_b(h, ".config/hypr/hyprland.lua") or b""
+    check(rc_ff == 0 and b'-- Notiz\x0chl.bind("SUPER + Q", hl.dsp.exit())\nrequire("alpe.binds") -- alpe-einrichten\n' in neu_ff,
+          "D4.3 (T47): eine Zeile mit Seitenvorschub im Kommentar bleibt ganz; binds kommt vor die erste echte Bindung",
+          (neu_ff[:500], aus_ff[-400:]))
     h = baum("utf8")
     with open(os.path.join(h, ".config/hypr/hyprland.lua"), "wb") as handle:
         handle.write(b"-- ung\xfcltig in Latin-1 (Testbaum)\nhl.bind(\"SUPER + Q\", hl.dsp.exit())\n")

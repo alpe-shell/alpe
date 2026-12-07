@@ -3213,7 +3213,15 @@ aber: Tasten in `~/.config/hypr/alpe/binds.lua` und `binds-user.lua` (`shell/Com
 - **Rückweg (P4):** `tools/hypr_einrichten.py --zurueck` entsteht mit dem Anlegen im selben Stück (Punkt 2.2): erst die Zeilen
   mit der Marke, dann nur Dateien, deren sha256 dem Protokoll entspricht und die keine aktive Zeile mehr lädt (P3); eine
   geänderte Datei bleibt und wird genannt; die Sicherung bleibt. `alpe entfernen` nennt ihn im Probelauf und führt ihn aus
-  (vor dem Leeren von `~/.config/alpe`, wo das Protokoll liegt).
+  (vor dem Leeren von `~/.config/alpe`, wo das Protokoll liegt). **D4.4:**
+  - Der Rückweg läuft vor allem, was `~/.config/hypr` prüft.
+  - Im Probelauf zählen seine Zeilen und Dateien dort nicht mehr als Einbindung bzw. Start (sonst hiesse es «eingebunden
+    von hyprland.lua», obwohl die Ausführung die Zeile zuerst entfernt).
+  - Hält er an (oder fehlen Werkzeug bzw. `python3`), bleibt `~/.config/alpe` samt Protokoll, auch mit `--alles`, und es
+    wird genannt.
+  - Mit `--alles` gilt für `~/.config/hypr/alpe` danach die bisherige Regel (weg, wenn nichts es mehr einbindet; auch eine
+    vom Rückweg stehen gelassene, geänderte Datei).
+- `neuer_text` trennt nur an `\n` (T47 der Prüfung zu D4.3N).
 - **`get.sh` Schritt 4 (P7):** ruft `alpe einrichten` unter Hyprland heute mit `</dev/null` (Nr. 156 (5): ohne Terminal nur
   zeigen). Mit Teil 4 fragt `alpe einrichten` dort selbst: Aufruf am Terminal (`$TTY`, wie `run_tty`), ohne Terminal weiter nur
   gezeigt – Nr. 156 (5) bleibt so gewahrt, die Rückfrage stellt das Werkzeug statt `get.sh`. `get.sh --ja` beantwortet diese

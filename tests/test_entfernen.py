@@ -957,6 +957,118 @@ try:
                   "nicht über kde-sitzung.sh), genannt"), d35)
     # alpe-namen-ausnahme: umzug-ende
 
+    # D4.4 (Plan 7.12, P4): «alpe entfernen» nennt den Rückweg von «alpe einrichten» unter Hyprland im Probelauf und führt
+    # ihn aus, vor dem Leeren von ~/.config/alpe. Eigene Temp-HOMEs: eingerichtet mit tools/hypr_einrichten.py des
+    # Repositorys am Pseudo-Terminal (Antwort «j»), entfernt mit einer Kopie von entfernen.sh samt umzug.py und
+    # hypr_einrichten.py
+    BEISPIEL_H = ("-- Beispielkonfiguration von Hyprland (Testbaum)\nhl.config({ general = { gaps_in = 4 } })\n"
+                  "hl.bind(\"SUPER + Q\", hl.dsp.exec_cmd(\"kitty\"))\n")
+    baum_h = os.path.join(tmp, "baum-hypr")
+    os.makedirs(os.path.join(baum_h, "tools"))
+    for n in ("entfernen.sh", "umzug.py", "hypr_einrichten.py"):
+        shutil.copy2(os.path.join(REPO, "tools", n), os.path.join(baum_h, "tools", n))
+    wurzel_h = os.path.join(tmp, "wurzel-hypr-leer")
+    os.makedirs(wurzel_h)
+
+    def hypr_heim(name):
+        h = baeume.neues_heim("alpe-test-entfernen-hypr-%s-" % name)
+        os.makedirs(os.path.join(h, "run"), mode=0o700, exist_ok=True)
+        baeume.datei(h, ".config/hypr/hyprland.lua", BEISPIEL_H)
+        env_h = dict(basis, HOME=h, XDG_CONFIG_HOME=h + "/.config", XDG_DATA_HOME=h + "/.local/share",
+                     XDG_STATE_HOME=h + "/.local/state", XDG_CACHE_HOME=h + "/.cache", XDG_RUNTIME_DIR=h + "/run",
+                     XDG_CURRENT_DESKTOP="Hyprland", ALPE_UMZUG_NUR_TEMP="1", ALPE_UMZUG_WURZEL=wurzel_h,
+                     ALPE_HYPR_NUR_TEMP="1", TMPDIR=os.path.realpath(tempfile.gettempdir()))
+        herr, knecht = pty.openpty()
+        p = subprocess.Popen([sys.executable, "-I", os.path.join(REPO, "tools", "hypr_einrichten.py")], stdin=knecht,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env_h, cwd=h)
+        os.close(knecht)
+        os.write(herr, b"j\n")
+        aus_e = p.communicate(timeout=120)[0]
+        os.close(herr)
+        return h, env_h, p.returncode, aus_e
+
+    def entfernen_h(env_h, *args):
+        if os.path.exists(liste):
+            os.remove(liste)
+        aus_h = subprocess.run(["bash", os.path.join(baum_h, "tools", "entfernen.sh"), *args], capture_output=True,
+                               text=True, env=env_h, timeout=120, stdin=subprocess.DEVNULL, start_new_session=True)
+        auf_h = open(liste, encoding="utf-8").read().splitlines() if os.path.exists(liste) else []
+        return aus_h, [a for a in auf_h if a.startswith("FALLE ")]
+
+    def lies_h(h, rel):
+        p = os.path.join(h, rel)
+        return open(p, encoding="utf-8").read() if os.path.isfile(p) else None
+
+    heime_h = []
+    try:
+        # Probelauf, auch mit --alles: nennt Zeilen und Dateien, ändert nichts; ~/.config/hypr/alpe gilt im Probelauf nicht
+        # als «eingebunden» von den Zeilen, die der Rückweg entfernt
+        h, env_h, rc_e, aus_e = hypr_heim("probe")
+        heime_h.append(h)
+        st_h = baeume.stand(h)
+        probe_h = []
+        for args_h in (("--check", "--ja"), ("--alles", "--check", "--ja")):
+            aus_h, fallen_h = entfernen_h(env_h, *args_h)
+            if not (rc_e == 0 and "Hyprland – Einrichtung durch «alpe einrichten»" in aus_h.stdout
+                    and 'würde entfernen – Zeile: require("alpe.binds") -- alpe-einrichten' in aus_h.stdout
+                    and "würde entfernen: ~/.config/hypr/alpe/binds.lua" in aus_h.stdout
+                    and "eingebunden von" not in aus_h.stdout and "gestartet von" not in aus_h.stdout
+                    and baeume.unterschiede(st_h, baeume.stand(h)) == [] and not fallen_h):
+                probe_h.append((args_h, rc_e, fallen_h, aus_e[-300:], aus_h.stdout[-1500:]))
+        check(probe_h == [],
+              "D4.4: «alpe entfernen --check» (auch mit --alles) nennt den Rückweg von «alpe einrichten» – Zeilen und "
+              "Dateien –, zählt dessen Zeilen und Dateien nicht als Einbindung und ändert nichts (ganzer Baum samt Zeiten)",
+              probe_h)
+
+        # Ausführung ohne --alles: hyprland.lua bytegleich, hypr/alpe weg, die Sicherung bleibt, ~/.config/alpe bleibt
+        # mit dem Protokoll «zurückgenommen»
+        aus_h, fallen_h = entfernen_h(env_h, "--ja")
+        sich_h = [n for n in os.listdir(os.path.join(h, ".config/hypr")) if n.startswith("hyprland.lua.vor-alpe-einrichten-")]
+        check(lies_h(h, ".config/hypr/hyprland.lua") == BEISPIEL_H and not os.path.lexists(os.path.join(h, ".config/hypr/alpe"))
+              and len(sich_h) == 1 and lies_h(h, ".config/hypr/" + sich_h[0]) == BEISPIEL_H
+              and '"status": "zurueckgenommen"' in (lies_h(h, ".config/alpe/hypr-einrichten.json") or "")
+              and "entfernt: ~/.config/hypr/alpe/binds.lua" in aus_h.stdout and not fallen_h,
+              "D4.4: «alpe entfernen» führt den Rückweg aus – hyprland.lua bytegleich wie vorher, hypr/alpe weg, die "
+              "Sicherung bleibt, ~/.config/alpe mit dem Protokoll «zurückgenommen»", aus_h.stdout[-1500:])
+
+        # eine seit dem Einrichten geänderte Datei bleibt (ohne --alles) und wird genannt
+        h, env_h, rc_e, _e = hypr_heim("geaendert")
+        heime_h.append(h)
+        if os.path.isfile(os.path.join(h, ".config/hypr/alpe/binds-user.lua")):
+            with open(os.path.join(h, ".config/hypr/alpe/binds-user.lua"), "a", encoding="utf-8") as handle:
+                handle.write('hl.bind("SUPER + Z", hl.dsp.exec_cmd("foot"))\n')
+        aus_h, fallen_h = entfernen_h(env_h, "--ja")
+        da_h = sorted(os.listdir(os.path.join(h, ".config/hypr/alpe"))) if os.path.isdir(os.path.join(h, ".config/hypr/alpe")) else []
+        check(rc_e == 0 and da_h == ["binds-user.lua"] and lies_h(h, ".config/hypr/hyprland.lua") == BEISPIEL_H
+              and "bleibt (seit dem Anlegen geändert): ~/.config/hypr/alpe/binds-user.lua" in aus_h.stdout and not fallen_h,
+              "D4.4: eine seit dem Einrichten geänderte Datei bleibt und wird genannt; die Zeilen sind weg",
+              (da_h, aus_h.stdout[-1200:]))
+
+        # --alles: erst der Rückweg, dann ~/.config/alpe geleert (samt Protokoll)
+        h, env_h, rc_e, _e = hypr_heim("alles")
+        heime_h.append(h)
+        aus_h, fallen_h = entfernen_h(env_h, "--alles", "--ja")
+        check(rc_e == 0 and lies_h(h, ".config/hypr/hyprland.lua") == BEISPIEL_H
+              and not os.path.lexists(os.path.join(h, ".config/hypr/alpe"))
+              and not os.path.lexists(os.path.join(h, ".config/alpe/hypr-einrichten.json"))
+              and "entfernt: ~/.config/hypr/alpe/binds.lua" in aus_h.stdout and not fallen_h,
+              "D4.4: «alpe entfernen --alles» – erst der Rückweg, danach ~/.config/alpe samt Protokoll geleert",
+              aus_h.stdout[-1200:])
+
+        # hält der Rückweg an (Protokoll nicht lesbar), bleibt ~/.config/alpe samt Protokoll, auch mit --alles
+        h, env_h, rc_e, _e = hypr_heim("kaputt")
+        heime_h.append(h)
+        baeume.datei(h, ".config/alpe/hypr-einrichten.json", "{kaputt\n")
+        aus_h, fallen_h = entfernen_h(env_h, "--alles", "--ja")
+        check(lies_h(h, ".config/alpe/hypr-einrichten.json") == "{kaputt\n"
+              and "Rückweg angehalten (Rückgabewert 1)" in aus_h.stdout
+              and "bleibt: ~/.config/alpe – Protokoll von «alpe einrichten»" in aus_h.stdout and not fallen_h,
+              "D4.4: hält der Rückweg an (Protokoll nicht lesbar), bleibt ~/.config/alpe samt Protokoll, auch mit --alles; "
+              "genannt", aus_h.stdout[-1200:])
+    finally:
+        for h_weg in heime_h:
+            shutil.rmtree(h_weg, ignore_errors=True)
+
     # Statisch: keine Paketentfernung im Skript (ausser im Text einer Meldung), kein sudo als Befehl
     zeilen = open(QUELLE, encoding="utf-8").read().splitlines()
     # «-Rns» nur in Zeilen mit pacman (Auflage zu E4.15c N1: «grep -RnsE» traf die Prüfung)

@@ -433,8 +433,10 @@ def neuer_text(text, plan):
     Nutzers (sonst am Ende), der Rest am Ende. K25 der Prüfung zu D4.3: die Zeilen des Nutzers bleiben samt ihren Enden, wie
     sie sind; die eigenen Zeilen bekommen das Zeilenende der Datei (CRLF, wenn eine Zeile es hat, sonst LF). Nur wenn am Ende
     eingefügt wird und die letzte Zeile kein Ende hat, bekommt sie eines (der Rückweg stellt die Datei, solange sie seit dem
-    Einrichten unverändert ist, aus der Sicherung bytegleich her)."""
-    zeilen = text.splitlines(keepends=True)
+    Einrichten unverändert ist, aus der Sicherung bytegleich her). T47 der Prüfung zu D4.3N: getrennt wird nur an «\\n» –
+    str.splitlines() trennte auch an \\x0b, \\x0c, \\x1c–\\x1e, \\x85, U+2028/U+2029 und einem einzelnen \\r, die eigene Zeile
+    könnte so mitten in eine Zeile des Nutzers rutschen."""
+    zeilen = [z for z in re.split(r"(?<=\n)", text) if z]
     ende = "\r\n" if any(z.endswith("\r\n") for z in zeilen) else "\n"
     nackt = [z.rstrip("\r\n") for z in zeilen]
     oben = startblock_ende(nackt)

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Alpe entfernen – der Rechner wie vor der Installation.
 #
-#   alpe entfernen [--check]           Alpe weg, KDE/Hyprland wie vorher; DMS-Paket und
+#   alpe entfernen [--check]           Alpe weg, KDE/Hyprland wie vorher (unter Hyprland zuerst der Rückweg von
+#                                      «alpe einrichten»: seine Zeilen in hyprland.lua und seine unveränderten
+#                                      Dateien unter ~/.config/hypr/alpe); DMS-Paket und
 #                                      DMS-Einstellungen bleiben, ebenso ~/.config/alpe (Sicherungen)
 #   alpe entfernen --alles [--check]   dazu: Einstellungen von DMS (nur nach Alpe 1.0 – sonst, auch wenn es
 #                                      unklar ist, bleiben sie samt der laufenden Unit unberührt), kitty und fastfetch (soweit sie
@@ -110,13 +112,24 @@ leeren() {
 # (-R: eine hyprland.lua als Verweis in ein Dotfiles-Repo zählt mit), ohne Sicherungen und ohne auskommentierte Zeilen
 # («#», «--»). Weitere Argumente gehen an grep.
 hypr_zeilen() {
-    local z
+    local z t
     while IFS= read -r z; do
         in_sicherung "${z%%:*}" && continue
         [[ ${z#*:*:} =~ ^[[:space:]]*(#|--) ]] && continue
+        # D4.4 (Plan 7.12): im Probelauf zählt nicht, was der Rückweg von «alpe einrichten» entfernen würde – seine Dateien
+        # und seine Zeilen in hyprland.lua (die Ausführung entfernt sie vor diesen Prüfungen)
+        if [ "${#hypr_weg_dateien[@]}" -gt 0 ] || [ "${#hypr_weg_zeilen[@]}" -gt 0 ]; then
+            [[ " ${hypr_weg_dateien[*]} " == *" ${z%%:*} "* ]] && continue
+            t="${z#*:*:}"; t="${t#"${t%%[![:space:]]*}"}"; t="${t%"${t##*[![:space:]]}"}"
+            if [ "${z%%:*}" = "$CONFIG/hypr/hyprland.lua" ]; then
+                printf '%s\n' "${hypr_weg_zeilen[@]}" | grep -qxF -- "$t" && continue
+            fi
+        fi
         printf '%s\n' "$z"
     done < <(grep -sRnE "$1" "${@:2}" "$CONFIG/hypr")
 }
+hypr_weg_dateien=()
+hypr_weg_zeilen=()
 
 # Plan 0.8 Nr. 156 (6), Frage 7 (b): Ist ein Umzug offen (Sperre gehalten, jüngste Generation läuft, wartet oder ist
 # angehalten; --auskunft laeuft = 0), hält «alpe entfernen» vor jeder Änderung an (4) – auch im Probelauf, wie
@@ -216,6 +229,35 @@ if kde; then
     # (kde-sitzung.sh plasma-jetzt) – vorher endete ein Terminal aus dem Starter samt Skript, bevor etwas zurückgespielt war
     [ -f "$HERE/tools/kde-sitzung.sh" ] && run bash "$HERE/tools/kde-sitzung.sh" aus | sed 's/^/   /'
     [ -f "$HERE/tools/lockscreen.sh" ] && run bash "$HERE/tools/lockscreen.sh" use kde | sed 's/^/   /'
+fi
+# D4.4 (Plan 7.12, P4): was «alpe einrichten» unter Hyprland angelegt hat, nimmt sein Rückweg zurück – erst die Zeilen mit
+# Marke in hyprland.lua, dann die eigenen, unveränderten Dateien unter ~/.config/hypr/alpe, die nichts mehr lädt; die
+# Sicherung bleibt. Vor allem, was ~/.config/hypr prüft, und vor dem Leeren von ~/.config/alpe (dort liegt das Protokoll).
+# Hält der Rückweg an (oder fehlt er), bleibt ~/.config/alpe samt Protokoll, auch mit --alles.
+hypr_rueck_offen=0
+if [ -f "$CONFIG/alpe/hypr-einrichten.json" ]; then
+    bold "Hyprland – Einrichtung durch «alpe einrichten»"
+    if [ -f "$HERE/tools/hypr_einrichten.py" ] && command -v python3 >/dev/null 2>&1; then
+        h_args=(--zurueck)
+        [ "$CHECK" = 1 ] && h_args+=(--check)
+        h_rc=0
+        h_aus="$(python3 -W ignore "$HERE/tools/hypr_einrichten.py" "${h_args[@]}" 2>&1)" || h_rc=$?
+        [ -n "$h_aus" ] && printf '%s\n' "$h_aus" | sed 's/^/   /'
+        if [ "$h_rc" != 0 ]; then
+            hypr_rueck_offen=1
+            say "Rückweg angehalten (Rückgabewert $h_rc) – ~/.config/alpe bleibt samt Protokoll; danach nochmals «alpe entfernen»."
+        elif [ "$CHECK" = 1 ]; then
+            while IFS= read -r z; do
+                case "$z" in
+                    *"würde entfernen: ~/"*) z="${z#*würde entfernen: \~/}"; hypr_weg_dateien+=("$HOME/$z") ;;
+                    *"würde entfernen – Zeile: "*) hypr_weg_zeilen+=("${z#*würde entfernen – Zeile: }") ;;
+                esac
+            done <<<"$h_aus"
+        fi
+    else
+        hypr_rueck_offen=1
+        say "Rückweg nicht möglich (tools/hypr_einrichten.py oder python3 fehlt) – ~/.config/alpe bleibt samt Protokoll."
+    fi
 fi
 # E4.15a (Plan 6.6): alpe.service aus, unter KDE und Hyprland. «disable» entfernt alle Verweise auf die Unit, auch den
 # in hyprland-session.target.wants von «alpe-dienst systemd enable» (man systemctl, «disable»). Angehalten wird sie erst
@@ -435,7 +477,7 @@ if [ "$ALL" = 1 ]; then
     # die Ordner von 1.1; Sicherungen darin bleiben (oben).
     # alpe-namen-ausnahme: umzug-ende – Plan 7.11 (D3.5, N1): die Ordner von DMS nur bei Alpe 1.0 bzw. dessen Resten
     if [ "$zu_10" = 1 ]; then
-        for d in "$CONFIG/dms" "$STATE/dms" "$CACHE/dms" "$CONFIG/alpe" "$STATE/alpe" "$CACHE/alpe"; do leeren "$d"; done
+        for d in "$CONFIG/dms" "$STATE/dms" "$CACHE/dms"; do leeren "$d"; done
     else
         for d in "$CONFIG/dms" "$STATE/dms" "$CACHE/dms"; do
             { [ -e "$d" ] || [ -L "$d" ]; } || continue
@@ -445,8 +487,14 @@ if [ "$ALL" = 1 ]; then
                 *) say "bleibt: ${d/#"$HOME"/\~} (kein Merkmal von Alpe 1.0 – gehört zu DMS)" ;;
             esac
         done
-        for d in "$CONFIG/alpe" "$STATE/alpe" "$CACHE/alpe"; do leeren "$d"; done
     fi
+    # D4.4: ~/.config/alpe nur, wenn der Rückweg von «alpe einrichten» durch ist (sonst ginge sein Protokoll verloren)
+    if [ "$hypr_rueck_offen" = 1 ]; then
+        say "bleibt: ~/.config/alpe – Protokoll von «alpe einrichten» (Rückweg nicht abgeschlossen, oben)"
+    else
+        leeren "$CONFIG/alpe"
+    fi
+    for d in "$STATE/alpe" "$CACHE/alpe"; do leeren "$d"; done
     # alpe-namen-ausnahme: umzug-ende
     # ~/.config/hypr/alpe nur, wenn keine eigene Hyprland-Datei (ausser Sicherungen) sie noch einbindet – sonst fände
     # Hyprland beim nächsten Start die Teile nicht (eine hyprland.lua, wie sie der Dienst früher mit «setup» schrieb, holt
