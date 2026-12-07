@@ -27,6 +27,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -336,6 +337,12 @@ def nicht_anlegen():
                     "hyprland.lua (Frage H1, bis zum Entscheid: nichts anlegen).")
         return ("hielte an – keine Konfiguration von Hyprland (~/.config/hypr/hyprland.lua) gefunden; Hyprland einmal "
                 "starten, es legt eine Beispieldatei an, dann nochmals «alpe einrichten».")
+    try:
+        (lies_bytes(LUA) or b"").decode("utf-8")
+    except UnicodeDecodeError as fehler:
+        # K25 der Prüfung zu D4.3: die Zeilen würden in eine Datei eingefügt, die nicht als Text lesbar ist
+        return ("hielte an – ~/.config/hypr/hyprland.lua ist kein gültiges UTF-8 (Byte %d); dort fügt «alpe einrichten» "
+                "nichts ein." % fehler.start)
     text = lies(LUA) or ""
     gen = umzug_generation()
     # alpe-namen-ausnahme: umzug-ende – Umzug von 1.0 bzw. von DMS, Zeilen von «dms setup»
@@ -423,10 +430,15 @@ def plan_zeilen(text):
 
 def neuer_text(text, plan):
     """P6: TEXT mit den Zeilen des PLANS – OBEN nach dem Startblock bzw. am Anfang, VOR_BINDUNG vor der ersten Bindung des
-    Nutzers (sonst am Ende), der Rest am Ende; Zeilenende LF, am Schluss eine neue Zeile."""
-    zeilen = text.splitlines()
-    oben = startblock_ende(zeilen)
-    bindung = erste_bindung(zeilen)
+    Nutzers (sonst am Ende), der Rest am Ende. K25 der Prüfung zu D4.3: die Zeilen des Nutzers bleiben samt ihren Enden, wie
+    sie sind; die eigenen Zeilen bekommen das Zeilenende der Datei (CRLF, wenn eine Zeile es hat, sonst LF). Nur wenn am Ende
+    eingefügt wird und die letzte Zeile kein Ende hat, bekommt sie eines (der Rückweg stellt die Datei, solange sie seit dem
+    Einrichten unverändert ist, aus der Sicherung bytegleich her)."""
+    zeilen = text.splitlines(keepends=True)
+    ende = "\r\n" if any(z.endswith("\r\n") for z in zeilen) else "\n"
+    nackt = [z.rstrip("\r\n") for z in zeilen]
+    oben = startblock_ende(nackt)
+    bindung = erste_bindung(nackt)
     einfuegen = {}
     for modul, zeile, _platz in plan:
         if modul in OBEN:
@@ -435,13 +447,15 @@ def neuer_text(text, plan):
             i = bindung if bindung is not None else len(zeilen)
         else:
             i = len(zeilen)
-        einfuegen.setdefault(i, []).append(zeile)
+        einfuegen.setdefault(i, []).append(zeile + ende)
+    if einfuegen.get(len(zeilen)) and zeilen and not zeilen[-1].endswith(("\n", "\r")):
+        zeilen[-1] += ende
     aus = []
     for i in range(len(zeilen) + 1):
         aus += einfuegen.get(i, [])
         if i < len(zeilen):
             aus.append(zeilen[i])
-    return "\n".join(aus) + "\n"
+    return "".join(aus)
 
 
 # --- Anlegen und Rückweg (D4.3; Punkt 2.2 vom 04.12.2026) ---------------------------------------------------------------
@@ -473,9 +487,27 @@ def lies_bytes(pfad):
         return None
 
 
-def _temp_im_ordner(pfad, daten):
+def neue_rechte():
+    """K24 der Prüfung zu D4.3: die Rechte einer neuen Datei wie bei open() – 0666 ohne die umask (meist 0644)."""
+    alt = os.umask(0)
+    os.umask(alt)
+    return 0o666 & ~alt
+
+
+def rechte_von(pfad):
+    """Die Rechte einer vorhandenen Datei (ohne Verweise zu folgen), sonst die einer neuen."""
+    try:
+        st = os.lstat(pfad)
+    except OSError:
+        return neue_rechte()
+    return stat.S_IMODE(st.st_mode) if stat.S_ISREG(st.st_mode) else neue_rechte()
+
+
+def _temp_im_ordner(pfad, daten, rechte):
+    """Temp-Datei im Zielordner; mkstemp legt sie mit 0600 an – K24: vor dem Schreiben auf RECHTE gesetzt."""
     ordner = os.path.dirname(pfad)
     fd, tmp = tempfile.mkstemp(prefix="." + os.path.basename(pfad) + ".", suffix=".neu", dir=ordner)
+    os.fchmod(fd, rechte)
     with os.fdopen(fd, "wb") as handle:
         handle.write(daten)
         handle.flush()
@@ -484,14 +516,15 @@ def _temp_im_ordner(pfad, daten):
 
 
 def schreibe_atomar(pfad, daten):
-    """Über eine Temp-Datei im Zielordner und Umbenennen (ersetzt eine vorhandene Datei)."""
-    tmp = _temp_im_ordner(pfad, daten)
+    """Über eine Temp-Datei im Zielordner und Umbenennen (ersetzt eine vorhandene Datei; deren Rechte bleiben, K24)."""
+    tmp = _temp_im_ordner(pfad, daten, rechte_von(pfad))
     os.replace(tmp, pfad)
 
 
-def lege_exklusiv_an(pfad, daten):
-    """Über eine Temp-Datei und einen harten Verweis: legt PFAD nur an, wenn es ihn nicht gibt (True), sonst False."""
-    tmp = _temp_im_ordner(pfad, daten)
+def lege_exklusiv_an(pfad, daten, rechte=None):
+    """Über eine Temp-Datei und einen harten Verweis: legt PFAD nur an, wenn es ihn nicht gibt (True), sonst False. RECHTE:
+    die der neuen Datei (sonst wie bei open(), K24)."""
+    tmp = _temp_im_ordner(pfad, daten, neue_rechte() if rechte is None else rechte)
     try:
         os.link(tmp, pfad)
         return True
@@ -535,7 +568,8 @@ def ist_sicherung(rel):
 
 def noch_geladen(modul, ohne=frozenset()):
     """P3/T28: lädt eine aktive Zeile irgendeiner Datei unter ~/.config/hypr (ohne Sicherungen) das Modul alpe.MODUL? Zeilen
-    in OHNE (die eigenen mit Marke, die der Rückweg entfernt) zählen nicht. Gibt die Dateien zurück."""
+    in OHNE (die eigenen mit Marke, die der Rückweg entfernt) zählen nur in hyprland.lua nicht (T44 der Prüfung zu D4.3: eine
+    solche Zeile, die der Nutzer in eine eigene Datei übernommen hat, lädt dort weiter). Gibt die Dateien zurück."""
     if not os.path.isdir(HYPR):
         return []
     funde = []
@@ -545,7 +579,8 @@ def noch_geladen(modul, ohne=frozenset()):
             p = os.path.join(ort, n)
             if ist_sicherung(os.path.relpath(p, HYPR)) or not n.endswith((".lua", ".conf")):
                 continue
-            text = "\n".join(z for z in (lies(p) or "").splitlines() if z.strip() not in ohne)
+            weg = ohne if os.path.abspath(p) == os.path.abspath(LUA) else frozenset()
+            text = "\n".join(z for z in (lies(p) or "").splitlines() if z.strip() not in weg)
             if any(r[1] == "alpe." + modul for r in requires(text)):
                 funde.append(zeige(p))
     return funde
@@ -591,6 +626,13 @@ def anlegen():
         print("Hyprland einrichten: schon eingerichtet (%s) – nichts zu tun." % zeige(PROTOKOLL))
         return 0
     if p and p.get("status") == "laeuft":
+        # T45 der Prüfung zu D4.3: nicht_anlegen() ganz zu wiederholen hiesse, die eigenen Dateien des angefangenen Laufs als
+        # «nach Umzug» zu lesen; geprüft wird darum nur, was dazwischen neu sein kann – ein begonnener Umzug (er schreibt
+        # dieselben Dateien) – und weiter unten die Verweise (C1) und der Stand von hyprland.lua
+        if umzug_generation():
+            print("Hyprland einrichten: angehalten – seit dem Beginn dieses Laufs ist ein Umzug da («alpe umzug --offen»); "
+                  "nichts weiter geschrieben. Zurücknehmen mit «%s --zurueck»." % os.path.basename(__file__))
+            return 1
         print("Hyprland einrichten: ein angefangener Lauf wird fortgesetzt (%s)." % zeige(PROTOKOLL))
     else:
         grund = nicht_anlegen()
@@ -642,7 +684,7 @@ def anlegen():
             pass                                          # schon geschrieben (Abbruch danach)
         elif sha256(jetzt_b) == p["lua_vorher"]:
             sich = os.path.join(HYPR, p["sicherung"])
-            if not lege_exklusiv_an(sich, jetzt_b) and sha256(lies_bytes(sich) or b"") != p["lua_vorher"]:
+            if not lege_exklusiv_an(sich, jetzt_b, rechte_von(LUA)) and sha256(lies_bytes(sich) or b"") != p["lua_vorher"]:
                 print("Hyprland einrichten: angehalten – %s gibt es schon mit anderem Inhalt; nichts eingefügt." % zeige(sich))
                 return 1
             abbruchstelle("nach der Sicherung")
@@ -653,9 +695,10 @@ def anlegen():
             schreibe_atomar(LUA, neu)
             abbruchstelle("nach dem Schreiben von hyprland.lua")
         else:
-            print("Hyprland einrichten: angehalten – %s hat sich seit dem Planen geändert; keine Zeile eingefügt. Die Dateien "
-                  "unter %s bleiben; «alpe entfernen» bzw. «%s --zurueck» nimmt sie zurück." % (zeige(LUA), zeige(ZIEL),
-                                                                                              os.path.basename(__file__)))
+            # T45 der Prüfung zu D4.3: mit dem nächsten Schritt
+            print("Hyprland einrichten: angehalten – %s hat sich seit dem Planen geändert; keine Zeile eingefügt. Weiter so: "
+                  "«%s --zurueck» (bzw. «alpe entfernen») nimmt die Dateien unter %s zurück, danach plant ein neues «alpe "
+                  "einrichten» mit dem neuen Stand." % (zeige(LUA), os.path.basename(__file__), zeige(ZIEL)))
             return 1
         for z in geplant:
             z["status"] = "eingefuegt"
@@ -671,8 +714,10 @@ def anlegen():
 
 
 def zurueck(nur_zeigen):
-    """D4.3 (P3, P4): erst die Zeilen mit der Marke aus hyprland.lua, dann nur die Dateien, deren sha256 dem Protokoll
-    entspricht und die keine aktive Zeile unter ~/.config/hypr mehr lädt; die Sicherung bleibt. Fortsetzbar."""
+    """D4.3 (P3, P4): erst die Zeilen mit der Marke aus hyprland.lua (ist die Datei seit dem Einrichten unverändert,
+    bytegleich aus der Sicherung, K25), dann nur die Dateien, deren sha256 dem Protokoll entspricht – auch die eines
+    abgebrochenen Laufs im Stand «geplant» (K23) – und die keine aktive Zeile unter ~/.config/hypr mehr lädt; die Sicherung
+    bleibt. Die Rechte von hyprland.lua bleiben (K24). Fortsetzbar."""
     try:
         p = lies_protokoll()
     except ValueError:
@@ -692,22 +737,36 @@ def zurueck(nur_zeigen):
     eigene = {z["zeile"] for z in p["zeilen"] if z["status"] in ("eingefuegt", "geplant")}
     text_b = lies_bytes(LUA)
     if text_b is not None and eigene:
-        zeilen = text_b.decode("utf-8").splitlines()
-        weg = [z for z in zeilen if z.strip() in eigene]
+        # K25 der Prüfung zu D4.3: auf Bytes, je Zeile mit ihrem Ende – kein Neuschreiben der Zeilenenden, kein Abbruch an
+        # ungültigem UTF-8
+        zeilen = text_b.splitlines(keepends=True)
+        weg = [z for z in zeilen if z.decode("utf-8", "replace").strip() in eigene]
         if weg:
             for z in weg:
-                print("  %s Zeile: %s" % ("würde entfernen –" if nur_zeigen else "entfernt –", z.strip()))
+                print("  %s Zeile: %s" % ("würde entfernen –" if nur_zeigen else "entfernt –",
+                                          z.decode("utf-8", "replace").strip()))
+            sich_b = lies_bytes(os.path.join(HYPR, p["sicherung"])) if p.get("sicherung") else None
+            if (p.get("lua_nachher") and sha256(text_b) == p["lua_nachher"] and sich_b is not None
+                    and sha256(sich_b) == p["lua_vorher"]):
+                neu = sich_b                              # seit dem Einrichten unverändert: bytegleich aus der Sicherung
+                print("  %s %s wie vor dem Einrichten (aus der Sicherung, seither unverändert)"
+                      % ("würde herstellen:" if nur_zeigen else "hergestellt:", zeige(LUA)))
+            else:
+                neu = b"".join(z for z in zeilen if z.decode("utf-8", "replace").strip() not in eigene)
             if not nur_zeigen:
-                schreibe_atomar(LUA, ("\n".join(z for z in zeilen if z.strip() not in eigene) + "\n").encode("utf-8"))
+                schreibe_atomar(LUA, neu)
                 abbruchstelle("nach den Zeilen")
     for d in p["dateien"]:
-        if d["status"] != "angelegt":
+        if d["status"] not in ("angelegt", "geplant"):
             continue
         pfad = os.path.join(ZIEL, d["name"] + ".lua")
         if not os.path.lexists(pfad):
             continue
         if os.path.islink(pfad) or sha256(lies_bytes(pfad) or b"") != d["sha256"]:
-            print("  bleibt (seit dem Anlegen geändert): %s" % zeige(pfad))
+            # K23 der Prüfung zu D4.3: «geplant» heisst, ein Abbruch kam vor dem Protokoll – die Datei ist nur dann die
+            # eigene, wenn sie genau den geplanten Inhalt hat (geplant wird nur, was es beim Planen nicht gab)
+            print("  bleibt (%s): %s" % ("seit dem Anlegen geändert" if d["status"] == "angelegt"
+                                         else "nicht die geplante Datei", zeige(pfad)))
             continue
         laden = noch_geladen(d["name"], eigene)
         if laden:

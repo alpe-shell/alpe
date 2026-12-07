@@ -15,6 +15,7 @@ Nie gegen das laufende System: HOME des Tests unter dem Temp-Ordner, das Werkzeu
 import os
 import pwd
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -48,6 +49,8 @@ if not heim0.startswith(temp + os.sep) or (echt and (heim0 == echt or heim0.star
 sys.path.insert(0, os.path.join(REPO, "tests"))
 import umzug_baeume as baeume  # noqa: E402
 
+os.umask(0o022)                                          # K24: Rechte neuer Dateien damit 0644 (auch im Werkzeug, vererbt)
+NEU = 0o644
 heime = []
 tmp = tempfile.mkdtemp(prefix="alpe-test-hypr-anlegen-", dir=baeume.TEMP)
 try:
@@ -72,10 +75,31 @@ try:
     def baum(name):
         h = baeume.neues_heim("alpe-test-hypr-anlegen-%s-" % name)
         heime.append(h)
-        baeume.datei(h, ".config/hypr/hyprland.lua", BEISPIEL)
+        baeume.datei(h, ".config/hypr/hyprland.lua", BEISPIEL, 0o640)    # K24: andere Rechte als eine neue Datei
         baeume.datei(h, SICH[0], "-- Sicherung von Alpe (Testbaum)\n")
         baeume.datei(h, SICH[1], "-- hyprland vor Alpe (Testbaum)\n")
         return h
+
+    def rechte(h, rel):
+        return stat.S_IMODE(os.lstat(os.path.join(h, rel)).st_mode)
+
+    def wie_vorher(vorher, nachher):
+        """K23/K24 der Prüfung zu D4.3: Unterschiede des ganzen Baums nach Anlegen und Rückweg, ausser den erlaubten – neu
+        das Protokoll (samt ~/.config/alpe) und die Sicherung des Laufs, die Änderungszeit der zwei Ordner, in denen etwas
+        entstand oder verschwand, und Inode/Zeit von hyprland.lua (Nr. 157 (9)); Inhalt und Rechte überall gleich."""
+        aus = []
+        for rel in sorted(set(vorher) | set(nachher)):
+            a, b = vorher.get(rel), nachher.get(rel)
+            if a == b:
+                continue
+            if a is None and (rel in (".config/alpe", ".config/alpe/hypr-einrichten.json")
+                              or rel.startswith(".config/hypr/hyprland.lua.vor-alpe-einrichten-")):
+                continue
+            if a and b and rel in (".config", ".config/hypr", ".config/hypr/hyprland.lua") and (a[0], a[1], a[4]) == (
+                    b[0], b[1], b[4]):
+                continue
+            aus.append((rel, a, b))
+        return aus
 
     def umgebung(h, extra=None):
         env = {"HOME": h, "XDG_CONFIG_HOME": os.path.join(h, ".config"), "XDG_STATE_HOME": os.path.join(h, ".local/state"),
@@ -128,7 +152,15 @@ try:
     h = baum("anlegen")
     geplant = {n: lauf(h, "--inhalt", n).stdout for n in DATEIEN}
     st_sich = baeume.stand(h, SICH)
+    st_anfang = baeume.stand(h)
     rc_j, aus_j = lauf_pty(h, "j")
+    falsche_rechte = [(rel, oct(rechte(h, rel))) for rel, soll in
+                      [(".config/hypr/hyprland.lua", 0o640)] + [(".config/hypr/alpe/%s.lua" % n, NEU) for n in DATEIEN]
+                      + [(".config/hypr/" + s, 0o640) for s in sicherungen_des_laufs(h)]
+                      if not os.path.isfile(os.path.join(h, rel)) or rechte(h, rel) != soll]
+    check(rc_j == 0 and falsche_rechte == [],
+          "D4.3 (K24): hyprland.lua behält ihre Rechte (0640), die Sicherung bekommt sie, neue Teile 0644 (umask 022)",
+          falsche_rechte)
     neu_lua = (lies_b(h, ".config/hypr/hyprland.lua") or b"").decode()
     erwartet_lua = ('require("alpe.start") -- alpe-einrichten\nrequire("alpe.regeln") -- alpe-einrichten\n'
                     "-- Beispielkonfiguration von Hyprland (Testbaum)\nhl.config({ general = { gaps_in = 4 } })\n"
@@ -157,12 +189,15 @@ try:
           and baeume.unterschiede(st1, baeume.stand(h)) == [],
           "D4.3: «--zurueck --check» nennt Zeilen und Dateien und ändert nichts", rz.stdout[-1200:])
     z = lauf(h, "--zurueck")
+    rest = wie_vorher(st_anfang, baeume.stand(h))
     check(z.returncode == 0 and lies_b(h, ".config/hypr/hyprland.lua") == BEISPIEL.encode()
           and not os.path.lexists(os.path.join(h, ".config/hypr/alpe"))
           and lies_b(h, ".config/hypr/" + sich_lauf[0]) == BEISPIEL.encode() and baeume.stand(h, SICH) == st_sich
-          and not reste(h) and '"status": "zurueckgenommen"' in (lies_b(h, ".config/alpe/hypr-einrichten.json") or b"").decode(),
+          and not reste(h) and '"status": "zurueckgenommen"' in (lies_b(h, ".config/alpe/hypr-einrichten.json") or b"").decode()
+          and rest == [],
           "D4.3: der Rückweg stellt hyprland.lua bytegleich her, entfernt die Dateien und den neuen Ordner hypr/alpe, lässt "
-          "die Sicherung liegen; Protokoll «zurückgenommen»", z.stdout[-1500:])
+          "die Sicherung liegen; Protokoll «zurückgenommen»; der ganze Baum wie vorher samt Rechten (K24)",
+          (rest[:5], z.stdout[-1500:]))
 
     # --- P3: eine Zeile der Shell ohne Marke lädt colors – die Datei bleibt; eine geänderte Datei bleibt ------------------
     h = baum("p3")
@@ -173,15 +208,60 @@ try:
     if os.path.isfile(os.path.join(h, ".config/hypr/alpe/binds-user.lua")):
         with open(os.path.join(h, ".config/hypr/alpe/binds-user.lua"), "a", encoding="utf-8") as handle:
             handle.write("hl.bind(\"SUPER + Z\", hl.dsp.exec_cmd(\"foot\"))\n")
+    # T44 der Prüfung zu D4.3: eine Zeile mit Marke, vom Nutzer in eine eigene Datei übernommen, lädt dort weiter
+    baeume.datei(h, ".config/hypr/eigen.lua", 'require("alpe.input") -- alpe-einrichten\n')
     z = lauf(h, "--zurueck")
     da = sorted(n for n in os.listdir(os.path.join(h, ".config/hypr/alpe"))) if os.path.isdir(os.path.join(h, ".config/hypr/alpe")) else []
     lua_nach = (lies_b(h, ".config/hypr/hyprland.lua") or b"").decode()
-    check(rc_a == 0 and z.returncode == 0 and da == ["binds-user.lua", "colors.lua"]
+    check(rc_a == 0 and z.returncode == 0 and da == ["binds-user.lua", "colors.lua", "input.lua"]
           and "bleibt (noch geladen von ~/.config/hypr/hyprland.lua): ~/.config/hypr/alpe/colors.lua" in z.stdout
+          and "bleibt (noch geladen von ~/.config/hypr/eigen.lua): ~/.config/hypr/alpe/input.lua" in z.stdout
           and "bleibt (seit dem Anlegen geändert): ~/.config/hypr/alpe/binds-user.lua" in z.stdout
-          and "-- alpe-einrichten" not in lua_nach and 'require("alpe.colors")' in lua_nach,
-          "D4.3 (P3): der Rückweg lässt eine Datei, die eine Zeile der Shell ohne Marke lädt, und eine seither geänderte "
-          "Datei stehen und nennt beide; die Zeilen mit Marke sind weg, die der Shell bleibt", (da, z.stdout[-1200:]))
+          and "-- alpe-einrichten" not in lua_nach and 'require("alpe.colors")' in lua_nach
+          and lies_b(h, ".config/hypr/eigen.lua") == b'require("alpe.input") -- alpe-einrichten\n',
+          "D4.3 (P3, T44): der Rückweg lässt eine Datei, die eine Zeile der Shell ohne Marke lädt, eine, die eine Zeile mit "
+          "Marke in einer eigenen Datei lädt, und eine seither geänderte Datei stehen und nennt alle drei; die Zeilen mit "
+          "Marke in hyprland.lua sind weg, die der Shell und die eigene Datei bleiben", (da, z.stdout[-1200:]))
+
+    # --- K25: CRLF und ohne letzten Zeilenumbruch; danach geändert (Rückweg Zeile für Zeile) -----------------------------
+    CRLF = b'-- Testbaum mit CRLF\r\nhl.bind("SUPER + Q", hl.dsp.exec_cmd("kitty"))\r\n-- ohne letzten Umbruch'
+    h = baum("crlf")
+    with open(os.path.join(h, ".config/hypr/hyprland.lua"), "wb") as handle:    # Bytes, die Edit nicht schreibt (Nr. 157 (1))
+        handle.write(CRLF)
+    st_crlf = baeume.stand(h)
+    rc_c, aus_c = lauf_pty(h, "j")
+    mitte = lies_b(h, ".config/hypr/hyprland.lua") or b""
+    zeilen_ok = (b'require("alpe.start") -- alpe-einrichten\r\n' in mitte and b"\n" not in mitte.replace(b"\r\n", b"")
+                 and mitte.startswith(b'require("alpe.start") -- alpe-einrichten\r\nrequire("alpe.regeln") -- '
+                                      b'alpe-einrichten\r\n-- Testbaum mit CRLF\r\n'))
+    z = lauf(h, "--zurueck")
+    rest = wie_vorher(st_crlf, baeume.stand(h))
+    check(rc_c == 0 and zeilen_ok and z.returncode == 0 and lies_b(h, ".config/hypr/hyprland.lua") == CRLF and rest == [],
+          "D4.3 (K25): hyprland.lua mit CRLF und ohne letzten Umbruch – eigene Zeilen mit CRLF eingefügt, die des Nutzers "
+          "unverändert; der Rückweg stellt sie bytegleich her, ganzer Baum wie vorher", (mitte[:400], rest[:3], aus_c[-600:]))
+    h = baum("crlf-geaendert")
+    with open(os.path.join(h, ".config/hypr/hyprland.lua"), "wb") as handle:
+        handle.write(CRLF)
+    rc_c, _c = lauf_pty(h, "j")
+    with open(os.path.join(h, ".config/hypr/hyprland.lua"), "ab") as handle:
+        handle.write(b"-- vom Nutzer danach\r\n")
+    z = lauf(h, "--zurueck")
+    check(rc_c == 0 and z.returncode == 0
+          and lies_b(h, ".config/hypr/hyprland.lua") == CRLF + b"\r\n-- vom Nutzer danach\r\n"
+          and rechte(h, ".config/hypr/hyprland.lua") == 0o640,
+          "D4.3 (K25): nach einer Änderung des Nutzers entfernt der Rückweg nur die eigenen Zeilen – die übrigen samt CRLF "
+          "bleiben (die letzte Zeile behält das beim Einfügen ergänzte Ende), Rechte 0640",
+          (lies_b(h, ".config/hypr/hyprland.lua") or b"")[-200:])
+    h = baum("utf8")
+    with open(os.path.join(h, ".config/hypr/hyprland.lua"), "wb") as handle:
+        handle.write(b"-- ung\xfcltig in Latin-1 (Testbaum)\nhl.bind(\"SUPER + Q\", hl.dsp.exit())\n")
+    st_u = baeume.stand(h)
+    r = lauf(h, "--check")
+    rc_u, aus_u = lauf_pty(h, "j")
+    check(rc_u == 1 and "kein gültiges UTF-8" in r.stdout and "kein gültiges UTF-8" in aus_u
+          and baeume.unterschiede(st_u, baeume.stand(h)) == [],
+          "D4.3 (K25): eine hyprland.lua, die kein gültiges UTF-8 ist – Probelauf und Anlegen halten an, nichts geschrieben",
+          (r.stdout[-400:], aus_u[-400:]))
 
     # --- vorhandene Datei unter hypr/alpe: nie überschrieben, im Rückweg nicht entfernt ----------------------------------
     h = baum("vorhanden")
@@ -203,6 +283,16 @@ try:
     check(rc_ab == 99 and rc_f == 1 and "hat sich seit dem Planen geändert" in aus_f
           and "-- alpe-einrichten" not in (lies_b(h, ".config/hypr/hyprland.lua") or b"").decode(),
           "D4.3: wurde hyprland.lua nach dem Planen geändert, hält das Fortsetzen an und fügt keine Zeile ein", aus_f[-800:])
+
+    # --- T45 der Prüfung zu D4.3: nach einem Abbruch ist ein Umzug da – das Fortsetzen hält an ---------------------------
+    h = baum("umzug-dazwischen")
+    rc_ab, _ab = lauf_pty(h, "j", extra={"ALPE_HYPR_ABBRUCH": "3"})
+    baeume.datei(h, ".config/alpe/umzug-1.1/protokoll.json", '{"status": "laeuft", "schritte": {}}\n')
+    st_t = baeume.stand(h)
+    rc_f, aus_f = lauf_pty(h, "j")
+    check(rc_ab == 99 and rc_f == 1 and "seit dem Beginn dieses Laufs ist ein Umzug da" in aus_f
+          and baeume.unterschiede(st_t, baeume.stand(h)) == [],
+          "D4.3 (T45): ist nach einem Abbruch ein Umzug da, hält das Fortsetzen an und schreibt nichts", aus_f[-600:])
 
     # --- Punkt 2.2: Abbruch an jeder Stelle des Anlegens, dann fortgesetzt ------------------------------------------------
     stellen, fehler = 0, []
@@ -229,6 +319,7 @@ try:
     stellen_z, fehler_z = 0, []
     for n in range(1, 200):
         h = baum("ab-zurueck")
+        st_v = baeume.stand(h)
         rc_a, _a = lauf_pty(h, "j")
         rc_ab = lauf(h, "--zurueck", extra={"ALPE_HYPR_ABBRUCH": str(n)}).returncode
         if rc_ab == 0:
@@ -238,13 +329,36 @@ try:
             break
         stellen_z += 1
         rc_f = lauf(h, "--zurueck").returncode
+        rest = wie_vorher(st_v, baeume.stand(h))
         if not (rc_a == 0 and rc_ab == 99 and rc_f == 0 and lies_b(h, ".config/hypr/hyprland.lua") == BEISPIEL.encode()
-                and not os.path.lexists(os.path.join(h, ".config/hypr/alpe")) and not reste(h)):
-            fehler_z.append((n, rc_a, rc_ab, rc_f, reste(h)))
+                and not os.path.lexists(os.path.join(h, ".config/hypr/alpe")) and not reste(h) and rest == []):
+            fehler_z.append((n, rc_a, rc_ab, rc_f, reste(h), rest[:3]))
         shutil.rmtree(h, ignore_errors=True)
     check(stellen_z >= 8 and fehler_z == [],
           "D4.3, Punkt 2.2: Abbruch an jeder der %d Stellen des Rückwegs – fortgesetzt wie ohne Abbruch (hyprland.lua "
-          "bytegleich, hypr/alpe weg), keine Temp-Reste" % stellen_z, fehler_z[:3])
+          "bytegleich, hypr/alpe weg, ganzer Baum wie vorher samt Rechten), keine Temp-Reste" % stellen_z, fehler_z[:3])
+
+    # --- K23 der Prüfung zu D4.3: Abbruch an jeder Stelle des Anlegens, dann der Rückweg -----------------------------------
+    stellen_k, fehler_k = 0, []
+    for n in range(1, 200):
+        h = baum("ab-anlegen-zurueck")
+        st_v = baeume.stand(h)
+        rc_ab, aus_ab = lauf_pty(h, "j", extra={"ALPE_HYPR_ABBRUCH": str(n)})
+        if rc_ab == 0:
+            break
+        if rc_ab != 99:
+            fehler_k.append((n, rc_ab, aus_ab[-300:]))
+            break
+        stellen_k += 1
+        z = lauf(h, "--zurueck")
+        rest = wie_vorher(st_v, baeume.stand(h))
+        if not (z.returncode == 0 and lies_b(h, ".config/hypr/hyprland.lua") == BEISPIEL.encode()
+                and not os.path.lexists(os.path.join(h, ".config/hypr/alpe")) and not reste(h) and rest == []):
+            fehler_k.append((n, z.returncode, reste(h), rest[:3], z.stdout[-500:]))
+        shutil.rmtree(h, ignore_errors=True)
+    check(stellen_k >= 20 and fehler_k == [],
+          "D4.3 (K23), Punkt 2.2: Abbruch an jeder der %d Stellen des Anlegens, dann der Rückweg – der ganze Baum wie vorher "
+          "samt Rechten (nur Protokoll und Sicherung neu), hypr/alpe weg, keine Temp-Reste" % stellen_k, fehler_k[:3])
     check(not os.path.exists(protokoll_fallen), "keine Falle aufgerufen",
           open(protokoll_fallen).read() if os.path.exists(protokoll_fallen) else "")
 finally:

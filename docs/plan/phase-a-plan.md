@@ -3166,8 +3166,18 @@ aber: Tasten in `~/.config/hypr/alpe/binds.lua` und `binds-user.lua` (`shell/Com
   oder unter `.dms-backups`, `.alpe-backups`.
 - Nur am Terminal nach Rückfrage; ohne Terminal nur zeigen, Rückgabewert wie `get.sh` Schritt 4 (1). Probelauf
   `alpe einrichten --check`: jede Datei und jede Zeile, jede belegte Taste; ändert nichts (ganzer Baum samt Zeiten).
+  **Ohne Terminal ruft `alpe einrichten` das Werkzeug nur mit `--check` auf** (T46 der Prüfung zu D4.3, umgesetzt in D4.5):
+  ein angefangener Lauf setzt ohne Rückfrage fort (die Zustimmung steht im Protokoll) und darf darum nie ohne Terminal starten.
 - Protokoll `~/.config/alpe/hypr-einrichten.json` (sha256 jeder angelegten Datei, die eingefügten Zeilen, die Sicherung),
-  vor dem Schreiben geplant, danach «fertig» – ein Abbruch an jeder Stelle setzt beim nächsten Aufruf fort.
+  vor dem Schreiben geplant, danach «fertig» – ein Abbruch an jeder Stelle setzt beim nächsten Aufruf fort; beim Fortsetzen
+  hält ein inzwischen begonnener Umzug an (T45). Ein Abbruch im Anlegen und danach der Rückweg ergeben den Baum wie vorher
+  (bis auf Protokoll und Sicherung): eine Datei im Stand «geplant» zählt als eigene, wenn sie genau den geplanten Inhalt hat
+  (K23 der Prüfung zu D4.3).
+- **Rechte und Zeilenenden (K24, K25 der Prüfung zu D4.3):** `hyprland.lua` behält beim Schreiben und im Rückweg ihre Rechte,
+  die Sicherung bekommt die Rechte von `hyprland.lua`, neue Teile die einer neuen Datei (0666 ohne umask). Die Zeilen des
+  Nutzers bleiben samt ihren Enden; die eigenen bekommen das Zeilenende der Datei (CRLF oder LF). Ist `hyprland.lua` seit dem
+  Einrichten unverändert, stellt der Rückweg sie bytegleich aus der Sicherung her, sonst entfernt er nur die eigenen Zeilen.
+  Eine `hyprland.lua`, die kein gültiges UTF-8 ist, hält an.
 - **Tasten (4.3):** Jede Taste aus `binds.lua` von Alpe, die in der Konfiguration des Nutzers (`hyprland.lua` und die von ihr
   geladenen Dateien unter `hypr`, soweit `hl.bind("…"` lesbar) schon belegt ist, nennt der Probelauf gut sichtbar; in der
   angelegten `alpe/binds.lua` steht sie auskommentiert mit Marke («belegt in …»). Weil Hyprland mehrere Bindungen einer Taste
@@ -3258,7 +3268,7 @@ gilt der vorsichtigere Weg):
 | **D4.2** Tasten im geplanten Inhalt | belegte Tasten aus der Konfiguration des Nutzers lesen (auch aus geladenen Dateien), in der geplanten `alpe/binds.lua` auskommentiert mit Marke, im Probelauf genannt | eigene Bindung auf einer Taste von Alpe, in einer geladenen Datei, Beispieldatei von Hyprland, Gegenfall ohne Belegung |
 | **D4.3** Anlegen samt Rückweg | Terminal und Rückfrage; Protokoll; Dateien exklusiv über Temp-Datei, dann die Zeilen (P3); `hyprland.lua` mit Sicherung je Lauf; `--zurueck` (P3, P4) | Punkt 2.2: Sicherungen vor/nach (sha256, Inode, Zeit), keine vorhandene Datei überschrieben, Abbruchschleife im Anlegen und im Rückweg, Zeile der Shell ohne Marke (Datei bleibt) |
 | **D4.4** `alpe entfernen` | `entfernen.sh` nennt den Rückweg im Probelauf und führt ihn aus, vor dem Leeren von `~/.config/alpe` | `test_entfernen.py`: Probelauf, Ausführung, geänderte Datei bleibt |
-| **D4.5** Einbindung und echte Tests | `tools/einrichten.sh` unter Hyprland ruft das Werkzeug (Probelauf mit `--check`); `get.sh` Schritt 4 ruft `alpe einrichten` am Terminal (P7); `echte-tests.md` Mac: Liste aus 4.5 | `test_einrichten.py` (Hyprland), `test_get.py` Schritt 4 (Terminal, ohne Terminal); Probelauf auf frischem Hyprland-Baum für «Für den Maintainer» |
+| **D4.5** Einbindung und echte Tests | `tools/einrichten.sh` unter Hyprland ruft das Werkzeug (Probelauf mit `--check`; ohne Terminal nur `--check`, T46); `get.sh` Schritt 4 ruft `alpe einrichten` am Terminal (P7); `echte-tests.md` Mac: Liste aus 4.5 | `test_einrichten.py` (Hyprland), `test_get.py` Schritt 4 (Terminal, ohne Terminal); Probelauf auf frischem Hyprland-Baum für «Für den Maintainer» |
 
 ---
 
