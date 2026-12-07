@@ -319,8 +319,10 @@ Was nur ein laufendes Hyprland zeigt; in den Tests nur mit Attrappen geprüft.
     - Wenn nicht (anderer Pfad oder andere Bytes), nennt er die belegten Tasten (SUPER+Q, SUPER+M usw.) und «nicht
       geprüft: …» für die Schleife. Dann Pfad bzw. Unterschied notieren.
 28. Anlegen am Terminal: `alpe einrichten`, «j».
-    - Danach `hyprctl configerrors` (erwartet leer), `cat ~/.config/hypr/hyprland.lua` (die Zeilen mit
-      `-- alpe-einrichten`) und `ls -l ~/.config/hypr/alpe ~/.config/hypr/hyprland.lua*` (Rechte wie vorher bzw. 0644).
+    - Danach `hyprctl configerrors` (erwartet leer – bei gleicher Beispieldatei zugleich der Beleg, dass das Auskommentieren
+      gültiges Lua liess, K32), `cat ~/.config/hypr/hyprland.lua` (die Zeilen mit `-- alpe-einrichten` und, bei gleicher
+      Beispieldatei, die mit `-- alpe-einrichten-aus:`) und `ls -l ~/.config/hypr/alpe ~/.config/hypr/hyprland.lua*`
+      (Rechte wie vorher bzw. 0644).
     - Lädt Hyprland nach dem Schreiben sofort neu, auch die geladenen Module? `hyprctl binds -j | grep -c alpe-dienst`
       vor und nach dem Anlegen.
 29. Start über das Target: abmelden, anmelden; `systemctl --user status hyprland-session.target alpe.service` und
@@ -328,7 +330,9 @@ Was nur ein laufendes Hyprland zeigt; in den Tests nur mit Attrappen geprüft.
 30. Tasten:
     - Eine Taste von Alpe, die die Beispieldatei nicht belegt, drücken (etwa `SUPER + ALT + L`): Welche Sperre zeigt sie
       – die der Shell oder hyprlock (T32)?
-    - Eine Taste der Beispieldatei, die in `alpe/binds.lua` auskommentiert ist: Es läuft nur die Aktion des Nutzers.
+    - Ergab Punkt 27 «gleich» (D4.6): `SUPER + Q` usw. lösen nur die Aktion von Alpe aus; in `~/.config/hypr/alpe/binds.lua`
+      steht nichts «belegt in». Ergab Punkt 27 «nicht gleich»: Eine Taste der Beispieldatei, die in `alpe/binds.lua`
+      auskommentiert ist, löst nur die Aktion des Nutzers aus (T63 der Prüfung zu `49b18ae`).
     - Doppelte Tasten (T24): in `~/.config/hypr/alpe/binds-user.lua` eine Taste des Nutzers ein zweites Mal binden,
       `hyprctl reload` – laufen beide Aktionen?
 31. Namen der Modifikatoren (H10, K22): in einer Probedatei `hl.bind("MOD4 + F12", …)`, `hl.bind("WIN + F11", …)`,
@@ -342,7 +346,8 @@ Was nur ein laufendes Hyprland zeigt; in den Tests nur mit Attrappen geprüft.
     `sha256sum ~/.config/hypr/hyprland.lua` gleich wie vor Punkt 28, `hyprland.lua.vor-alpe-einrichten-*` liegt;
     `~/.config/hypr/alpe` ist weg bis auf die Teile, die die Shell seit Punkt 29 geändert hat (etwa `colors.lua` über
     matugen, `outputs.lua`) – der Rückweg nennt sie «bleibt (seit dem Anlegen geändert)», `alpe entfernen --alles` nähme
-    sie mit; `hyprctl configerrors` (erwartet leer, kein fehlendes Modul).
+    sie mit; `hyprctl configerrors` (erwartet leer, kein fehlendes Modul); bei gleicher Beispieldatei sind ihre Bindungen
+    wieder aktiv: `grep -c "alpe-einrichten-aus" ~/.config/hypr/hyprland.lua` – erwartet 0.
 34. Abbruch: Punkt 28 wiederholen und `alpe einrichten` während der Frage mit Ctrl+C beenden – nichts geschrieben,
     Rückgabewert 3; danach `alpe einrichten` und «j» – eingerichtet.
 35. Aufräumen (vom Maintainer selbst): abmelden, dann `sudo userdel -r alpetest`.
