@@ -3091,7 +3091,81 @@ Erhebung 4.1: 1 = `get.sh --check`, 2 = `alpe umzug --offen`, 3 = `alpe start` (
 `~/.local/bin/alpe` und ein Klon von DMS unter `~/dux-shell` zählen nach der wörtlichen Liste als Merkmal. Optionen: (a)
 wörtlich lassen, die Grenze vermerken; (c) am Aufbau erkennen – `~/alpe` nur mit `BASE` und `shell/*.patch` und ohne
 `shell/shell.qml` (so sieht das Repository von 1.0 aus), `~/dux-shell` nur mit dem Zweig `alpe`, Merkmal 3 nur mit einem Ziel in
-einem solchen Baum. Empfehlung (Prüfer): (c). Bis zum Entscheid (a) – die Grenze trifft nur den Weg ohne Paket.
+einem solchen Baum. Empfehlung (Prüfer): (c). Bis zum Entscheid (a); seit der Nachbesserung zu D3.6 ist `get.sh --aus-quelle`
+bei «DMS erkannt» gesperrt (K16) – betroffen bleibt, wer neben DMS von Hand nach `~/alpe` klont (auch für `alpe entwicklung ein`).
+
+### 7.12 Frisches Hyprland einrichten (Nachtlauf vom 09.12.2026, Teil 4; Entscheid 7, 0.8 Nr. 157 (7))
+
+Anlass: Auf einem Rechner ohne Alpe 1.0 legt bisher niemand an, was der Deployer von 1.0 (`core/internal/config`,
+`deployHyprlandConfig`) unter Hyprland anlegte; den Befehl dafür gibt es seit C4 nicht mehr, der Code samt Vorlagen
+(`core/internal/config/embedded/hyprland.lua`, `hypr-*.lua`) wird von keinem Befehl mehr benutzt. Die Shell erwartet die Dateien
+aber: Tasten in `~/.config/hypr/alpe/binds.lua` und `binds-user.lua` (`shell/Common/ConfigIncludeResolve.js`,
+`Modules/Settings/KeybindsTab.qml`), Anzeigeprofile unter `~/.config/hypr/alpe/profiles`.
+
+**Erhebung** (gelesen, nicht gemessen):
+- Der Deployer von 1.0 ersetzte `~/.config/hypr/hyprland.lua` ganz (vorher Sicherung unter `.dms-backups/<Zeit>/`) und legte
+  unter `hypr/alpe/` (bei 1.0 `hypr/dms/`) `binds.lua`, `binds-user.lua`, `colors.lua`, `layout.lua`, `outputs.lua`,
+  `cursor.lua`, `input.lua`, `windowrules.lua` an – eine vorhandene, nicht leere Datei liess er stehen. Der Start steht in
+  `hyprland.lua` zwischen `-- ALPE_STARTUP_BEGIN`/`_END`: `dbus-update-activation-environment --systemd --all` und
+  `systemctl --user start hyprland-session.target`. Er verlangt Hyprland 0.55 oder neuer (`hyprlandLuaUnsupported`).
+- `alpe-dienst systemd enable` (heute von `get.sh` Schritt 4 aufgerufen) legt die Unit `hyprland-session.target` an, wenn das
+  Paket von Hyprland keine liefert (`EnsureHyprlandSessionTarget`), und schaltet `alpe.service` dafür ein – **gestartet** wird
+  das Target nur aus der Konfiguration von Hyprland.
+- Dokumentation von Hyprland (https://wiki.hypr.land/configuring/core/, `…/core/binds/`, Stand der Seite: jüngster
+  Git-Stand): Die Konfiguration ist `$XDG_CONFIG_HOME/hypr/hyprland.lua`; weitere Dateien über `require`, relativ zum Ort von
+  `hyprland.lua` («`.` should be preferred»); ein fehlendes Modul hält die ganze Konfiguration an, ein Fehler in einem
+  geladenen nicht. Fehlt eine Konfiguration, legt Hyprland eine Beispieldatei an. Änderungen an Dateien laden neu (ob auch
+  geladene Module, ist nicht dokumentiert). **Doppelte Tasten:** nicht dokumentiert – nur «The keybinds will be executed top to
+  bottom, in the order they were written» (mehrere Bindungen auf einer Taste) und «Unbind will remove all occurrences of the
+  key that were registered before it». Ob dann beide Aktionen laufen, ist zu messen (echte Tests).
+- `hyprland.conf` nennt die Dokumentation nicht mehr; `get.sh` behandelt Startzeilen in `.conf` und `.lua` (F2.4).
+
+**Regeln** (aus Auftrag 4.1–4.5):
+- Werkzeug `tools/hypr_einrichten.py`, aufgerufen von `tools/einrichten.sh` unter Hyprland (und so von `get.sh` Schritt 4,
+  ohne eigene Kopie der Logik); Vorlagen aus dem Paket: `make install` legt `core/internal/config/embedded/hypr-*.lua` unter
+  `$(PREFIX)/share/alpe/hypr/` ab (eine Quelle, keine Kopie im Repository); im Repository liest das Werkzeug sie dort, wo sie
+  liegen.
+- Ziel: `~/.config/hypr/alpe/` mit den acht Dateien des Deployers und `start.lua` (der Startblock); jede vorhandene Datei
+  dort wird nie überschrieben, sondern genannt. Eingebunden in `~/.config/hypr/hyprland.lua` über Zeilen mit der Marke
+  `-- alpe-einrichten: ` (`require("alpe.start")` … in fester Reihenfolge, Alpe **vor** den Bindungen des Nutzers, siehe
+  Tasten); geschrieben wird `hyprland.lua` über Temp-Datei und Umbenennen, nur wenn sie seit dem Lesen unverändert ist, mit
+  Sicherung `hyprland.lua.vor-alpe-einrichten` (exklusiv, nur wenn es sie nicht gibt). Gibt es nur `hyprland.conf` (Hyprland
+  vor 0.55), hält das Werkzeug an und nennt es (Frage B1).
+- Verweise und Dateien ausserhalb von `~/.config/hypr` wie in `get.sh` (C1): ist `hypr`, `hypr/alpe` oder `hyprland.lua` ein
+  Verweis bzw. liegt sein Ziel ausserhalb, wird dort nichts geschrieben, nur genannt. Kein Schritt schreibt in eine Sicherung
+  oder unter `.dms-backups`, `.alpe-backups`.
+- Nur am Terminal nach Rückfrage; ohne Terminal nur zeigen, Rückgabewert wie `get.sh` Schritt 4 (1). Probelauf
+  `alpe einrichten --check`: jede Datei und jede Zeile, jede belegte Taste; ändert nichts (ganzer Baum samt Zeiten).
+- Protokoll `~/.config/alpe/hypr-einrichten.json` (sha256 jeder angelegten Datei, die eingefügten Zeilen, die Sicherung),
+  vor dem Schreiben geplant, danach «fertig» – ein Abbruch an jeder Stelle setzt beim nächsten Aufruf fort.
+- **Tasten (4.3):** Jede Taste aus `binds.lua` von Alpe, die in der Konfiguration des Nutzers (`hyprland.lua` und die von ihr
+  geladenen Dateien unter `hypr`, soweit `hl.bind("…"` lesbar) schon belegt ist, nennt der Probelauf; in der angelegten
+  `alpe/binds.lua` steht sie auskommentiert mit Marke («belegt in …») – so überschreibt Alpe keine Bindung des Nutzers, gleich
+  wie Hyprland doppelte Tasten behandelt (Frage B3).
+- **Nach einem Umzug von 1.0** (Dateien schon unter `hypr/alpe/` und Zeilen von 1.0/des Umzugs in `hyprland.lua`): nichts, mit
+  Meldung (4.4). Erkannt an `require("alpe.…")` bzw. den Dateien, die der Umzug kopiert hat (Protokoll des Umzugs).
+- **Rückweg:** `tools/hypr_einrichten.py --zurueck` entfernt nur Dateien, deren sha256 dem Protokoll entspricht, und nur Zeilen
+  mit der Marke; `alpe entfernen` nennt ihn im Probelauf und führt ihn aus (vor dem Leeren von `~/.config/alpe`).
+- Was sich nur an einem laufenden Hyprland zeigt (startet es das Target, greifen die Tasten, lädt es nach dem Schreiben neu,
+  doppelte Tasten): als Liste mit Handgriff in `docs/plan/echte-tests.md`, am Mac (4.5).
+
+**Offene Fragen (B, Maintainer; bis zum Entscheid gilt der vorsichtigere Weg):**
+- **B1** Nur `hyprland.conf`: (a) anhalten und nennen (Alpe braucht Hyprland ≥ 0.55 mit Lua, wie der Deployer); (b) eine
+  `.conf`-Fassung der Dateien. Empfehlung (a).
+- **B2** Vorlagen: (a) `make install` legt die Dateien aus `core/internal/config/embedded/` unter `share/alpe/hypr/` ab;
+  (b) ein Unterbefehl von `alpe-dienst`, der die eingebetteten Vorlagen ausgibt. Empfehlung (a) – kein Go, eine Quelle.
+- **B3** Belegte Tasten: (a) in `alpe/binds.lua` auskommentiert mit Marke; (b) Alpe vor dem Nutzer einbinden und auf das
+  Verhalten von Hyprland vertrauen (nicht dokumentiert). Empfehlung (a), bis zur Messung.
+
+**Stücke** (jedes einzeln geprüft; Punkt 2.2 vom 04.12.2026 gilt für jedes):
+
+| Stück | Inhalt | Tests |
+|---|---|---|
+| **D4.1** Vorlagen und Probelauf | `make install` mit `share/alpe/hypr/`; `tools/hypr_einrichten.py --check`: Ziel (`hyprland.lua`, nur `.conf` → Halt B1, Verweise C1), Fall «nach Umzug» (4.4), Liste der Dateien und Zeilen, belegte Tasten; ändert nichts | frischer Hyprland-Baum (Beispiel-`hyprland.lua` von Hyprland), Baum nach Umzug von 1.0, nur `hyprland.conf`, Verweise; ganzer Baum samt Zeiten unverändert; `test_makefile.py` |
+| **D4.2** Anlegen | Terminal und Rückfrage; Protokoll; Dateien exklusiv über Temp-Datei; `hyprland.lua` mit Sicherung und Marke; Abbruch an jeder Stelle mit Fortsetzen | Punkt 2.2: Sicherungen vor/nach (sha256, Inode, Zeit), keine vorhandene Datei überschrieben, Abbruchschleife |
+| **D4.3** Tasten | belegte Tasten aus der Konfiguration des Nutzers lesen, in `alpe/binds.lua` auskommentiert mit Marke, im Probelauf genannt | eigene Bindung auf einer Taste von Alpe (`.lua`), in einer geladenen Datei, Gegenfall ohne Belegung |
+| **D4.4** Rückweg und `alpe entfernen` | `--zurueck`; `entfernen.sh` nennt und ruft ihn | nur unveränderte eigene Dateien, nur Zeilen mit Marke; geänderte Datei bleibt; Abbruchschleife im Rückweg |
+| **D4.5** Einbindung und echte Tests | `tools/einrichten.sh` unter Hyprland ruft das Werkzeug (Probelauf mit `--check`), `get.sh` Schritt 4 über `alpe einrichten`; `echte-tests.md` Mac: Liste aus 4.5 | `test_einrichten.py` (Hyprland), `test_get.py` Schritt 4; Probelauf auf frischem Hyprland-Baum für «Für den Maintainer» |
 
 ---
 
