@@ -3,8 +3,8 @@
 #
 #   alpe entfernen [--check]           Alpe weg, KDE/Hyprland wie vorher; DMS-Paket und
 #                                      DMS-Einstellungen bleiben, ebenso ~/.config/alpe (Sicherungen)
-#   alpe entfernen --alles [--check]   dazu: Einstellungen von DMS (nur nach Alpe 1.0 – ohne Alpe 1.0
-#                                      bleiben sie samt der laufenden Unit unberührt), kitty und fastfetch (soweit sie
+#   alpe entfernen --alles [--check]   dazu: Einstellungen von DMS (nur nach Alpe 1.0 – sonst, auch wenn es
+#                                      unklar ist, bleiben sie samt der laufenden Unit unberührt), kitty und fastfetch (soweit sie
 #                                      erst mit Alpe kamen), ~/.config/alpe, ~/.local/state/alpe,
 #                                      ~/.cache/alpe, ~/.config/hypr/alpe (nur wenn die eigene
 #                                      Hyprland-Konfiguration sie nicht mehr einbindet) und ~/alpe; das Paket
@@ -153,20 +153,33 @@ if [ -f "$HERE/tools/umzug.py" ]; then
 fi
 # alpe-namen-ausnahme: umzug-ende – «DMS erkannt» (Plan 7.11)
 # Plan 7.11 (D3.5, 0.8 Nr. 157 (6)): die Art des Rechners, vor jeder Änderung gelesen – «dms» (DMS erkannt: Spuren von DMS
-# ohne Merkmal von Alpe 1.0), «1.0», leer (keine Spuren) oder «?» (nicht zu bestimmen: Werkzeug oder python3 fehlt, Absturz –
-# dann wie bisher). Bei «dms» gehören die Ordner von DMS und ein laufendes dms.service zu DMS: --alles lässt sie, nichts
-# hält DMS an.
+# ohne Merkmal von Alpe 1.0), «1.0», leer (keine Spuren) oder «?» (nicht zu bestimmen: Werkzeug oder python3 fehlt,
+# Absturz). Die Ordner von DMS und dms.service gehören nur dann zu Alpe (zu_10=1: leeren bzw. anhalten wie bisher), wenn
+# die Art «1.0» ist oder es keine Spuren, aber ein Merkmal von 1.0 gibt (Reste von 1.0, etwa nach «alpe umzug
+# aufraeumen»). Sonst – «dms», keine Spuren und kein Merkmal (DMS schreibt settings.json erst beim ersten Speichern) und
+# «?» – bleiben sie unberührt und werden genannt (N1 der Prüfung zu D3.5: gelöscht wird nie, wenn unklar ist, wem sie
+# gehören).
 dms_art="?"
+merkmal_10=0
 if [ -f "$HERE/tools/umzug.py" ] && command -v python3 >/dev/null 2>&1; then
     a_rc=0; a_aus="$(python3 -W ignore "$HERE/tools/umzug.py" --auskunft art 2>/dev/null)" || a_rc=$?
     case "$a_rc" in
         0) dms_art="$a_aus" ;;
         1) dms_art="" ;;
     esac
+    if [ "$dms_art" = "" ] && python3 -W ignore "$HERE/tools/umzug.py" --auskunft merkmale >/dev/null 2>&1; then
+        merkmal_10=1
+    fi
 fi
-[ "$dms_art" = dms ] && say "DMS erkannt (kein Alpe 1.0) – die Ordner von DMS und dms.service bleiben, wie sie sind."
+zu_10=0
+if [ "$dms_art" = 1.0 ] || { [ "$dms_art" = "" ] && [ "$merkmal_10" = 1 ]; }; then zu_10=1; fi
+case "$dms_art" in
+    dms) say "DMS erkannt (kein Alpe 1.0) – die Ordner von DMS und dms.service bleiben, wie sie sind." ;;
+    "?") say "Ob die Ordner von DMS und dms.service zu Alpe 1.0 gehören, ist nicht zu bestimmen (alpe umzug --auskunft art) –"
+         say "sie bleiben, wie sie sind; von Hand prüfen." ;;
+esac
 # kde-sitzung.sh (aus, plasma-jetzt) schaltet dms.service mit ALPE_DMS_LASSEN=1 weder aus noch hält es die Unit an
-if [ "$dms_art" = dms ]; then export ALPE_DMS_LASSEN=1; else export ALPE_DMS_LASSEN=0; fi
+if [ "$zu_10" = 1 ]; then export ALPE_DMS_LASSEN=0; else export ALPE_DMS_LASSEN=1; fi
 # alpe-namen-ausnahme: umzug-ende
 
 [ "$CHECK" = 1 ] && printf '\nProbelauf – nichts wird verändert.\n'
@@ -420,12 +433,19 @@ if [ "$ALL" = 1 ]; then
     bold "Alles übrige"
     # «--alles» nimmt auch die Ordner von DMS weg, in denen Alpe 1.0 seine Einstellungen hielt. E4.15c (Plan 6.6): dazu
     # die Ordner von 1.1; Sicherungen darin bleiben (oben).
-    # alpe-namen-ausnahme: umzug-ende – Plan 7.11 (D3.5): bei «DMS erkannt» bleiben die Ordner von DMS unberührt
-    if [ "$dms_art" = dms ]; then
-        say "bleibt: ~/.config/dms, ~/.local/state/dms, ~/.cache/dms (DMS erkannt – gehören zu DMS, nicht zu Alpe)"
-        for d in "$CONFIG/alpe" "$STATE/alpe" "$CACHE/alpe"; do leeren "$d"; done
-    else
+    # alpe-namen-ausnahme: umzug-ende – Plan 7.11 (D3.5, N1): die Ordner von DMS nur bei Alpe 1.0 bzw. dessen Resten
+    if [ "$zu_10" = 1 ]; then
         for d in "$CONFIG/dms" "$STATE/dms" "$CACHE/dms" "$CONFIG/alpe" "$STATE/alpe" "$CACHE/alpe"; do leeren "$d"; done
+    else
+        for d in "$CONFIG/dms" "$STATE/dms" "$CACHE/dms"; do
+            { [ -e "$d" ] || [ -L "$d" ]; } || continue
+            case "$dms_art" in
+                dms) say "bleibt: ${d/#"$HOME"/\~} (DMS erkannt – gehört zu DMS, nicht zu Alpe)" ;;
+                "?") say "bleibt: ${d/#"$HOME"/\~} (nicht zu bestimmen, ob von Alpe 1.0 – von Hand prüfen)" ;;
+                *) say "bleibt: ${d/#"$HOME"/\~} (kein Merkmal von Alpe 1.0 – gehört zu DMS)" ;;
+            esac
+        done
+        for d in "$CONFIG/alpe" "$STATE/alpe" "$CACHE/alpe"; do leeren "$d"; done
     fi
     # alpe-namen-ausnahme: umzug-ende
     # ~/.config/hypr/alpe nur, wenn keine eigene Hyprland-Datei (ausser Sicherungen) sie noch einbindet – sonst fände
@@ -557,9 +577,9 @@ halten=()
 [ "$unit" = 1 ] && halten+=(alpe.service)
 # Unit von 1.0 bis Umzug-Ende (E4.18: Marken statt der Ausnahme «tools/*» mit Frist E4)
 # alpe-namen-ausnahme: umzug-ende – Unit von 1.0 abfragen und mit anhalten
-# Plan 7.11 (D3.5): bei «DMS erkannt» gehört dms.service zu DMS – nur lesend abgefragt und genannt, nie angehalten (unter KDE
-# auch nicht von kde-sitzung.sh plasma-jetzt: ALPE_DMS_LASSEN=1, oben exportiert)
-if [ "$dms_art" = dms ]; then
+# Plan 7.11 (D3.5, N1): gehört dms.service nicht zu Alpe 1.0 («dms», keine Spuren ohne Merkmal, «?») – nur lesend abgefragt
+# und genannt, nie angehalten (unter KDE auch nicht von kde-sitzung.sh plasma-jetzt: ALPE_DMS_LASSEN=1, oben exportiert)
+if [ "$zu_10" = 0 ]; then
     "$SYSTEMCTL" --user is-active --quiet dms.service 2>/dev/null \
         && say "DMS läuft (dms.service) – bleibt; Alpe hält es nicht an. Nicht beide Shells zugleich: Alpe ist danach weg."
 elif ! kde && "$SYSTEMCTL" --user is-active --quiet dms.service 2>/dev/null; then

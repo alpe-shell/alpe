@@ -36,8 +36,8 @@ zu_plasma() {
     local befehl units
     # alpe-namen-ausnahme: umzug-ende – die Unit von 1.0 mit anhalten (E4.18)
     units="alpe.service dms.service"
-    # Plan 7.11 (D3.5): mit ALPE_DMS_LASSEN=1 (alpe entfernen bei «DMS erkannt») nur alpe.service – dms.service gehört zu DMS
-    [ "${ALPE_DMS_LASSEN:-0}" = 1 ] && units="alpe.service"
+    # Plan 7.11 (D3.5, N2): gehört dms.service nicht zu Alpe 1.0, nur alpe.service – dms.service gehört zu DMS
+    dms_zu_10 || units="alpe.service"
     befehl="$(printf '%q ' "$SYSTEMCTL")--user stop $units; exec $(printf '%q ' "$SYSTEMCTL")--user start plasma-plasmashell.service"
     say "Alpe wird angehalten, danach startet Plasma (ein Terminal aus dem Starter von Alpe schliesst sich dabei)."
     if command -v "$SYSTEMD_RUN" >/dev/null 2>&1; then
@@ -60,6 +60,22 @@ ohne_umzug() {
     local art
     art="$(python3 -W ignore "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/umzug.py" --auskunft art 2>/dev/null)" || art=""
     [ "$art" != dms ]
+}
+# Plan 7.11 (D3.5, N2 der Prüfung): gehört dms.service zu Alpe 1.0 (dann ausschalten bzw. anhalten wie bisher)? Wie
+# «alpe entfernen»: ja bei der Art «1.0» und bei keinen Spuren mit einem Merkmal von 1.0 (Reste); nein bei «dms», bei keinen
+# Spuren ohne Merkmal und wenn die Art nicht zu bestimmen ist. ALPE_DMS_LASSEN (von «alpe entfernen», schon bestimmt) geht
+# vor: 1 heisst nein, 0 ja.
+dms_zu_10() {
+    case "${ALPE_DMS_LASSEN:-}" in 1) return 1 ;; 0) return 0 ;; esac
+    local u art rc=0
+    u="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/umzug.py"
+    { [ -f "$u" ] && command -v python3 >/dev/null 2>&1; } || return 1
+    art="$(python3 -W ignore "$u" --auskunft art 2>/dev/null)" || rc=$?
+    case "$rc" in
+        0) [ "$art" = 1.0 ] ;;
+        1) python3 -W ignore "$u" --auskunft merkmale >/dev/null 2>&1 ;;
+        *) return 1 ;;
+    esac
 }
 # alpe-namen-ausnahme: umzug-ende
 
@@ -99,7 +115,11 @@ status)
     elif enabled; then say "alpe.service ist an, plasmashell aber auch – beide Oberflächen laufen. Beheben: bash $0 ein"
     else say "Plasma stellt die Oberfläche. Wechseln: bash $0 ein"; fi
     # alpe-namen-ausnahme: umzug-ende – Unit von 1.0 nur abfragen
-    sc is-enabled --quiet dms.service 2>/dev/null && say "HINWEIS: Die Unit von Alpe 1.0 (dms.service) ist noch eingeschaltet – «bash $0 ein» schaltet sie ab."
+    if sc is-enabled --quiet dms.service 2>/dev/null; then
+        # Plan 7.11 (D3.5): bei DMS ohne Alpe 1.0 heisst die Unit so
+        if dms_zu_10; then say "HINWEIS: Die Unit von Alpe 1.0 (dms.service) ist noch eingeschaltet – «bash $0 ein» schaltet sie ab."
+        else say "HINWEIS: dms.service (DMS) ist eingeschaltet – «bash $0 ein» schaltet es ab (nie zwei Shells)."; fi
+    fi
     # alpe-namen-ausnahme: umzug-ende
     systemd_boot || say "HINWEIS: Plasma startet nicht über systemd (startkderc systemdBoot=false) – das Abschalten von plasmashell wirkt so nicht."
     ;;
@@ -115,8 +135,15 @@ ein)
     sc mask plasma-plasmashell.service >/dev/null 2>&1 && say "plasmashell abgeschaltet (maskiert)"
     # Plan 6.2: «alpe kde ein» schaltet die Unit von 1.0 ab – nie zwei Shells (bis Umzug-Ende)
     # alpe-namen-ausnahme: umzug-ende – Unit von 1.0 abschalten
+    # Plan 7.11 (D3.5): auch bei DMS ohne Alpe 1.0 (bis zum Entscheid über die geparkte Frage B, Option (a)) – dann mit
+    # dem Befehl zum Wiedereinschalten
     if sc is-enabled --quiet dms.service 2>/dev/null; then
-        sc disable dms.service >/dev/null 2>&1 && say "dms.service (Alpe 1.0) ausgeschaltet"
+        if dms_zu_10; then
+            sc disable dms.service >/dev/null 2>&1 && say "dms.service (Alpe 1.0) ausgeschaltet"
+        else
+            sc disable dms.service >/dev/null 2>&1 \
+                && say "dms.service (DMS) ausgeschaltet – nie zwei Shells; wieder einschalten: systemctl --user enable dms.service"
+        fi
     fi
     # alpe-namen-ausnahme: umzug-ende
     # vor enable und start, damit schon der erste Start ihn hat (daemon-reload in dropin_anlegen)
@@ -136,10 +163,10 @@ aus)
     # Wie vor E4.12a: auch die Unit von 1.0 aus (eine mit 1.0 eingerichtete Sitzung) – sonst liefen ab der nächsten
     # Anmeldung plasmashell und die Shell von 1.0 nebeneinander (Plan 6.2; bis Umzug-Ende)
     # alpe-namen-ausnahme: umzug-ende – Unit von 1.0 abschalten
-    # Plan 7.11 (D3.5): mit ALPE_DMS_LASSEN=1 (alpe entfernen bei «DMS erkannt») gehört die Unit zu DMS – nur genannt
-    if [ "${ALPE_DMS_LASSEN:-0}" = 1 ]; then
+    # Plan 7.11 (D3.5, N2): gehört die Unit nicht zu Alpe 1.0 (auch bei «alpe kde aus» direkt), nur genannt
+    if ! dms_zu_10; then
         sc is-enabled --quiet dms.service 2>/dev/null \
-            && say "dms.service bleibt eingeschaltet (DMS erkannt) – startet bei der nächsten Anmeldung neben Plasma; ausschalten: systemctl --user disable dms.service"
+            && say "dms.service bleibt eingeschaltet (gehört zu DMS, nicht zu Alpe 1.0) – startet bei der nächsten Anmeldung neben Plasma; ausschalten: systemctl --user disable dms.service"
     elif sc is-enabled --quiet dms.service 2>/dev/null; then
         sc disable dms.service >/dev/null 2>&1 && say "dms.service (Alpe 1.0) ausgeschaltet"
     fi

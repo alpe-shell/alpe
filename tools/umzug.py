@@ -5574,8 +5574,10 @@ def naechste_handgriffe(system, umgeschaltet=False):
         punkt = ("Den Rechner neu starten – erst dann startet Alpe 1.1. Sofort umschalten geht an einem Terminal: "
                  "«alpe umzug --jetzt».")
         if system == "kde":
-            punkt += (" Bis dahin greifen die Tastenkürzel von Alpe 1.0 nicht (sie sind abgemeldet; Alpe 1.1 setzt sie "
-                      "beim ersten Start).")
+            # T12 der Prüfung zu D3.5: nach einem Umzug von DMS heissen die abgemeldeten Kürzel «von DMS»
+            von = "DMS" if (aktuelle_generation()[1] or {}).get("quelle") == "dms" else "Alpe 1.0"
+            punkt += (" Bis dahin greifen die Tastenkürzel von %s nicht (sie sind abgemeldet; Alpe 1.1 setzt sie "
+                      "beim ersten Start)." % von)
         punkte.append(punkt)
     fremde = fremde_plugins()
     if fremde:

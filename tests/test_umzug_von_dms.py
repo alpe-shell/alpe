@@ -126,6 +126,8 @@ try:
               and sha(heim, ".config/alpe/settings.json") == sha(heim, ".config/dms/settings.json") is not None
               and "Pakete von DMS (%s): bleiben installiert" % paketnamen in aus_j and not any(r in aus_j for r in RAT)
               and "Zurück zu DMS: «alpe umzug --zurueck»" in aus_j and "Pakete von Alpe 1.0" not in aus_j
+              # T12 der Prüfung zu D3.5: «1.0» nur noch dort, wo es «nicht zu Alpe 1.0» heisst
+              and not [z for z in aus_j.splitlines() if "1.0" in z and "nicht zu Alpe 1.0" not in z]
               and baeume.stand(heim, sich) == st_sich and not alle_reste(heim) and not dateien_reste(heim),
               "D3.4 (%s): mit «j» der volle Umzug – Protokoll «quelle: dms», Einstellungen übernommen, Pakete von DMS ohne "
               "Rat, «Zurück zu DMS»; die Sicherungen unverändert (sha256, Inode, Zeit), keine Temp-Reste" % sitzung,
@@ -180,6 +182,22 @@ try:
           and ".config/alpe/settings.json" in koll,
           "D3.4, T3 (b): eine eigene ~/.config/alpe/settings.json bleibt beim Umzug von DMS (im Probelauf und vor der "
           "Rückfrage genannt, im Protokoll als Kollision)", (pr.stdout[-800:], aus_j[-800:], koll))
+
+    # --- T13 der Prüfung zu D3.5: ein eigener Drop-in an dms.service – hält Option (a) der geparkten Frage B fest (bis zum
+    # Entscheid): im Probelauf genannt, beim Umzug ins Archiv und entfernt, der Rückweg stellt ihn bytegleich wieder her
+    heim_o, _s_o = dms_baum("kde", "alpe-test-umzug-vondms-dropin-")
+    over = ".config/systemd/user/dms.service.d/override.conf"
+    baeume.datei(heim_o, over, "[Service]\nEnvironment=QT_SCALE_FACTOR=1.25\n")
+    sha_o = sha(heim_o, over)
+    po = lauf(heim_o, "KDE", "--check", "--von-dms", extra=ex(w_arch))
+    rc_o, aus_o = lauf_pty(heim_o, "j", "--von-dms", extra=ex(w_arch), desktop="KDE")
+    weg_o = not os.path.lexists(os.path.join(heim_o, over))
+    zo = lauf(heim_o, "KDE", "--zurueck", extra=ex(w_arch))
+    check(po.returncode == 0 and "Drop-in ~/%s: ins Archiv, dann entfernt (ein Drop-in an der Unit von DMS" % over in po.stdout
+          and rc_o == 0 and weg_o and zo.returncode == 0 and sha(heim_o, over) == sha_o,
+          "T13 (Option (a) bis zum Entscheid): ein eigener Drop-in an dms.service wird beim Umzug von DMS genannt, ins "
+          "Archiv genommen und entfernt; der Rückweg stellt ihn bytegleich her", (po.stdout[-1200:], aus_o[-800:],
+                                                                                 zo.stdout[-600:]))
 
     # --- K12 der Prüfung zu D3.4: nur Pakete von DMS, keine Einstellungen – «art» dms, der Probelauf mit Schalter zeigt einen
     # Umzug von DMS ohne Dateien und ändert nichts; ohne Schalter Hinweis wie bei Spuren (Verhalten festgehalten, Plan 7.11)

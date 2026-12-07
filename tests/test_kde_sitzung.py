@@ -100,6 +100,13 @@ try:
               "kde-sitzung.sh %s: kein Aufruf erreicht ein echtes Programm" % " ".join(args), aufrufe)
         return aus, [a.replace(basis["ALPE_SYSTEMCTL"], "systemctl") for a in aufrufe]
 
+    # alpe-namen-ausnahme: umzug-ende – Merkmal von 1.0 im Temp-HOME
+    # Plan 7.11 (D3.5, N2; Regel für bestehende Tests): ein Merkmal von 1.0, das kde-sitzung.sh selbst nicht liest
+    # (~/dux-shell mit .git, Zweig alpe) – sonst gehörte dms.service nicht zu Alpe 1.0 und hiesse «DMS» (Fälle dazu unten)
+    sys.path.insert(0, os.path.join(REPO, "tests"))
+    import umzug_baeume as baeume  # noqa: E402
+    baeume.merkmal_setzen(heim, "repo-dux-shell")
+    # alpe-namen-ausnahme: umzug-ende
     # status
     aus, aufrufe = sitzung("status", ATTRAPPE_PLASMA="masked", ATTRAPPE_ALPE_AN="0", ATTRAPPE_ALT_AN="0")
     check(aus.returncode == 0 and "Alpe stellt die Oberfläche (plasmashell abgeschaltet, alpe.service an)" in aus.stdout
@@ -123,10 +130,8 @@ try:
     # alpe-namen-ausnahme: umzug-ende – Merkmal von 1.0 im Temp-HOME, Baum mit reinem DMS
     # Plan 7.11 (D3.3): dazu ein Merkmal von Alpe 1.0, das kde-sitzung.sh selbst nicht liest (~/dux-shell, A4 der Prüfung
     # zur Aufteilung) – ohne Merkmal hiesse es «DMS erkannt» (Fall darunter, eigener Baum). K10 der Prüfung zu D3.3: über
-    # merkmal_setzen (mit .git, Zweig alpe), damit es auch nach einer engeren Regel für dieses Merkmal eines bleibt
-    sys.path.insert(0, os.path.join(REPO, "tests"))
-    import umzug_baeume as baeume  # noqa: E402
-    baeume.merkmal_setzen(heim, "repo-dux-shell")
+    # merkmal_setzen (mit .git, Zweig alpe), damit es auch nach einer engeren Regel für dieses Merkmal eines bleibt – seit
+    # D3.5 schon vor «status» gesetzt (oben)
     aus, aufrufe = sitzung("ein", "--jetzt")
     check(aus.returncode == 1 and "zuerst «alpe umzug»" in aus.stdout
           and not [a for a in aufrufe if re.search(r" (mask|enable|disable|stop|start) ", a)],
@@ -144,6 +149,23 @@ try:
     check(aus_d.returncode == 0 and "zuerst «alpe umzug»" not in aus_d.stdout and sc + "enable alpe.service" in aufrufe_d,
           "D3.3: ein mit Einstellungen von DMS ohne Merkmal von 1.0 – kein Abbruch, alpe.service eingeschaltet",
           [aus_d.stdout, aufrufe_d])
+    # N2 der Prüfung zu D3.5: «alpe kde aus» direkt (ohne ALPE_DMS_LASSEN) bei «DMS erkannt» – dms.service eingeschaltet:
+    # nicht ausgeschaltet, nur genannt; «plasma-jetzt» hält nur alpe.service an; «status» nennt die Unit «DMS»; «ein»
+    # schaltet sie bis zum Entscheid (geparkte Frage B, Option (a)) aus und nennt den Befehl zum Wiedereinschalten
+    # (rot auf 1cdee44 für «aus» und «plasma-jetzt»)
+    aus_a, auf_a = sitzung("aus", ATTRAPPE_ALT_AN="0", **umg_dms)
+    aus_p, auf_p = sitzung("plasma-jetzt", ATTRAPPE_PLASMA="enabled", **umg_dms)
+    aus_s, _auf_s = sitzung("status", ATTRAPPE_ALT_AN="0", **umg_dms)
+    aus_e, auf_e = sitzung("ein", ATTRAPPE_ALT_AN="0", **umg_dms)
+    check(aus_a.returncode == 0 and sc + "disable dms.service" not in auf_a and sc + "disable alpe.service" in auf_a
+          and "dms.service bleibt eingeschaltet (gehört zu DMS" in aus_a.stdout
+          and not [a for a in auf_p if "stop" in a and "dms.service" in a]
+          and any("stop alpe.service" in a for a in auf_p)
+          and "dms.service (DMS) ist eingeschaltet" in aus_s.stdout and "Unit von Alpe 1.0" not in aus_s.stdout
+          and sc + "disable dms.service" in auf_e and "wieder einschalten: systemctl --user enable dms.service" in aus_e.stdout,
+          "N2 zu D3.5: «alpe kde aus» direkt bei DMS erkannt schaltet dms.service nicht aus (genannt), plasma-jetzt hält es "
+          "nicht an, status nennt «DMS», ein schaltet es aus und nennt den Befehl zum Wiedereinschalten",
+          [aus_a.stdout[-600:], auf_a, auf_p, aus_s.stdout[-400:], aus_e.stdout[-400:]])
     # alpe-namen-ausnahme: umzug-ende
     open(os.path.join(heim, ".config", "alpe", "settings.json"), "w").write("{}\n")
 
