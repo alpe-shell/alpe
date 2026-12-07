@@ -1670,6 +1670,9 @@ erst nach Erfolg (`kuerzel.py vorgaben` endet mit 1, wenn kglobalaccel nicht err
 
 ### 6.4 `get.sh` neu
 
+Seit 0.8 Nr. 157 (6): «Alpe 1.0» heisst ein Rechner nur mit einem Merkmal von 1.0; Spuren von DMS ohne Merkmal heissen «DMS
+erkannt» und halten nicht als 1.0 an – Begriffe und Verhalten in 7.11 (Nachtlauf vom 09.12.2026, Teil 3).
+
 1. Rechner/Sitzung prüfen (wie heute).
 2. Paket installieren: Arch → AUR-Helfer (`paru`/`yay -S alpe-shell`), sonst PKGBUILD aus dem
    Repo per `makepkg -si`; Fedora → `dnf copr enable alpe-shell/alpe` + `dnf install alpe-shell`.
@@ -2100,6 +2103,9 @@ Ab D1:
 
 ### 7.1 Wie der Umzug ausgelöst wird
 
+Seit 0.8 Nr. 157 (6): ein Umzug steht nur bei «Alpe 1.0» an (Spuren von DMS und ein Merkmal von 1.0); bei «DMS erkannt» nur mit
+`alpe umzug --von-dms` – 7.11.
+
 Auf 1.0 heisst «aktualisieren»: `alpe update` = `git pull` in `~/alpe` + `bash install.sh`.
 Darum bleibt in 1.1 ein **schlankes `install.sh` als Übergang** (F1.12): Es fragt `alpe umzug --offen` (nur lesend),
 ob ein voller Umzug ansteht – Alpe 1.0 ist eingerichtet, wie der Umzug es erkennt (Einstellungen von 1.0, eine
@@ -2137,7 +2143,8 @@ bricht vor jeder Datei ab, wenn `PREFIX/bin/alpe` nicht der Verweis `../share/al
 
 ### 7.2 Ablauf (idempotent, jeder Schritt protokolliert in `~/.config/alpe/umzug-1.1/protokoll.json`)
 
-1. **Prüfen** (`--check` zeigt nur): 1.0 erkannt? Sitzung KDE/Hyprland? Paket `alpe-shell`
+1. **Prüfen** (`--check` zeigt nur): 1.0 erkannt (seit Nr. 157 (6): Spuren von DMS und ein Merkmal von 1.0, sonst «DMS
+   erkannt» – 7.11)? Sitzung KDE/Hyprland? Paket `alpe-shell`
    installierbar? Freier Platz? Alles Folgende wird zuerst als Liste gezeigt. **XDG-Ordner ausserhalb von HOME
    (0.8 Nr. 155 (7)):** Liegt `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` oder `XDG_DATA_HOME` ausserhalb von
    HOME, hält der volle Umzug hier an (nichts wird geändert) und sagt, dass dieser Aufbau von Hand umzuziehen ist;
@@ -2999,6 +3006,53 @@ Liste in 7.7).
 F1.11 → F1.12 → F1.13, danach Halt. 15 Stücke, alle einzeln geprüft; F1.3 und F1.8 (a/b) werden sich
 voraussichtlich teilen – rund 16–18 Prüfrunden. Nach F1 an der Shell-Sperre am Mac zu beurteilen
 (Passwortfeld, Streifen; Abschnitt 10, F1) – kein Stück, Liste der echten Tests.
+
+### 7.11 Reines DMS von Alpe 1.0 unterscheiden (Nachtlauf vom 09.12.2026, Teil 3; 0.8 Nr. 157 (6))
+
+Anlass: Erhebung 4.1 des Nachtlaufs vom 08.12.2026 (lokaler Bericht): `get.sh`, `alpe start` (`--nur-dateien`), `alpe umzug
+--offen`/`--check` und `alpe umzug` behandelten einen Rechner mit reinem DMS (Einstellungen, Paket und eingeschaltete Unit von
+DMS, nie Alpe) als Alpe 1.0 – Halt mit «alpe update», stille Übernahme der Einstellungen, voller Umzug samt Rat zum Entfernen
+der Pakete von DMS.
+
+**Begriffe** (gelten für `befund()`, `get.sh`, `alpe start`, `--offen` und `alpe doctor`):
+- **Spuren von DMS** (was bisher «erkannt» hiess): `~/.config/dms/settings.json`, ein Paket von DMS (Arch `dux-shell`, `dux-gop`,
+  auch über `%PROVIDES%`; Fedora `dms`, `dms-cli`, `dgop`), `dms.service` eingeschaltet (`*.wants/dms.service`), Drop-ins
+  `dms.service.d/*.conf`.
+- **Merkmale von Alpe 1.0** – die eine Liste `MERKMALE_10` in `tools/umzug.py`; `get.sh` führt dieselbe Liste, ein
+  Vergleichstest hält beide gleich (wie die Paketliste seit F2.2). Gelesen aus `install.sh`, `bootstrap.sh` und `plugins/` von v1.0:
+  1. ein Drop-in von `install.sh` oder `bootstrap.sh` an `dms.service`: `dms.service.d/zz-alpe-name.conf`, `alpe.conf`,
+     `zz-alpe-backend.conf`;
+  2. eine Marke unter `~/.config/alpe/`: `kopfleiste-eingerichtet`, `titelleisten-eingerichtet-2`;
+  3. `~/.local/bin/alpe` als Verweis, dessen Ziel auf `/tools/alpe` endet;
+  4. ein Alpe-Plugin unter `~/.config/dms/plugins`: Ordner `alpeMeteoSwiss`, `alpeRadar` oder `alpeSport` mit `plugin.json`;
+  5. `~/.config/hypr/alpe.conf`;
+  6. das Repository `~/alpe` (Ordner mit `.git`) bzw. der Ordner `~/dux-shell`.
+- **Alpe 1.0**: Spuren von DMS **und** mindestens ein Merkmal. **DMS erkannt**: Spuren von DMS ohne Merkmal. Sonst nichts.
+
+**Verhalten bei «DMS erkannt»** (Nr. 157 (6)): `alpe umzug --offen` meldet keinen anstehenden Umzug (1); `alpe umzug
+--nur-dateien` übernimmt nichts und sagt es, `alpe start` startet mit Werkseinstellungen; `get.sh` hält nicht als 1.0 an,
+sondern erklärt in einem Absatz, dass Alpe neben DMS installiert wird, DMS unberührt bleibt und nicht beide Shells zugleich
+laufen sollen, nennt bei eingeschaltetem `dms.service` den Befehl zum Ausschalten (`systemctl --user disable --now dms.service`,
+nur genannt) und fährt nach Rückfrage fort (ohne Terminal nur gezeigt, Rückgabewert 1; Probelauf gezeigt, 0); `alpe umzug`
+(auch `--check`) läuft nur mit dem Schalter `--von-dms`, der volle Umzug nur am Terminal nach Rückfrage, nennt die Pakete
+«Pakete von DMS» und rät nicht zu ihrem Entfernen; der Rückweg bleibt wie bei 1.0. `alpe doctor` nennt «DMS erkannt – Alpe
+läuft daneben» statt des Rats, Pakete von 1.0 zu entfernen.
+
+**Stücke** (jedes einzeln geprüft, das nächste erst nach dem Urteil; Punkt 2.2 vom 04.12.2026 gilt für jedes):
+
+| Stück | Inhalt | Tests (vorher rot auf dem Stand vom 08.12., `147cb51`) |
+|---|---|---|
+| **D3.1** Merkmale an einer Stelle | `MERKMALE_10`, `merkmale_10()` und `--auskunft merkmale` (nur lesend, je Merkmal eine Zeile) in `tools/umzug.py`; `befund()` mit `spuren`, `merkmale` und `art` («1.0», «dms», «»), `erkannt` heisst «Alpe 1.0»; `get.sh` mit `merkmale_10()` derselben Liste (noch ohne neues Verhalten); Testbäume in `tests/umzug_baeume.py`: «reines DMS» (Arch und Fedora) und je Merkmal ein Baum von 1.0 mit nur diesem Merkmal | Vergleichstest Liste `get.sh` gegen `--auskunft merkmale` je Baum; beide Bäume von 1.0 bleiben 1.0; jeder Ein-Merkmal-Baum ist 1.0; reines DMS ist «dms» |
+| **D3.2** Umzug bei «DMS erkannt» | `offen_grund()` (`--offen` 1), `--nur-dateien` übernimmt nichts (Meldung «DMS erkannt … Alpe startet mit Werkseinstellungen»), `alpe start` startet damit; `alpe umzug`/`--check` ohne `--von-dms`: Hinweis, nichts geändert (Rückgabewert 1); `alpe doctor`: «DMS erkannt», Pakete «von DMS» ohne Rat | Wege 2 und 3 der Erhebung (`alpe start`, `--offen`/`--check`) auf den DMS-Bäumen rot auf `147cb51`; Bäume von 1.0 unverändert |
+| **D3.3** `alpe umzug --von-dms` | `--check --von-dms` zeigt; der volle Umzug nur am Terminal nach Rückfrage («Die Einstellungen von DMS übernehmen?»), ohne Terminal 2; Protokoll vermerkt `quelle: dms`; Texte «Pakete von DMS», kein Rat zum Entfernen (Schritt 10, «Nächste Handgriffe»); Rückweg wie bei 1.0 | Weg 4 (voller Umzug) auf dem DMS-Baum; Punkt 2.2 (Sicherungen vor/nach mit sha256, Inode, Zeit; Probelauf; Abbrüche mit Fortsetzen; Rückweg) mit dem DMS-Baum |
+| **D3.4** `get.sh` bei «DMS erkannt» | der Absatz, der Befehl zum Ausschalten bei eingeschaltetem `dms.service`, Rückfrage; nach dem Paket fragt `get.sh` weiter `alpe umzug --offen` (dann 1); `docs/plan/echte-tests.md`: ein Punkt für einen Rechner mit reinem DMS (VM) | Weg 1 (`get.sh --check`) auf den DMS-Bäumen rot auf `147cb51`; die Halte bei 1.0 unverändert |
+
+6.4 (Halt bei 1.0), 7.1 (Auslösen) und 7.2 Schritt 1 (Erkennung) gelten mit diesen Begriffen; dort steht ein Verweis hierher.
+
+**Frage an den Prüfer zur Aufteilung:** Merkmal 6 (`~/alpe` als Repository) trifft auch einen Rechner, der Alpe 1.1 mit
+`get.sh --aus-quelle` aus `~/alpe` baut und DMS daneben hat – er hiesse dann «Alpe 1.0». Vorschlag: so lassen, wie der Auftrag
+die Liste vorgibt, und in D3.1 nur vermerken; oder `~/alpe` zählt nur, wenn `shell/Common/Brand.qml` dort eine Version unter 1.1
+nennt.
 
 ---
 
