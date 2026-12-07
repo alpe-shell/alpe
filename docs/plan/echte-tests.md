@@ -293,3 +293,40 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
 
 25. Ganzer Rückweg (F1.11): wie KDE-VM Punkt 22 (unter Hyprland), danach die Sicherungen aus Punkt 3 vergleichen.
 26. Erneuter Umzug nach dem Rückweg (Nr. 155 (1)): wie KDE-VM Punkt 23.
+
+**Frisches Hyprland: «alpe einrichten» legt `~/.config/hypr/alpe` an (Plan 7.12, Teil 4, D4.1–D4.5)**
+
+Was nur ein laufendes Hyprland zeigt; in den Tests nur mit Attrappen geprüft.
+- Wo: in einem eigenen, frischen Benutzerkonto am Mac (ohne Alpe 1.0, ohne Umzug), damit die eigene Konfiguration
+  unberührt bleibt, z. B. `sudo useradd -m alpetest`, dort einmal Hyprland starten (es legt die Beispieldatei an), dann
+  abmelden.
+- Zuerst: `ls -la ~/.config/hypr` und `sha256sum ~/.config/hypr/hyprland.lua` festhalten.
+
+27. Probelauf: `alpe einrichten --check` – die Dateien unter `~/.config/hypr/alpe/`, die Zeilen in `hyprland.lua` mit
+    Platz, die belegten Tasten (die der Beispieldatei: SUPER+Q, SUPER+M usw.) und «nicht geprüft: …» für die Schleife
+    über die Arbeitsflächen lesen; danach `sha256sum` wie vorher.
+28. Anlegen am Terminal: `alpe einrichten`, «j».
+    - Danach `hyprctl configerrors` (erwartet leer), `cat ~/.config/hypr/hyprland.lua` (die Zeilen mit
+      `-- alpe-einrichten`) und `ls -l ~/.config/hypr/alpe ~/.config/hypr/hyprland.lua*` (Rechte wie vorher bzw. 0644).
+    - Lädt Hyprland nach dem Schreiben sofort neu, auch die geladenen Module? `hyprctl binds -j | grep -c alpe-dienst`
+      vor und nach dem Anlegen.
+29. Start über das Target: abmelden, anmelden; `systemctl --user status hyprland-session.target alpe.service` und
+    `pgrep -a qs` (genau eine Shell, gestartet über `alpe.service`).
+30. Tasten:
+    - Eine Taste von Alpe, die die Beispieldatei nicht belegt, drücken (etwa `SUPER + ALT + L`): Welche Sperre zeigt sie
+      – die der Shell oder hyprlock (T32)?
+    - Eine Taste der Beispieldatei, die in `alpe/binds.lua` auskommentiert ist: Es läuft nur die Aktion des Nutzers.
+    - Doppelte Tasten (T24): in `~/.config/hypr/alpe/binds-user.lua` eine Taste des Nutzers ein zweites Mal binden,
+      `hyprctl reload` – laufen beide Aktionen?
+31. Namen der Modifikatoren (H10, K22): in einer Probedatei `hl.bind("MOD4 + F12", …)`, `hl.bind("WIN + F11", …)`,
+    `hl.bind("CONTROL + F10", …)` und `hl.bind("MOD1 + F9", …)` einbinden, `hyprctl configerrors` und `hyprctl binds -j`
+    – nimmt Hyprland die Namen an, und welche Taste ergibt sich?
+32. `get.sh` Schritt 4 am Terminal (P7, T33): `bash get.sh` in dem Konto – erwartet die Frage von «alpe einrichten» (auch
+    mit `--ja`); nach «n» nennt der Schluss «alpe einrichten» als offen, Rückgabewert 0. Ohne Terminal
+    (`bash get.sh </dev/null`): nur gezeigt, Rückgabewert 1. Vor dem ersten Start von Hyprland (keine `hyprland.lua`):
+    der Schluss nennt «Hyprland einmal starten».
+33. Rückweg: `alpe entfernen --check` (nennt Zeilen und Dateien), dann `alpe entfernen` – danach
+    `sha256sum ~/.config/hypr/hyprland.lua` gleich wie vor Punkt 28, `~/.config/hypr/alpe` weg,
+    `hyprland.lua.vor-alpe-einrichten-*` liegt; `hyprctl configerrors` (erwartet leer, kein fehlendes Modul).
+34. Abbruch: Punkt 28 wiederholen und `alpe einrichten` während der Frage mit Ctrl+C beenden – nichts geschrieben;
+    danach `alpe einrichten` und «j» – eingerichtet.

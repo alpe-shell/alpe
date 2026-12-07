@@ -339,6 +339,85 @@ try:
           "~/.config/alpe/settings.json) läuft durch, legt die Marken von 1.1 und keine von 1.0 an – «--auskunft "
           "merkmale» bleibt leer, «--auskunft art» sagt «dms»", dms_faelle)
     # alpe-namen-ausnahme: umzug-ende
+
+    # D4.5 (Plan 7.12): unter Hyprland ruft «alpe einrichten» tools/hypr_einrichten.py – am Terminal fragt das Werkzeug
+    # selbst («j»: angelegt, 0; «n»: 3), ohne Terminal nur der Probelauf (T46; es gäbe etwas anzulegen: 1, nichts
+    # geschrieben), ohne Konfiguration von Hyprland 4; --check zeigt nur
+    import pty  # noqa: E402
+    BEISPIEL_E = ("-- Beispielkonfiguration von Hyprland (Testbaum)\nhl.config({ general = { gaps_in = 4 } })\n"
+                  "hl.bind(\"SUPER + Q\", hl.dsp.exec_cmd(\"kitty\"))\n")
+
+    def hypr_heim_e(name, mit_lua=True):
+        h = os.path.join(tmp, "heim-hypr-%s" % name)
+        for d in (".config", ".local/share", ".local/state", ".cache", "run"):
+            os.makedirs(os.path.join(h, d), exist_ok=True)
+        if mit_lua:
+            baeume.datei(h, ".config/hypr/hyprland.lua", BEISPIEL_E)
+        umg = dict(HOME=h, XDG_CONFIG_HOME=h + "/.config", XDG_DATA_HOME=h + "/.local/share",
+                   XDG_STATE_HOME=h + "/.local/state", XDG_CACHE_HOME=h + "/.cache", XDG_RUNTIME_DIR=h + "/run",
+                   XDG_CURRENT_DESKTOP="Hyprland", ALPE_HYPR_NUR_TEMP="1", TMPDIR=os.path.realpath(tempfile.gettempdir()))
+        return h, umg
+
+    def einrichten_tty(antwort, *args, **extra):
+        if os.path.exists(liste):
+            os.remove(liste)
+        herr, knecht = pty.openpty()
+        p = subprocess.Popen(["bash", SKRIPT, *args], stdin=knecht, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             text=True, env=dict(basis, **extra), start_new_session=True)
+        os.close(knecht)
+        os.write(herr, (antwort + "\n").encode())
+        aus_t = p.communicate(timeout=120)[0]
+        os.close(herr)
+        aufrufe_t = open(liste, encoding="utf-8").read().splitlines() if os.path.exists(liste) else []
+        check(not [a for a in aufrufe_t if a.startswith("FALLE ")],
+              "einrichten.sh %s (Terminal): kein Aufruf erreicht ein echtes Programm" % " ".join(args), aufrufe_t)
+        return p.returncode, aus_t
+
+    def hypr_teil(h):
+        return baeume.stand(h, [".config/hypr", ".config/alpe/hypr-einrichten.json"])
+
+    # --check und ohne Terminal: nur gezeigt, nichts unter ~/.config/hypr geschrieben
+    h, umg = hypr_heim_e("ohne-terminal")
+    st_e = hypr_teil(h)
+    aus_c, _a = einrichten("--check", **umg)
+    aus_o, _a = einrichten(**umg)
+    check(aus_c.returncode == 0 and "== Hyprland (~/.config/hypr/alpe)" in aus_c.stdout
+          and "Hyprland einrichten – Probelauf (ändert nichts)" in aus_c.stdout
+          and aus_o.returncode == 1 and "kein Terminal – nichts geschrieben; an einem Terminal fragt" in aus_o.stdout
+          and "Hyprland: nicht eingerichtet (oben)" in aus_o.stdout
+          and baeume.unterschiede(st_e, hypr_teil(h)) == [],
+          "D4.5 (T46): unter Hyprland zeigen «alpe einrichten --check» (0) und «alpe einrichten» ohne Terminal (1) nur den "
+          "Probelauf – nichts unter ~/.config/hypr geschrieben, kein Protokoll", (aus_c.stdout[-600:], aus_o.stdout[-600:]))
+    # am Terminal: «n» – 3, nichts geschrieben; «j» – angelegt, 0
+    rc_n, aus_n = einrichten_tty("n", **umg)
+    unveraendert_n = baeume.unterschiede(st_e, hypr_teil(h)) == []
+    rc_j, aus_j = einrichten_tty("j", **umg)
+    check(rc_n == 3 and "Hyprland so für Alpe einrichten?" in aus_n and "nicht eingerichtet (abgelehnt)" in aus_n
+          and unveraendert_n and rc_j == 0 and os.path.isfile(os.path.join(h, ".config/hypr/alpe/binds.lua"))
+          and 'require("alpe.binds") -- alpe-einrichten' in open(os.path.join(h, ".config/hypr/hyprland.lua")).read()
+          and '"status": "fertig"' in open(os.path.join(h, ".config/alpe/hypr-einrichten.json")).read(),
+          "D4.5: am Terminal fragt das Werkzeug – «n»: Rückgabewert 3, nichts geschrieben; «j»: ~/.config/hypr/alpe "
+          "angelegt und eingebunden, Rückgabewert 0", (rc_n, rc_j, aus_n[-500:], aus_j[-800:]))
+    aus_2, _a = einrichten(**umg)
+    check(aus_2.returncode == 0 and "kein Terminal – nichts geschrieben" not in aus_2.stdout,
+          "D4.5: danach ohne Terminal – nichts mehr anzulegen, Rückgabewert 0", aus_2.stdout[-500:])
+    # T46: ein angefangener Lauf wird ohne Terminal nicht fortgesetzt
+    h, umg = hypr_heim_e("angefangen")
+    rc_ab, _ab = einrichten_tty("j", ALPE_HYPR_ABBRUCH="3", **umg)
+    st_ab = hypr_teil(h)
+    aus_ab, _a = einrichten(**umg)
+    check(rc_ab != 0 and aus_ab.returncode == 1 and baeume.unterschiede(st_ab, hypr_teil(h)) == []
+          and '"status": "laeuft"' in open(os.path.join(h, ".config/alpe/hypr-einrichten.json")).read(),
+          "D4.5 (T46): ein angefangener Lauf – «alpe einrichten» ohne Terminal setzt ihn nicht fort (1, nichts geändert)",
+          aus_ab.stdout[-600:])
+    # keine Konfiguration von Hyprland: Rückgabewert 4, Hinweis
+    h, umg = hypr_heim_e("leer", mit_lua=False)
+    aus_l, _a = einrichten(**umg)
+    rc_lt, aus_lt = einrichten_tty("j", **umg)
+    check(aus_l.returncode == 4 and rc_lt == 4 and "Hyprland einmal starten, dann: alpe einrichten" in aus_l.stdout
+          and not os.path.exists(os.path.join(h, ".config/hypr")),
+          "D4.5: ohne Konfiguration von Hyprland – Rückgabewert 4 (auch am Terminal), Hinweis «Hyprland einmal starten», "
+          "nichts angelegt", (aus_l.stdout[-500:], aus_lt[-400:]))
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

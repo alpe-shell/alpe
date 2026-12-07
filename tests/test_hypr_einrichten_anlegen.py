@@ -142,11 +142,23 @@ try:
     st0 = baeume.stand(h)
     r = lauf(h)
     rc_n, aus_n = lauf_pty(h, "n")
-    check(r.returncode == 1 and "kein Terminal – nichts geschrieben" in r.stdout and rc_n == 1
+    a_offen = lauf(h, "--auskunft", "offen")
+    check(r.returncode == 1 and "kein Terminal – nichts geschrieben" in r.stdout and rc_n == 3
           and "Hyprland so für Alpe einrichten?" in aus_n and "Nichts geschrieben." in aus_n
-          and baeume.unterschiede(st0, baeume.stand(h)) == [],
-          "D4.3: ohne Terminal 1, am Terminal mit «n» 1 – nichts geschrieben (ganzer Baum samt Zeiten)",
-          (r.stdout[-600:], aus_n[-600:]))
+          and a_offen.returncode == 0 and baeume.unterschiede(st0, baeume.stand(h)) == [],
+          "D4.3, D4.5: ohne Terminal 1, am Terminal mit «n» 3 – nichts geschrieben (ganzer Baum samt Zeiten); "
+          "«--auskunft offen» 0 (es gäbe etwas anzulegen)", (r.stdout[-600:], aus_n[-600:], a_offen.returncode))
+    # D4.5: keine Konfiguration von Hyprland – Rückgabewert 4 (Anlegen und Auskunft), nichts geschrieben
+    h = baeume.neues_heim("alpe-test-hypr-anlegen-leer-")
+    heime.append(h)
+    os.makedirs(os.path.join(h, ".config"), exist_ok=True)
+    st_l = baeume.stand(h)
+    rc_l, aus_l = lauf_pty(h, "j")
+    a_l = lauf(h, "--auskunft", "offen")
+    check(rc_l == 4 and a_l.returncode == 4 and "Hyprland einmal" in aus_l
+          and baeume.unterschiede(st_l, baeume.stand(h)) == [],
+          "D4.5: ohne Konfiguration von Hyprland – Anlegen und «--auskunft offen» enden mit 4, nichts geschrieben",
+          (rc_l, a_l.returncode, aus_l[-400:]))
 
     # --- mit «j»: angelegt ---------------------------------------------------------------------------------------------
     h = baum("anlegen")
@@ -180,8 +192,10 @@ try:
     referenz = {n: lies_b(h, ".config/hypr/alpe/%s.lua" % n) for n in DATEIEN}
     st1 = baeume.stand(h)
     rc_2, aus_2 = lauf_pty(h, "j")
-    check(rc_2 == 0 and "schon eingerichtet" in aus_2 and baeume.unterschiede(st1, baeume.stand(h)) == [],
-          "D4.3: ein zweiter Aufruf – «schon eingerichtet», nichts geändert", aus_2[-500:])
+    a_2 = lauf(h, "--auskunft", "offen")
+    check(rc_2 == 0 and "schon eingerichtet" in aus_2 and a_2.returncode == 1
+          and baeume.unterschiede(st1, baeume.stand(h)) == [],
+          "D4.3: ein zweiter Aufruf – «schon eingerichtet», nichts geändert; «--auskunft offen» 1", aus_2[-500:])
     # --- Rückweg: Probelauf, dann zurück --------------------------------------------------------------------------------
     rz = lauf(h, "--zurueck", "--check")
     check(rz.returncode == 0 and "würde entfernen – Zeile: require(\"alpe.binds\") -- alpe-einrichten" in rz.stdout
@@ -262,6 +276,14 @@ try:
     check(rc_ff == 0 and b'-- Notiz\x0chl.bind("SUPER + Q", hl.dsp.exit())\nrequire("alpe.binds") -- alpe-einrichten\n' in neu_ff,
           "D4.3 (T47): eine Zeile mit Seitenvorschub im Kommentar bleibt ganz; binds kommt vor die erste echte Bindung",
           (neu_ff[:500], aus_ff[-400:]))
+    # T50 der Prüfung zu D4.4: der Probelauf zählt die Zeilen wie das Anlegen (str.splitlines() hätte «vor Zeile 3» gesagt)
+    h = baum("seitenvorschub-nummer")
+    with open(os.path.join(h, ".config/hypr/hyprland.lua"), "wb") as handle:
+        handle.write(b'-- Notiz\x0cweiter\nhl.bind("SUPER + M", hl.dsp.exit())\n')
+    r_ff = lauf(h, "--check")
+    check('require("alpe.binds") -- alpe-einrichten – vor Zeile 2 (erste Bindung des Nutzers)' in r_ff.stdout,
+          "D4.5 (T50): der Probelauf nennt bei einem Seitenvorschub die Zeilennummer wie das Anlegen (vor Zeile 2)",
+          r_ff.stdout[-800:])
     h = baum("utf8")
     with open(os.path.join(h, ".config/hypr/hyprland.lua"), "wb") as handle:
         handle.write(b"-- ung\xfcltig in Latin-1 (Testbaum)\nhl.bind(\"SUPER + Q\", hl.dsp.exit())\n")
@@ -303,6 +325,17 @@ try:
     check(rc_ab == 99 and rc_f == 1 and "seit dem Beginn dieses Laufs ist ein Umzug da" in aus_f
           and baeume.unterschiede(st_t, baeume.stand(h)) == [],
           "D4.3 (T45): ist nach einem Abbruch ein Umzug da, hält das Fortsetzen an und schreibt nichts", aus_f[-600:])
+
+    # --- T46 der Prüfung zu D4.3 (D4.5): ein angefangener Lauf setzt ohne Terminal nicht fort ---------------------------
+    h = baum("ohne-terminal-fortsetzen")
+    rc_ab, _ab = lauf_pty(h, "j", extra={"ALPE_HYPR_ABBRUCH": "3"})
+    st_o = baeume.stand(h)
+    r_o = lauf(h)
+    a_o = lauf(h, "--auskunft", "offen")
+    check(rc_ab == 99 and r_o.returncode == 1 and "wird nur an einem Terminal fortgesetzt" in r_o.stdout
+          and a_o.returncode == 0 and baeume.unterschiede(st_o, baeume.stand(h)) == [],
+          "D4.5 (T46): ohne Terminal setzt ein angefangener Lauf nicht fort (1, nichts geschrieben); «--auskunft offen» 0",
+          (r_o.stdout[-400:], a_o.returncode))
 
     # --- Punkt 2.2: Abbruch an jeder Stelle des Anlegens, dann fortgesetzt ------------------------------------------------
     stellen, fehler = 0, []

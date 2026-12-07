@@ -3226,6 +3226,22 @@ aber: Tasten in `~/.config/hypr/alpe/binds.lua` und `binds-user.lua` (`shell/Com
   zeigen). Mit Teil 4 fragt `alpe einrichten` dort selbst: Aufruf am Terminal (`$TTY`, wie `run_tty`), ohne Terminal weiter nur
   gezeigt – Nr. 156 (5) bleibt so gewahrt, die Rückfrage stellt das Werkzeug statt `get.sh`. `get.sh --ja` beantwortet diese
   Rückfrage nicht (wie `ask_paket`), sonst schriebe es ohne Frage in die Konfiguration von Hyprland (T33).
+- **Einbindung (D4.5):**
+  - `tools/einrichten.sh` hat unter Hyprland den Schritt «Hyprland (~/.config/hypr/alpe)».
+    - `--check`: der Probelauf des Werkzeugs.
+    - Ohne Terminal nur der Probelauf; `hypr_einrichten.py --auskunft offen` sagt, ob es etwas anzulegen gäbe. Dann
+      endet «alpe einrichten» mit 1 (T46).
+    - Am Terminal das Werkzeug selbst, das fragt.
+  - Rückgabewerte von Werkzeug und «alpe einrichten»: 0 eingerichtet bzw. nichts zu tun, 1 angehalten oder ohne Terminal,
+    3 abgelehnt, 4 keine Konfiguration von Hyprland (H9).
+  - `get.sh` Schritt 4 ruft «alpe einrichten» über `run_tty` und reiht 3 und 4 unter «Noch nicht getan» ein (4 als
+    «Hyprland einmal starten, dann: alpe einrichten»). 1 ist ein Fehler.
+  - Das Werkzeug setzt einen angefangenen Lauf ohne Terminal selbst nicht fort (T46, doppelt gesichert). Ctrl+C bei der
+    Frage gilt als «n».
+  - Aus der Prüfung zu D4.4:
+    - T48: Test «Rückweg hält an» mit `hyprland.lua` und `hypr/alpe`.
+    - T49: `--alles` sagt, dass geänderte Teile mitgehen.
+    - T50: `plan_zeilen` zählt wie `neuer_text` (`zeilen_mit_ende`).
 - **Verpackung (P8, T30):** abgedeckt – das PKGBUILD baut mit `make install DESTDIR="$pkgdir" PREFIX=/usr`
   (`packaging/arch/PKGBUILD:86`) und packt alles, die Spec führt `%{_datadir}/alpe/` als ganzen Ordner in `%files`
   (`packaging/fedora/alpe-shell.spec:153`); zu ändern ist nur die erwartete Dateiliste in `tests/test_makefile.py`, und die

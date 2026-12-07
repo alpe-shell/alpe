@@ -243,6 +243,11 @@ if [ -f "$CONFIG/alpe/hypr-einrichten.json" ]; then
         h_rc=0
         h_aus="$(python3 -W ignore "$HERE/tools/hypr_einrichten.py" "${h_args[@]}" 2>&1)" || h_rc=$?
         [ -n "$h_aus" ] && printf '%s\n' "$h_aus" | sed 's/^/   /'
+        # T49 der Prüfung zu D4.4: mit --alles gehen auch die Teile, die der Rückweg als geändert stehen lässt
+        if [ "$h_rc" = 0 ] && [ "$ALL" = 1 ] && [[ $h_aus == *"bleibt (seit dem Anlegen geändert)"* ]]; then
+            say "mit --alles gehen auch die geänderten Teile unter ~/.config/hypr/alpe (Einstellungen von Alpe), sobald"
+            say "nichts sie mehr einbindet (unten, «Alles übrige»)."
+        fi
         if [ "$h_rc" != 0 ]; then
             hypr_rueck_offen=1
             say "Rückweg angehalten (Rückgabewert $h_rc) – ~/.config/alpe bleibt samt Protokoll; danach nochmals «alpe entfernen»."

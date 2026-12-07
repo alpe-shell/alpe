@@ -1058,13 +1058,36 @@ try:
         # hält der Rückweg an (Protokoll nicht lesbar), bleibt ~/.config/alpe samt Protokoll, auch mit --alles
         h, env_h, rc_e, _e = hypr_heim("kaputt")
         heime_h.append(h)
+        lua_kaputt = lies_h(h, ".config/hypr/hyprland.lua")
+        teile_kaputt = sorted(os.listdir(os.path.join(h, ".config/hypr/alpe"))) if os.path.isdir(
+            os.path.join(h, ".config/hypr/alpe")) else []
         baeume.datei(h, ".config/alpe/hypr-einrichten.json", "{kaputt\n")
         aus_h, fallen_h = entfernen_h(env_h, "--alles", "--ja")
+        teile_nach = sorted(os.listdir(os.path.join(h, ".config/hypr/alpe"))) if os.path.isdir(
+            os.path.join(h, ".config/hypr/alpe")) else []
+        # T48 der Prüfung zu D4.4: dazu hyprland.lua unverändert und ~/.config/hypr/alpe noch da (die Zeilen mit Marke laden
+        # es weiter – sonst hielte Hyprland an einem fehlenden Modul an)
         check(lies_h(h, ".config/alpe/hypr-einrichten.json") == "{kaputt\n"
               and "Rückweg angehalten (Rückgabewert 1)" in aus_h.stdout
-              and "bleibt: ~/.config/alpe – Protokoll von «alpe einrichten»" in aus_h.stdout and not fallen_h,
-              "D4.4: hält der Rückweg an (Protokoll nicht lesbar), bleibt ~/.config/alpe samt Protokoll, auch mit --alles; "
-              "genannt", aus_h.stdout[-1200:])
+              and "bleibt: ~/.config/alpe – Protokoll von «alpe einrichten»" in aus_h.stdout and not fallen_h
+              and lua_kaputt is not None and "-- alpe-einrichten" in lua_kaputt
+              and lies_h(h, ".config/hypr/hyprland.lua") == lua_kaputt and len(teile_kaputt) == 10
+              and teile_nach == teile_kaputt and "bleibt: ~/.config/hypr/alpe – eingebunden von" in aus_h.stdout,
+              "D4.4 (T48): hält der Rückweg an (Protokoll nicht lesbar), bleibt ~/.config/alpe samt Protokoll, auch mit "
+              "--alles; hyprland.lua unverändert, ~/.config/hypr/alpe mit allen zehn Teilen noch da; genannt",
+              (teile_nach, aus_h.stdout[-1200:]))
+
+        # T49 der Prüfung zu D4.4: --alles --check mit einer geänderten Datei – die Zeile, dass sie mit --alles mitgeht
+        h, env_h, rc_e, _e = hypr_heim("alles-geaendert")
+        heime_h.append(h)
+        if os.path.isfile(os.path.join(h, ".config/hypr/alpe/colors.lua")):
+            with open(os.path.join(h, ".config/hypr/alpe/colors.lua"), "a", encoding="utf-8") as handle:
+                handle.write("-- von der Shell geändert (Testbaum)\n")
+        aus_h, fallen_h = entfernen_h(env_h, "--alles", "--check", "--ja")
+        check(rc_e == 0 and "bleibt (seit dem Anlegen geändert): ~/.config/hypr/alpe/colors.lua" in aus_h.stdout
+              and "mit --alles gehen auch die geänderten Teile unter ~/.config/hypr/alpe" in aus_h.stdout and not fallen_h,
+              "D4.4 (T49): «--alles --check» mit einer geänderten Datei sagt, dass sie mit --alles mitgeht",
+              aus_h.stdout[-1200:])
     finally:
         for h_weg in heime_h:
             shutil.rmtree(h_weg, ignore_errors=True)

@@ -208,7 +208,11 @@ try:
         # «umzug --offen» mit ATTRAPPE_ALPE_RC (Vorgabe RC_VORGABE), jeder andere Befehl mit ATTRAPPE_ALPE_RC_SONST (0)
         # ATTRAPPE_EINRICHTEN_ERST_MERK: der erste «alpe einrichten» scheitert (1) und legt diese Datei an, jeder
         # weitere geht durch (N1 der Prüfung zu 7556f88)
+        # D4.5: mit ATTRAPPE_STDIN_MERK hält sie fest, ob ihre Eingabe ein Terminal ist («ARG1 tty» bzw. «ARG1 kein-tty»)
         baeume.datei(w, "usr/bin/alpe", '#!/bin/bash\necho "alpe $* WURZEL=$ALPE_UMZUG_WURZEL" >>"%s"\n'
+                                         'if [ -n "${ATTRAPPE_STDIN_MERK-}" ]; then\n'
+                                         '    if [ -t 0 ]; then echo "$1 tty"; else echo "$1 kein-tty"; fi '
+                                         '>>"$ATTRAPPE_STDIN_MERK"\nfi\n'
                                          '[ -n "${ATTRAPPE_ALPE_AUSGABE-}" ] && echo "$ATTRAPPE_ALPE_AUSGABE"\n'
                                          '[ "$1 $2" = "umzug --offen" ] && exit "${ATTRAPPE_ALPE_RC:-%d}"\n'
                                          'if [ "$1" = einrichten ] && [ -n "${ATTRAPPE_EINRICHTEN_ERST_MERK-}" ] '
@@ -1002,6 +1006,37 @@ try:
     shutil.copytree(w_voll, w4, symlinks=True)
     baeume.datei(w4, "usr/bin/alpe-dienst", '#!/bin/bash\necho "alpe-dienst $*" >>"%s"\nexit 0\n' % attrappen_protokoll, 0o755)
     alpe4 = os.path.join(w4, "usr/bin/alpe")
+
+    # D4.5 (Plan 7.12, P7, T33): unter Hyprland ruft Schritt 4 «alpe einrichten» am Terminal mit dem Terminal als Eingabe
+    # (es fragt selbst; «--ja» gibt get.sh nicht weiter). Rückgabewert 3 (abgelehnt) und 4 (keine Konfiguration) sind
+    # offen, kein Fehler; 1 ist ein Fehler. Die Antworten «n» gelten den Fragen von get.sh (einschalten, Design)
+    d45 = []
+    for args_d, rc_einr, erwartet_rc, im_schluss, warnung in (
+            ((), "0", 0, None, False),
+            (("--ja",), "0", 0, None, False),
+            ((), "3", 0, "   /usr/bin/alpe einrichten", False),
+            ((), "4", 0, "   Hyprland einmal starten (es legt ~/.config/hypr/hyprland.lua an), dann: /usr/bin/alpe einrichten",
+             False),
+            ((), "1", 1, "   /usr/bin/alpe einrichten", True)):
+        h = baeume.neues_heim(PRAEFIX + "heim-")
+        heime.append(h)
+        merk_d = os.path.join(tmp, "stdin-merk-%d" % len(d45) + "-" + rc_einr + "-" + str(len(args_d)))
+        a0 = stand_attrappen()
+        rc, aus = lauf(h, "Hyprland", w4, *args_d, tty="n\nn",
+                       extra={"ATTRAPPE_STDIN_MERK": merk_d, "ATTRAPPE_ALPE_RC_SONST": rc_einr})
+        stdin_d = lies_text(merk_d) or ""
+        schluss_d = aus.split("Noch nicht getan (später von Hand):")[-1] if "Noch nicht getan" in aus else ""
+        ok_d = (rc == erwartet_rc and "alpe einrichten WURZEL=" in aufrufe(a0)
+                and stdin_d.splitlines()[:2] == ["umzug kein-tty", "einrichten tty"]
+                and (im_schluss is None or im_schluss.strip() in [z.strip() for z in schluss_d.splitlines()])
+                and (im_schluss is not None or "/usr/bin/alpe einrichten" not in schluss_d)
+                and (("«alpe einrichten» ging nicht ganz durch" in aus) == warnung))
+        if not ok_d:
+            d45.append((args_d, rc_einr, rc, stdin_d, aufrufe(a0), aus[-900:]))
+    check(d45 == [],
+          "D4.5 (P7, T33): Hyprland – «alpe einrichten» läuft am Terminal mit dem Terminal als Eingabe (auch mit --ja, das "
+          "get.sh nicht weitergibt); 3 und 4 stehen im Schluss als offen (Rückgabewert 0), 1 ist ein Fehler (1)", d45)
+
     # KDE, «j» bei allen drei Fragen: einrichten, kde ein --jetzt, design apply – in dieser Folge über /usr/bin/alpe
     h = baeume.neues_heim(PRAEFIX + "heim-")
     heime.append(h)
