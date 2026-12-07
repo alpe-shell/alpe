@@ -649,7 +649,7 @@ zweig_alpe() {
     [ "$z" = "ref: refs/heads/alpe" ]
 }
 merkmale_10() {   # gibt die Merkmale je Zeile aus, in der Reihenfolge der Liste
-    local p ordner id
+    local p ordner id ziel
     for p in "$CONFIG/systemd/user/dms.service.d/zz-alpe-name.conf" "$CONFIG/systemd/user/dms.service.d/alpe.conf" \
              "$CONFIG/systemd/user/dms.service.d/zz-alpe-backend.conf" "$CONFIG/alpe/kopfleiste-eingerichtet" \
              "$CONFIG/alpe/titelleisten-eingerichtet-2"; do
@@ -658,7 +658,11 @@ merkmale_10() {   # gibt die Merkmale je Zeile aus, in der Reihenfolge der Liste
     p="$HOME/.local/bin/alpe"
     if [ -L "$p" ]; then
         case "$(readlink -- "$p")" in
-            */tools/alpe) baum_wie_10 "$(dirname -- "$(dirname -- "$(readlink -f -- "$p")")")" && merkmal_zeige "$p" ;;
+            # K30 der Prüfung zu D3.7: liefert readlink -f nichts (toter Verweis, Ordner davor fehlt), kein Baum – sonst
+            # prüfte baum_wie_10 «.», den Arbeitsordner
+            */tools/alpe)
+                ziel="$(readlink -f -- "$p" 2>/dev/null)" || ziel=""
+                [ -n "$ziel" ] && baum_wie_10 "$(dirname -- "$(dirname -- "$ziel")")" && merkmal_zeige "$p" ;;
         esac
     fi
     for ordner in "$CONFIG"/dms/plugins/*/; do

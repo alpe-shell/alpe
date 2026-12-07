@@ -3100,6 +3100,18 @@ vorher geparkt): Ein `~/alpe` von 1.1 (`get.sh --aus-quelle`), sein Verweis `~/.
 Die Regel steht in `tools/umzug.py` (`baum_wie_10`, `zweig_alpe`) und in der Kopie in `get.sh`; der Vergleichstest
 (`tests/test_umzug_merkmale.py`) deckt sie samt Gegenfällen ab. Die Sperre K16 ist aufgehoben (D3.7).
 
+Grenzen (Prüfung zu D3.7):
+- **Umzug nach `git pull` (K31):** «alpe update» von 1.0 zieht `~/alpe` vor dem Umzug auf den Stand von 1.1 (`git pull
+  --ff-only`). Ab dann zählen `~/alpe` und der Verweis darauf nicht mehr. Beim Umzug hängt die Erkennung an den Drop-ins,
+  den Marken und `~/dux-shell` (Zweig alpe) – `install.sh` von 1.0 schrieb `zz-alpe-name.conf` immer und verlangte
+  `~/dux-shell` auf dem Zweig alpe. Ein Rechner, der von 1.0 nur `~/alpe` trägt, heisst danach «DMS erkannt». Das ist für die
+  Daten sicher: Die Ordner von DMS bleiben, und der Umzug geht über `--von-dms`. Testbaum «1.0 nach git pull» in
+  `tests/test_umzug_merkmale.py`.
+- **Reftable:** Mit dem Format `reftable` steht in `HEAD` nur `ref: refs/heads/.invalid`; ein solcher Klon zählt nicht als
+  «Zweig alpe». Die Klone von 1.0 stammen aus der Zeit vor diesem Format; gefolgert unerheblich.
+- **Toter Verweis (K30):** Ein `~/.local/bin/alpe`, dessen Ziel samt Ordner fehlt, zählt nicht – auch in `get.sh` nicht,
+  unabhängig vom Arbeitsordner.
+
 ### 7.12 Frisches Hyprland einrichten (Nachtlauf vom 09.12.2026, Teil 4; Entscheid 7, 0.8 Nr. 157 (7))
 
 Anlass: Auf einem Rechner ohne Alpe 1.0 legt bisher niemand an, was der Deployer von 1.0 (`core/internal/config`,

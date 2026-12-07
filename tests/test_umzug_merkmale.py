@@ -80,16 +80,16 @@ try:
         except (ValueError, IndexError):
             return {"fehler": (r.stdout + r.stderr)[-400:]}
 
-    def getsh_merkmale(heim, w, desktop="Hyprland"):
-        """get.sh --check im Temp-HOME HEIM mit Paketwurzel W; die Merkmale aus der Zeile «Merkmale von Alpe 1.0: …»
-        (None, wenn die Zeile fehlt) und der Rückgabewert."""
+    def getsh_merkmale(heim, w, desktop="Hyprland", cwd=None):
+        """get.sh --check im Temp-HOME HEIM mit Paketwurzel W (Arbeitsordner CWD, sonst HEIM); die Merkmale aus der Zeile
+        «Merkmale von Alpe 1.0: …» (None, wenn die Zeile fehlt) und der Rückgabewert."""
         baeume.heim_pruefen(heim, "Lauf von get.sh")
         zusatz = dict(g.attrappen)
         zusatz.update({"ALPE_GET_WURZEL": w, "ALPE_GET_NUR_TEMP": "1", "TMPDIR": baeume.TEMP,
                        "ALPE_TTY": os.path.join(g.tmp, "kein-terminal")})
         env = baeume.umgebung(heim, desktop, pfad_vorne=[g.fallen], extra=zusatz)
         p = subprocess.run(["bash", GET, "--check"], capture_output=True, text=True, timeout=120, env=env,
-                           stdin=subprocess.DEVNULL, cwd=heim)
+                           stdin=subprocess.DEVNULL, cwd=cwd or heim)
         zeile = [z.strip() for z in p.stdout.splitlines() if z.strip().startswith("Merkmale von Alpe 1.0: ")]
         if not zeile:
             return p.returncode, None, (p.stdout + p.stderr)[-600:]
@@ -223,13 +223,49 @@ try:
              lambda h_: (baeume.datei(h_, "dux-shell/.git", "gitdir: ../dux-git\n"),
                          baeume.datei(h_, "dux-git/HEAD", "ref: refs/heads/alpe\n")), ["~/dux-shell"]),
             ("~/alpe im Aufbau von 1.0 mit .git", lambda h_: (baeume.datei(h_, "alpe/.git/HEAD", "ref: refs/heads/x\n"),
-                                                              baeume._aufbau_10(h_, "alpe")), ["~/alpe"])):
+                                                              baeume._aufbau_10(h_, "alpe")), ["~/alpe"]),
+            # K31 der Prüfung zu D3.7: «gitdir:» auf einem anderen Zweig; ein toter Verweis, dessen Ordner fehlt (K30: get.sh
+            # prüfte sonst den Arbeitsordner – der Vergleich läuft mit cwd im HOME; dort liegt kein Baum)
+            ("~/dux-shell als Worktree (gitdir:) auf einem anderen Zweig",
+             lambda h_: (baeume.datei(h_, "dux-shell/.git", "gitdir: ../dux-git\n"),
+                         baeume.datei(h_, "dux-git/HEAD", "ref: refs/heads/main\n")), []),
+            ("toter Verweis ~/.local/bin/alpe → ~/alpe/tools/alpe ohne ~/alpe",
+             lambda h_: baeume.verweis(h_, ".local/bin/alpe", os.path.join(h_, "alpe/tools/alpe")), [])):
         liste_d, art_d = d37_baum(name_d, bauen_d)
         if liste_d != erwartet_d or art_d != ("1.0" if erwartet_d else "dms"):
             d37.append((name_d, liste_d, art_d))
     check(d37 == [], "D3.7: ~/alpe nur im Aufbau von 1.0 (BASE, shell/*.patch, kein shell/shell.qml, mit .git), ~/dux-shell "
                      "nur auf dem Zweig alpe (auch über «gitdir:»), ~/.local/bin/alpe nur mit einem Ziel in einem Baum wie "
-                     "1.0 – das Repository von 1.1 und der Verweis von «get.sh --aus-quelle» zählen nicht («art» dms)", d37)
+                     "1.0 – das Repository von 1.1 und der Verweis von «get.sh --aus-quelle» zählen nicht («art» dms); "
+                     "K31: «gitdir:» auf einem anderen Zweig und ein toter Verweis zählen nicht", d37)
+    # K30 der Prüfung zu D3.7: toter Verweis, Ordner davor fehlt – get.sh im Arbeitsordner eines Baums wie 1.0 (rot auf dem
+    # Stand vor K30: readlink -f gab nichts, baum_wie_10 prüfte «.»)
+    h30 = baeume.neues_heim("alpe-test-umzug-k30-")
+    g.heime.append(h30)
+    baeume.baue_dms(h30, "hyprland")
+    baeume.verweis(h30, ".local/bin/alpe", os.path.join(h30, "alpe/tools/alpe"))
+    arbeit_10 = os.path.join(g.tmp, "arbeitsordner-wie-10")
+    baeume.datei(arbeit_10, "BASE", "0\n")
+    baeume.datei(arbeit_10, "shell/0001-x.patch", "x\n")
+    rc_30, liste_30, rest_30 = getsh_merkmale(h30, w_arch_dms, cwd=arbeit_10)
+    check(rc_30 == 0 and liste_30 == [], "K30: get.sh – ein toter Verweis ~/.local/bin/alpe zählt auch dann nicht, wenn der "
+                                         "Arbeitsordner wie 1.0 aufgebaut ist", (rc_30, liste_30, rest_30))
+    # K31 der Prüfung zu D3.7: «1.0 nach git pull» – «alpe update» von 1.0 zieht ~/alpe vor dem Umzug auf den Stand von 1.1;
+    # dann fallen ~/alpe und der Verweis darauf weg, der Rechner bleibt über die übrigen Merkmale (Drop-ins, Marken,
+    # ~/dux-shell auf dem Zweig alpe) «1.0», in get.sh und im Umzug gleich
+    k31 = []
+    for art_b, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
+        heim, _sich = baum(art_b)
+        for rel in ("alpe/BASE", "alpe/shell/0001-Alpe-1.0-Zugerberg.patch"):
+            os.remove(os.path.join(heim, rel))
+        baeume.datei(heim, "alpe/shell/shell.qml", "// Alpe 1.1 nach git pull (Testbaum)\n")
+        liste = vergleiche("1.0 nach git pull %s" % art_b, heim, desktop=desktop)
+        b = befund(heim, w_arch_dms, desktop)
+        if ("~/alpe" in liste or "~/.local/bin/alpe" in liste or "~/dux-shell" not in liste or len(liste) < 5
+                or b.get("art") != "1.0"):
+            k31.append((art_b, liste, b.get("art")))
+    check(k31 == [], "K31: «1.0 nach git pull» (~/alpe im Aufbau von 1.1) – ~/alpe und der Verweis zählen nicht mehr, der "
+                     "Rechner heisst über die übrigen Merkmale weiter «1.0» (KDE und Hyprland), get.sh und Umzug gleich", k31)
     heim = baeume.neues_heim("alpe-test-umzug-leer-")
     g.heime.append(heim)
     vergleiche("leeres HOME", heim, w=w_arch)
@@ -338,7 +374,7 @@ try:
           % (sorted(pfade_g - pfade_u), sorted(pfade_u - pfade_g), ids_g, ids_w))
 
     # --- Vergleich get.sh gegen den Umzug ------------------------------------------------------------------------------
-    erwartet_zahl = 2 + 2 + len(baeume.MERKMALE) + 1 + 8 + 1 + 1                 # 8: die Bäume zu D3.7
+    erwartet_zahl = 2 + 2 + len(baeume.MERKMALE) + 1 + 10 + 2 + 1 + 1           # 10 Bäume D3.7 (2 aus K31), 2 «nach pull»
     check(vergleich == [] and len(verglichen) == erwartet_zahl,
           "D3.1: die Kopie der Liste in get.sh (Probelauf) nennt in jedem verglichenen Baum dieselben Merkmale wie «alpe "
           "umzug --auskunft merkmale» – %d Bäume (zwei von 1.0, zwei mit reinem DMS, %d mit einem Merkmal, Gegenfälle, "

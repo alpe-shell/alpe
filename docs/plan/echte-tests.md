@@ -152,8 +152,12 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
     `systemctl --user disable dms.service` (ohne `--now`) und dem Satz zu «alpe kde ein», keinen Halt «Alpe 1.0 ist
     eingerichtet», keinen Rat zum Entfernen der Pakete; die Zeile «Merkmale von Alpe 1.0: keine». (b) `bash get.sh` an
     einem Terminal, «Alpe neben DMS installieren?» mit «j», Paket installieren, dann je auf einer eigenen Zeile
-    `alpe umzug --offen` und `echo $status` – erwartet 1. Dazu `bash get.sh --aus-quelle --check` – erwartet den Halt
-    «--aus-quelle ist neben DMS vorerst gesperrt» (bis zum Entscheid über die Merkmale 3 und 6). (c) Nach dem Anmelden: `alpe doctor` nennt «DMS erkannt (kein Alpe 1.0)», keinen Umzug; `ls ~/.config/alpe` – keine
+    `alpe umzug --offen` und `echo $status` – erwartet 1. Dazu `bash get.sh --aus-quelle --check` – seit D3.7 (Merkmale 3
+    und 6 entschieden, (c)) kein Halt mehr: erwartet den Absatz «DMS erkannt, aber kein Merkmal von Alpe 1.0» und
+    «Probelauf: get.sh fragte hier «Alpe neben DMS installieren?»». Wer den Weg ohne Paket wirklich geht (in einem eigenen
+    Durchgang vom Snapshot aus): nach `bash get.sh --aus-quelle` mit «j» je auf einer eigenen Zeile
+    `~/.local/bin/alpe umzug --auskunft art` (erwartet `dms`) und `~/.local/bin/alpe entfernen --alles --check` (erwartet
+    «bleibt: ~/.config/dms …»; T58 der Prüfung zu D3.7). (c) Nach dem Anmelden: `alpe doctor` nennt «DMS erkannt (kein Alpe 1.0)», keinen Umzug; `ls ~/.config/alpe` – keine
     Marke ohne «-1.1». (d) `alpe umzug --check --von-dms` lesen; `alpe umzug --von-dms` mit «n» – nichts geändert. (e) Zum
     Schluss `alpe entfernen --alles --check` – erwartet «bleibt: ~/.config/dms …» und kein Anhalten von `dms.service`.
     Ob `dms.service` danach wieder eingeschaltet werden muss (geparkte Frage zu `alpe kde ein`), notieren.
