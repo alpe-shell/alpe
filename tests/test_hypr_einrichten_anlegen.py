@@ -496,8 +496,12 @@ try:
     rc_g, _g = lauf_pty(h, "j", extra=PAKET)
     with open(os.path.join(h, ".config/hypr/hyprland.lua"), "a", encoding="utf-8") as handle:
         handle.write("-- vom Nutzer danach\n")
+    # K33 der Prüfung zu D4.6: vor dem Rückweg stehen die 5 Marken in der Datei; der Rückweg läuft Zeile für Zeile (nicht
+    # aus der Sicherung)
+    marken_vorher = (lies_b(h, ".config/hypr/hyprland.lua") or b"").decode().count("-- alpe-einrichten-aus: ")
     z_g = lauf(h, "--zurueck", extra=PAKET)
-    check(rc_g == 0 and z_g.returncode == 0
+    check(rc_g == 0 and z_g.returncode == 0 and marken_vorher == len(BINDUNGS_NR)
+          and "aus der Sicherung" not in z_g.stdout
           and lies_b(h, ".config/hypr/hyprland.lua") == (BEISPIEL_PAKET + "-- vom Nutzer danach\n").encode(),
           "D4.6: nach einer Änderung des Nutzers setzt der Rückweg die Bindungen der Beispieldatei Zeile für Zeile wieder ein "
           "(mit Einrückung) und entfernt die eigenen Zeilen; die Zeile des Nutzers bleibt",
@@ -573,6 +577,76 @@ try:
     check(stellen_l >= 20 and fehler_l == [],
           "D4.6 (H7 (b)), Punkt 2.2: Abbruch an jeder der %d Stellen des Anlegens mit leeren Teilen, danach der Rückweg – "
           "die leeren Teile wieder leer, ganzer Baum wie vorher" % stellen_l, fehler_l[:3])
+    # --- K32 der Prüfung zu D4.6: eine Beispieldatei, deren Bindungen nicht sicher einzeln auskommentiert werden können ----
+    k32 = []
+    for name_k, beispiel_k, grund_k in (
+            ("mehrzeilig", BEISPIEL_PAKET + 'hl.bind(mainMod .. " + X", function()\n    hl.dsp.exec_cmd("foot")\nend)\n',
+             "schliesst ihren Aufruf nicht in derselben Zeile"),
+            ("variable", BEISPIEL_PAKET.replace("-- closeWindowBind:set_enabled(false)", "closeWindowBind:set_enabled(false)"),
+             "benutzt «closeWindowBind»")):
+        wurzel_k = os.path.join(tmp, "paketwurzel-k32-" + name_k)
+        baeume.datei(wurzel_k, "usr/share/hypr/hyprland.lua", beispiel_k)
+        h = baum_beispiel("k32-" + name_k, beispiel_k)
+        r_k = lauf(h, "--check", extra={"ALPE_HYPR_WURZEL": wurzel_k})
+        binds_k = lauf(h, "--inhalt", "binds", extra={"ALPE_HYPR_WURZEL": wurzel_k}).stdout
+        rc_k, _ak = lauf_pty(h, "j", extra={"ALPE_HYPR_WURZEL": wurzel_k})
+        lua_k = (lies_b(h, ".config/hypr/hyprland.lua") or b"").decode()
+        if not ("ihre Bindungen werden aber nicht auskommentiert" in r_k.stdout and grund_k in r_k.stdout
+                and "würde auskommentieren" not in r_k.stdout and "belegt in" in binds_k and rc_k == 0
+                and "-- alpe-einrichten-aus: " not in lua_k and 'require("alpe.binds") -- alpe-einrichten' in lua_k):
+            k32.append((name_k, rc_k, r_k.stdout[-700:]))
+    check(k32 == [], "K32: gleicht hyprland.lua einer Beispieldatei mit mehrzeiliger Bindung bzw. mit benutzter Variable aus "
+                     "«local x = hl.bind», wird nichts auskommentiert – der Probelauf nennt den Grund, die Tasten des "
+                     "Nutzers gewinnen (wie (a))", k32)
+
+    # --- K33 der Prüfung zu D4.6: Punkt 2.2 für die neuen Wege ------------------------------------------------------------
+    # (a) leere Teile: Abbruch an jeder Stelle des Anlegens, fortgesetzt – die Teile mit dem geplanten Inhalt (auch nach
+    # einem Abbruch zwischen Füllen und Protokoll), danach der Rückweg – ganzer Baum wie vorher
+    stellen_lf, fehler_lf = 0, []
+    for n in range(1, 200):
+        h = baum_leer("leer-fortsetzen")
+        st_v = baeume.stand(h)
+        rc_ab, aus_ab = lauf_pty(h, "j", extra={"ALPE_HYPR_ABBRUCH": str(n)})
+        if rc_ab == 0:
+            break
+        if rc_ab != 99:
+            fehler_lf.append((n, rc_ab, aus_ab[-300:]))
+            break
+        stellen_lf += 1
+        rc_f, aus_f = lauf_pty(h, "j")
+        gefuellt_f = all((lies_b(h, ".config/hypr/alpe/%s.lua" % nm) or b"").decode() == geplant_l[nm] for nm in geplant_l)
+        z = lauf(h, "--zurueck")
+        rest = wie_vorher(st_v, baeume.stand(h), auch=auch_l)
+        if not (rc_f == 0 and gefuellt_f and z.returncode == 0 and rest == [] and not reste(h)):
+            fehler_lf.append((n, rc_f, gefuellt_f, rest[:3], aus_f[-300:]))
+        shutil.rmtree(h, ignore_errors=True)
+    check(stellen_lf >= 20 and fehler_lf == [],
+          "K33: leere Teile – Abbruch an jeder der %d Stellen des Anlegens, fortgesetzt: die Teile mit dem geplanten Inhalt; "
+          "danach der Rückweg – ganzer Baum wie vorher" % stellen_lf, fehler_lf[:3])
+    # (b) Abbruch an jeder Stelle des Rückwegs – Beispieldatei bzw. leere Teile; fortgesetzt wie ohne Abbruch
+    for art_r, bauen_r, extra_r, auch_r in (("Beispieldatei", lambda: baum_beispiel("rueck-beispiel"), PAKET, ()),
+                                            ("leere Teile", lambda: baum_leer("rueck-leer"), {}, auch_l)):
+        stellen_r, fehler_r = 0, []
+        for n in range(1, 200):
+            h = bauen_r()
+            st_v = baeume.stand(h)
+            rc_a, _a = lauf_pty(h, "j", extra=extra_r)
+            rc_ab = lauf(h, "--zurueck", extra=dict(extra_r, ALPE_HYPR_ABBRUCH=str(n))).returncode
+            if rc_ab == 0:
+                break
+            if rc_ab != 99:
+                fehler_r.append((n, rc_a, rc_ab))
+                break
+            stellen_r += 1
+            z = lauf(h, "--zurueck", extra=extra_r)
+            rest = wie_vorher(st_v, baeume.stand(h), auch=auch_r)
+            if not (rc_a == 0 and z.returncode == 0 and rest == [] and not reste(h)
+                    and "seit dem Anlegen geändert" not in z.stdout):
+                fehler_r.append((n, z.returncode, rest[:3], z.stdout[-400:]))
+            shutil.rmtree(h, ignore_errors=True)
+        check(stellen_r >= 8 and fehler_r == [],
+              "K33 (%s): Abbruch an jeder der %d Stellen des Rückwegs, fortgesetzt – ganzer Baum wie vorher, keine Meldung "
+              "«geändert» (T62)" % (art_r, stellen_r), fehler_r[:3])
     check(not os.path.exists(protokoll_fallen), "keine Falle aufgerufen",
           open(protokoll_fallen).read() if os.path.exists(protokoll_fallen) else "")
 finally:

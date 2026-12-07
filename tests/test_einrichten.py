@@ -435,8 +435,10 @@ try:
         baeume.datei(h, ".config/alpe/hypr-einrichten.json", inhalt_k)
         st_k = hypr_teil(h)
         aus_k, _a = einrichten(**umg)
+        # T60 der Prüfung zu D4.6: dazu der Grund aus der Ausgabe der Auskunft
+        grund_k = "Fehler – AttributeError" if inhalt_k.startswith("[") else "nicht lesbar"
         if not (aus_k.returncode == 1 and "Hyprland: FEHLER beim Einrichten" in aus_k.stdout
-                and "«hypr_einrichten.py --auskunft offen» endete mit 6" in aus_k.stdout
+                and "«hypr_einrichten.py --auskunft offen» endete mit 6" in aus_k.stdout and grund_k in aus_k.stdout
                 and baeume.unterschiede(st_k, hypr_teil(h)) == []):
             k29.append((inhalt_k, aus_k.returncode, aus_k.stdout[-600:]))
     check(k29 == [], "K29: ohne Terminal endet «alpe einrichten» bei einem Fehler der Auskunft (Protokoll [1] bzw. nicht "

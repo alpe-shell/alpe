@@ -3294,7 +3294,14 @@ gilt der vorsichtigere Weg):
   Entscheid 2, Nachtrag zu 0.8 Nr. 157), umgesetzt in D4.6:
   - Ort der Beispieldatei belegt an der Dateiliste des Pakets (`pacman -Ql hyprland`, 0.57.2): `/usr/share/hypr/hyprland.lua`;
     unter Fedora gefolgert gleich (Hyprland legt sie selbst unter `share/hypr/` ab) – Prüfung am Mac.
-  - Die Paketwurzel ist `ALPE_HYPR_WURZEL`, sonst die des Umzugs (Testhaken), sonst `/`.
+  - Die Paketwurzel ist `ALPE_HYPR_WURZEL`, sonst die des Umzugs (Testhaken), sonst `/`; mit `ALPE_HYPR_NUR_TEMP` (Tests) ohne
+    angegebene Wurzel nie `/` (Vorschlag der Prüfung zu D4.6).
+  - **K32 der Prüfung zu D4.6:** ausgelegt wird nur, wenn jede Bindungszeile ihren Aufruf in derselben Zeile schliesst und
+    kein Name aus `local NAME = hl.bind(…)` in einer anderen aktiven Zeile vorkommt; sonst gilt (a), und der Probelauf nennt
+    den Grund. Für 0.57.2 trifft keins zu (30 einzeilige Bindungen, `closeWindowBind` nur in einem Kommentar).
+  - **Grenzen (T61):** Wurde Hyprland seit dem ersten Start aktualisiert und hat sich die Beispieldatei des Pakets geändert,
+    ist `hyprland.lua` nicht mehr byteweise gleich – dann gilt (a). Namen aus `local … = hl.bind(…)` (etwa `closeWindowBind`)
+    sind nach dem Auskommentieren nil; der Probelauf sagt das.
   - Auskommentiert wird jede aktive Zeile mit `hl.bind(` (auch eingerückt in der Schleife und `local x = hl.bind(…)`), mit der
     Marke `-- alpe-einrichten-aus: ` hinter der Einrückung; der Probelauf nennt jede Zeile.
   - Nach derselben Rückfrage, in derselben Sicherung und demselben Schreiben wie die Zeilen mit `require`.

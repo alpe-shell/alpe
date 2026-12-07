@@ -480,7 +480,8 @@ def neuer_text(text, plan, auskommentieren=()):
 # mit Sicherung und Rückweg); weicht die Datei ab, gewinnen weiter die Tasten des Nutzers. Ort der Beispieldatei belegt an der
 # Dateiliste des Pakets (pacman -Ql hyprland 0.57.2: /usr/share/hypr/hyprland.lua); ALPE_HYPR_WURZEL ist die Paketwurzel,
 # ohne sie die des Umzugs (ALPE_UMZUG_WURZEL, ein Testhaken), sonst «/» – so lesen Tests nie die Datei des Rechners.
-WURZEL_HYPR = os.environ.get("ALPE_HYPR_WURZEL") or os.environ.get("ALPE_UMZUG_WURZEL") or "/"
+WURZEL_HYPR = (os.environ.get("ALPE_HYPR_WURZEL") or os.environ.get("ALPE_UMZUG_WURZEL")
+               or (None if os.environ.get("ALPE_HYPR_NUR_TEMP") else "/"))   # Vorschlag zu Frage 3: Tests nie «/»
 BEISPIEL_PFADE = ("usr/share/hypr/hyprland.lua",)
 MARKE_AUS = "-- alpe-einrichten-aus: "
 RE_AUS_B = re.compile(rb"^([ \t]*)" + re.escape(MARKE_AUS.encode("utf-8")) + rb"(.*)$", re.S)
@@ -488,7 +489,7 @@ RE_AUS_B = re.compile(rb"^([ \t]*)" + re.escape(MARKE_AUS.encode("utf-8")) + rb"
 
 def beispiel_des_pakets(text_b):
     """Der Pfad der Beispieldatei des Pakets, wenn TEXT_B (die Bytes von hyprland.lua) ihr byteweise gleicht, sonst None."""
-    if not text_b:
+    if not text_b or WURZEL_HYPR is None:
         return None
     for rel in BEISPIEL_PFADE:
         p = os.path.join(WURZEL_HYPR, rel)
@@ -508,6 +509,52 @@ def bindungs_zeilen(text):
     return aus
 
 
+RE_LOCAL_BIND = re.compile(r"^\s*local\s+([A-Za-z_]\w*)\s*=\s*hl\.bind\s*\(")
+RE_TEXTE = re.compile(r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|\[\[.*?\]\]')
+
+
+def _klammern_zu(zeile):
+    """Schliesst die Zeile ihre runden Klammern selbst (Texte und ein Kommentar am Ende zählen nicht)?"""
+    ohne = RE_TEXTE.sub('""', zeile)
+    ohne = ohne.split("--", 1)[0]
+    return ohne.count("(") == ohne.count(")")
+
+
+def beispiel_nicht_auskommentierbar(text):
+    """K32 der Prüfung zu D4.6: der Grund, warum die Bindungen der Beispieldatei nicht sicher einzeln auskommentiert werden
+    können, sonst None – (1) eine Bindung schliesst ihre Klammern nicht in derselben Zeile (mehrzeiliger Aufruf, etwa
+    «hl.bind(…, function()» … «end)»): das Auskommentieren liesse ungültiges Lua zurück; (2) ein Name aus
+    «local NAME = hl.bind(…)» wird in einer anderen aktiven Zeile benutzt: er wäre danach nil. Für 0.57.2 trifft keins zu
+    (30 einzeilige Bindungen, closeWindowBind nur in einem Kommentar)."""
+    alle = zeilen_mit_ende(text)
+    nackt = [z.rstrip("\r\n") for z in alle]
+    idx = bindungs_zeilen(text)
+    for i in idx:
+        if not _klammern_zu(nackt[i]):
+            return "Zeile %d schliesst ihren Aufruf nicht in derselben Zeile" % (i + 1)
+    for i in idx:
+        m = RE_LOCAL_BIND.match(nackt[i])
+        if not m:
+            continue
+        name = re.compile(r"(?<![\w.])%s(?!\w)" % re.escape(m.group(1)))
+        for j, z in enumerate(nackt):
+            if j == i or z.lstrip().startswith("--"):
+                continue
+            if name.search(RE_TEXTE.sub('""', z).split("--", 1)[0]):
+                return "Zeile %d benutzt «%s» aus Zeile %d (local … = hl.bind)" % (j + 1, m.group(1), i + 1)
+    return None
+
+
+def beispiel_im_plan(text_b):
+    """(Pfad der Beispieldatei oder None, Grund oder None): ausgelegt wird nur, wenn sie gleich ist und kein Grund dagegen
+    spricht (K32) – sonst gilt (a), die Tasten des Nutzers gewinnen."""
+    pfad = beispiel_des_pakets(text_b)
+    if not pfad:
+        return None, None
+    grund = beispiel_nicht_auskommentierbar(text_b.decode("utf-8", "replace"))
+    return (None, grund) if grund else (pfad, None)
+
+
 def auskommentiert(zeile):
     """Die Zeile (samt Ende) mit der Marke MARKE_AUS hinter der Einrückung – der Rückweg nimmt genau diese Marke weg."""
     nackt = zeile.rstrip("\r\n")
@@ -524,7 +571,7 @@ def wieder_aktiv(zeile_b):
 def belegt_im_plan(text_b):
     """Die belegten Tasten, gegen die binds.lua geplant wird: bei der unveränderten Beispieldatei keine (ihre Bindungen
     werden auskommentiert, die Tasten von Alpe gelten), sonst die des Nutzers (D4.2)."""
-    if beispiel_des_pakets(text_b):
+    if beispiel_im_plan(text_b)[0]:
         return {}
     return nutzer_tasten(text_b.decode("utf-8", "replace"))
 
@@ -723,7 +770,7 @@ def plan_anlegen(ordner):
             dateien.append({"name": name, "inhalt": geplant, "sha256": sha256(daten), "status": "geplant",
                             "vorher_leer": leer})
     zeilen = [{"modul": m, "zeile": z, "platz": p, "status": "geplant"} for m, z, p in plan_zeilen(text)]
-    beispiel = beispiel_des_pakets(text_b)
+    beispiel = beispiel_im_plan(text_b)[0]
     alle = zeilen_mit_ende(text)
     aus = [{"index": i, "zeile": alle[i].rstrip("\r\n")} for i in bindungs_zeilen(text)] if beispiel else []
     return {"format": 1, "status": "laeuft", "begonnen": time.strftime("%Y-%m-%dT%H:%M:%S"),
@@ -922,6 +969,10 @@ def zurueck(nur_zeigen):
         pfad = os.path.join(ZIEL, d["name"] + ".lua")
         if not os.path.lexists(pfad):
             continue
+        if d.get("vorher_leer") and leerer_teil(pfad):
+            # T62 der Prüfung zu D4.6: schon wieder leer (etwa nach einem Abbruch hinter dem Leeren) – kein «geändert»
+            print("  bleibt leer (wie vor dem Einrichten): %s" % zeige(pfad))
+            continue
         if os.path.islink(pfad) or sha256(lies_bytes(pfad) or b"") != d["sha256"]:
             # K23 der Prüfung zu D4.3: «geplant» heisst, ein Abbruch kam vor dem Protokoll – die Datei ist nur dann die
             # eigene, wenn sie genau den geplanten Inhalt hat (geplant wird nur, was es beim Planen nicht gab)
@@ -971,9 +1022,13 @@ def probelauf():
     term = terminal()
     text_b = lies_bytes(LUA) or b""
     text = text_b.decode("utf-8", "replace")
-    beispiel = beispiel_des_pakets(text_b)
+    beispiel, nicht_aus = beispiel_im_plan(text_b)
     # D4.6 (H4 (b)): bei der unveränderten Beispieldatei werden ihre Bindungen auskommentiert – keine Taste ist belegt
     belegt, offen = ({}, []) if beispiel else nutzer_tasten_und_offene(text)
+    if nicht_aus:
+        # K32 der Prüfung zu D4.6: gleich, aber nicht sicher auszukommentieren – wie (a), mit Grund
+        print("  Beispieldatei von Hyprland unverändert, ihre Bindungen werden aber nicht auskommentiert (%s) – deine "
+              "Tasten gewinnen wie bei einer eigenen Konfiguration." % nicht_aus)
     print("  Vorlagen: %s" % ordner)
     print("  Terminal für die Tasten: %s" % (term or "keines gefunden (kitty, ghostty, alacritty) – die zwei Zeilen mit dem "
                                              "Terminal stehen auskommentiert"))
@@ -1000,6 +1055,10 @@ def probelauf():
         alle = zeilen_mit_ende(text)
         for i in bindungs_zeilen(text):
             print("  würde auskommentieren – Zeile %d: %s" % (i + 1, alle[i].strip()))
+        # T61 der Prüfung zu D4.6: ein Name aus «local x = hl.bind(…)» ist danach nil
+        if any(RE_LOCAL_BIND.match(alle[i]) for i in bindungs_zeilen(text)):
+            print("  Hinweis: Namen aus «local … = hl.bind(…)» (etwa closeWindowBind) sind danach nil – wer sie später in "
+                  "Betrieb nimmt, setzt zuerst die Bindung wieder ein.")
     # D4.2 (4.3): jede Taste von Alpe, die der Nutzer schon belegt – in binds.lua auskommentiert mit Marke
     doppelt = belegte_alpe_tasten(lies(os.path.join(ordner, "hypr-binds.lua")), belegt)
     if os.path.lexists(os.path.join(ZIEL, "binds.lua")):
