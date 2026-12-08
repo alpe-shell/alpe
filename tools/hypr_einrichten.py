@@ -23,13 +23,15 @@ wird nie überschrieben. Die Vorlagen liegen im Paket unter ../hypr (make instal
 Nichts anlegen (nur sagen): nach einem Umzug von 1.0 (Protokoll des Umzugs), bei Alpe 1.0 vor dem Umzug, bei der Shell der
 Vorlage mit deren eigener Einrichtung (Frage H5), wenn es nur hyprland.conf gibt (Frage H1), wenn keine Konfiguration von
 Hyprland da ist, und wenn ~/.config/hypr, hypr/alpe oder hyprland.lua ein Verweis ist oder ausserhalb von ~/.config/hypr
-liegt (C1).
+liegt (C1), und wenn einer dieser Orte oder der Ordner des Protokolls (~/.config/alpe) – Verweise aufgelöst – in einer
+Sicherung liegt (A2 im Nachtlauf vom 11.12.2026; die Schutzliste aus tools/umzug.py); dann hält auch der Rückweg an.
 
 Nie gegen das echte HOME in Tests: mit ALPE_HYPR_NUR_TEMP=1 bricht das Werkzeug ab, wenn HOME nicht unter dem Temp-Ordner
 liegt – mit dem eigenen Rückgabewert RC_TEMP_SPERRE (8; Teil 3.3 des Nachtlaufs vom 10.12.2026, vorher 2 wie «angehalten»).
 Fremde Programme nur über ALPE_*-Variablen (ALPE_UMZUG: tools/umzug.py).
 """
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -327,8 +329,33 @@ def umzug_generation():
     return None
 
 
+def in_sicherung():
+    """Nachtlauf vom 11.12.2026, Teil 3 (A2), nur lesend: liegt ~/.config/hypr, hypr/alpe, hyprland.lua oder der Ordner des
+    Protokolls (~/.config/alpe) – Verweise aufgelöst – in einer Sicherung? Etwa ~/.config als Verweis auf
+    ~/.config.vor-phase-a, ~/.config/alpe als Verweis in .alpe-backups/ oder XDG_CONFIG_HOME auf eine Sicherung. Die
+    Schutzliste ist die eine aus tools/umzug.py (SCHUTZ_NAMEN, ist_geschuetzt; Punkt 2.2 vom 04.12.2026: an einer Stelle),
+    als Modul geladen; lässt sie sich nicht laden, gilt das als Halt. Text des Grunds oder None."""
+    try:
+        spec = importlib.util.spec_from_file_location("alpe_umzug_schutzliste", os.path.join(HIER, "umzug.py"))
+        schutz = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(schutz)
+    except Exception as fehler:                            # ohne Schutzliste nichts schreiben
+        return "die Schutzliste (tools/umzug.py) ist nicht lesbar (%s)" % fehler
+    heim = os.path.realpath(HOME)
+    for p in (HYPR, ZIEL, LUA, os.path.dirname(PROTOKOLL)):
+        r = os.path.realpath(p)
+        r_rel = os.path.relpath(r, heim) if (r + os.sep).startswith(heim + os.sep) else r
+        if schutz.ist_geschuetzt(p) or schutz.ist_geschuetzt(r_rel):
+            return "%s liegt in einer Sicherung (%s)" % (zeige(p), zeige(r))
+    return None
+
+
 def verweis_auf_weg():
-    """C1: ein Verweis auf dem Weg (hypr, hypr/alpe, hyprland.lua) oder ein Ziel ausserhalb von ~/.config/hypr."""
+    """C1: ein Verweis auf dem Weg (hypr, hypr/alpe, hyprland.lua) oder ein Ziel ausserhalb von ~/.config/hypr. A2: oder
+    einer dieser Orte bzw. der Ordner des Protokolls liegt aufgelöst in einer Sicherung (in_sicherung)."""
+    gesichert = in_sicherung()
+    if gesichert:
+        return gesichert
     for p in (HYPR, ZIEL, LUA):
         if os.path.islink(p):
             return "%s ist ein Verweis (auf %s)" % (zeige(p), os.readlink(p))

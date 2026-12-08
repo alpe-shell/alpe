@@ -657,6 +657,64 @@ try:
         check(stellen_r >= 8 and fehler_r == [],
               "K33 (%s): Abbruch an jeder der %d Stellen des Rückwegs, fortgesetzt – ganzer Baum wie vorher, keine Meldung "
               "«geändert» (T62)" % (art_r, stellen_r), fehler_r[:3])
+
+    # --- Nachtlauf vom 11.12.2026, Teil 3 (A2): Orte in einer Sicherung --------------------------------------------------
+    # ~/.config als Verweis in eine Sicherung, ~/.config/alpe (Ort des Protokolls) als Verweis in .alpe-backups/,
+    # XDG_CONFIG_HOME auf eine Sicherung: Probelauf nennt den Halt (0), «--auskunft offen» 2, anlegen am Terminal mit «j» 5 –
+    # vorher entstanden hypr/alpe, die Zeilen, die Sicherung von hyprland.lua bzw. das Protokoll in der Sicherung. Nach einem
+    # Anlegen, wenn ~/.config danach in eine Sicherung zeigt, hält der Rückweg an (1). Der ganze Baum bleibt gleich (Inhalt,
+    # Inode, Zeit, Rechte). Gegenstück: ~/.config als Verweis auf einen eigenen Ordner wird weiter eingerichtet.
+    SICH_A2 = ".alpe-backups/2026-02-02_00-00-00"
+    fehler_a2 = []
+    for fall in ("config-verweis", "alpe-verweis", "xdg-config", "rueckweg"):
+        h = baum("a2-" + fall)
+        extra_a2 = None
+        if fall == "rueckweg":
+            rc_v, aus_v = lauf_pty(h, "j")
+            if rc_v != 0:
+                fehler_a2.append((fall, "Anlegen vorher", rc_v, aus_v[-300:]))
+        if fall in ("config-verweis", "rueckweg"):
+            os.makedirs(os.path.join(h, SICH_A2))
+            os.rename(os.path.join(h, ".config"), os.path.join(h, SICH_A2, "config"))
+            baeume.verweis(h, ".config", os.path.join(SICH_A2, "config"))
+            satz = "~/.config/hypr liegt in einer Sicherung (~/%s/config/hypr)" % SICH_A2
+        elif fall == "alpe-verweis":
+            os.makedirs(os.path.join(h, ".alpe-backups/2026-01-01_00-00-00/alpe"))
+            baeume.verweis(h, ".config/alpe", os.path.join(h, ".alpe-backups/2026-01-01_00-00-00/alpe"))
+            satz = "~/.config/alpe liegt in einer Sicherung (~/.alpe-backups/2026-01-01_00-00-00/alpe)"
+        else:
+            os.rename(os.path.join(h, ".config"), os.path.join(h, ".konf.vor-phase-a"))
+            extra_a2 = {"XDG_CONFIG_HOME": os.path.join(h, ".konf.vor-phase-a")}
+            satz = "~/.konf.vor-phase-a/hypr liegt in einer Sicherung (~/.konf.vor-phase-a/hypr)"
+        st0 = baeume.stand(h)
+        if fall == "rueckweg":
+            z_c = lauf(h, "--zurueck", "--check", extra=extra_a2)
+            z = lauf(h, "--zurueck", extra=extra_a2)
+            if not (z_c.returncode == 1 and z.returncode == 1 and satz in z_c.stdout and satz in z.stdout
+                    and "nichts geändert" in z.stdout):
+                fehler_a2.append((fall, z_c.returncode, z.returncode, z_c.stdout[-300:], z.stdout[-300:]))
+        else:
+            pr = lauf(h, "--check", extra=extra_a2)
+            a_o = lauf(h, "--auskunft", "offen", extra=extra_a2)
+            rc_j, aus_j = lauf_pty(h, "j", extra=extra_a2)
+            if not (pr.returncode == 0 and "hielte an – " + satz in pr.stdout and a_o.returncode == 2
+                    and rc_j == 5 and satz in aus_j and "Traceback" not in pr.stdout + aus_j):
+                fehler_a2.append((fall, pr.returncode, a_o.returncode, rc_j, pr.stdout[-300:], aus_j[-300:]))
+        unterschied = baeume.unterschiede(st0, baeume.stand(h))
+        if unterschied:
+            fehler_a2.append((fall, "Baum geändert", unterschied[:8]))
+        shutil.rmtree(h, ignore_errors=True)
+    check(fehler_a2 == [],
+          "A2: hypr, hypr/alpe, hyprland.lua oder der Ort des Protokolls in einer Sicherung (~/.config als Verweis, "
+          "~/.config/alpe als Verweis, XDG_CONFIG_HOME) – Probelauf nennt den Halt, «--auskunft offen» 2, anlegen mit «j» 5; "
+          "der Rückweg hält an (1); ganzer Baum samt Sicherungen unverändert", fehler_a2[:4])
+    h = baum("a2-gegenstueck")
+    os.rename(os.path.join(h, ".config"), os.path.join(h, "dotfiles-config"))
+    baeume.verweis(h, ".config", "dotfiles-config")
+    rc_g, aus_g = lauf_pty(h, "j")
+    check(rc_g == 0 and "liegt in einer Sicherung" not in aus_g
+          and os.path.isfile(os.path.join(h, "dotfiles-config/hypr/alpe/binds.lua")),
+          "A2: ~/.config als Verweis auf einen eigenen Ordner (keine Sicherung) – wird eingerichtet (0)", aus_g[-600:])
     check(not os.path.exists(protokoll_fallen), "keine Falle aufgerufen",
           open(protokoll_fallen).read() if os.path.exists(protokoll_fallen) else "")
 finally:
