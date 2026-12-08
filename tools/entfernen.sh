@@ -231,9 +231,16 @@ if kde; then
     # (kde-sitzung.sh plasma-jetzt) – vorher endete ein Terminal aus dem Starter samt Skript, bevor etwas zurückgespielt war
     # alpe-namen-ausnahme: umzug-ende – «DMS erkannt» (Plan 7.11, 0.8 Nr. 158 (3))
     # Plan 0.8 Nr. 158 (3): «aus» stellt bei «DMS erkannt» den Zustand vor «alpe kde ein» wieder her – im Probelauf genannt
-    if [ "$CHECK" = 1 ] && [ -f "$CONFIG/alpe/kde-vorher" ] && [ "$zu_10" = 0 ]; then
-        say "Zustand vor «alpe kde ein» (~/.config/alpe/kde-vorher): $(grep -E '^(dms\.service|plasmashell)=' "$CONFIG/alpe/kde-vorher" | tr '\n' ' ')– «kde-sitzung.sh aus» stellt ihn wieder her"
-        say "(die Datei nennt der Probelauf unten als Sicherung; der Lauf entfernt sie schon hier, nach dem Wiederherstellen)"
+    # Auflage (Befund 2 der Prüfung zu b6fac9a): «aus» stellt nur bei zu10=nein wieder her, und nur, was bekannt ist
+    if [ "$CHECK" = 1 ] && [ -f "$CONFIG/alpe/kde-vorher" ]; then
+        kv="$(grep -E '^(dms\.service|plasmashell)=' "$CONFIG/alpe/kde-vorher" | tr '\n' ' ')"
+        if [ "$zu_10" = 0 ] && grep -qx 'zu10=nein' "$CONFIG/alpe/kde-vorher"; then
+            say "Zustand vor «alpe kde ein» (~/.config/alpe/kde-vorher): $kv– «kde-sitzung.sh aus» stellt wieder her, was"
+            say "davon bekannt ist («unbekannt»: wie bisher – plasmashell wieder zugelassen, dms.service nicht angefasst)"
+        else
+            say "Zustand vor «alpe kde ein» (~/.config/alpe/kde-vorher): $kv– gehört zu Alpe 1.0 (zu10), nicht wiederhergestellt"
+        fi
+        say "(die Datei nennt der Probelauf unten als Sicherung; der Lauf entfernt sie schon hier, wenn «aus» gelingt)"
     fi
     # alpe-namen-ausnahme: umzug-ende
     [ -f "$HERE/tools/kde-sitzung.sh" ] && run bash "$HERE/tools/kde-sitzung.sh" aus | sed 's/^/   /'
@@ -662,7 +669,8 @@ if [ "$umschalten" = 1 ] || [ "${#halten[@]}" -gt 0 ]; then
             # Plan 0.8 Nr. 158 (3): stellt die Shell von vorher wieder die Oberfläche, startet statt Plasma sie
             # (kde-sitzung.sh plasma-jetzt)
             say "Alpe wird jetzt angehalten, danach startet Plasma (ein Terminal aus dem Starter von Alpe schliesst sich dabei)."
-            say "War plasmashell schon vor «alpe kde ein» maskiert, startet stattdessen die Shell von vorher."
+            say "War plasmashell schon vor «alpe kde ein» maskiert, startet stattdessen die Shell von vorher, wenn sie"
+            say "eingeschaltet ist; sonst wird Alpe nicht angehalten und läuft bis zum Abmelden."
         else
             say "Alpe wird jetzt angehalten (ein Terminal aus dem Starter von Alpe schliesst sich dabei)."
         fi

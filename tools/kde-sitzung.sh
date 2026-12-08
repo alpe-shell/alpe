@@ -90,7 +90,7 @@ dms_zu_10() {
 # Nachbesserung (Prüfung zu aea064c, Befund 1): Die Datei hält auch fest, ob dms.service bei «ein» zu Alpe 1.0 gehörte
 # (zu10=ja|nein) – wiederhergestellt wird nur, wenn nicht (bei Alpe 1.0 bleibt alles wie bisher, auch wenn die Merkmale
 # später verschwinden). Wirkt «ein» schon (plasmashell maskiert und alpe.service an, oder die eigene kde.conf liegt da,
-# etwa von einem Stand vor dieser Datei), ist der Zustand vorher nicht mehr zu sehen: dann «unbekannt», und «aus»
+# etwa von einem Stand vor dieser Datei oder von «alpe umzug», das sie unter KDE mit demselben Inhalt anlegt), ist der Zustand vorher nicht mehr zu sehen: dann «unbekannt», und «aus»
 # behandelt ihn wie bisher (plasmashell wieder zugelassen, dms.service nicht angefasst). ALPE_KDE_ABBRUCH=STELLE (nur
 # Tests) endet an dieser Stelle mit 9.
 VORHER="$CONFIG/alpe/kde-vorher"
@@ -125,7 +125,7 @@ vorher_festhalten() {
     ln "$tmp" "$VORHER" 2>/dev/null
     rm -f "$tmp"
     [ -f "$VORHER" ] || return 1
-    say "Zustand vorher festgehalten (${VORHER/#"$HOME"/\~}): dms.service $dms, plasmashell $plasma"
+    say "Zustand vorher festgehalten (${VORHER/#"$HOME"/\~}): dms.service $dms, plasmashell $plasma, zu Alpe 1.0: $zu10"
     abbruch ein-nach-festhalten
 }
 # alpe-namen-ausnahme: umzug-ende
@@ -161,6 +161,13 @@ dropin_anlegen() {
     sc daemon-reload >/dev/null 2>&1
 }
 dropin_entfernen() {
+    local r rest=0
+    # Auflage (Befund 4 der Prüfung zu b6fac9a): eigene Reste eines abgebrochenen dropin_anlegen (kde.conf.<PID>.neu);
+    # war das alles, geht auch der dann leere Ordner weg (rmdir nur leer)
+    for r in "$DROPIN".*.neu; do
+        if [ -f "$r" ] && [ ! -L "$r" ]; then rm -f "$r" && rest=1; fi
+    done
+    if [ "$rest" = 1 ] && ! dropin_unser; then rmdir "$(dirname "$DROPIN")" 2>/dev/null; fi
     if dropin_unser; then
         rm -f "$DROPIN" && say "Drop-in entfernt: ${DROPIN/#"$HOME"/\~}"
         rmdir "$(dirname "$DROPIN")" 2>/dev/null
@@ -255,7 +262,7 @@ aus)
     if [ "$dms_lassen" = 1 ]; then
         if [ "$v_dms" = an ]; then
             if sc is-enabled --quiet dms.service 2>/dev/null; then
-                say "dms.service ist eingeschaltet (wie vor «alpe kde ein»)"
+                say "dms.service ist eingeschaltet"
             elif sc enable dms.service >/dev/null 2>&1; then
                 say "dms.service wieder eingeschaltet (wie vor «alpe kde ein»)"
             else

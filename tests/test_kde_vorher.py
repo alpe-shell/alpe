@@ -343,10 +343,41 @@ try:
         rc_p, aus_p, auf_p = kde(h, z, "plasma-jetzt")
         angehalten = [a for a in auf + auf_p if a.startswith("systemd-run ") or " stop " in a or " start " in a]
         check(not angehalten and "Alpe läuft bis zum Abmelden weiter" in aus and rc_p == 1
+              and rc == (1 if extra else 0)
               and "Alpe läuft bis" in aus_p and "maske-plasma-plasmashell.service" in zustand_von(z),
               "M (%s): bleibt plasmashell maskiert und ist keine andere Oberfläche eingeschaltet, halten «aus --jetzt» und "
               "«plasma-jetzt» Alpe nicht an (rot auf aea064c: Alpe angehalten, plasmashell maskiert – keine Oberfläche)"
               % name_m, [rc, aus[-500:], rc_p, aus_p[-300:], angehalten])
+
+    # ==== N (Auflagen der Prüfung zu b6fac9a) ============================================================================
+    # Befund 3: eine fremde kde.conf (anderer Inhalt) heisst nicht «ein wirkt schon»; die eigene allein (etwa von «alpe
+    # umzug») schon
+    inhalt_eigen = ("# Angelegt von «alpe kde ein», entfernt von «alpe kde aus» (Alpe, Plan 2.2)\n[Service]\n"
+                    "Environment=QT_QPA_PLATFORMTHEME=kde\n")
+    for name_n, inhalt, erwartet in (("fremd", "[Service]\nEnvironment=QT_QPA_PLATFORMTHEME=kde\n", "zugelassen"),
+                                     ("eigen", inhalt_eigen, "unbekannt")):
+        h, sich, z = baum_neu("n-" + name_n)
+        baeume.datei(h, KDE_CONF, inhalt)
+        rc, aus, auf = kde(h, z, "ein")
+        check(rc == 0 and ("plasmashell=%s\n" % erwartet) in (vorher_text(h) or ""),
+              "N: eine %s kde.conf vor «ein» – plasmashell «%s» festgehalten" % (
+                  "fremde (anderer Inhalt)" if name_n == "fremd" else "eigene (Inhalt wie «alpe kde ein»)", erwartet),
+              [rc, vorher_text(h), aus[-400:]])
+    # Befund 4: nach einem Abbruch in dropin_anlegen räumt auch «aus» den Temp-Rest weg
+    h, sich, z = baum_neu("n-rest")
+    rc1, _, _ = kde(h, z, "ein", ALPE_KDE_ABBRUCH="ein-dropin-temp")
+    rc2, aus2, _ = kde(h, z, "aus")
+    d = os.path.dirname(os.path.join(h, KDE_CONF))
+    check(rc1 == 9 and rc2 == 0 and not os.path.exists(d),
+          "N: Abbruch in dropin_anlegen, danach «aus» – kein kde.conf.<PID>.neu bleibt, der leere Ordner geht weg",
+          [rc1, rc2, os.listdir(d) if os.path.isdir(d) else None, aus2[-300:]])
+    # Befund 2: der Probelauf von «alpe entfernen» verspricht bei zu10=ja keine Wiederherstellung
+    h, sich, z = baum_neu("n-check", merkmal=True)
+    kde(h, z, "ein")
+    shutil.rmtree(os.path.join(h, "dux-shell"))
+    rc, aus, auf = entfernen(h, z, "--alles", "--check")
+    check("gehört zu Alpe 1.0 (zu10), nicht wiederhergestellt" in aus and "stellt wieder her" not in aus,
+          "N: «alpe entfernen --check» nennt bei zu10=ja keine Wiederherstellung", aus[-1200:])
 
     # ==== J: Schutzlisten – alpe backup und alpe restore lassen die Datei aus, entfernen.sh führt sie als Sicherung ======
     alpe_text = open(os.path.join(REPO, "tools", "alpe"), encoding="utf-8").read()
