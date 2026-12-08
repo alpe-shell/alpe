@@ -473,6 +473,25 @@ try:
           and "Alpe 1.0 läuft noch" not in aus.stdout,
           "D3.3: doctor bei Einstellungen von DMS ohne Merkmal von 1.0 – «DMS erkannt», kein Umzug, «DMS läuft»",
           aus.stdout)
+    # Plan 0.8 Nr. 158 (6): auch eine nur eingeschaltete Unit (nicht laufend) wird gewarnt, unter Hyprland mit den
+    # Startzeilen von DMS wie in get.sh – nicht die auskommentierten und nicht die in Sicherungen (rot vor Nr. 158 (6))
+    hypr_d = os.path.join(heim, ".config", "hypr")
+    os.makedirs(os.path.join(hypr_d, ".dms-backups", "2026-08-15"), exist_ok=True)
+    with open(os.path.join(hypr_d, "autostart.conf"), "w", encoding="utf-8") as handle:
+        handle.write("exec-once = dms run\n# exec-once = dms run --alt\n")
+    with open(os.path.join(hypr_d, ".dms-backups", "2026-08-15", "autostart.conf"), "w", encoding="utf-8") as handle:
+        handle.write("exec-once = dms run\n")
+    aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", ATTRAPPE_ALT_AN="0", XDG_CURRENT_DESKTOP="Hyprland")
+    zeilen_158 = [z for z in aus.stdout.splitlines() if "Startzeile von DMS" in z]
+    check("dms.service ist eingeschaltet (startet beim nächsten Anmelden)" in aus.stdout
+          and "systemctl --user disable dms.service" in aus.stdout
+          and len(zeilen_158) == 1 and "~/.config/hypr/autostart.conf: 1: exec-once = dms run" in zeilen_158[0],
+          "Nr. 158 (6): doctor bei DMS erkannt – nur eingeschaltetes dms.service gewarnt, unter Hyprland genau die aktive "
+          "Startzeile von DMS genannt (nicht die auskommentierte, nicht die Sicherung)", aus.stdout[-1200:])
+    aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", XDG_CURRENT_DESKTOP="KDE")
+    check("Startzeile von DMS" not in aus.stdout and "dms.service ist eingeschaltet" not in aus.stdout,
+          "Nr. 158 (6): Gegenfall – unter KDE und mit ausgeschalteter Unit keine solche Warnung", aus.stdout[-800:])
+    shutil.rmtree(hypr_d)
     # K9 der Prüfung zu D3.3: dieselben Spuren mit installierten Paketen – Arch (pacman -Q) und Fedora (rpm -q): «Pakete
     # von DMS installiert» als ok-Zeile, kein Rat zum Entfernen (rot auf dem Stand vor D3.3: dort «Pakete von Alpe 1.0»)
     k9 = []

@@ -166,8 +166,26 @@ doctor_dienst() {
     fi
     if [ "$art" = dms ]; then
         ok "DMS erkannt (kein Alpe 1.0) – Alpe läuft daneben, kein Umzug nötig"
-        "$SYSTEMCTL" --user is-active --quiet dms.service 2>/dev/null \
-            && warn "DMS läuft (dms.service) – nicht beide Shells zugleich; ausschalten: systemctl --user disable dms.service (beim nächsten Anmelden)"
+        if "$SYSTEMCTL" --user is-active --quiet dms.service 2>/dev/null; then
+            warn "DMS läuft (dms.service) – nicht beide Shells zugleich; ausschalten: systemctl --user disable dms.service (beim nächsten Anmelden)"
+        elif "$SYSTEMCTL" --user is-enabled --quiet dms.service 2>/dev/null; then
+            # Plan 0.8 Nr. 158 (6): auch eine nur eingeschaltete Unit – beim nächsten Anmelden wollten beide Shells starten
+            warn "dms.service ist eingeschaltet (startet beim nächsten Anmelden) – nicht beide Shells zugleich; ausschalten: systemctl --user disable dms.service"
+        fi
+        # Plan 0.8 Nr. 158 (6): unter Hyprland die Startzeilen von DMS nennen wie get.sh (dieselbe Form «dms … run»;
+        # auskommentierte Zeilen und Sicherungen zählen nicht)
+        if [ "${XDG_CURRENT_DESKTOP:-}" = Hyprland ] || [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+            local hypr="${XDG_CONFIG_HOME:-$HOME/.config}/hypr" z
+            if [ -d "$hypr" ]; then
+                while IFS= read -r z; do
+                    [ -n "$z" ] || continue
+                    warn "Startzeile von DMS: ${z/#"$HOME"/\~} – startet DMS neben Alpe (get.sh kommentiert sie nach Rückfrage aus)"
+                done < <(grep -rnIE --include='*.conf' --include='*.lua' --exclude-dir=.dms-backups --exclude-dir=.alpe-backups \
+                             '(^|[^a-zA-Z0-9_-])dms( +-[a-z-]+)* +run([^a-zA-Z0-9_-]|$)' "$hypr" 2>/dev/null \
+                         | grep -vE '\.vor-[^:]*:|^[^:]*:[0-9]+:[[:space:]]*(#|--)' | sort \
+                         | sed -E 's/^([^:]*):([0-9]+):/\1: \2: /')
+            fi
+        fi
     else
         "$SYSTEMCTL" --user is-active --quiet dms.service 2>/dev/null && warn "Alpe 1.0 läuft noch (dms.service) – zuerst alpe umzug"
         # F1.12 (Plan 7.1, 0.8 Nr. 152 (2)): auch eine nur eingeschaltete Unit von 1.0 (unter Hyprland gewollt von
