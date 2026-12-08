@@ -147,7 +147,8 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
     Prüfung zu D3.2). DMS aus seinem Paket installieren (unter Arch heisst es `dux-shell`, dazu `dux-gop` – wie
     `PAKETE_10` in `tools/umzug.py`; die Bezugsquelle für die CachyOS-VM vorher nachsehen, sie ist hier nicht geprüft) und
     einmal starten, eine Einstellung ändern (DMS schreibt
-    `~/.config/dms/settings.json` erst beim ersten Speichern), `systemctl --user is-enabled dms.service` notieren. Dann:
+    `~/.config/dms/settings.json` erst beim ersten Speichern), `systemctl --user is-enabled dms.service` und (für (f))
+    `systemctl --user is-enabled plasma-plasmashell.service` notieren. Dann:
     (a) `bash get.sh --check` – erwartet den Absatz «DMS erkannt, aber kein Merkmal von Alpe 1.0» mit
     `systemctl --user disable dms.service` (ohne `--now`) und dem Satz zu «alpe kde ein» (seit Nr. 158 (3): schaltet es
     aus und hält den Zustand vorher fest; «alpe kde aus» und «alpe entfernen» schalten es wieder ein), keinen Halt «Alpe 1.0 ist
@@ -159,14 +160,16 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
     Durchgang vom Snapshot aus): nach `bash get.sh --aus-quelle` mit «j» je auf einer eigenen Zeile
     `~/.local/bin/alpe umzug --auskunft art` (erwartet `dms`) und `~/.local/bin/alpe entfernen --alles --check` (erwartet
     «bleibt: ~/.config/dms …»; T58 der Prüfung zu D3.7). (c) Nach dem Anmelden: `alpe doctor` nennt «DMS erkannt (kein Alpe 1.0)», keinen Umzug; `ls ~/.config/alpe` – keine
-    Marke ohne «-1.1». (d) `alpe umzug --check --von-dms` lesen; `alpe umzug --von-dms` mit «n» – nichts geändert. (e) Zum
-    Schluss `alpe entfernen --alles --check` – erwartet «bleibt: ~/.config/dms …» und kein Anhalten von `dms.service`.
-    (f) Seit Nr. 158 (3), Nachtlauf vom 10.12.2026: vor «alpe kde ein» (Schritt 4) `systemctl --user is-enabled
-    dms.service` und `systemctl --user is-enabled plasma-plasmashell.service` notieren; danach `cat
-    ~/.config/alpe/kde-vorher` – dieselben Werte, `zu10=nein`. Dann `alpe entfernen` (ohne `--alles`): danach beide
-    Abfragen wie vorher, `~/.config/alpe/kde-vorher` weg; nach dem Abmelden und Anmelden startet die Oberfläche wie vor
-    Alpe (Plasma bzw. DMS). (g) `alpe doctor` mit nur eingeschaltetem `dms.service` (nicht laufend): erwartet die Warnung
-    «dms.service ist eingeschaltet (startet beim nächsten Anmelden)» (Nr. 158 (6)).
+    Marke ohne «-1.1». (g) (gleich nach (c); Nr. 158 (6)) `systemctl --user enable dms.service` (ohne `--now`), dann
+    `alpe doctor` – erwartet die Warnung «dms.service ist eingeschaltet (startet beim nächsten Anmelden)»; danach
+    `systemctl --user disable dms.service` (`~/.config/alpe/kde-vorher` ist dann schon geschrieben, (f) bleibt richtig).
+    (d) `alpe umzug --check --von-dms` lesen; `alpe umzug --von-dms` mit «n» – nichts geändert. (e) `alpe entfernen --alles
+    --check` – erwartet «bleibt: ~/.config/dms …» und kein Anhalten von `dms.service`. (f) Zum Schluss (Nr. 158 (3),
+    Nachtlauf vom 10.12.2026): `cat ~/.config/alpe/kde-vorher` – Zuordnung zu den vor (a) notierten Werten:
+    `dms.service=an`, wenn `is-enabled` «enabled» (Rückgabewert 0) sagte, sonst `aus`; `plasmashell=maskiert` nur bei
+    «masked», sonst `zugelassen`; dazu `zu10=nein`. Dann `alpe entfernen` (ohne `--alles`): danach beide Abfragen wie vor
+    (a), `~/.config/alpe/kde-vorher` weg; nach dem Abmelden und Anmelden startet die Oberfläche wie vor Alpe (Plasma bzw.
+    DMS).
 
 ## PC (CachyOS, KWin, Alpe 1.0 in Gebrauch)
 
@@ -346,7 +349,8 @@ Was nur ein laufendes Hyprland zeigt; in den Tests nur mit Attrappen geprüft.
     – nimmt Hyprland die Namen an, und welche Taste ergibt sich?
 32. `get.sh` Schritt 4 am Terminal (P7, T33): `bash get.sh` in dem Konto – erwartet die Frage von «alpe einrichten» (auch
     mit `--ja`); nach «n» fragt get.sh seit Nr. 158 (1) nicht «Jetzt einschalten?», und der Schluss nennt «zuerst alpe
-    einrichten, dann alpe-dienst systemd enable», Rückgabewert 0. Ohne Terminal (`bash get.sh </dev/null`): nur gezeigt,
+    einrichten, dann alpe-dienst systemd enable», Rückgabewert 0. Ohne Terminal (`setsid -w bash get.sh </dev/null` – eine
+    Umleitung von stdin allein nimmt das Terminal nicht weg, get.sh liest `/dev/tty`): nur gezeigt,
     kein Einschalten, dieselbe Folge im Schluss, Rückgabewert 1. Vor dem ersten Start von Hyprland (keine `hyprland.lua`):
     der Schluss nennt «Hyprland einmal starten, dann: zuerst alpe einrichten, dann …». Nach «j» bei «alpe einrichten»
     fragt get.sh «Jetzt einschalten?». Später `alpe update` (sobald es ein neueres Paket gibt): fragt nicht nach Hyprland,
