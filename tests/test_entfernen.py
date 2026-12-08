@@ -828,7 +828,7 @@ try:
                 and "~/.config/alpe/umzug-1.1/ (protokoll.json und sicherung.tar.gz, weitere Generationen in den "
                     "Unterordnern mit Zeitstempel)" in flach_u and "~/.config/hypr/.dms-backups/" in flach_u
                 # alpe-namen-ausnahme: umzug-ende
-                and "Ausweg: «alpe umzug --offen» und «alpe doctor» nennen, was nicht lesbar ist" in flach_u
+                and "Ausweg: «alpe umzug --auskunft unlesbar» und «alpe doctor» nennen, was nicht lesbar ist" in flach_u
                 and "nichts darunter löschen oder verschieben" in flach_u
                 # Befund 1 der Prüfung zu Teil 2: kein Ausweg, der den Ordner des Umzugs verschiebt (ausserhalb jeder
                 # Schutzliste nähme «--alles» ihn samt Archiv weg) – Wahl des Auswegs beim Maintainer geparkt

@@ -1353,7 +1353,9 @@ try:
             ("falscher Aufbau", "[1, 2]\n", None, "falscher Aufbau (kein Objekt, sondern list)"),
             ("Schritt kein Objekt", '{"status": "laeuft", "schritte": {"pruefen": 3}}\n', None,
              "falscher Aufbau (Schritt «pruefen» ist kein Objekt)"),
-            ("keine Rechte", '{"status": "fertig", "schritte": {}}\n', 0o000, "keine Rechte (Lesen verweigert)")):
+            ("keine Rechte", '{"status": "fertig", "schritte": {}}\n', 0o000, "keine Rechte (Lesen verweigert)"),
+            # K7 der Gruppenprüfung: ungültige Bytes legt der Test selbst an (Nr. 157 (1))
+            ("kein UTF-8", b"\xff\xfe{\n", None, "kaputtes JSON (kein UTF-8)")):
         heim_n, _s = baum("kde")
         pfad_n = os.path.join(heim_n, ".config/alpe/umzug-1.1/protokoll.json")
         baeume.datei(heim_n, ".config/alpe/umzug-1.1/protokoll.json", inhalt_n)
@@ -1376,6 +1378,28 @@ try:
     if not (a_n[0] == 0 and "~/.config/alpe/umzug-1.1/protokoll.json: kaputtes JSON" in a_n[1]
             and "20261201-120000" not in a_n[1]):
         n158.append(("ältere Generation", a_n))
+    # K5 der Gruppenprüfung: Rechte an Ordnern – (a) der Ordner der jüngsten Generation ohne Rechte: «--offen» und
+    # «--auskunft laeuft» enden mit 3 und nennen ihn (sonst gälte die vorige als jüngste); (b) umzug-1.1 mit r, ohne x:
+    # «--offen» und «--auskunft unlesbar» nennen ihn
+    heim_n, _s = baum("kde")
+    baeume.datei(heim_n, ".config/alpe/umzug-1.1/protokoll.json", '{"status": "fertig", "schritte": {}}\n')
+    baeume.datei(heim_n, ".config/alpe/umzug-1.1/20261201-120000/protokoll.json", '{"status": "laeuft", "schritte": {}}\n')
+    gen_n = os.path.join(heim_n, ".config/alpe/umzug-1.1/20261201-120000")
+    os.chmod(gen_n, 0o000)
+    o_a = lauf12(heim_n, UMZUG12 + ["--offen"], w_arch)
+    l_a = lauf12(heim_n, UMZUG12 + ["--auskunft", "laeuft"], w_arch)
+    os.chmod(gen_n, 0o755)
+    if not (o_a[0] == 3 and "20261201-120000: keine Rechte (Ordner einer Generation nicht lesbar)" in o_a[1]
+            and l_a[0] == 3 and "20261201-120000: keine Rechte" in l_a[1]):
+        n158.append(("Ordner der jüngsten Generation ohne Rechte", o_a, l_a))
+    ordner_n = os.path.join(heim_n, ".config/alpe/umzug-1.1")
+    os.chmod(ordner_n, 0o600)
+    o_b = lauf12(heim_n, UMZUG12 + ["--offen"], w_arch)
+    u_b = lauf12(heim_n, UMZUG12 + ["--auskunft", "unlesbar"], w_arch)
+    os.chmod(ordner_n, 0o700)
+    if not (o_b[0] == 3 and "umzug-1.1: keine Rechte (Ordner des Umzugs nicht lesbar)" in o_b[1]
+            and u_b[0] == 0 and "umzug-1.1: keine Rechte" in u_b[1]):
+        n158.append(("umzug-1.1 ohne x", o_b, u_b))
     check(n158 == [],
           "Nr. 158 (8): «--offen» nennt bei falschem Aufbau und fehlenden Rechten Datei und Grund (3); «--auskunft "
           "unlesbar» nennt sie auch, für jede Generation (eine ältere unlesbare bei lesbarer jüngster); nichts geändert",

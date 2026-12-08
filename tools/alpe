@@ -180,9 +180,11 @@ doctor_dienst() {
                 while IFS= read -r z; do
                     [ -n "$z" ] || continue
                     warn "Startzeile von DMS: ${z/#"$HOME"/\~} – startet DMS neben Alpe (get.sh kommentiert sie nach Rückfrage aus)"
-                done < <(grep -rnIE --include='*.conf' --include='*.lua' --exclude-dir=.dms-backups --exclude-dir=.alpe-backups \
+                # K8 der Gruppenprüfung: -R folgt auch Verweisen unter ~/.config/hypr (etwa von stow), wie get.sh sie mitnimmt;
+                # sortiert nach Datei und Zeilennummer als Zahl
+                done < <(grep -RnIE --include='*.conf' --include='*.lua' --exclude-dir=.dms-backups --exclude-dir=.alpe-backups \
                              '(^|[^a-zA-Z0-9_-])dms( +-[a-z-]+)* +run([^a-zA-Z0-9_-]|$)' "$hypr" 2>/dev/null \
-                         | grep -vE '\.vor-[^:]*:|^[^:]*:[0-9]+:[[:space:]]*(#|--)' | sort \
+                         | grep -vE '\.vor-[^:]*:|^[^:]*:[0-9]+:[[:space:]]*(#|--)' | sort -t: -k1,1 -k2,2n \
                          | sed -E 's/^([^:]*):([0-9]+):/\1: \2: /')
             fi
         fi

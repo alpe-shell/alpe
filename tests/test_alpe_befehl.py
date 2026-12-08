@@ -479,15 +479,24 @@ try:
     os.makedirs(os.path.join(hypr_d, ".dms-backups", "2026-08-15"), exist_ok=True)
     with open(os.path.join(hypr_d, "autostart.conf"), "w", encoding="utf-8") as handle:
         handle.write("exec-once = dms run\n# exec-once = dms run --alt\n")
+    # K8 der Gruppenprüfung: eine Datei hinter einem Verweis unter ~/.config/hypr zählt mit (wie in get.sh)
+    hypr_fremd = os.path.join(tmp, "dotfiles-hypr")
+    os.makedirs(hypr_fremd, exist_ok=True)
+    with open(os.path.join(hypr_fremd, "start.conf"), "w", encoding="utf-8") as handle:
+        handle.write("\n" * 9 + "exec-once = dms run\n")
+    if not os.path.lexists(os.path.join(hypr_d, "verweis.conf")):
+        os.symlink(os.path.join(hypr_fremd, "start.conf"), os.path.join(hypr_d, "verweis.conf"))
     with open(os.path.join(hypr_d, ".dms-backups", "2026-08-15", "autostart.conf"), "w", encoding="utf-8") as handle:
         handle.write("exec-once = dms run\n")
     aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", ATTRAPPE_ALT_AN="0", XDG_CURRENT_DESKTOP="Hyprland")
     zeilen_158 = [z for z in aus.stdout.splitlines() if "Startzeile von DMS" in z]
     check("dms.service ist eingeschaltet (startet beim nächsten Anmelden)" in aus.stdout
           and "systemctl --user disable dms.service" in aus.stdout
-          and len(zeilen_158) == 1 and "~/.config/hypr/autostart.conf: 1: exec-once = dms run" in zeilen_158[0],
-          "Nr. 158 (6): doctor bei DMS erkannt – nur eingeschaltetes dms.service gewarnt, unter Hyprland genau die aktive "
-          "Startzeile von DMS genannt (nicht die auskommentierte, nicht die Sicherung)", aus.stdout[-1200:])
+          and len(zeilen_158) == 2 and "~/.config/hypr/autostart.conf: 1: exec-once = dms run" in zeilen_158[0]
+          and "~/.config/hypr/verweis.conf: 10: exec-once = dms run" in zeilen_158[1],
+          "Nr. 158 (6), K8: doctor bei DMS erkannt – nur eingeschaltetes dms.service gewarnt, unter Hyprland genau die aktiven "
+          "Startzeilen von DMS genannt (auch hinter einem Verweis; nicht die auskommentierte, nicht die Sicherung)",
+          aus.stdout[-1200:])
     aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", XDG_CURRENT_DESKTOP="KDE")
     check("Startzeile von DMS" not in aus.stdout and "dms.service ist eingeschaltet" not in aus.stdout,
           "Nr. 158 (6): Gegenfall – unter KDE und mit ausgeschalteter Unit keine solche Warnung", aus.stdout[-800:])

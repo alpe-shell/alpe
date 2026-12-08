@@ -581,6 +581,8 @@ def protokoll_fehler(ordner):
         return "%s: kaputtes JSON (kein UTF-8)" % zeige(pfad)
     except json.JSONDecodeError as fehler:
         return "%s: kaputtes JSON (Zeile %d, Spalte %d: %s)" % (zeige(pfad), fehler.lineno, fehler.colno, fehler.msg)
+    except RecursionError:                                # K6 der Gruppenprüfung: tief verschachteltes JSON
+        return "%s: kaputtes JSON (zu tief verschachtelt)" % zeige(pfad)
     grund = _aufbau_fehler(p)
     return "%s: falscher Aufbau (%s)" % (zeige(pfad), grund) if grund else None
 
@@ -595,18 +597,32 @@ def stand_unlesbar(alle=True):
         return aus
     except OSError as fehler:
         return ["%s: keine Rechte (Ordner nicht lesbar: %s)" % (zeige(UMZUG), fehler.strerror or fehler)]
-    if alle:
-        for name in namen:
-            pfad = os.path.join(UMZUG, name)
-            if (len(name) >= 15 and name[:8].isdigit() and name[8] == "-" and os.path.isdir(pfad)
-                    and not os.access(pfad, os.R_OK | os.X_OK)):
-                aus.append("%s: keine Rechte (Ordner einer Generation nicht lesbar)" % zeige(pfad))
+    # Auflage K5 der Gruppenprüfung: ohne x am Ordner des Umzugs sähe generationen() kein Protokoll (isfile scheitert)
+    if not os.access(UMZUG, os.R_OK | os.X_OK):
+        return ["%s: keine Rechte (Ordner des Umzugs nicht lesbar)" % zeige(UMZUG)]
+    gen_namen = [n for n in namen if len(n) >= 15 and n[:8].isdigit() and n[8] == "-"
+                 and os.path.isdir(os.path.join(UMZUG, n))]
+    # K5: auch ohne ALLE der Ordner der jüngsten Generation nach Namen – ohne Rechte liesse generationen() ihn still weg, und
+    # die vorige gälte als jüngste
+    for name in (gen_namen if alle else gen_namen[-1:]):
+        pfad = os.path.join(UMZUG, name)
+        if not os.access(pfad, os.R_OK | os.X_OK):
+            aus.append("%s: keine Rechte (Ordner einer Generation nicht lesbar)" % zeige(pfad))
     liste = generationen()
     for ordner in (liste if alle else liste[-1:]):
         grund = protokoll_fehler(ordner)
         if grund:
             aus.append(grund)
     return aus
+
+
+def _unlesbar_sicher(fehler):
+    """Auflage K6 der Gruppenprüfung: für die Fehlerzweige in main – stand_unlesbar() der jüngsten Generation, und scheitert
+    auch das (etwa RecursionError), wenigstens der Name der Ausnahme; nie ein Absturz, der als 1 («nichts») gälte."""
+    try:
+        return stand_unlesbar(alle=False) or ["%s: %s" % (type(fehler).__name__, fehler)]
+    except Exception as zweiter:                          # noqa: BLE001 – hier zählt nur, dass 3 sicher folgt
+        return ["%s: %s (beim Nennen: %s)" % (type(fehler).__name__, fehler, type(zweiter).__name__)]
 
 
 def schreibe_protokoll(ordner, protokoll):
@@ -5953,10 +5969,20 @@ def main(argv=None):
             return 2
         try:
             # Plan 0.8 Nr. 158 (8): «unlesbar» – je Zeile eine Datei aller Generationen, die nicht lesbar ist, samt Grund
-            text = "\n".join(stand_unlesbar(alle=True)) or None if args.auskunft == "unlesbar" else auskunft(args.auskunft)
+            if args.auskunft == "unlesbar":
+                text = "\n".join(stand_unlesbar(alle=True)) or None
+            else:
+                # Auflage K5 der Gruppenprüfung: Auskünfte über die Generationen (etwa «laeuft» für bootstrap.sh, install.sh,
+                # get.sh) prüfen vorher die jüngste samt ihrem Ordner – sonst gälte ein gesperrter Ordner als «nichts»
+                if args.auskunft in ("laeuft", "aufraeumen", "umgezogen", "generation", "zurueckgenommen",
+                                     "hyprland-sicherung"):
+                    unlesbar = stand_unlesbar(alle=False)
+                    if unlesbar:
+                        print("alpe umzug --auskunft: Stand nicht lesbar – %s" % "; ".join(unlesbar))
+                        return 3
+                text = auskunft(args.auskunft)
         except Exception as fehler:               # etwa ein unlesbares Protokoll: wie bei --offen
-            print("alpe umzug --auskunft: Stand nicht lesbar – %s" % "; ".join(
-                stand_unlesbar(alle=False) or ["%s: %s" % (type(fehler).__name__, fehler)]))
+            print("alpe umzug --auskunft: Stand nicht lesbar – %s" % "; ".join(_unlesbar_sicher(fehler)))
             return 3
         if text is None:
             return 1
@@ -5972,15 +5998,14 @@ def main(argv=None):
             print("\n".join(paket_befehle()))
             return 1
         # Plan 0.8 Nr. 158 (8): die Datei, die nicht lesbar ist, und der Grund (kaputtes JSON, falscher Aufbau, keine Rechte)
-        unlesbar = stand_unlesbar(alle=False)
-        if unlesbar:
-            print("alpe umzug --offen: Stand nicht lesbar – %s" % "; ".join(unlesbar))
-            return 3
         try:
+            unlesbar = stand_unlesbar(alle=False)
+            if unlesbar:
+                print("alpe umzug --offen: Stand nicht lesbar – %s" % "; ".join(unlesbar))
+                return 3
             grund = offen_grund()
         except Exception as fehler:               # etwa ein unlesbares Protokoll: nicht «nichts steht an» (1)
-            print("alpe umzug --offen: Stand nicht lesbar – %s" % "; ".join(
-                stand_unlesbar(alle=False) or ["%s: %s" % (type(fehler).__name__, fehler)]))
+            print("alpe umzug --offen: Stand nicht lesbar – %s" % "; ".join(_unlesbar_sicher(fehler)))
             return 3
         if grund is None:
             return 1

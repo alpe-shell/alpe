@@ -146,7 +146,8 @@ if [ -f "$HERE/tools/umzug.py" ]; then
     u_ordner="$CONFIG/alpe/umzug-1.1"
     # Plan 0.8 Nr. 158 (8): alle Generationen prüfen, nicht nur die jüngste («--auskunft laeuft» liest nur sie) – 0 nennt
     # je Zeile die Datei, die nicht lesbar ist, samt Grund; jeder andere Wert ausser 1 heisst ebenfalls «nicht lesbar»
-    n_rc=0; n_aus="$(python3 "$HERE/tools/umzug.py" --auskunft unlesbar 2>&1)" || n_rc=$?
+    # K9 der Gruppenprüfung: Warnungen von Python gehören nicht in die Liste «Datei und Grund»
+    n_rc=0; n_aus="$(python3 -W ignore "$HERE/tools/umzug.py" --auskunft unlesbar 2>&1)" || n_rc=$?
     if [ "$n_rc" != 1 ]; then
         u_rc="$n_rc"
         u_aus="$n_aus"
@@ -175,9 +176,10 @@ if [ -f "$HERE/tools/umzug.py" ]; then
         say "~/.config/hypr/.dms-backups/."
         # alpe-namen-ausnahme: umzug-ende
         # Plan 0.8 Nr. 158 (8): Ausweg (d) – nichts verschieben
-        say "Ausweg: «alpe umzug --offen» und «alpe doctor» nennen, was nicht lesbar ist; die genannte Datei von Hand prüfen"
-        say "und richten (Rechte, JSON, Aufbau – nichts darunter löschen oder verschieben). Erst wenn «alpe umzug --auskunft"
-        say "unlesbar» nichts mehr nennt (Rückgabewert 1), nochmals «alpe entfernen»."
+        # T5 der Gruppenprüfung: «--offen» sieht nur die jüngste Generation – alle nennen «--auskunft unlesbar» und doctor
+        say "Ausweg: «alpe umzug --auskunft unlesbar» und «alpe doctor» nennen, was nicht lesbar ist; die genannte Datei von"
+        say "Hand prüfen und richten (Rechte, JSON, Aufbau – nichts darunter löschen oder verschieben). Erst wenn «alpe umzug"
+        say "--auskunft unlesbar» nichts mehr nennt (Rückgabewert 1), nochmals «alpe entfernen»."
         exit 4
     fi
 fi
