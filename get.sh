@@ -263,6 +263,13 @@ install_pkgs() {
 MARKE="alpe-get: "
 # Startzeile der Shell: «dms … run» (1.0), «alpe start», «alpe-dienst … run» (Deployer, hyprland_lua.go)
 START_RE='(^|[^a-zA-Z0-9_-])(dms( +-[a-z-]+)* +run|alpe +start|alpe-dienst( +-[^ ]+)*( +[^ -][^ ]*)? +run)([^a-zA-Z0-9_-]|$)'
+# Auflage K2 der Gruppenprüfung (Nr. 158 (1)): «dms setup» in hyprland.lua – dieselbe Regel wie requires() in
+# tools/hypr_einrichten.py (RE_REQUIRE: require( "MODUL" ) irgendwo in einer Zeile, die nicht mit «--» beginnt; Modul «dms»
+# oder «dms.…»/«dms/…»). tests/test_get.py vergleicht beide an Beispielzeilen.
+# alpe-namen-ausnahme: umzug-ende
+DMS_SETUP_RE="require\\([[:space:]]*[\"']dms([./][^\"']*)?[\"'][[:space:]]*\\)"
+dms_setup() { [ -f "$1" ] && grep -vE '^[[:space:]]*--' "$1" 2>/dev/null | grep -qE "$DMS_SETUP_RE"; }
+# alpe-namen-ausnahme: umzug-ende
 # Nachtrag F2.4 (6): geändert werden nur vollständige Anweisungen in einer Zeile – conf «exec(-once) = …», Lua
 # «hl.exec_cmd("…")» allein in der Zeile; jede andere Zeile mit einer Startzeile wird nur genannt
 SICHER_CONF='^[[:space:]]*exec(-once)?[[:space:]]*=.*'
@@ -684,9 +691,10 @@ merkmale_10() {   # gibt die Merkmale je Zeile aus, in der Reihenfolge der Liste
 # alpe-namen-ausnahme: umzug-ende
 merkmale_10_da=()
 while IFS= read -r z; do [ -n "$z" ] && merkmale_10_da+=("$z"); done < <(merkmale_10)
-# Plan 0.8 Nr. 158 (7): die Zeile nur, wenn Spuren von DMS da sind (zeichen_10: Einstellungen, Unit, Drop-ins, Pakete) –
-# auf einem Rechner ohne jede Spur sagte «keine» nichts
-if [ "$CHECK" = 1 ] && [ "${#zeichen_10[@]}" -gt 0 ]; then
+# Plan 0.8 Nr. 158 (7): die Zeile «… keine» nur, wenn Spuren von DMS da sind (zeichen_10: Einstellungen, Unit, Drop-ins,
+# Pakete) – auf einem Rechner ohne jede Spur sagte sie nichts. Merkmale ohne Spur (Reste von 1.0) nennt sie weiter
+# (Auflage K4 der Gruppenprüfung)
+if [ "$CHECK" = 1 ] && { [ "${#zeichen_10[@]}" -gt 0 ] || [ "${#merkmale_10_da[@]}" -gt 0 ]; }; then
     if [ "${#merkmale_10_da[@]}" -gt 0 ]; then
         say "Merkmale von Alpe 1.0: $(printf '%s|' "${merkmale_10_da[@]}" | sed 's/|$//; s/|/, /g')"
     else
@@ -743,7 +751,8 @@ dms_absatz() {
     if [ "$session" = hyprland ]; then
         while IFS= read -r f; do
             [ -n "$f" ] || continue
-            [ "$n" = 0 ] && say "Startzeilen von DMS unter ~/.config/hypr (Schritt 4 kommentiert sie nach Rückfrage aus;"
+            [ "$n" = 0 ] && say "Startzeilen von DMS unter ~/.config/hypr (Schritt 4 kommentiert sie nach Rückfrage aus, wenn"
+            [ "$n" = 0 ] && say "«alpe einrichten» durch ist;"
             [ "$n" = 0 ] && say "zurück: get.sh --zurueck-start):"
             n=1
             while IFS= read -r z; do say "   ${f/#"$HOME"/\~}: $z"; done \
@@ -1333,17 +1342,27 @@ case "$session" in
         # Ausgabe oben. Hinweis 7 der Prüfung zu Teil 0: Ist DMS mit «dms setup» eingerichtet (require("dms.…") in
         # hyprland.lua, «DMS erkannt»), legt «alpe einrichten» nichts an und endet mit 0 – «zuerst alpe einrichten» führte im
         # Kreis; dann nennt der Schluss «alpe umzug --von-dms».
+        # Auflagen K1–K3 der Gruppenprüfung: ohne Terminal lief «alpe einrichten» nicht – auch dann nicht «durch» (ohne);
+        # «dms setup» erkennt dieselbe Regel wie requires() in tools/hypr_einrichten.py (DMS_SETUP_RE, Vergleichstest in
+        # tests/test_get.py), auch im Probelauf
         hypr_durch=0
-        [ "$CHECK" = 1 ] || kein_terminal || [ "$e_rc" = 0 ] || hypr_durch=nein
-        if [ "$hypr_durch" = 0 ] && [ "$CHECK" = 0 ] && ! kein_terminal && [ "$dms_erkannt" = 1 ] \
-            && grep -qE "^[[:space:]]*require[[:space:]]*\(?[[:space:]]*[\"']dms[./]" "$CONFIG/hypr/hyprland.lua" 2>/dev/null; then
+        if [ "$CHECK" = 0 ] && kein_terminal; then hypr_durch=ohne
+        elif [ "$CHECK" = 0 ] && [ "$e_rc" != 0 ]; then hypr_durch=nein
+        fi
+        if [ "$hypr_durch" = 0 ] && [ "$dms_erkannt" = 1 ] && dms_setup "$CONFIG/hypr/hyprland.lua"; then
             hypr_durch=dms
         fi
         case "$hypr_durch:$e_rc" in
             0:*) ;;
             dms:*)
-                warn "DMS ist hier mit «dms setup» eingerichtet – «alpe einrichten» hat unter ~/.config/hypr nichts angelegt."
-                say "Nicht eingeschaltet: ohne die Dateien unter ~/.config/hypr/alpe startete nach dem Anmelden keine Shell." ;;
+                warn "DMS ist hier mit «dms setup» eingerichtet – «alpe einrichten» legt unter ~/.config/hypr nichts an."
+                if [ "$CHECK" = 1 ]; then
+                    say "Probelauf: get.sh schaltete deshalb nicht ein (ohne die Dateien unter ~/.config/hypr/alpe startete keine Shell)."
+                else
+                    say "Nicht eingeschaltet: ohne die Dateien unter ~/.config/hypr/alpe startete nach dem Anmelden keine Shell."
+                fi ;;
+            ohne:*)
+                warn "Nicht eingeschaltet – ohne Terminal lief «alpe einrichten» nicht; die Folge steht im Schluss." ;;
             nein:3|nein:4|nein:5)
                 warn "Alpe startet unter Hyprland erst, wenn «alpe einrichten» durch ist (~/.config/hypr/alpe mit start.lua)."
                 say "Nicht eingeschaltet: bis dahin startete nach dem Anmelden keine Shell, und die Startzeilen deiner bisherigen"
@@ -1418,6 +1437,15 @@ elif [ "$startzeilen_fehler" = 1 ]; then
     exit 1
 elif [ "$optional_offen" = 1 ] || [ "$schritt4_offen" = 1 ]; then
     say "Ohne Terminal nicht alles getan – die Befehle stehen oben; an einem Terminal wiederholen."
+    # Auflage K1 der Gruppenprüfung (Nr. 158 (1) «sonst»): auch hier die offenen Befehle, etwa unter Hyprland die Folge
+    # «zuerst alpe einrichten, dann alpe-dienst systemd enable»
+    if [ "${#offene_befehle[@]}" -gt 0 ]; then
+        say "Noch nicht getan (später von Hand):"
+        for b in "${offene_befehle[@]}"; do
+            if [ -n "$W" ]; then b="${b//"$W"/}"; fi
+            say "   $b"
+        done
+    fi
     exit 1
 elif [ "${#offene_befehle[@]}" -gt 0 ]; then
     # T2 der Prüfung zu F2.4: nach «n», einem gescheiterten Befehl oder bei unbekannter Sitzung die offenen Befehle

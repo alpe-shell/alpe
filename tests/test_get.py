@@ -1076,6 +1076,48 @@ try:
           and not [a for a in aufrufe(a0) if a.startswith("alpe-dienst")],
           "Nr. 158 (1), Hinweis 7: DMS mit «dms setup» unter Hyprland – keine Frage «Jetzt einschalten?», der Schluss nennt "
           "«alpe umzug --von-dms», dann «alpe-dienst systemd enable»", [rc, aufrufe(a0), aus[-1200:]])
+    # Auflage K3 der Gruppenprüfung: auch der Probelauf zeigt im Fall «dms setup» kein Einschalten
+    rc_c, aus_c = lauf(h, "Hyprland", w4, "--check")
+    check(rc_c == 0 and "Probelauf: get.sh schaltete deshalb nicht ein" in aus_c and "systemd enable" not in
+          aus_c.split("4. Einrichten")[-1].split("Fertig")[0].replace("zurück: alpe-dienst systemd disable", ""),
+          "K3 (Nr. 158 (1)): Probelauf bei «dms setup» – kein «würde: … alpe-dienst systemd enable», Hinweis statt dessen",
+          aus_c[-1200:])
+    # Auflage K1 der Gruppenprüfung: unter Hyprland ohne Terminal kein Einschalten, und der Schluss nennt die Folge
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    a0 = stand_attrappen()
+    rc, aus = lauf(h, "Hyprland", w4)
+    schluss_o = aus.split("Noch nicht getan (später von Hand):")[-1] if "Noch nicht getan" in aus else ""
+    check(rc == 1 and "ohne Terminal lief «alpe einrichten» nicht" in aus and folge in schluss_o
+          and "nicht ausgeführt: /usr/bin/alpe-dienst systemd enable" not in aus
+          and not [a for a in aufrufe(a0) if a.startswith("alpe-dienst")],
+          "K1 (Nr. 158 (1) «sonst»): Hyprland ohne Terminal – nicht eingeschaltet, der Schluss nennt «zuerst alpe einrichten, "
+          "dann alpe-dienst systemd enable», Rückgabewert 1", aus[-1200:])
+    # Auflage K2 der Gruppenprüfung: die Regel «dms setup» in get.sh (DMS_SETUP_RE) ist dieselbe wie requires() in
+    # tools/hypr_einrichten.py – Vergleich an Beispielzeilen (die Datei legt der Test selbst an)
+    import importlib.util  # noqa: E402
+    spec = importlib.util.spec_from_file_location("hypr_einrichten_k2", os.path.join(REPO, "tools", "hypr_einrichten.py"))
+    he = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(he)
+    m_re = re.search(r'^DMS_SETUP_RE="(.*)"$', open(GET, encoding="utf-8").read(), re.M)
+    zeilen_k2 = ['require("dms.binds")', '  require("dms/colors")', 'local x = require("dms.layout")', 'require("dms")',
+                 'require( "dms.x" )', 'require ("dms.x")', 'require "dms.x"', '-- require("dms.binds")',
+                 '  -- require("dms.binds")', 'require("dmsx.binds")', 'require("alpe.binds")', "require('dms.binds')"]
+    k2 = []
+    for z in zeilen_k2:
+        erwartet_k2 = any(mod == "dms" or mod.startswith("dms.") for _nr, mod, _z in he.requires(z))
+        datei_k2 = os.path.join(tmp, "k2-hyprland.lua")
+        with open(datei_k2, "w", encoding="utf-8") as handle:
+            handle.write(z + "\n")
+        # die Zeile DMS_SETUP_RE=… aus get.sh wörtlich von bash auswerten lassen (wie get.sh selbst)
+        r = subprocess.run(["bash", "-c", 'eval "$(grep -E "^DMS_SETUP_RE=" "$1")"; [ -n "${DMS_SETUP_RE:-}" ] || exit 2; '
+                            'grep -vE "^[[:space:]]*--" "$2" | grep -qE "$DMS_SETUP_RE"', "k2", GET, datei_k2])
+        if (r.returncode == 0) != erwartet_k2:
+            k2.append((z, erwartet_k2, r.returncode))
+    check(m_re is not None and k2 == [] and sum(1 for z in zeilen_k2 if any(
+              m == "dms" or m.startswith("dms.") for _n, m, _z in he.requires(z))) >= 5,
+          "K2: «dms setup» – DMS_SETUP_RE in get.sh entscheidet an %d Beispielzeilen wie requires() in "
+          "tools/hypr_einrichten.py" % len(zeilen_k2), k2)
 
     # KDE, «j» bei allen drei Fragen: einrichten, kde ein --jetzt, design apply – in dieser Folge über /usr/bin/alpe
     h = baeume.neues_heim(PRAEFIX + "heim-")

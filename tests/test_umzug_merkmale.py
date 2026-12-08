@@ -275,6 +275,13 @@ try:
     g.heime.append(heim)
     # Plan 0.8 Nr. 158 (7): ohne jede Spur von DMS keine Zeile «Merkmale von Alpe 1.0» (rot vor Nr. 158 (7): «keine»)
     vergleiche("leeres HOME", heim, w=w_arch, ohne_spuren=True)
+    # Auflage K4 der Gruppenprüfung: Merkmale ohne Spur (Reste von 1.0) nennt die Zeile weiter – nur «keine» fällt weg
+    heim_k4 = baeume.neues_heim("alpe-test-umzug-merkmal-ohne-spur-")
+    g.heime.append(heim_k4)
+    baeume.merkmal_setzen(heim_k4, "repo-dux-shell")
+    liste_k4 = vergleiche("ein Merkmal ohne Spur", heim_k4, w=w_arch)
+    check(liste_k4 == ["~/dux-shell"], "K4 (Nr. 158 (7)): ein Merkmal ohne Spur von DMS – get.sh nennt es in der Zeile",
+          liste_k4)
     b_leer, b_paket = befund(heim, w_arch), befund(heim, w_arch_dms)
     check(b_leer.get("art") == "" and b_paket.get("art") == "dms" and b_paket.get("erkannt") is False,
           "D3.1: ohne Spuren «art» leer; nur das Paket von DMS: «dms», aber nicht «erkannt» (Pakete zählen dort nicht, "
@@ -380,7 +387,8 @@ try:
           % (sorted(pfade_g - pfade_u), sorted(pfade_u - pfade_g), ids_g, ids_w))
 
     # --- Vergleich get.sh gegen den Umzug ------------------------------------------------------------------------------
-    erwartet_zahl = 2 + 2 + len(baeume.MERKMALE) + 1 + 10 + 2 + 1 + 1           # 10 Bäume D3.7 (2 aus K31), 2 «nach pull»
+    # 10 Bäume D3.7 (2 aus K31), 2 «nach pull», dazu «ein Merkmal ohne Spur» (K4 zu Nr. 158 (7))
+    erwartet_zahl = 2 + 2 + len(baeume.MERKMALE) + 1 + 10 + 2 + 1 + 1 + 1
     check(vergleich == [] and len(verglichen) == erwartet_zahl,
           "D3.1: die Kopie der Liste in get.sh (Probelauf) nennt in jedem verglichenen Baum dieselben Merkmale wie «alpe "
           "umzug --auskunft merkmale» – %d Bäume (zwei von 1.0, zwei mit reinem DMS, %d mit einem Merkmal, Gegenfälle, "
