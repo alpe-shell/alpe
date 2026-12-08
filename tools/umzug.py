@@ -56,7 +56,9 @@ des Pakets gesucht werden (Vorgabe /) – nur zum Lesen, nie als Schreibziel.
 Rückgabewerte: 0 erledigt (oder nichts zu tun, auch «--zurueck» nach einem schon vollständigen Rückweg), 1 Fehler (auch
 «--zurueck» ohne jeden Umzug), 2 Aufruf/Abbruch ohne Temp-HOME bzw. ohne Terminal (--jetzt, aufraeumen), 75 ein anderer
 Umzug hält die Sperre, 4 angehalten und fortsetzbar (Status «wartet»: auf das Paket – erst installieren – oder auf das
-Auflösen eines Ordner-Verweises; dann nochmals «alpe umzug»), 99 erzwungener Abbruch (nur Tests). «aufraeumen»: 0
+Auflösen eines Ordner-Verweises; dann nochmals «alpe umzug»), 99 erzwungener Abbruch (nur Tests), 3 eigene Temp-Reste
+eines Abbruchs lassen sich nicht entfernen (keine Schreibrechte; Umzug, Rückweg und «aufraeumen» nennen Ordner und Grund
+und entfernen nichts – H-b im Nachtlauf vom 11.12.2026). «aufraeumen»: 0
 fertig, nichts zu tun oder abgelehnt; 1 kein abgeschlossener Umzug, Rückweg begonnen, kein Neustart seit dem Umzug oder
 angehalten; 2 kein Terminal oder mit --zurueck/--nur-dateien/--jetzt verbunden; 4 Ordner-Verweis oder Restverweis auf
 hypr/dms/ (nichts geschrieben); 75 Sperre. «--nur-dateien»: 0, wenn
@@ -76,6 +78,7 @@ der Satz von --offen), sonst 1.
 """
 import argparse
 import contextlib
+import errno
 import fcntl
 import fnmatch
 import glob
@@ -466,11 +469,18 @@ def _eigene_temp(name, namen=EIGENE_DATEIEN):
     return len(teile) == 3 and teile[2] == "neu" and teile[1].isdigit() and teile[0] in namen
 
 
+class ResteFehler(OSError):
+    """Teil 5 des Nachtlaufs vom 11.12.2026 (H-b): eigene Temp-Reste lassen sich nicht entfernen – erkannt vor dem ersten
+    Entfernen (keine Schreibrechte) oder, wenn es trotzdem scheitert, mit der Liste des schon Entfernten."""
+
+
 def reste_entfernen(ordner, nur_zeigen=False):
     """Liegengebliebene eigene Temp-Dateien (*.<pid>.neu) eines abgebrochenen Laufs entfernen – nur die eigenen. Unter
     umzug-1.1/ dazu eine Generation im Aufbau (.generation-*.neu), wenn sie nur eigene Dateien enthält. Gibt die Namen
-    zurück (Teil 3.2 des Nachtlaufs vom 10.12.2026); mit NUR_ZEIGEN wird nichts entfernt."""
-    weg = []
+    zurück (Teil 3.2 des Nachtlaufs vom 10.12.2026); mit NUR_ZEIGEN wird nichts entfernt. H-b (11.12.2026): Fehlt das
+    Schreibrecht an einem Ordner, aus dem entfernt werden müsste, entfernt es nichts und wirft ResteFehler; scheitert es
+    trotzdem mittendrin, bringt es den Ordner auf die Platte (ordner_sync) und nennt das schon Entfernte."""
+    weg, plan = [], []
     try:
         namen = sorted(os.listdir(ordner))
     except FileNotFoundError:
@@ -479,17 +489,33 @@ def reste_entfernen(ordner, nur_zeigen=False):
         pfad = os.path.join(ordner, name)
         if _eigene_temp(name) and os.path.isfile(pfad) and not os.path.islink(pfad):
             weg.append(name)
-            if not nur_zeigen:
-                os.remove(pfad)
+            plan.append((pfad, []))
         elif (ordner == UMZUG and name.startswith(GEN_TEMP) and name.endswith(".neu") and os.path.isdir(pfad)
               and not os.path.islink(pfad)):
             innen = os.listdir(pfad)
             if all(n in EIGENE_DATEIEN or _eigene_temp(n) for n in innen):
                 weg.append(name + "/")
-                if not nur_zeigen:
-                    for n in innen:
-                        os.remove(os.path.join(pfad, n))
-                    os.rmdir(pfad)
+                plan.append((pfad, innen))
+    if nur_zeigen or not plan:
+        return weg
+    for o in [ordner] + [p for p, innen in plan if innen]:
+        if not os.access(o, os.W_OK | os.X_OK):
+            raise ResteFehler(errno.EACCES, "keine Schreibrechte – eigene Temp-Reste %s nicht entfernt" % ", ".join(weg), o)
+    entfernt = []
+    try:
+        for pfad, innen in plan:
+            for n in innen:
+                os.remove(os.path.join(pfad, n))
+                entfernt.append(os.path.relpath(os.path.join(pfad, n), ordner))
+            if innen or os.path.isdir(pfad):
+                os.rmdir(pfad)
+            else:
+                os.remove(pfad)
+            entfernt.append(os.path.basename(pfad))
+    except OSError as fehler:
+        ordner_sync(ordner)
+        raise ResteFehler(fehler.errno, "%s – eigene Temp-Reste nur teilweise entfernt (schon entfernt: %s)"
+                          % (fehler.strerror or fehler, ", ".join(entfernt) or "nichts"), fehler.filename or ordner)
     return weg
 
 
@@ -5156,6 +5182,10 @@ def aufraeumen_befehl(nur_zeigen):
                  len([m for m in plan["marken"] if m["status"] == "fertig" and m.get("zeilen")]),
                  len([o for o in plan["ordner"] if o["status"] == "fertig"])))
         return 0
+    except ResteFehler as fehler:                 # H-b (11.12.2026): statt Absturz nennen, 3
+        print("alpe umzug aufraeumen: angehalten – %s: %s" % (zeige(fehler.filename) if fehler.filename else zeige(UMZUG),
+                                                             fehler.strerror or fehler))
+        return 3
     finally:
         os.close(sperre)
 
@@ -5779,6 +5809,10 @@ def umziehen(handgriffe=True, von_dms_gewuenscht=False):
         if handgriffe:
             print("\n".join(naechste_handgriffe(_system(ctx))))
         return 0
+    except ResteFehler as fehler:                 # H-b (11.12.2026): statt Absturz nennen, 3
+        print("alpe umzug: angehalten – %s: %s" % (zeige(fehler.filename) if fehler.filename else zeige(UMZUG),
+                                                   fehler.strerror or fehler))
+        return 3
     finally:
         os.close(sperre)
 
@@ -6084,6 +6118,10 @@ def zuruecknehmen(nur_zeigen):
               % (" --von-dms" if von_dms(ctx) else ""))           # Plan 7.11 (D3.4)
         print("\n".join(rueckweg_liste(_system(ctx), von_dms(ctx))))
         return 0
+    except ResteFehler as fehler:                 # H-b (11.12.2026): statt Absturz nennen, 3
+        print("alpe umzug --zurueck: angehalten – %s: %s" % (zeige(fehler.filename) if fehler.filename else zeige(UMZUG),
+                                                            fehler.strerror or fehler))
+        return 3
     finally:
         os.close(sperre)
 

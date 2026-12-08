@@ -1459,7 +1459,7 @@ try:
             st_f2 = baeume.stand(heim_f, [".config/alpe/umzug-1.1"]) if mit_rest else None
         finally:
             os.chmod(u_f, 0o700)
-        # der Ordner selbst: nur Rechte und Änderungszeit des chmod, sonst gleich
+        # der Ordner selbst: nur seine Rechte (vom Test gesetzt) – ein neuer oder entfernter Eintrag zeigt sich ohnehin
         st_f = {k: v for k, v in st_f.items() if k != ".config/alpe/umzug-1.1"}
         unveraendert = st_f2 is None or {k: v for k, v in st_f2.items() if k != ".config/alpe/umzug-1.1"} == st_f
         check(z_f[0] == 3 and "Traceback" not in z_f[1] and meldung_f in z_f[1] and unveraendert,
@@ -1468,6 +1468,47 @@ try:
                  "; Rest, sperre und notiz.txt unverändert" if mit_rest else ""),
               (z_f, baeume.unterschiede(st_f, {k: v for k, v in (st_f2 or {}).items()
                                                if k != ".config/alpe/umzug-1.1"}) if mit_rest else None))
+    # Nachtlauf vom 11.12.2026, Teil 5 (H-b): umzug-1.1 schreibgeschützt (0o500, «sperre» schon da), darin eigene Reste – eine
+    # Generation im Aufbau mit eigener Datei (0o700) bzw. protokoll.json.<pid>.neu. Vorher entfernte reste_entfernen die
+    # Dateien und scheiterte erst an rmdir (--zurueck ohne Protokoll: 3, aber schon geändert) oder stürzte ab (Umzug, Rückweg
+    # mit Protokoll, aufraeumen: Traceback). Jetzt erkennt es das fehlende Schreibrecht vor dem ersten Entfernen: Umzug,
+    # Rückweg (mit und ohne Protokoll) und aufraeumen enden mit 3 und nennen Ordner und Grund, --nur-dateien endet wie bei
+    # jedem Fehler mit 1; unter umzug-1.1 bleibt alles gleich (Inhalt, Inode, Zeit, Rechte)
+    for fall_b in ("zurueck-ohne-protokoll", "umzug", "nur-dateien", "zurueck-mit-protokoll", "aufraeumen"):
+        hb = []
+        heim_b, _s = baum("kde", mit_umzug_ordner=False)
+        u_b = os.path.join(heim_b, ".config/alpe/umzug-1.1")
+        # nach einem fertigen Umzug: Paketwurzel mit den Dateien von alpe-shell (sonst wartet Schritt 3 auf das Paket)
+        w_b = wurzel if fall_b in ("zurueck-mit-protokoll", "aufraeumen") else w_arch
+        if fall_b in ("zurueck-mit-protokoll", "aufraeumen"):
+            vor_b = lauf12(heim_b, UMZUG12, w_b)
+            if vor_b[0] != 0:
+                check(False, "H-b (%s): der Umzug vorher endete mit 0" % fall_b, vor_b[1][-400:])
+                continue
+            baeume.datei(heim_b, ".config/alpe/umzug-1.1/protokoll.json.4242.neu", "{\n")
+        else:
+            baeume.datei(heim_b, ".config/alpe/umzug-1.1/sperre", "")
+        baeume.datei(heim_b, ".config/alpe/umzug-1.1/.generation-20261201-120000.4242.neu/protokoll.json.4243.neu", "{\n")
+        st_b = {k: v for k, v in baeume.stand(heim_b, [".config/alpe/umzug-1.1"]).items() if k != ".config/alpe/umzug-1.1"}
+        befehl_b = {"zurueck-ohne-protokoll": ["--zurueck"], "zurueck-mit-protokoll": ["--zurueck"], "umzug": [],
+                    "nur-dateien": ["--nur-dateien"], "aufraeumen": ["aufraeumen"]}[fall_b]
+        os.chmod(u_b, 0o500)
+        try:
+            if fall_b == "aufraeumen":
+                r_b = lauf12(heim_b, UMZUG12 + befehl_b, w_b, antwort="j",
+                             extra={"ALPE_UMZUG_BOOT_ID": "boot-nach-neustart"})
+            else:
+                r_b = lauf12(heim_b, UMZUG12 + befehl_b, w_b)
+            st_b2 = {k: v for k, v in baeume.stand(heim_b, [".config/alpe/umzug-1.1"]).items()
+                     if k != ".config/alpe/umzug-1.1"}
+        finally:
+            os.chmod(u_b, 0o700)
+        soll_b = 1 if fall_b == "nur-dateien" else 3
+        if not (r_b[0] == soll_b and "Traceback" not in r_b[1] and "keine Schreibrechte" in r_b[1] and st_b2 == st_b):
+            hb.append((r_b[0], baeume.unterschiede(st_b, st_b2)[:6], r_b[1][-500:]))
+        check(hb == [],
+              "H-b (%s): umzug-1.1 schreibgeschützt mit eigenen Resten – Rückgabewert %d mit «keine Schreibrechte», kein "
+              "Absturz; unter umzug-1.1 nichts entfernt" % (fall_b, soll_b), hb)
     # Auflage K-c (K6 der Gruppenprüfung): tief verschachteltes JSON – «--offen» 3 mit «zu tief verschachtelt», die Auskunft
     # nennt es ebenso (die Datei legt der Test selbst an)
     heim_t, _s = baum("kde", mit_umzug_ordner=False)
