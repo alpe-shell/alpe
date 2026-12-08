@@ -26,7 +26,8 @@ Hyprland da ist, und wenn ~/.config/hypr, hypr/alpe oder hyprland.lua ein Verwei
 liegt (C1).
 
 Nie gegen das echte HOME in Tests: mit ALPE_HYPR_NUR_TEMP=1 bricht das Werkzeug ab, wenn HOME nicht unter dem Temp-Ordner
-liegt. Fremde Programme nur über ALPE_*-Variablen (ALPE_UMZUG: tools/umzug.py).
+liegt – mit dem eigenen Rückgabewert RC_TEMP_SPERRE (8; Teil 3.3 des Nachtlaufs vom 10.12.2026, vorher 2 wie «angehalten»).
+Fremde Programme nur über ALPE_*-Variablen (ALPE_UMZUG: tools/umzug.py).
 """
 import hashlib
 import json
@@ -242,6 +243,12 @@ def nutzer_tasten_und_offene(text):
 
 def nutzer_tasten(text):
     return nutzer_tasten_und_offene(text)[0]
+
+
+def _fundstelle_schluessel(paar):
+    """Teil 3.3: Sortierschlüssel für (Kombination, «Datei:Zeile») – Datei, dann Zeilennummer als Zahl."""
+    datei, _, nr = paar[1].rpartition(":")
+    return (datei, int(nr) if nr.isdigit() else 0, paar[0])
 
 
 def belegte_alpe_tasten(vorlage_binds, belegt):
@@ -510,6 +517,8 @@ def bindungs_zeilen(text):
 
 
 RE_LOCAL_BIND = re.compile(r"^\s*local\s+([A-Za-z_]\w*)\s*=\s*hl\.bind\s*\(")
+# Teil 3.3 (K32, Grenze 1): Zuweisung ohne «local», auch an ein Feld («t.x = hl.bind(…)»)
+RE_ZUWEISUNG_BIND = re.compile(r"^\s*([A-Za-z_][\w.]*)\s*=\s*hl\.bind\s*\(")
 RE_TEXTE = re.compile(r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|\[\[.*?\]\]')
 
 
@@ -532,8 +541,23 @@ def beispiel_nicht_auskommentierbar(text):
     for i in idx:
         if not _klammern_zu(nackt[i]):
             return "Zeile %d schliesst ihren Aufruf nicht in derselben Zeile" % (i + 1)
+    # Teil 3.3 des Nachtlaufs vom 10.12.2026 – die drei Grenzen von K32 (T64 der Prüfung zu 49b18ae) jetzt im Code: (3) ein
+    # Blockkommentar «--[[» bzw. «--[=[» in einer Bindungszeile (nach dem Auskommentieren würden die folgenden Zeilen
+    # aktiv); (4) eine Zeile, die mit einem Methodenaufruf oder einer Fortsetzung beginnt («:», «.», etwa
+    # «:set_enabled(false)») direkt nach einer Bindung; (5) eine Zuweisung ohne «local» («x = hl.bind(…)», «t.x = …»),
+    # deren Name eine andere aktive Zeile benutzt – wie (2)
     for i in idx:
-        m = RE_LOCAL_BIND.match(nackt[i])
+        if re.search(r"--\[=*\[", RE_TEXTE.sub('""', nackt[i])):
+            return "Zeile %d öffnet einen Blockkommentar («--[[»)" % (i + 1)
+        for j in range(i + 1, len(nackt)):
+            folge = nackt[j].strip()
+            if not folge:
+                continue
+            if folge[0] in ":.":
+                return "Zeile %d setzt die Bindung aus Zeile %d fort («%s»)" % (j + 1, i + 1, folge[:30])
+            break
+    for i in idx:
+        m = RE_LOCAL_BIND.match(nackt[i]) or RE_ZUWEISUNG_BIND.match(nackt[i])
         if not m:
             continue
         name = re.compile(r"(?<![\w.])%s(?!\w)" % re.escape(m.group(1)))
@@ -541,7 +565,7 @@ def beispiel_nicht_auskommentierbar(text):
             if j == i or z.lstrip().startswith("--"):
                 continue
             if name.search(RE_TEXTE.sub('""', z).split("--", 1)[0]):
-                return "Zeile %d benutzt «%s» aus Zeile %d (local … = hl.bind)" % (j + 1, m.group(1), i + 1)
+                return "Zeile %d benutzt «%s» aus Zeile %d (… = hl.bind)" % (j + 1, m.group(1), i + 1)
     return None
 
 
@@ -721,6 +745,7 @@ def keine_konfiguration():
 
 AUSKUNFT_NICHTS = 7       # K29 der Prüfung zu b67fc63: «nichts zu tun» – nicht 1, das hiesse auch ein Absturz von Python
 AUSKUNFT_FEHLER = 6       # K29: Fehler (Protokoll nicht lesbar, Vorlagen fehlen, Ausnahme) – «alpe einrichten» macht 1 daraus
+RC_TEMP_SPERRE = 8        # Teil 3.3 (Vorschlag der Prüfung zu 159cd9f): Temp-Sperre der Tests, nicht 2 wie «angehalten»
 
 
 def auskunft_offen():
@@ -1066,7 +1091,8 @@ def probelauf():
         print("Tasten: binds.lua gibt es schon – sie bleibt, wie sie ist; ihre Tasten werden nicht gegen deine geprüft")
     elif doppelt:
         print("Tasten von Alpe, die deine Konfiguration schon belegt – in binds.lua auskommentiert (deine Bindung gilt):")
-        for kombi, wo in doppelt:
+        # Teil 3.3: nach Datei und Zeilennummer sortiert (vorher in der Reihenfolge der Vorlage: :10, :20, :7 …)
+        for kombi, wo in sorted(doppelt, key=_fundstelle_schluessel):
             print("  %s – belegt in %s" % (kombi, wo))
     else:
         print("Tasten von Alpe, die deine Konfiguration schon belegt: keine")
@@ -1092,7 +1118,7 @@ def main(argv=None):
     args = sys.argv[1:] if argv is None else argv
     if os.environ.get("ALPE_HYPR_NUR_TEMP") and not heim_im_temp():
         print("hypr_einrichten: ABBRUCH – HOME=%s liegt nicht unter dem Temp-Ordner (ALPE_HYPR_NUR_TEMP)" % HOME)
-        return 2
+        return RC_TEMP_SPERRE
     if args == ["--check"]:
         return probelauf()
     if args == []:

@@ -147,6 +147,18 @@ try:
         "Tasten von Alpe, die deine Konfiguration schon belegt",
         "SUPER + Q – belegt in ~/.config/hypr/hyprland.lua:3", "SUPER + M – belegt in ~/.config/hypr/hyprland.lua:4",
         "SUPER + N – belegt in ~/.config/hypr/hyprland.lua:5", "SUPER + T – belegt in ~/.config/hypr/meine/tasten.lua:1"])
+    # Teil 3.3 des Nachtlaufs vom 10.12.2026: die belegten Tasten nach Zeilennummer sortiert – hier stehen sie beim Nutzer
+    # umgekehrt zur Reihenfolge der Vorlage (N, M, Q); erwartet :3, :4, :5 (rot vor 3.3: Q, M, N in der Reihenfolge der
+    # Vorlage, also :5, :4, :3)
+    h_s = heim_neu("tasten-sortiert")
+    baeume.datei(h_s, ".config/hypr/hyprland.lua", BEISPIEL.split("\n")[0] + "\n\n"
+                 "hl.bind(\"SUPER + N\", hl.dsp.exec_cmd(\"foot\"))\nhl.bind(\"SUPER + M\", hl.dsp.exec_cmd(\"foot\"))\n"
+                 "hl.bind(\"SUPER + Q\", hl.dsp.exec_cmd(\"foot\"))\n")
+    r_s = lauf(h_s, "--check")
+    zeilen_s = [z.strip() for z in r_s.stdout.splitlines() if "– belegt in ~/.config/hypr/hyprland.lua:" in z]
+    nummern_s = [int(z.rsplit(":", 1)[1]) for z in zeilen_s]
+    check(r_s.returncode == 0 and len(nummern_s) == 3 and nummern_s == sorted(nummern_s),
+          "3.3: der Probelauf nennt die belegten Tasten nach Zeilennummer sortiert", zeilen_s)
     rc_b, binds = geplant(h, "binds", pfad=mit_kitty + os.pathsep + ohne_terminal_pfad)
     aktiv = [z for z in binds.splitlines() if z.startswith("hl.bind(")]
     check(rc_b == 0 and '-- alpe-einrichten: belegt in ~/.config/hypr/hyprland.lua:4 – hl.bind("SUPER + M"' in binds
@@ -285,7 +297,9 @@ try:
     check(r.returncode == 2 and "Aufruf:" in r.stdout, "D4.1, D4.3: eine unbekannte Angabe – nur der Aufruf (Rückgabewert 2)",
           r.stdout)
     r = lauf("/var/empty", "--check")
-    check(r.returncode == 2 and "ABBRUCH" in r.stdout, "Wächter: HOME ausserhalb des Temp-Ordners – Abbruch (2)", r.stdout)
+    # Teil 3.3 des Nachtlaufs vom 10.12.2026: die Temp-Sperre hat den eigenen Rückgabewert 8 (vorher 2 wie «angehalten»)
+    check(r.returncode == 8 and "ABBRUCH" in r.stdout, "Wächter, 3.3: HOME ausserhalb des Temp-Ordners – Abbruch mit dem "
+          "eigenen Rückgabewert 8", (r.returncode, r.stdout))
     check(not os.path.exists(protokoll_fallen), "keine Falle aufgerufen (kein Terminal, hyprctl, systemctl …)",
           open(protokoll_fallen).read() if os.path.exists(protokoll_fallen) else "")
 finally:

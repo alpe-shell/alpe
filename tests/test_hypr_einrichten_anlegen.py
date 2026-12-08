@@ -583,7 +583,16 @@ try:
             ("mehrzeilig", BEISPIEL_PAKET + 'hl.bind(mainMod .. " + X", function()\n    hl.dsp.exec_cmd("foot")\nend)\n',
              "schliesst ihren Aufruf nicht in derselben Zeile"),
             ("variable", BEISPIEL_PAKET.replace("-- closeWindowBind:set_enabled(false)", "closeWindowBind:set_enabled(false)"),
-             "benutzt «closeWindowBind»")):
+             "benutzt «closeWindowBind»"),
+            # Teil 3.3 des Nachtlaufs vom 10.12.2026: die drei Grenzen von K32 jetzt im Code abgefangen (rot vor 3.3)
+            ("zuweisung ohne local", BEISPIEL_PAKET + 'zuMachen = hl.bind(mainMod .. " + Y", hl.dsp.window.close())\n'
+             'zuMachen:set_enabled(false)\n', "benutzt «zuMachen»"),
+            ("feld", BEISPIEL_PAKET + 'tasten = {}\ntasten.zu = hl.bind(mainMod .. " + Y", hl.dsp.window.close())\n'
+             'tasten.zu:set_enabled(false)\n', "benutzt «tasten.zu»"),
+            ("blockkommentar", BEISPIEL_PAKET + 'hl.bind(mainMod .. " + Y", hl.dsp.window.close()) --[[\nalt\n]]\n',
+             "öffnet einen Blockkommentar"),
+            ("methode in der nächsten zeile", BEISPIEL_PAKET + 'hl.bind(mainMod .. " + Y", hl.dsp.window.close())\n'
+             '    :set_enabled(false)\n', "setzt die Bindung aus Zeile")):
         wurzel_k = os.path.join(tmp, "paketwurzel-k32-" + name_k)
         baeume.datei(wurzel_k, "usr/share/hypr/hyprland.lua", beispiel_k)
         h = baum_beispiel("k32-" + name_k, beispiel_k)
@@ -595,9 +604,10 @@ try:
                 and "würde auskommentieren" not in r_k.stdout and "belegt in" in binds_k and rc_k == 0
                 and "-- alpe-einrichten-aus: " not in lua_k and 'require("alpe.binds") -- alpe-einrichten' in lua_k):
             k32.append((name_k, rc_k, r_k.stdout[-700:]))
-    check(k32 == [], "K32: gleicht hyprland.lua einer Beispieldatei mit mehrzeiliger Bindung bzw. mit benutzter Variable aus "
-                     "«local x = hl.bind», wird nichts auskommentiert – der Probelauf nennt den Grund, die Tasten des "
-                     "Nutzers gewinnen (wie (a))", k32)
+    check(k32 == [], "K32, 3.3: gleicht hyprland.lua einer Beispieldatei mit mehrzeiliger Bindung, benutzter Variable aus "
+                     "«local x = hl.bind» bzw. «x = hl.bind»/«t.x = hl.bind», Blockkommentar in der Bindungszeile oder "
+                     "Methodenaufruf in der nächsten Zeile, wird nichts auskommentiert – der Probelauf nennt den Grund, die "
+                     "Tasten des Nutzers gewinnen (wie (a))", k32)
 
     # --- K33 der Prüfung zu D4.6: Punkt 2.2 für die neuen Wege ------------------------------------------------------------
     # (a) leere Teile: Abbruch an jeder Stelle des Anlegens, fortgesetzt – die Teile mit dem geplanten Inhalt (auch nach
