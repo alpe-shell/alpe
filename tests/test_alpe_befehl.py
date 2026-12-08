@@ -1067,8 +1067,10 @@ try:
     skript(os.path.join(paket_tools, "einrichten.sh"), 'echo "einrichten $*" >> "%s"\nexit "${ATTRAPPE_EINRICHTEN:-0}"\n' % liste)
     paket_alpe = os.path.join(paket_tools, "alpe")
     aus, aufrufe = alpe("update", skript_pfad=paket_alpe, **upd)
-    check(aus.returncode == 0 and aufrufe == ["paru -S alpe-shell", "einrichten "] and "alpe restart" in aus.stdout,
-          "E4.10: Paket (Arch): paru -S alpe-shell, danach alpe einrichten, kein Neustart", [aus.stdout, aufrufe])
+    # Plan 0.8 Nr. 158 (2) (H12 (b)): «alpe einrichten» mit --hypr-zeigen – den Schritt Hyprland nur zeigen, nicht fragen
+    check(aus.returncode == 0 and aufrufe == ["paru -S alpe-shell", "einrichten --hypr-zeigen"] and "alpe restart" in aus.stdout,
+          "E4.10, Nr. 158 (2): Paket (Arch): paru -S alpe-shell, danach alpe einrichten --hypr-zeigen, kein Neustart",
+          [aus.stdout, aufrufe])
     letzte = aus.stdout.rstrip().splitlines()[-1] if aus.stdout.strip() else ""
     check(letzte == "Die laufende Shell lädt die neue Fassung nicht von selbst – danach: alpe restart",
           "N3: update im Paketweg nennt zuletzt «alpe restart» (Hot Reload in alpe.service aus)", aus.stdout[-400:])
@@ -1091,8 +1093,10 @@ try:
                      "genannt; mit 2: Fehler (1)", k26)
     fed = dict(upd, ALPE_PACMAN=os.path.join(tmp, "kein-pacman"), ALPE_DNF=os.path.join(stubs, "dnf"))
     aus, aufrufe = alpe("update", skript_pfad=paket_alpe, **fed)
-    check(aus.returncode == 0 and aufrufe == ["sudo %s upgrade alpe-shell" % os.path.join(stubs, "dnf"), "einrichten "],
-          "E4.10: Paket (Fedora): sudo dnf upgrade alpe-shell, danach alpe einrichten", [aus.stdout, aufrufe])
+    check(aus.returncode == 0 and aufrufe == ["sudo %s upgrade alpe-shell" % os.path.join(stubs, "dnf"),
+                                              "einrichten --hypr-zeigen"],
+          "E4.10, Nr. 158 (2): Paket (Fedora): sudo dnf upgrade alpe-shell, danach alpe einrichten --hypr-zeigen",
+          [aus.stdout, aufrufe])
     # Weg ohne Paket (unter ~, von get.sh --aus-quelle): Abbruch mit den Handgriffen; «alpe update» dafür kommt nach 1.1
     ohne_tools = os.path.join(heim, ".local", "share", "alpe", "tools")
     os.makedirs(ohne_tools)

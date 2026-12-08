@@ -11,6 +11,8 @@
 #                               «alpe kde ein», kein «alpe systemd enable»). Kopiert nichts ins Home und
 #                               startet nichts neu; mehrfach ausführbar.
 #   --check                     nur zeigen, was getan würde
+#   --hypr-zeigen               unter Hyprland den Schritt Hyprland nur zeigen und den Befehl nennen, auch am
+#                               Terminal nicht fragen (für «alpe update», Plan 0.8 Nr. 158 (2)); sonst wie ohne
 #
 # Liegen die Einstellungen von Alpe 1.0 vor und fehlt ~/.config/alpe/settings.json, bricht es vor allem
 # anderen ab – derselbe Haken wie «alpe start» (sonst endete alpe.service mit 78 und es gäbe keine Shell).
@@ -23,9 +25,11 @@ SYSTEMCTL="${ALPE_SYSTEMCTL:-systemctl}"
 
 hilfe() { sed -n '2,/^[^#]/{/^#/p}' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 CHECK=0
+HYPR_ZEIGEN=0
 for arg in "$@"; do
     case "$arg" in
         --check) CHECK=1 ;;
+        --hypr-zeigen) HYPR_ZEIGEN=1 ;;
         *) hilfe; exit 2 ;;
     esac
 done
@@ -87,7 +91,8 @@ if hyprland; then
     schritt "Hyprland (~/.config/hypr/alpe)"
     if [ "$CHECK" = 1 ]; then
         python3 "$HERE/tools/hypr_einrichten.py" --check | sed 's/^/   /'
-    elif [ ! -t 0 ]; then
+    elif [ ! -t 0 ] || [ "$HYPR_ZEIGEN" = 1 ]; then
+        # Plan 0.8 Nr. 158 (2) (H12 (b)): mit --hypr-zeigen («alpe update») auch am Terminal nur zeigen, nicht fragen
         python3 "$HERE/tools/hypr_einrichten.py" --check | sed 's/^/   /'
         o_rc=0
         o_aus="$(python3 "$HERE/tools/hypr_einrichten.py" --auskunft offen 2>&1)" || o_rc=$?
@@ -95,7 +100,13 @@ if hyprland; then
         # zu tun, 2 angehalten (5), 4 keine Konfiguration; jeder andere Wert ist ein Fehler (1): 6 (Protokoll nicht lesbar,
         # Vorlagen fehlen, Ausnahme) und auch 1 (Absturz von Python beim Laden)
         case "$o_rc" in
-            0) say "   kein Terminal – nichts geschrieben; an einem Terminal fragt «alpe einrichten» vorher."; hypr_rc=5 ;;
+            0)
+                if [ "$HYPR_ZEIGEN" = 1 ]; then
+                    say "   nur gezeigt, nichts geschrieben – einrichten (fragt vorher): alpe einrichten"
+                else
+                    say "   kein Terminal – nichts geschrieben; an einem Terminal fragt «alpe einrichten» vorher."
+                fi
+                hypr_rc=5 ;;
             7) ;;
             2) hypr_rc=5 ;;
             4) hypr_rc=4 ;;

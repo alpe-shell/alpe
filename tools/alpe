@@ -501,7 +501,9 @@ update_paket() {
     # K26 der Prüfung zu D4.5: 3–5 heissen «Hyprland nicht eingerichtet» (abgelehnt, keine Konfiguration, ohne Terminal
     # bzw. angehalten) – ein Hinweis mit dem Befehl, kein Fehler; jeder andere Wert ≠ 0 bleibt ein Fehler
     e_rc=0
-    bash "$ALPE_DIR/tools/einrichten.sh" || e_rc=$?
+    # Plan 0.8 Nr. 158 (2) (H12 (b)): den Schritt Hyprland nur zeigen und den Befehl nennen, nicht fragen – sonst fragte
+    # jedes Update erneut, solange Hyprland nicht eingerichtet ist
+    bash "$ALPE_DIR/tools/einrichten.sh" --hypr-zeigen || e_rc=$?
     case "$e_rc" in
         0) ;;
         3|4|5) say "Hinweis: Hyprland ist noch nicht für Alpe eingerichtet (oben) – das Paket ist aktualisiert; später: alpe einrichten" ;;

@@ -389,6 +389,14 @@ try:
           "D4.5 (T46, K26, T51): unter Hyprland zeigen «alpe einrichten --check» (0) und «alpe einrichten» ohne Terminal "
           "(5) nur den Probelauf – nichts unter ~/.config/hypr geschrieben, kein Protokoll",
           (aus_c.stdout[-600:], aus_o.stdout[-600:]))
+    # Plan 0.8 Nr. 158 (2) (H12 (b)): mit --hypr-zeigen («alpe update») auch am Terminal keine Frage – nur gezeigt, der
+    # Befehl genannt, Rückgabewert 5, nichts geschrieben (rot vor Nr. 158 (2): die Option gab es nicht, Hilfe und 2)
+    rc_z, aus_z = einrichten_tty("j", "--hypr-zeigen", **umg)
+    check(rc_z == 5 and "Hyprland so für Alpe einrichten?" not in aus_z
+          and "nur gezeigt, nichts geschrieben – einrichten (fragt vorher): alpe einrichten" in aus_z
+          and baeume.unterschiede(st_e, hypr_teil(h)) == [],
+          "Nr. 158 (2): «alpe einrichten --hypr-zeigen» am Terminal – keine Frage, nur der Probelauf und der Befehl, "
+          "Rückgabewert 5, nichts unter ~/.config/hypr geschrieben", (rc_z, aus_z[-700:]))
     # am Terminal: «n» – 3, nichts geschrieben; «j» – angelegt, 0
     rc_n, aus_n = einrichten_tty("n", **umg)
     unveraendert_n = baeume.unterschiede(st_e, hypr_teil(h)) == []
