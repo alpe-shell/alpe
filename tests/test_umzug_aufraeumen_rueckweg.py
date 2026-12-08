@@ -1441,6 +1441,23 @@ try:
           and "Traceback" not in z1[1],
           "K-b: «--zurueck» ohne Protokoll und ohne Reste legt keine Sperre an (1); ohne Rechte am Ordner nennt es ihn (3), "
           "kein Absturz", (z0, ohne_sperre, z1))
+    # Auflage K-f der Prüfung zu adf9c6c: auch ohne Leserecht (0o000) und bei schreibgeschütztem Ordner mit «sperre» und
+    # einem eigenen Rest (0o500) endet «--zurueck» mit 3 und nennt den Grund, kein Absturz
+    kf = []
+    for rechte_f, mit_rest in ((0o000, False), (0o500, True)):
+        heim_f, _s = baum("kde", mit_umzug_ordner=False)
+        baeume.datei(heim_f, ".config/alpe/umzug-1.1/notiz.txt", "fremd\n")
+        if mit_rest:
+            baeume.datei(heim_f, ".config/alpe/umzug-1.1/sperre", "")
+            baeume.datei(heim_f, ".config/alpe/umzug-1.1/protokoll.json.4242.neu", "{\n")
+        u_f = os.path.join(heim_f, ".config/alpe/umzug-1.1")
+        os.chmod(u_f, rechte_f)
+        z_f = lauf12(heim_f, UMZUG12 + ["--zurueck"], w_arch)
+        os.chmod(u_f, 0o700)
+        if not (z_f[0] == 3 and "Traceback" not in z_f[1] and ("keine Rechte" in z_f[1] or "nicht entfernt" in z_f[1])):
+            kf.append((oct(rechte_f), z_f))
+    check(kf == [], "K-f: «--zurueck» bei umzug-1.1 ohne Rechte (0o000) bzw. schreibgeschützt mit sperre und Rest (0o500) – "
+                    "Rückgabewert 3 mit Grund, kein Absturz", kf)
     # Auflage K-c (K6 der Gruppenprüfung): tief verschachteltes JSON – «--offen» 3 mit «zu tief verschachtelt», die Auskunft
     # nennt es ebenso (die Datei legt der Test selbst an)
     heim_t, _s = baum("kde", mit_umzug_ordner=False)

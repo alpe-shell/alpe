@@ -2990,7 +2990,14 @@ def _quelle_text(text, ctx):
     """Auflage K-d der Prüfung zu Teil 3 des Nachtlaufs vom 10.12.2026: in den Hinweisen des Schritts «Hyprland» (etwa
     «Start der Shell von 1.0 → «alpe start» (1.0 startete ohne systemd)») heisst die Quelle nach einem Umzug von DMS
     «DMS» – dort gibt es keine Alpe 1.0, jedes «1.0» meint die Shell, von der umgezogen wird."""
-    return text.replace("1.0", "DMS") if von_dms(ctx) else text
+    # Auflage K-g der Prüfung zu adf9c6c: nur die eigenen Wendungen – Zeilen des Nutzers und Pfade in den Hinweisen bleiben
+    # unverändert (eine Zeile mit «1.0», etwa eine Skalierung, darf nicht verfälscht werden)
+    if not von_dms(ctx):
+        return text
+    for alt, neu in (("Start der Shell von 1.0", "Start der Shell von DMS"),
+                     ("(1.0 startete ohne systemd)", "(DMS startete ohne systemd)")):
+        text = text.replace(alt, neu)
+    return text
 
 
 def hyprland_aus(ctx):
@@ -5902,7 +5909,12 @@ def _reste_ohne_protokoll(nur_zeigen):
     try:
         if generationen():                         # unter der Sperre neu: ein Lauf hat eben ein Protokoll angelegt
             return None
-        reste = reste_entfernen(UMZUG)
+        try:
+            reste = reste_entfernen(UMZUG)
+        except OSError as fehler:                 # K-f: etwa ein schreibgeschützter Ordner – nennen, 3, kein Absturz
+            print("alpe umzug --zurueck: eigene Temp-Reste unter %s nicht entfernt – %s: %s"
+                  % (zeige(UMZUG), zeige(fehler.filename) if fehler.filename else zeige(UMZUG), fehler.strerror or fehler))
+            return 3
         if reste:
             ordner_sync(UMZUG)
             print("Eigene Temp-Reste unter %s entfernt: %s" % (zeige(UMZUG), ", ".join(reste)))
@@ -5912,6 +5924,11 @@ def _reste_ohne_protokoll(nur_zeigen):
 
 
 def zuruecknehmen(nur_zeigen):
+    # Auflage K-f der Prüfung zu adf9c6c: die Rechte am Ordner des Umzugs vor allem anderen prüfen, für beide Wege (mit und
+    # ohne Protokoll) – sonst stürzte schon generationen() ab (os.listdir ohne Leserecht)
+    if os.path.isdir(UMZUG) and not os.access(UMZUG, os.R_OK | os.X_OK):
+        print("alpe umzug --zurueck: Stand nicht lesbar – %s: keine Rechte (Ordner des Umzugs nicht lesbar)" % zeige(UMZUG))
+        return 3
     ordner, protokoll = aktuelle_generation()
     if protokoll is None:
         rc = _reste_ohne_protokoll(nur_zeigen)

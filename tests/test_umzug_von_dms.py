@@ -202,6 +202,18 @@ try:
           "nirgends «1.0» (rot vor K-d: «Keine Unit von 1.0 war eingeschaltet»)",
           (rc_d, zr_d.returncode, mit_10_d[:10], pr_d.stdout[-800:]))
 
+    # --- Auflage K-g der Prüfung zu adf9c6c: nur die eigenen Wendungen werden zu «DMS» – ein Pfad bzw. eine Zeile des
+    # Nutzers mit «1.0» in einem Hinweis des Schritts «Hyprland» bleibt unverändert (rot vor K-g: «farben-DMS»)
+    # direkt am Werkzeug (g.werkzeug, im Gerüst geladen): ein solcher Hinweis entsteht in den Testbäumen nur auf Umwegen
+    nutzer_g = ("Pfad zu «dms» in einer Lua-Verkettung – Befehl bleibt, von Hand anpassen: "
+                'hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/dms ipc call scale 1.0")')
+    eigen_g = "Start der Shell von 1.0 → «alpe start» (1.0 startete ohne systemd)"
+    qt = getattr(g.werkzeug, "_quelle_text", None)
+    ergebnis_g = (qt(nutzer_g, {"quelle": "dms"}), qt(eigen_g, {"quelle": "dms"}), qt(eigen_g, {})) if qt else None
+    check(ergebnis_g == (nutzer_g, "Start der Shell von DMS → «alpe start» (DMS startete ohne systemd)", eigen_g),
+          "K-g: nach einem Umzug von DMS werden nur die eigenen Wendungen der Hinweise zu «DMS» – eine Zeile des Nutzers mit "
+          "«1.0» bleibt unverändert; ohne «quelle: dms» bleibt alles", ergebnis_g)
+
     # --- T3 (b): Alpe hat schon eigene Einstellungen – sie bleiben, Kollision im Protokoll ------------------------------
     heim, _s = dms_baum("kde", "alpe-test-umzug-vondms-eigen-")
     baeume.datei(heim, ".config/alpe/settings.json", '{"currentThemeName": "alpe"}\n')
