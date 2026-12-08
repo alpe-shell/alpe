@@ -8,7 +8,7 @@ neu gebaut sein muss, woran du merkst, dass das fehlt, und was du unter Arch Lin
 Quickshell benutzt neben den öffentlichen auch **private Schnittstellen von Qt** (etwa von QtQuick). Für diese sagt Qt
 nicht zu, dass sie von einer Fassung zur nächsten gleich bleiben – auch nicht zwischen zwei Patch-Fassungen wie 6.12.0
 und 6.12.1. Darum muss Quickshell gegen genau die Fassung von Qt gebaut sein, mit der es läuft; die Anleitung zum
-Bauen von Quickshell sagt es so: «MUST be rebuilt against each Qt release».
+Bauen von Quickshell verlangt ausdrücklich, es gegen jede Fassung von Qt neu zu bauen.
 
 Die Distribution baut ihr Paket `quickshell` bei jedem Update von Qt neu. Dazwischen gerät ein Rechner, wenn Qt schon
 neu ist, Quickshell aber noch nicht: bei einem Update genau zwischen den beiden Paketen, mit einem Quickshell aus dem
@@ -23,8 +23,9 @@ AUR oder aus einem COPR, das noch nicht nachgebaut ist.
   journalctl --user -u alpe.service -b -g "built against Qt"
   ```
 
-  Sie lautet «COMPATIBILITY WARNING: Quickshell was built against Qt 6.x.y but the system has updated to Qt 6.x.z
-  without rebuilding the package. This is likely to cause crashes, so you must rebuild the quickshell package.»
+  Beim Start von Alpe lautet sie «Quickshell was built against Qt 6.x.y but the system has updated to Qt 6.x.z
+  without rebuilding the package. This is likely to cause crashes, so the quickshell package must be rebuilt.»
+  Sie steht nur dort, wenn Alpe nach dem Update schon einmal gestartet ist (nach dem Anmelden oder mit `alpe restart`).
 - Die Fassungen der Pakete:
 
   ```
@@ -37,8 +38,8 @@ AUR oder aus einem COPR, das noch nicht nachgebaut ist.
   rpm -q qt6-qtbase qt6-qtdeclarative quickshell
   ```
 
-Gibt der Befehl mit `journalctl` nichts aus, passt Quickshell zur laufenden Qt; dann liegt ein anderer Fehler vor –
-`alpe doctor` und `alpe log` helfen weiter.
+Gibt der Befehl mit `journalctl` nach einem Start von Alpe nichts aus und nennen die Fassungen dieselbe Qt, liegt
+vermutlich ein anderer Fehler vor – `alpe doctor` und `alpe log` helfen weiter.
 
 ## Arch Linux und CachyOS
 
@@ -67,8 +68,12 @@ Gibt der Befehl mit `journalctl` nichts aus, passt Quickshell zur laufenden Qt; 
    alpe restart
    ```
 
-   Das selbst gebaute Paket hat dieselbe Fassung wie das aus den Paketquellen; sobald dort der Nachbau erscheint
-   (höhere Release-Nummer), ersetzt ihn das nächste `sudo pacman -Syu`.
+   Das selbst gebaute Paket trägt die Fassung der Vorlage von Arch. Unter Arch ist das dieselbe wie in `extra`; sobald
+   dort der Nachbau erscheint (höhere Release-Nummer), ersetzt ihn das nächste `sudo pacman -Syu`. **Unter CachyOS**
+   liegt die Release von Arch tiefer als die von CachyOS (etwa `0.3.2-1` gegen `0.3.2-1.1`): `makepkg -si` stuft
+   darum herunter, und das nächste `sudo pacman -Syu` holt wieder das Paket von CachyOS – auch das alte, solange CachyOS
+   nicht nachgebaut hat. Nach jedem `sudo pacman -Syu` darum die Warnung erneut suchen und diesen Schritt bei Bedarf
+   wiederholen.
 
 3. Hast du Quickshell aus dem AUR (etwa `quickshell-git`), baut dein AUR-Helfer es neu, mit `paru` so:
 
@@ -97,14 +102,16 @@ Fedora neu (`packaging/fedora/LIESMICH.md`, «Pflicht: quickshell nach jeder Akt
    `/tmp/quickshell-srpm` darf noch nicht bestehen):
 
    ```
-   sudo dnf install rpm-build dnf-plugins-core
-   dnf download --source quickshell --destdir /tmp/quickshell-srpm
+   sudo dnf install rpm-build dnf5-plugins
+   dnf download --srpm quickshell --destdir /tmp/quickshell-srpm
    sudo dnf builddep /tmp/quickshell-srpm/quickshell-*.src.rpm
    rpmbuild --rebuild /tmp/quickshell-srpm/quickshell-*.src.rpm
    ```
 
-   Danach das gebaute Paket aus `~/rpmbuild/RPMS/` (Ordner der Architektur, etwa `aarch64`) mit `sudo dnf install`
-   installieren und `alpe restart`.
+   (Fedora 41 und neuer benutzen dnf5; unter dnf4 heisst die Option `--source` statt `--srpm` und das Paket
+   `dnf-plugins-core`.) Danach das gebaute Paket aus `~/rpmbuild/RPMS/` (Ordner der Architektur, etwa `aarch64`)
+   installieren. Weil es dieselbe Fassung samt Release trägt wie das installierte, geht das mit `sudo dnf reinstall`
+   und dem Pfad der Datei, nicht mit `install`; danach `alpe restart`.
 
 ## Was Alpe dabei nicht tut
 

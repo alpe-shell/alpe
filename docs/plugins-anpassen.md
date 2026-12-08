@@ -20,7 +20,8 @@ das:
   ebenso, welche Plugins eingeschaltet sind.
 - **Plugins, die mit Alpe kommen:** Sie kommen aus dem Paket. Liegt unter `~/.config/alpe/plugins/` eine eigene Kopie
   davon, verdeckte sie die Fassung des Pakets; der Umzug legt sie darum zur Seite nach
-  `~/.config/alpe/plugins.beiseite/<Zeit>/`, wo sie unverändert bleibt.
+  `~/.config/alpe/plugins.beiseite/<Zeit>/`, wo sie unverändert bleibt. Kopien davon unter `~/.config/dms/plugins/`
+  bleiben liegen, bis `alpe umzug aufraeumen` (nach dem Neustart) sie entfernt.
 - **Fremde Plugins:** Er kopiert sie nicht und ändert nichts an ihnen. Sie bleiben unter `~/.config/dms/plugins/`, wo
   Alpe 1.0 sie liest. Jedes, das unter 1.1 nicht ohne Anpassung lädt, nennt der Probelauf und der Umzug mit Namen
   (auch eine Kopie unter `~/.config/alpe/plugins/`, die noch alte Namen trägt), dazu diese Anleitung – im Paket unter
@@ -39,7 +40,9 @@ unverändert weiter, und 1.1 findet beim ersten Start schon die passende Fassung
 (`alpe umzug`) überschreibt eine Fassung, die unter `~/.config/alpe/plugins/` schon
 liegt, nicht.
 
-Die Befehle unten laufen in fish, bash und zsh gleich, ein Befehl pro Zeile.
+Die Befehle unten sind für fish geschrieben, ein Befehl pro Zeile. In fish sucht `**.qml` auch in allen Unterordnern;
+in bash und zsh trifft dieselbe Zeile nur die Dateien im obersten Ordner – dort die Zeilen darum in fish ausführen (etwa
+nach `fish` im Terminal).
 
 **Drei Regeln, damit kein Befehl am falschen Ort läuft:**
 
@@ -91,9 +94,10 @@ Alpe 1.1 hat nur umbenannt. Eigenschaften, Signale und Funktionen sind dieselben
 gegen den Stand des Ursprungs für `Button`, `Dropdown`, `Toggle`, `ListView`, `Spinner`, `Icon`,
 `Slider`, `ActionButton`, `TextField`); `AlpeListView` und `AlpeSpinner` gibt es.
 
-**`requires_alpe`.** Die Angabe in `plugin.json` wird mit der Fassung von Alpe verglichen (in den
+**`requires_alpe`.** Die Angabe in `plugin.json` wird mit der Fassung von Alpe verglichen (in der
 Ausgabe von `alpe version`, im Quelltext `Brand.version`). Erlaubt sind `>=`, `>`, `<=`, `<` und `=` vor einer Fassung
-wie `1.1`; ohne Zeichen gilt `>=`. Passt sie nicht, zeigt die Seite «Plugins» einen Hinweis («Requires Alpe …»),
+wie `1.1`; ohne Zeichen gilt `>=`. Passt sie nicht, zeigt die Seite «Plugins» einen Hinweis («Braucht Alpe …», in
+englischer Oberfläche «Requires Alpe …»),
 geladen wird das Plugin trotzdem – die Angabe ist ein Hinweis, keine Sperre. In dieser Anleitung steht `">=1.1"`: Alpe
 meldet die Fassung 1.1, und die Plugins im Repository verlangen dieselbe.
 
@@ -210,12 +214,12 @@ Sammelordner der Plugins ab statt im eigenen Ordner (`pluginDirectory`); gibt es
 nicht, meldet Quickshell das Lesen als gescheitert, und das Plugin beginnt mit leerem Verlauf.
 Unter 1.0 ist es gleich – kein Fehler von Alpe, nichts anzupassen.
 
-Die AGPL verlangt, Änderungen kenntlich zu machen, wenn du die Fassung weitergibst (auch, wenn du
-ein Repository mit der angepassten Fassung veröffentlichst): ein Änderungsvermerk mit Datum im Kopf
-jeder geänderten Quelldatei (etwa oben in `CalculatorLauncher.qml`), eine `CHANGES.md`, die **jede**
-geänderte Datei nennt (auch `README.md` und `plugin.json`), und die unveränderte `LICENSE` des
-Originals. Jede spätere Änderung – etwa `requires_alpe` auf `">=1.1"` – bekommt einen eigenen
-Eintrag mit Datum.
+Gibst du die angepasste Fassung weiter (auch, wenn du ein Repository damit veröffentlichst),
+verlangt die AGPL (§ 5 a) gut sichtbare Hinweise, dass du sie geändert hast, mit einem Datum. Eine
+vorsichtige Art, das zu erfüllen: ein Änderungsvermerk mit Datum im Kopf jeder geänderten Quelldatei
+(etwa oben in `CalculatorLauncher.qml`), eine `CHANGES.md`, die jede geänderte Datei nennt (auch
+`README.md` und `plugin.json`), und die unveränderte `LICENSE` des Originals; jede spätere Änderung –
+etwa `requires_alpe` auf `">=1.1"` – bekommt einen eigenen Eintrag mit Datum.
 
 ## Für Autoren von Plugins
 
