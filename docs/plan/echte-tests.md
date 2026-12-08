@@ -1,8 +1,8 @@
 # Echte Tests nach F1 (Umzug 1.0 → 1.1)
 
 Plan 0.8 Nr. 155 (3): jede Aussage aus F1, die nur gefolgert oder nur mit Attrappen geprüft ist, mit dem Rechner, an
-dem sie zu messen ist, und dem Handgriff dafür. Geordnet nach Rechner (KDE-VM, PC, Mac) und darin nach der Reihenfolge
-der Handgriffe; eine Aussage, die an mehreren Rechnern zu messen ist, steht bei jedem. Übernommen aus dem lokalen
+dem sie zu messen ist, und dem Handgriff dafür. Geordnet nach Rechner in der Reihenfolge der echten Tests – KDE-VM, dann
+Mac, dann PC (0.8 Nr. 159 (1)) – und darin nach der Reihenfolge der Handgriffe; eine Aussage, die an mehreren Rechnern zu messen ist, steht bei jedem. Übernommen aus dem lokalen
 Bericht des Nachtlaufs vom 06.12.2026 («Für die echten Tests»), ergänzt um die Entscheide in Nr. 155. In Klammern die
 Herkunft (Stück, Nummer in 0.8, Auflage).
 
@@ -38,10 +38,11 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
 **Paket und Umzug**
 
 6. Paketerkennung über die echte Paketwurzel (F1.2b). Vor und nach `paru -S alpe-shell` je `alpe umzug --check`,
-   Schritt 3.
+   Schritt 3. Vor G1 (0.8 Nr. 159 (2)): statt `paru -S` das lokal gebaute Paket aus Punkt 29 mit `sudo pacman -U …`.
 7. Der Weg über `alpe update` von 1.0 (F1.12): `~/alpe` von 1.0 auf diesen Stand bringen, `alpe update` (von 1.0), bei
    der Frage nach dem Paket «j», sudo-Passwort; bis «Umzug fertig». Dabei die Dauer messen (`time`) und
-   `ls -l ~/.config/alpe/umzug-1.1/` (F1.2: Grösse des Archivs).
+   `ls -l ~/.config/alpe/umzug-1.1/` (F1.2: Grösse des Archivs). Vor G1 (0.8 Nr. 159 (2)) bietet die Frage nach dem
+   Paket kein `alpe-shell` 1.1 aus dem AUR; das Paket kommt aus dem lokalen Bau (Punkt 29, `sudo pacman -U …`).
 8. Reihenfolge der Ausgabe mit echten `kwriteconfig6`/`busctl` (F1.13a): steht etwas von stderr über einer Schrittzeile?
    Beim Umzug `alpe umzug 2>&1 | less` lesen (bzw. die Ausgabe aus Punkt 7).
 9. Probe des Sperrbildschirms mit `kscreenlocker_greet --testing` und `lockscreen.sh install` (F1.5): Ausgabe von
@@ -100,7 +101,9 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
     `ALPE_PKGBUILD_URL=<raw-URL von packaging/arch/PKGBUILD auf phase-a>` (die Vorgabe zeigt auf `main`, dort liegt bis zum
     Merge der Stand von 1.0): `bash get.sh --check`, dann `bash get.sh` an einem Terminal, «j» – erwartet kora mit
     `makepkg -si --asdeps` vor `alpe-shell`, danach `pacman -Qi kora-icon-theme` («Installiert als: Abhängigkeit»), kein
-    Ordner `tmp.*` aus dem Lauf unter `$TMPDIR`; das PKGBUILD führt noch `sha256sums=('SKIP')` (0.8 Nr. 126).
+    Ordner `tmp.*` aus dem Lauf unter `$TMPDIR`; das PKGBUILD führt noch `sha256sums=('SKIP')` (0.8 Nr. 126). Vor G1
+    (0.8 Nr. 159 (2)) gibt es kein Release, aus dem das PKGBUILD das Archiv laden könnte – `alpe-shell` 1.1 kommt dann
+    aus dem lokalen Bau (Punkt 29, `sudo pacman -U …`).
 25. Nach dem Paket (F2.2): `alpe umzug --offen` gibt auf dem frischen System 1 (`echo $status`), `get.sh` läuft weiter.
 26. Halt bei 1.0 (F2.2, Snapshot mit 1.0): `bash get.sh --check` – erwartet «Probelauf: get.sh hielte hier an» mit den
     Merkmalen von 1.0, `echo $status` 0; ohne `--check` 1, nichts installiert. Der Text (0.8 Nr. 156 (1)): mit `~/alpe`
@@ -113,7 +116,8 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
     `alpe doctor` lesen. Fehlen sie, nach einem Neustart erneut prüfen und das Ergebnis melden; dass das zweite
     `alpe einrichten` sie nicht setzt, solange `alpe.service` erst startet, ist nur eine Vermutung (nicht gemessen; A4
     der Prüfung zum Plan-Commit vom 08.12.). In einem zweiten Durchgang «n» beim Einrichten, «j»
-    beim Umschalten: kein `alpe einrichten`, der Schluss nennt es als offen.
+    beim Umschalten: kein `alpe einrichten`, der Schluss nennt es als offen. Vor G1 (0.8 Nr. 159 (2)): das Paket vorher
+    aus dem lokalen Bau (Punkt 29) mit `sudo pacman -U …` installieren.
 28. Aus der Quelle (F2.6, Snapshot «frisch», ohne Paket): `bash get.sh --aus-quelle --check`, dann `bash get.sh
     --aus-quelle` an einem Terminal – erwartet den echten Bau (`go`, `make`), `~/.local/share/alpe/aus-quelle-dateien`,
     `~/.config/systemd/user/alpe.service` mit Kopfzeile, `alpe doctor` nennt die Kopie. Dann `systemctl --user
@@ -128,7 +132,7 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
     08.12.) – erwartet `~/.local/share/alpe/aus-quelle-dateien.vorher` neben der Liste. Dann `bash get.sh --aus-quelle`
     nochmals: Rückgabewert 0, die Datei `.vorher` ist weg. Danach wie oben zurück (`alpe kde aus`, `get.sh --aus-quelle
     --zurueck`): `find ~/.local -type f` und `-type l` gegen die Liste vom Anfang.
-29. Arch-Paketweg vor G1 (0.8 Nr. 156 (10); kein Tag, kein Release v1.1 vor G1): im Repository auf dem Stand von
+29. Arch-Paketweg vor G1 (0.8 Nr. 156 (10), Nr. 159 (2): so für KDE-VM und PC; kein Tag, kein Release v1.1 vor G1): im Repository auf dem Stand von
     `phase-a` `make dist` – legt `build/alpe-shell-1.1.tar.gz` an (Name wie in `source=` des PKGBUILD). In einem leeren
     Ordner `packaging/arch/PKGBUILD` und das Archiv nebeneinander ablegen, dort `makepkg` **ohne `-i`** (mit `-s`, falls
     Abhängigkeiten für den Bau fehlen) – erwartet «Found alpe-shell-1.1.tar.gz» statt eines Downloads (makepkg lädt eine
@@ -170,52 +174,6 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
     «masked», sonst `zugelassen`; dazu `zu10=nein`. Dann `alpe entfernen` (ohne `--alles`): danach beide Abfragen wie vor
     (a), `~/.config/alpe/kde-vorher` weg; nach dem Abmelden und Anmelden startet die Oberfläche wie vor Alpe (Plasma bzw.
     DMS).
-
-## PC (CachyOS, KWin, Alpe 1.0 in Gebrauch)
-
-**Vor dem Umzug**
-
-1. Erkennung (F1.1, F1.2): `alpe umzug --check` lesen (Schritt 1).
-2. `IgnorePkg` in der echten `/etc/pacman.conf` (F1.10a): `grep IgnorePkg /etc/pacman.conf`, dann in `alpe umzug
-   --check` die Zeile in Schritt 10.
-3. Pakete von 1.0 (F1.10a): `alpe umzug --check` mit `pacman -Qq dux-shell dux-gop` vergleichen.
-4. Drop-ins von 1.0 (F1.13a c, Nr. 155): wie KDE-VM Punkt 3; dazu der fremde Drop-in `kwin.conf` mit der Variable mit
-   `_QT6` (Nr. 152) – er wird nur genannt.
-5. Ein echter `makepkg`-Lauf mit `check()` des PKGBUILD (Plan 10): `makepkg -f` im Paketordner (ohne `-i`), Ausgabe von
-   `check()` lesen.
-5a. `get.sh` bei 1.0 (F2.2): `bash get.sh --check` – erwartet den Halt mit den Merkmalen von 1.0 (Einstellungen,
-   `dux-shell`, `dms.service`, Drop-ins) und «alpe update»; `echo $status` 0; es installiert nichts.
-
-**Umzug, nach dem Umzug ohne Neustart**
-
-6. Dauer und Grösse (F1.2): `time alpe umzug` bis Schritt 3, `ls -l ~/.config/alpe/umzug-1.1/`.
-7. 1.0 läuft weiter, obwohl der Bau bis `aufraeumen` liegt (F1.10a, gefolgert): Umzug ohne `--jetzt`, die Shell von 1.0
-   bedienen (Starter, Sperre) bis zum Neustart.
-8. `palette16` unter der laufenden 1.0 (Nr. 155 (9), gemessen statt gefolgert): in 1.0 einen Farbwechsel auslösen, dann
-   das Journal von `dms.service` und die Ausgaben einer Vorlage aus `config.toml` bzw. `matugen/dms/configs` ansehen –
-   bricht matugen an `{{palette16.…}}` den ganzen Lauf ab oder nur die eine Vorlage?
-9. Zwischen `git pull` und fertigem Umzug (F1.12, gefolgert): bei «N» am Paketprompt bleibt `~/.local/bin/alpe` das Skript
-   von 1.1, während 1.0 läuft; in 1.0 die Sperr-Gestaltung öffnen und anwenden (ruft `~/alpe/tools/hyprlock2qml.py`).
-
-**Nach dem Neustart**
-
-10. `which alpe` → `/usr/bin/alpe` (F1.10a).
-11. Einstellungen, Session, Zwischenablage (F1.3): Leiste, Wetter, Sport und Zwischenablage ansehen;
-    `ls ~/.config/alpe/plugins.beiseite/`.
-12. WirePlumber (F1.4): `wpctl status` – stehen die eigenen Gerätenamen da?
-13. Einbindungen (F1.9): in Alpe einen Farbwechsel auslösen, kitty, eine GTK-Anwendung und Discord neu öffnen und die
-    Farben vergleichen.
-14. Der fremde Drop-in `kwin.conf` (Nr. 152): `systemctl --user show -p Environment alpe.service` – fehlt die Variable mit
-    `_QT6`, und stört es?
-15. Anmeldeklang (F1.13b, Nr. 116): abmelden, anmelden, hören; Einstellungen → Sounds ansehen («Systemklänge» an,
-    Systemthema mit `desktop-login`).
-
-**Aufräumen**
-
-16. `time alpe umzug aufraeumen --check` mit einem echten, grossen `~/.cache/dms/clipboard` (F1.10b): Dauer und Länge der
-    Liste.
-17. Danach die Pakete von 1.0 nach «Nächste Handgriffe»: zuerst `pacman -Rs --print dux-shell dux-gop`, dann selbst
-    `sudo pacman -Rns …`.
 
 ## Mac (Fedora Asahi Remix, Hyprland)
 
@@ -364,3 +322,56 @@ Was nur ein laufendes Hyprland zeigt; in den Tests nur mit Attrappen geprüft.
 34. Abbruch: Punkt 28 wiederholen und `alpe einrichten` während der Frage mit Ctrl+C beenden – nichts geschrieben,
     Rückgabewert 3; danach `alpe einrichten` und «j» – eingerichtet.
 35. Aufräumen (vom Maintainer selbst): abmelden, dann `sudo userdel -r alpetest`.
+
+## PC (CachyOS, KWin, Alpe 1.0 in Gebrauch)
+
+Paket vor G1 (0.8 Nr. 159 (2)): `alpe-shell` 1.1 kommt am PC aus einem lokalen Bau – `make dist` im Repository auf dem
+Stand von `phase-a`, `makepkg` mit dem PKGBUILD und dem Archiv nebeneinander (wie KDE-VM Punkt 29), dann
+`sudo pacman -U …`; kein Tag, kein Release. Wo ein Punkt das Paket aus dem AUR erwartet, gilt bis G1 dieser Weg.
+
+**Vor dem Umzug**
+
+1. Erkennung (F1.1, F1.2): `alpe umzug --check` lesen (Schritt 1).
+2. `IgnorePkg` in der echten `/etc/pacman.conf` (F1.10a): `grep IgnorePkg /etc/pacman.conf`, dann in `alpe umzug
+   --check` die Zeile in Schritt 10.
+3. Pakete von 1.0 (F1.10a): `alpe umzug --check` mit `pacman -Qq dux-shell dux-gop` vergleichen.
+4. Drop-ins von 1.0 (F1.13a c, Nr. 155): wie KDE-VM Punkt 3; dazu der fremde Drop-in `kwin.conf` mit der Variable mit
+   `_QT6` (Nr. 152) – er wird nur genannt.
+5. Ein echter `makepkg`-Lauf mit `check()` des PKGBUILD (Plan 10): `makepkg -f` im Paketordner (ohne `-i`), Ausgabe von
+   `check()` lesen. Vor G1 (0.8 Nr. 159 (2)): mit dem Archiv aus `make dist` neben dem PKGBUILD wie KDE-VM Punkt 29; das
+   Paket aus diesem Lauf ist das, das später mit `sudo pacman -U …` installiert wird.
+5a. `get.sh` bei 1.0 (F2.2): `bash get.sh --check` – erwartet den Halt mit den Merkmalen von 1.0 (Einstellungen,
+   `dux-shell`, `dms.service`, Drop-ins) und «alpe update»; `echo $status` 0; es installiert nichts.
+
+**Umzug, nach dem Umzug ohne Neustart**
+
+6. Dauer und Grösse (F1.2): `time alpe umzug` bis Schritt 3, `ls -l ~/.config/alpe/umzug-1.1/`.
+7. 1.0 läuft weiter, obwohl der Bau bis `aufraeumen` liegt (F1.10a, gefolgert): Umzug ohne `--jetzt`, die Shell von 1.0
+   bedienen (Starter, Sperre) bis zum Neustart.
+8. `palette16` unter der laufenden 1.0 (Nr. 155 (9), gemessen statt gefolgert): in 1.0 einen Farbwechsel auslösen, dann
+   das Journal von `dms.service` und die Ausgaben einer Vorlage aus `config.toml` bzw. `matugen/dms/configs` ansehen –
+   bricht matugen an `{{palette16.…}}` den ganzen Lauf ab oder nur die eine Vorlage?
+9. Zwischen `git pull` und fertigem Umzug (F1.12, gefolgert): bei «N» am Paketprompt bleibt `~/.local/bin/alpe` das Skript
+   von 1.1, während 1.0 läuft; in 1.0 die Sperr-Gestaltung öffnen und anwenden (ruft `~/alpe/tools/hyprlock2qml.py`).
+   Vor G1 (0.8 Nr. 159 (2)) bietet der Paketprompt kein `alpe-shell` 1.1 aus dem AUR; das Paket kommt aus dem lokalen
+   Bau (oben).
+
+**Nach dem Neustart**
+
+10. `which alpe` → `/usr/bin/alpe` (F1.10a).
+11. Einstellungen, Session, Zwischenablage (F1.3): Leiste, Wetter, Sport und Zwischenablage ansehen;
+    `ls ~/.config/alpe/plugins.beiseite/`.
+12. WirePlumber (F1.4): `wpctl status` – stehen die eigenen Gerätenamen da?
+13. Einbindungen (F1.9): in Alpe einen Farbwechsel auslösen, kitty, eine GTK-Anwendung und Discord neu öffnen und die
+    Farben vergleichen.
+14. Der fremde Drop-in `kwin.conf` (Nr. 152): `systemctl --user show -p Environment alpe.service` – fehlt die Variable mit
+    `_QT6`, und stört es?
+15. Anmeldeklang (F1.13b, Nr. 116): abmelden, anmelden, hören; Einstellungen → Sounds ansehen («Systemklänge» an,
+    Systemthema mit `desktop-login`).
+
+**Aufräumen**
+
+16. `time alpe umzug aufraeumen --check` mit einem echten, grossen `~/.cache/dms/clipboard` (F1.10b): Dauer und Länge der
+    Liste.
+17. Danach die Pakete von 1.0 nach «Nächste Handgriffe»: zuerst `pacman -Rs --print dux-shell dux-gop`, dann selbst
+    `sudo pacman -Rns …`.
