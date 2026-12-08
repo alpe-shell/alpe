@@ -149,7 +149,8 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
     einmal starten, eine Einstellung ändern (DMS schreibt
     `~/.config/dms/settings.json` erst beim ersten Speichern), `systemctl --user is-enabled dms.service` notieren. Dann:
     (a) `bash get.sh --check` – erwartet den Absatz «DMS erkannt, aber kein Merkmal von Alpe 1.0» mit
-    `systemctl --user disable dms.service` (ohne `--now`) und dem Satz zu «alpe kde ein», keinen Halt «Alpe 1.0 ist
+    `systemctl --user disable dms.service` (ohne `--now`) und dem Satz zu «alpe kde ein» (seit Nr. 158 (3): schaltet es
+    aus und hält den Zustand vorher fest; «alpe kde aus» und «alpe entfernen» schalten es wieder ein), keinen Halt «Alpe 1.0 ist
     eingerichtet», keinen Rat zum Entfernen der Pakete; die Zeile «Merkmale von Alpe 1.0: keine». (b) `bash get.sh` an
     einem Terminal, «Alpe neben DMS installieren?» mit «j», Paket installieren, dann je auf einer eigenen Zeile
     `alpe umzug --offen` und `echo $status` – erwartet 1. Dazu `bash get.sh --aus-quelle --check` – seit D3.7 (Merkmale 3
@@ -160,7 +161,12 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
     «bleibt: ~/.config/dms …»; T58 der Prüfung zu D3.7). (c) Nach dem Anmelden: `alpe doctor` nennt «DMS erkannt (kein Alpe 1.0)», keinen Umzug; `ls ~/.config/alpe` – keine
     Marke ohne «-1.1». (d) `alpe umzug --check --von-dms` lesen; `alpe umzug --von-dms` mit «n» – nichts geändert. (e) Zum
     Schluss `alpe entfernen --alles --check` – erwartet «bleibt: ~/.config/dms …» und kein Anhalten von `dms.service`.
-    Ob `dms.service` danach wieder eingeschaltet werden muss (geparkte Frage zu `alpe kde ein`), notieren.
+    (f) Seit Nr. 158 (3), Nachtlauf vom 10.12.2026: vor «alpe kde ein» (Schritt 4) `systemctl --user is-enabled
+    dms.service` und `systemctl --user is-enabled plasma-plasmashell.service` notieren; danach `cat
+    ~/.config/alpe/kde-vorher` – dieselben Werte, `zu10=nein`. Dann `alpe entfernen` (ohne `--alles`): danach beide
+    Abfragen wie vorher, `~/.config/alpe/kde-vorher` weg; nach dem Abmelden und Anmelden startet die Oberfläche wie vor
+    Alpe (Plasma bzw. DMS). (g) `alpe doctor` mit nur eingeschaltetem `dms.service` (nicht laufend): erwartet die Warnung
+    «dms.service ist eingeschaltet (startet beim nächsten Anmelden)» (Nr. 158 (6)).
 
 ## PC (CachyOS, KWin, Alpe 1.0 in Gebrauch)
 
@@ -339,9 +345,12 @@ Was nur ein laufendes Hyprland zeigt; in den Tests nur mit Attrappen geprüft.
     `hl.bind("CONTROL + F10", …)` und `hl.bind("MOD1 + F9", …)` einbinden, `hyprctl configerrors` und `hyprctl binds -j`
     – nimmt Hyprland die Namen an, und welche Taste ergibt sich?
 32. `get.sh` Schritt 4 am Terminal (P7, T33): `bash get.sh` in dem Konto – erwartet die Frage von «alpe einrichten» (auch
-    mit `--ja`); nach «n» nennt der Schluss «alpe einrichten» als offen, Rückgabewert 0. Ohne Terminal
-    (`bash get.sh </dev/null`): nur gezeigt, Rückgabewert 1. Vor dem ersten Start von Hyprland (keine `hyprland.lua`):
-    der Schluss nennt «Hyprland einmal starten».
+    mit `--ja`); nach «n» fragt get.sh seit Nr. 158 (1) nicht «Jetzt einschalten?», und der Schluss nennt «zuerst alpe
+    einrichten, dann alpe-dienst systemd enable», Rückgabewert 0. Ohne Terminal (`bash get.sh </dev/null`): nur gezeigt,
+    kein Einschalten, dieselbe Folge im Schluss, Rückgabewert 1. Vor dem ersten Start von Hyprland (keine `hyprland.lua`):
+    der Schluss nennt «Hyprland einmal starten, dann: zuerst alpe einrichten, dann …». Nach «j» bei «alpe einrichten»
+    fragt get.sh «Jetzt einschalten?». Später `alpe update` (sobald es ein neueres Paket gibt): fragt nicht nach Hyprland,
+    zeigt nur den Probelauf und nennt «alpe einrichten» (Nr. 158 (2)).
 33. Rückweg: `alpe entfernen --check` (nennt Zeilen und Dateien), dann `alpe entfernen` – danach
     `sha256sum ~/.config/hypr/hyprland.lua` gleich wie vor Punkt 28, `hyprland.lua.vor-alpe-einrichten-*` liegt;
     `~/.config/hypr/alpe` ist weg bis auf die Teile, die die Shell seit Punkt 29 geändert hat (etwa `colors.lua` über
