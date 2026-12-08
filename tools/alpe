@@ -226,6 +226,13 @@ doctor_dienst() {
             0:0|0:1|1:0|1:1) ;;
             *) warn "Stand des Umzugs nicht lesbar (alpe umzug --offen: $rc_offen, --auskunft: $rc_auskunft) – Protokoll unter ~/.config/alpe/umzug-1.1 ansehen" ;;
         esac
+        # Plan 0.8 Nr. 158 (8): die Datei, die nicht lesbar ist, und der Grund – über alle Generationen
+        local unl z
+        if unl="$(python3 -W ignore "$ALPE_DIR/tools/umzug.py" --auskunft unlesbar 2>/dev/null)"; then
+            while IFS= read -r z; do
+                [ -n "$z" ] && warn "nicht lesbar: $z – von Hand prüfen und richten, nichts verschieben"
+            done <<<"$unl"
+        fi
     fi
     # Pakete von 1.0 wie Plan 7.2 Schritt 9: Arch dux-shell und dux-gop, Fedora dms, dms-cli, dgop (kein dms-shell, Plan
     # 0.8 Nr. 153); nur abfragen, zum Entfernen erst zeigen lassen (Nachbesserung 1)

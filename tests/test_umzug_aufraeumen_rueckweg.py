@@ -1333,7 +1333,10 @@ try:
     o_kaputt = lauf12(heim, UMZUG12 + ["--offen"], w_arch)
     i_kaputt = lauf12(heim, INSTALL, w_arch, antwort="j")
     u_kaputt = lauf12(heim, ALPE_BEFEHL + ["update"], w_arch, antwort="j")
-    check(o_kaputt[0] == 3 and o_kaputt[1].startswith("alpe umzug --offen: Stand nicht lesbar (JSONDecodeError")
+    # Plan 0.8 Nr. 158 (8): die Meldung nennt die Datei und den Grund (vorher nur den Namen der Ausnahme)
+    check(o_kaputt[0] == 3 and o_kaputt[1].startswith("alpe umzug --offen: Stand nicht lesbar – "
+                                                      "~/.config/alpe/umzug-1.1/protokoll.json: kaputtes JSON (Zeile 1, "
+                                                      "Spalte 2")
           and i_kaputt[0] == 1 and "endete mit 3 – nichts geändert" in i_kaputt[1] and "[j/N]" not in i_kaputt[1]
           and u_kaputt[0] == 1 and "Stand des Umzugs nicht lesbar («alpe umzug --offen» endete mit 3" in u_kaputt[1]
           and "kein Umzug ausgelöst" in u_kaputt[1] and "nicht im Entwicklungsmodus" in u_kaputt[1]
@@ -1343,6 +1346,40 @@ try:
           "update» warnt und nimmt den bisherigen Weg (1); kein git, kein Paketbefehl, keine Rückfrage, Baum samt Zeiten "
           "unverändert", "%s\n---\n%s\n---\n%s\nAufrufe: %s" % (o_kaputt, i_kaputt[1][-400:], u_kaputt[1][-500:],
                                                             stand12()[len(a12):]))
+    # Plan 0.8 Nr. 158 (8): «--offen» nennt Datei und Grund auch bei falschem Aufbau und fehlenden Rechten; «--auskunft
+    # unlesbar» prüft alle Generationen (eine ältere unlesbare bei lesbarer jüngster: genannt), nur lesend
+    n158 = []
+    for name_n, inhalt_n, rechte_n, erwartet_n in (
+            ("falscher Aufbau", "[1, 2]\n", None, "falscher Aufbau (kein Objekt, sondern list)"),
+            ("Schritt kein Objekt", '{"status": "laeuft", "schritte": {"pruefen": 3}}\n', None,
+             "falscher Aufbau (Schritt «pruefen» ist kein Objekt)"),
+            ("keine Rechte", '{"status": "fertig", "schritte": {}}\n', 0o000, "keine Rechte (Lesen verweigert)")):
+        heim_n, _s = baum("kde")
+        pfad_n = os.path.join(heim_n, ".config/alpe/umzug-1.1/protokoll.json")
+        baeume.datei(heim_n, ".config/alpe/umzug-1.1/protokoll.json", inhalt_n)
+        st_n = baeume.stand(heim_n)                    # vor dem Entzug der Rechte (stand() liest jede Datei)
+        if rechte_n is not None:
+            os.chmod(pfad_n, rechte_n)
+        o_n = lauf12(heim_n, UMZUG12 + ["--offen"], w_arch)
+        a_n = lauf12(heim_n, UMZUG12 + ["--auskunft", "unlesbar"], w_arch)
+        os.chmod(pfad_n, 0o644)
+        zeile = "~/.config/alpe/umzug-1.1/protokoll.json: " + erwartet_n
+        if not (o_n[0] == 3 and zeile in o_n[1] and a_n[0] == 0 and a_n[1].strip() == zeile
+                and baeume.unterschiede(st_n, baeume.stand(heim_n)) == []):
+            n158.append((name_n, o_n, a_n))
+    # ältere Generation unlesbar, jüngste lesbar und fertig
+    heim_n, _s = baum("kde")
+    baeume.datei(heim_n, ".config/alpe/umzug-1.1/protokoll.json", "{kaputt\n")
+    baeume.datei(heim_n, ".config/alpe/umzug-1.1/20261201-120000/protokoll.json",
+                 '{"status": "zurueckgenommen", "schritte": {}}\n')
+    a_n = lauf12(heim_n, UMZUG12 + ["--auskunft", "unlesbar"], w_arch)
+    if not (a_n[0] == 0 and "~/.config/alpe/umzug-1.1/protokoll.json: kaputtes JSON" in a_n[1]
+            and "20261201-120000" not in a_n[1]):
+        n158.append(("ältere Generation", a_n))
+    check(n158 == [],
+          "Nr. 158 (8): «--offen» nennt bei falschem Aufbau und fehlenden Rechten Datei und Grund (3); «--auskunft "
+          "unlesbar» nennt sie auch, für jede Generation (eine ältere unlesbare bei lesbarer jüngster); nichts geändert",
+          n158)
     shutil.rmtree(heim, ignore_errors=True)
 
     # K1 des Prüfers zu 0.2 (Nr. 155 (7)): ein XDG-Ordner ausserhalb von HOME – «--auskunft xdg» nennt ihn; der Übergang

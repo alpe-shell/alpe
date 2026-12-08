@@ -139,11 +139,19 @@ hypr_weg_zeilen=()
 # im Probelauf; mit unlesbarem Protokoll geht auch «alpe umzug --zurueck» nicht) – die Meldung nennt den Ordner des Umzugs
 # samt Archiven (auch die Generationen darunter), die Sicherungen von 1.0 (wie CF3 zu F1.13b) und den Ausweg. Den Ordner
 # beiseitezulegen, nennt sie nicht: ein solcher Name stünde in keiner Schutzliste, und «alpe entfernen --alles» entfernte
-# ihn samt Archiv (Befund 1 der Prüfung zu Teil 2 vom 09.12.2026; Wahl des Auswegs beim Maintainer geparkt).
+# ihn samt Archiv (Befund 1 der Prüfung zu Teil 2 vom 09.12.2026). Entschieden in Plan 0.8 Nr. 158 (8): Ausweg (d), nichts
+# verschieben; geprüft werden alle Generationen, die Meldung nennt Datei und Grund.
 if [ -f "$HERE/tools/umzug.py" ]; then
     u_rc=0; u_aus="$(python3 "$HERE/tools/umzug.py" --auskunft laeuft 2>&1)" || u_rc=$?
     u_ordner="$CONFIG/alpe/umzug-1.1"
-    if [ "$u_rc" = 0 ]; then
+    # Plan 0.8 Nr. 158 (8): alle Generationen prüfen, nicht nur die jüngste («--auskunft laeuft» liest nur sie) – 0 nennt
+    # je Zeile die Datei, die nicht lesbar ist, samt Grund; jeder andere Wert ausser 1 heisst ebenfalls «nicht lesbar»
+    n_rc=0; n_aus="$(python3 "$HERE/tools/umzug.py" --auskunft unlesbar 2>&1)" || n_rc=$?
+    if [ "$n_rc" != 1 ]; then
+        u_rc="$n_rc"
+        u_aus="$n_aus"
+    fi
+    if [ "$n_rc" = 1 ] && [ "$u_rc" = 0 ]; then
         printf '\n'
         [ -n "$u_aus" ] && printf '%s\n' "$u_aus" | sed 's/^/   /'
         say "alpe entfernen hält an – nichts geändert. Zuerst den Umzug zu Ende bringen («alpe umzug») oder"
@@ -152,17 +160,24 @@ if [ -f "$HERE/tools/umzug.py" ]; then
     elif [ "$u_rc" != 1 ]; then
         # Befund 5 der Prüfung zu c4fc74f: die Meldung des Umzugs mit ausgeben (wie bootstrap.sh)
         printf '\n'
-        [ -n "$u_aus" ] && printf '%s\n' "$u_aus" | sed 's/^/   /'
-        say "Stand des Umzugs nicht lesbar (Rückgabewert $u_rc) – ob ein Umzug offen ist, lässt sich nicht sagen."
+        if [ "$n_rc" = 0 ]; then
+            say "Stand des Umzugs nicht lesbar (alle Generationen geprüft) – Datei und Grund:"
+            [ -n "$u_aus" ] && printf '%s\n' "$u_aus" | sed 's/^/      /'
+            say "Ob ein Umzug offen ist, lässt sich so nicht sagen."
+        else
+            [ -n "$u_aus" ] && printf '%s\n' "$u_aus" | sed 's/^/   /'
+            say "Stand des Umzugs nicht lesbar (Rückgabewert $u_rc) – ob ein Umzug offen ist, lässt sich nicht sagen."
+        fi
         say "alpe entfernen hält an – nichts geändert. Die Sicherungen bleiben, wo sie sind: Protokolle und Archive des"
         say "Umzugs unter ${u_ordner/#"$HOME"/\~}/ (protokoll.json und sicherung.tar.gz, weitere Generationen in den"
         say "Unterordnern mit Zeitstempel), die Sicherungen von Alpe 1.0 unter"
         # alpe-namen-ausnahme: umzug-ende – Sicherungsordner von 1.0
         say "~/.config/hypr/.dms-backups/."
         # alpe-namen-ausnahme: umzug-ende
-        say "Ausweg: «alpe umzug --offen» und «alpe doctor» nennen, was nicht lesbar ist; das Protokoll von Hand prüfen und"
-        say "richten (nichts darunter löschen oder verschieben). Erst wenn «alpe umzug --offen» wieder 0 oder 1 liefert,"
-        say "nochmals «alpe entfernen»."
+        # Plan 0.8 Nr. 158 (8): Ausweg (d) – nichts verschieben
+        say "Ausweg: «alpe umzug --offen» und «alpe doctor» nennen, was nicht lesbar ist; die genannte Datei von Hand prüfen"
+        say "und richten (Rechte, JSON, Aufbau – nichts darunter löschen oder verschieben). Erst wenn «alpe umzug --auskunft"
+        say "unlesbar» nichts mehr nennt (Rückgabewert 1), nochmals «alpe entfernen»."
         exit 4
     fi
 fi

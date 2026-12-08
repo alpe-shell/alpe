@@ -820,8 +820,9 @@ try:
         st_u = heim_stand()
         aus_u, aufrufe_u = entfernen(*args_u, **env_k)
         flach_u = " ".join(aus_u.stdout.split())
-        if not (aus_u.returncode == 4 and "Stand des Umzugs nicht lesbar (Rückgabewert" in aus_u.stdout
-                and "alpe umzug --auskunft: Stand nicht lesbar" in aus_u.stdout
+        # Plan 0.8 Nr. 158 (8): die Meldung nennt die Datei und den Grund (alle Generationen geprüft)
+        if not (aus_u.returncode == 4 and "Stand des Umzugs nicht lesbar (alle Generationen geprüft)" in aus_u.stdout
+                and "~/.config/alpe/umzug-1.1/protokoll.json: kaputtes JSON (Zeile 1, Spalte 2" in aus_u.stdout
                 and "alpe entfernen hält an – nichts geändert" in aus_u.stdout
                 # alpe-namen-ausnahme: umzug-ende – Sicherungsordner von 1.0 in der Haltmeldung
                 and "~/.config/alpe/umzug-1.1/ (protokoll.json und sicherung.tar.gz, weitere Generationen in den "
@@ -838,6 +839,17 @@ try:
     check(unlesbar == [],
           "Nr. 157 (8), unlesbarer Stand: «alpe entfernen» (--check, ohne, --alles) hält zu Beginn an (4), nennt den Ordner "
           "des Umzugs, die Sicherungen von 1.0 und den Ausweg; nichts geändert, kein Aufruf", unlesbar)
+    # Plan 0.8 Nr. 158 (8): «alpe entfernen» prüft alle Generationen – eine ältere unlesbare bei lesbarer, zurückgenommener
+    # jüngster hält ebenso an (rot vor Nr. 158 (8): «--auskunft laeuft» las nur die jüngste); nur im Probelauf geprüft
+    schreiben(os.path.join(heim, ".config/alpe/umzug-1.1/20261201-120000/protokoll.json"),
+              '{"status": "zurueckgenommen", "schritte": {}}\n')
+    st_g = heim_stand()
+    aus_g, aufrufe_g = entfernen("--ja", "--check", **env_k)
+    check(aus_g.returncode == 4 and "~/.config/alpe/umzug-1.1/protokoll.json: kaputtes JSON" in aus_g.stdout
+          and "20261201-120000/protokoll.json" not in aus_g.stdout and heim_stand() == st_g
+          and "Probelauf – nichts" not in aus_g.stdout,
+          "Nr. 158 (8): ältere Generation unlesbar, jüngste lesbar – «alpe entfernen --check» hält an (4) und nennt genau "
+          "die unlesbare Datei samt Grund; nichts geändert", aus_g.stdout[-900:])
     # robust für Gegenproben: auf einem alten Stand ohne Halt kann «--ja»/«--alles» den Ordner schon entfernt haben
     shutil.rmtree(os.path.join(heim, ".config/alpe/umzug-1.1"), ignore_errors=True)
     # robust für Gegenproben: auf einem alten Stand (N1) kann «--alles» den Baum schon gelöscht haben

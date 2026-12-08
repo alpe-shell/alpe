@@ -548,6 +548,67 @@ def lies_protokoll(ordner):
         return json.load(handle)
 
 
+def _aufbau_fehler(p):
+    """Plan 0.8 Nr. 158 (8): der Grund, warum ein gelesenes Protokoll nicht den erwarteten Aufbau hat, oder None –
+    ein Objekt, «schritte» (wenn da) ein Objekt aus Objekten, «status» (wenn da) Text oder leer."""
+    if not isinstance(p, dict):
+        return "kein Objekt, sondern %s" % type(p).__name__
+    schritte = p.get("schritte", {})
+    if not isinstance(schritte, dict):
+        return "«schritte» ist kein Objekt"
+    for name, e in schritte.items():
+        if not isinstance(e, dict):
+            return "Schritt «%s» ist kein Objekt" % name
+    if p.get("status") is not None and not isinstance(p.get("status"), str):
+        return "«status» ist kein Text"
+    return None
+
+
+def protokoll_fehler(ordner):
+    """Plan 0.8 Nr. 158 (8), nur lesend: «<Datei>: <Grund>», wenn das Protokoll der Generation ORDNER nicht lesbar ist
+    (keine Rechte, kaputtes JSON, falscher Aufbau), sonst None."""
+    pfad = os.path.join(ordner, "protokoll.json")
+    try:
+        with open(pfad, "rb") as handle:
+            roh = handle.read()
+    except PermissionError:
+        return "%s: keine Rechte (Lesen verweigert)" % zeige(pfad)
+    except OSError as fehler:
+        return "%s: nicht lesbar (%s)" % (zeige(pfad), fehler.strerror or fehler)
+    try:
+        p = json.loads(roh.decode("utf-8"))
+    except UnicodeDecodeError:
+        return "%s: kaputtes JSON (kein UTF-8)" % zeige(pfad)
+    except json.JSONDecodeError as fehler:
+        return "%s: kaputtes JSON (Zeile %d, Spalte %d: %s)" % (zeige(pfad), fehler.lineno, fehler.colno, fehler.msg)
+    grund = _aufbau_fehler(p)
+    return "%s: falscher Aufbau (%s)" % (zeige(pfad), grund) if grund else None
+
+
+def stand_unlesbar(alle=True):
+    """Plan 0.8 Nr. 158 (8), nur lesend: die Liste «<Datei>: <Grund>» aller Generationen (ALLE) bzw. nur der jüngsten, deren
+    Stand nicht lesbar ist – dazu Ordner von Generationen ohne Rechte (deren Protokoll sähe generationen() sonst nicht)."""
+    aus = []
+    try:
+        namen = sorted(os.listdir(UMZUG))
+    except FileNotFoundError:
+        return aus
+    except OSError as fehler:
+        return ["%s: keine Rechte (Ordner nicht lesbar: %s)" % (zeige(UMZUG), fehler.strerror or fehler)]
+    if alle:
+        for name in namen:
+            pfad = os.path.join(UMZUG, name)
+            if (len(name) >= 15 and name[:8].isdigit() and name[8] == "-" and os.path.isdir(pfad)
+                    and not os.access(pfad, os.R_OK | os.X_OK)):
+                aus.append("%s: keine Rechte (Ordner einer Generation nicht lesbar)" % zeige(pfad))
+    liste = generationen()
+    for ordner in (liste if alle else liste[-1:]):
+        grund = protokoll_fehler(ordner)
+        if grund:
+            aus.append(grund)
+    return aus
+
+
 def schreibe_protokoll(ordner, protokoll):
     protokoll["geaendert"] = time.strftime("%Y-%m-%dT%H:%M:%S")
     daten = (json.dumps(protokoll, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
@@ -5877,7 +5938,7 @@ def main(argv=None):
                        help="nur lesend: 0, wenn alpe-shell da ist; sonst 1 und die Befehle zum Installieren, je Zeile")
     # F1.13b: nur lesend, für «alpe doctor» und «alpe entfernen --alles»
     teile.add_argument("--auskunft", choices=["aufraeumen", "hyprland-sicherung", "zurueckgenommen", "xdg", "laeuft",
-                                              "generation", "merkmale", "art", "zu-10", "umgezogen"],
+                                              "generation", "merkmale", "art", "zu-10", "umgezogen", "unlesbar"],
                        help="nur lesend: 0 und der Satz bzw. Pfad, wenn es etwas zu sagen gibt; sonst 1")
     # Plan 7.11 (D3.4): die Einstellungen eines Rechners mit DMS ohne Alpe 1.0 übernehmen – nur auf ausdrücklichen Wunsch
     teile.add_argument("--von-dms", action="store_true",
@@ -5891,9 +5952,11 @@ def main(argv=None):
             print("alpe umzug: --auskunft lässt sich mit nichts verbinden – nichts geändert.")
             return 2
         try:
-            text = auskunft(args.auskunft)
+            # Plan 0.8 Nr. 158 (8): «unlesbar» – je Zeile eine Datei aller Generationen, die nicht lesbar ist, samt Grund
+            text = "\n".join(stand_unlesbar(alle=True)) or None if args.auskunft == "unlesbar" else auskunft(args.auskunft)
         except Exception as fehler:               # etwa ein unlesbares Protokoll: wie bei --offen
-            print("alpe umzug --auskunft: Stand nicht lesbar (%s: %s)" % (type(fehler).__name__, fehler))
+            print("alpe umzug --auskunft: Stand nicht lesbar – %s" % "; ".join(
+                stand_unlesbar(alle=False) or ["%s: %s" % (type(fehler).__name__, fehler)]))
             return 3
         if text is None:
             return 1
@@ -5908,10 +5971,16 @@ def main(argv=None):
                 return 0
             print("\n".join(paket_befehle()))
             return 1
+        # Plan 0.8 Nr. 158 (8): die Datei, die nicht lesbar ist, und der Grund (kaputtes JSON, falscher Aufbau, keine Rechte)
+        unlesbar = stand_unlesbar(alle=False)
+        if unlesbar:
+            print("alpe umzug --offen: Stand nicht lesbar – %s" % "; ".join(unlesbar))
+            return 3
         try:
             grund = offen_grund()
         except Exception as fehler:               # etwa ein unlesbares Protokoll: nicht «nichts steht an» (1)
-            print("alpe umzug --offen: Stand nicht lesbar (%s: %s)" % (type(fehler).__name__, fehler))
+            print("alpe umzug --offen: Stand nicht lesbar – %s" % "; ".join(
+                stand_unlesbar(alle=False) or ["%s: %s" % (type(fehler).__name__, fehler)]))
             return 3
         if grund is None:
             return 1

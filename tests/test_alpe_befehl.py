@@ -556,6 +556,10 @@ try:
     check(aus.stdout.count("Stand des Umzugs nicht lesbar (alpe umzug --offen: 3, --auskunft: 3)") == 1
           and "aufraeumen --check" not in aus.stdout,
           "CF3 zu F1.13b: doctor nennt einen unlesbaren Stand des Umzugs einmal", aus.stdout)
+    # Plan 0.8 Nr. 158 (8): dazu die Datei und den Grund (rot vor Nr. 158 (8): nur Rückgabewerte und Ordner)
+    check("nicht lesbar: ~/.config/alpe/umzug-1.1/protokoll.json: kaputtes JSON (Zeile 1, Spalte 2" in aus.stdout,
+          "Nr. 158 (8): doctor nennt die Datei, die nicht lesbar ist, und den Grund (kaputtes JSON mit Zeile und Spalte)",
+          aus.stdout[-1000:])
     shutil.rmtree(umzug_ordner)
     # Befund 3 zu CG1: fehlt tools/umzug.py, sagt doctor «nicht prüfbar» (nicht «nicht lesbar»); stürzt es beim Import ab
     # (Rückgabewert 1 mit Traceback), nennt doctor den unlesbaren Stand statt zu schweigen
