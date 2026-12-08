@@ -376,7 +376,7 @@ try:
     kde(h, z, "ein")
     shutil.rmtree(os.path.join(h, "dux-shell"))
     rc, aus, auf = entfernen(h, z, "--alles", "--check")
-    check("gehört zu Alpe 1.0 (zu10), nicht wiederhergestellt" in aus and "stellt wieder her" not in aus,
+    check("gehört bei «ein» oder jetzt zu Alpe 1.0, nicht wiederhergestellt" in aus and "stellt wieder her" not in aus,
           "N: «alpe entfernen --check» nennt bei zu10=ja keine Wiederherstellung", aus[-1200:])
 
     # ==== J: Schutzlisten – alpe backup und alpe restore lassen die Datei aus, entfernen.sh führt sie als Sicherung ======

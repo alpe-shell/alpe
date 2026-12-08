@@ -238,7 +238,7 @@ if kde; then
             say "Zustand vor «alpe kde ein» (~/.config/alpe/kde-vorher): $kv– «kde-sitzung.sh aus» stellt wieder her, was"
             say "davon bekannt ist («unbekannt»: wie bisher – plasmashell wieder zugelassen, dms.service nicht angefasst)"
         else
-            say "Zustand vor «alpe kde ein» (~/.config/alpe/kde-vorher): $kv– gehört zu Alpe 1.0 (zu10), nicht wiederhergestellt"
+            say "Zustand vor «alpe kde ein» (~/.config/alpe/kde-vorher): $kv– gehört bei «ein» oder jetzt zu Alpe 1.0, nicht wiederhergestellt"
         fi
         say "(die Datei nennt der Probelauf unten als Sicherung; der Lauf entfernt sie schon hier, wenn «aus» gelingt)"
     fi

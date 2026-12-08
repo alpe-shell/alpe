@@ -14,6 +14,10 @@ Dazu der Test des Umzugs in Teilen (Nachtlauf vom 07.12.2026, Teil 1): tools/tes
 Hintergrund nebeneinander, jeden mit eigenem TMPDIR, HOME darunter und den XDG-Ordnern ausserhalb dieses HOME (Nachtlauf
 vom 08.12.2026, 1.3; nur XDG_RUNTIME_DIR im HOME), ohne Session-Bus und Display, und sammelt sie nach den übrigen Tests in fester Reihenfolge ein. Der Test schneidet die beiden Blöcke heraus
 und führt sie mit zwei Attrappen-Teilen aus, die aufeinander warten (laufen sie nacheinander, bemerken sie es).
+
+Dazu (Nachtlauf vom 10.12.2026, Teil 1): jeder Test unter tests/ mit einem Wächter auf das HOME des Prozesses (Wortlaut
+«liegt nicht unter einem Temp-Ordner»; ausser den Teilen des Umzugs und diesem Test) steht in tools/test.sh im Zweig mit
+eigenem Temp-HOME – sonst bricht er in der CI ab, wo HOME nicht im Temp-Ordner liegt.
 """
 import json
 import os
