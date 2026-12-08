@@ -4051,7 +4051,13 @@ def dienste_zurueck(ctx):
             namen.append(w["alt"])
     if namen:
         aus_archiv(archiv, namen)
-        print("    Unit von 1.0 wieder eingeschaltet, Drop-ins zurück (aus dem Archiv): %d Einträge" % len(namen))
+        # Teil 3.1 (Nachtlauf vom 10.12.2026): nach einem Umzug von DMS heisst die Unit so; Drop-ins mit «bleibt» kamen
+        # nicht aus dem Archiv
+        if von_dms(ctx):
+            print("    Unit von DMS wieder eingeschaltet (aus dem Archiv): %d Einträge%s"
+                  % (len(namen), "" if entfernt else " – die Drop-ins an dms.service blieben stehen"))
+        else:
+            print("    Unit von 1.0 wieder eingeschaltet, Drop-ins zurück (aus dem Archiv): %d Einträge" % len(namen))
     print("    Wirksam ab dem nächsten Neustart des Rechners (der Rückweg schaltet keine Unit um)")
 
 
@@ -5127,7 +5133,7 @@ QUELLEN_DMS_TEXT = "~/.config/dms, ~/.local/state/dms, ~/.cache/dms"
 # T7 der Prüfung zu D3.4: was der Umzug von DMS ändert – derselbe Satz im Probelauf und vor der Rückfrage
 VON_DMS_UMFANG = ("Alpe 1.1 übernimmt die Einstellungen von DMS (Kopien; die von DMS bleiben in %s) und startet statt DMS: "
                   "dms.service wird ausgeschaltet und alpe.service eingeschaltet, Drop-ins an dms.service bleiben stehen "
-                  "(nur QT_QPA_PLATFORMTHEME=kde geht nach alpe.service.d/kde.conf), unter Hyprland werden hyprland.lua und die Teile unter hypr/dms auf Alpe umgeschrieben bzw. "
+                  "(unter KDE legt der Umzug alpe.service.d/kde.conf mit QT_QPA_PLATFORMTHEME=kde an), unter Hyprland werden hyprland.lua und die Teile unter hypr/dms auf Alpe umgeschrieben bzw. "
                   "kopiert. DMS bleibt installiert, seine Ordner bleiben auch nach «alpe umzug aufraeumen». «alpe umzug "
                   "--zurueck» nimmt alles zurück." % QUELLEN_DMS_TEXT)
 
@@ -5765,20 +5771,23 @@ def _schon_zurueck(ordner, protokoll):
     return None
 
 
-def rueckweg_liste(desktop):
+def rueckweg_liste(desktop, dms=False):
     """Was der Rückweg zurücksetzt, auch wenn es nach dem Umzug geändert wurde, und was er nicht zurücksetzt (Plan 7.7;
-    F1.11). Ausgegeben am Ende von «--zurueck» und von «--zurueck --check»; Zeilen nur für KDE bzw. Hyprland nur dort."""
+    F1.11). Ausgegeben am Ende von «--zurueck» und von «--zurueck --check»; Zeilen nur für KDE bzw. Hyprland nur dort.
+    DMS (Teil 3.1 des Nachtlaufs vom 10.12.2026): nach einem Umzug von DMS («quelle: dms») heisst die Quelle «DMS», nicht
+    «1.0», und die Drop-ins an dms.service blieben stehen (Plan 0.8 Nr. 158 (4))."""
     kde, hypr = desktop == "kde", desktop == "hyprland"
+    q = "DMS" if dms else "1.0"
     alpe_k, alpe_s = zeige(os.path.join(KONF, "alpe")), zeige(os.path.join(STATE, "alpe"))
     zeilen = ["Auch wenn seit dem Umzug geändert, zurückgesetzt:"]
     if hypr:
-        zeilen.append("  Fensterregeln: wieder «DMS-RULE» mit den IDs von 1.0 in %s – seither geänderte und neue Regeln "
-                      "bleiben erhalten" % zeige(os.path.join(KONF, "hypr", "dms", "windowrules.lua")))
+        zeilen.append("  Fensterregeln: wieder «DMS-RULE» mit den IDs von %s in %s – seither geänderte und neue Regeln "
+                      "bleiben erhalten" % (q, zeige(os.path.join(KONF, "hypr", "dms", "windowrules.lua"))))
     zeilen += [
         "  Audio-Gerätenamen: 51-alpe-audio-aliases.conf heisst wieder 51-dms-audio-aliases.conf – seither vergebene "
         "Namen bleiben",
         "  Einträge mit dem Namen von Alpe 1.1 (KDE-Farbschema, qt5ct/qt6ct, Zed, Emacs, fcitx5) zeigen wieder auf die "
-        "Namen von 1.0",
+        "Namen von %s" % q,
         # CC3 zu F1.11 (Plan 7.7): was der Umzug selbst umgeschrieben hat, laut Protokoll
         "Zurückgeschrieben, was der Umzug umgeschrieben hat (laut Protokoll):",
     ]
@@ -5798,23 +5807,25 @@ def rueckweg_liste(desktop):
         "fcitx5 und eigenen matugen-Vorlagen",
         "  Standardprogramme in %s" % zeige(os.path.join(KONF, "mimeapps.list")),
         "  Autostart: Abhängigkeiten anderer Units auf die Shell zeigen wieder auf dms.service (etwa After=)",
-        "  Verknüpfungen der Dienste: die vom Umzug angelegten Verweise auf alpe.service weg, die Verweise und Drop-ins "
-        "von dms.service zurück%s" % (", eine vom Umzug angelegte kde.conf weg" if kde else ""),
+        "  Verknüpfungen der Dienste: die vom Umzug angelegten Verweise auf alpe.service weg, %s%s"
+        % ("die Verweise von dms.service zurück (seine Drop-ins blieben stehen)" if dms
+           else "die Verweise und Drop-ins von dms.service zurück", ", eine vom Umzug angelegte kde.conf weg" if kde else ""),
         "  zur Seite gelegte Plugin-Kopien: zurück nach %s" % zeige(os.path.join(KONF, "alpe", "plugins")),
         "Wirkt erst nach dem nächsten Neustart des Rechners:",
         "  Dienste: Der Rückweg schaltet keine Unit um – bis dahin läuft weiter, was gerade läuft",
     ]
     if kde:
-        zeilen.append("  Kürzel: Die Tasten von 1.0 greifen erst nach dem nächsten Neustart (kglobalaccel liest sie beim "
-                      "Start)")
+        zeilen.append("  Kürzel: Die Tasten von %s greifen erst nach dem nächsten Neustart (kglobalaccel liest sie beim "
+                      "Start)" % q)
     zeilen += [
         "Nicht zurückgesetzt:",
-        "  seit dem Umzug geänderte Einstellungen und Session in %s und %s – 1.0 liest wieder %s und %s im Stand des "
-        "Umzugs" % (alpe_k, alpe_s, zeige(os.path.join(KONF, "dms")), zeige(os.path.join(STATE, "dms"))),
+        "  seit dem Umzug geänderte Einstellungen und Session in %s und %s – %s liest wieder %s und %s im Stand des "
+        "Umzugs" % (alpe_k, alpe_s, q, zeige(os.path.join(KONF, "dms")), zeige(os.path.join(STATE, "dms"))),
         "  seit dem Umzug installierte oder geänderte Plugins unter %s" % zeige(os.path.join(KONF, "alpe", "plugins")),
         "  Zwischenablage und Mitteilungsverlauf seit dem Umzug",
-        "  eigene matugen-Vorlagen mit «palette16» (1.0 kennt nur «dank16»)",
-        "  Sicherungen unter neuem Namen (*.alpe-backup, .alpe-backups/); die Sicherungen von 1.0 liegen unverändert daneben",
+        "  eigene matugen-Vorlagen mit «palette16» (%s kennt nur «dank16»)" % q,
+        "  Sicherungen unter neuem Namen (*.alpe-backup, .alpe-backups/); die Sicherungen von %s liegen unverändert "
+        "daneben" % q,
         "  die Sicherungen des Umzugs: %s (Protokolle, Archive, weitere Generationen), die neuen Ordner unter %s, "
         "*.vor-alpe-1.1, *.vor-umzug und %s" % (zeige(UMZUG), zeige(os.path.join(KONF, "alpe", "plugins.beiseite")),
                                                 zeige(os.path.join(STATE, "alpe", "layout.vorher.json"))),
@@ -5835,8 +5846,8 @@ def rueckweg_liste(desktop):
             "  was das Sperrpaket beim Einrichten selbst tat: ein zur Seite gelegtes fremdes Shell-Paket unter %s, die "
             "Marke lockstil-1.4.3" % zeige(os.path.join(DATEN, "alpe", "alte-shells")),
         ]
-    zeilen.append("  die Verbindung «Alpe Hotspot», falls seit dem Umzug angelegt, und gekündigte CUPS-Abonnements von 1.0 "
-                  "(1.0 abonniert beim Start neu)")
+    zeilen.append("  die Verbindung «Alpe Hotspot», falls seit dem Umzug angelegt, und gekündigte CUPS-Abonnements von %s "
+                  "(%s abonniert beim Start neu)" % (q, q))
     return zeilen
 
 
@@ -5857,7 +5868,7 @@ def zuruecknehmen(nur_zeigen):
             print("«alpe umzug aufraeumen»: würde zurückgenommen (zuerst)")
         for nr, (name, titel, *_r) in reversed(offen):
             print("Schritt %d – %s: würde zurückgenommen" % (nr, titel))
-        print("\n".join(rueckweg_liste(_system({"protokoll": protokoll}))))
+        print("\n".join(rueckweg_liste(_system({"protokoll": protokoll}), von_dms({"protokoll": protokoll}))))
         return 0
     if verweise:                                  # nie durch einen Ordner-Verweis schreiben (Nr. 153 (5), K1 zu 0.2)
         print("Rückweg angehalten, nichts geschrieben: " + "\n    ".join(verweis_meldung(v) for v in verweise))
@@ -5927,7 +5938,7 @@ def zuruecknehmen(nur_zeigen):
         schreibe_protokoll(ordner, protokoll)
         print("Rückweg fertig. Ein neuer «alpe umzug%s» legt eine weitere Generation an; diese bleibt liegen."
               % (" --von-dms" if von_dms(ctx) else ""))           # Plan 7.11 (D3.4)
-        print("\n".join(rueckweg_liste(_system(ctx))))
+        print("\n".join(rueckweg_liste(_system(ctx), von_dms(ctx))))
         return 0
     finally:
         os.close(sperre)

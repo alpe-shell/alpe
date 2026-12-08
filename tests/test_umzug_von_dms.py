@@ -156,7 +156,18 @@ try:
               "hypr/dms/*.lua) unverändert und nennt sie" % sitzung,
               (ac.stdout[-1500:], rc_a, aus_a[-1500:], baeume.unterschiede(st_vor_auf, st_nach_auf)))
         # --- Rückweg wie bei 1.0 -----------------------------------------------------------------------------------
+        zc = lauf(heim, desktop, "--zurueck", "--check", extra=ex(w))
         zr = lauf(heim, desktop, "--zurueck", extra=ex(w))
+        # Teil 3.1 des Nachtlaufs vom 10.12.2026: nach einem Umzug von DMS sagen Probelauf, Umzug, «aufraeumen» und Rückweg
+        # (samt Liste «Nicht zurückgesetzt» und den Hyprland-Zeilen) «DMS», nicht «1.0» – geprüft wird die ganze Ausgabe;
+        # erlaubt ist «1.0» nur in «nicht zu Alpe 1.0» (rot vor 3.1)
+        mit_10 = [(name_t, z) for name_t, text_t in (("--check --von-dms", pr.stdout), ("--von-dms", aus_j),
+                                                     ("aufraeumen --check", ac.stdout), ("aufraeumen", aus_a),
+                                                     ("--zurueck --check", zc.stdout), ("--zurueck", zr.stdout))
+                  for z in text_t.splitlines() if "1.0" in z and "nicht zu Alpe 1.0" not in z]
+        check(zc.returncode == 0 and mit_10 == [],
+              "3.1 (%s): nach einem Umzug von DMS nennt keine Ausgabe (Probelauf, Umzug, aufraeumen, Rückweg samt Probelauf) "
+              "«1.0» statt «DMS»" % sitzung, mit_10[:40])
         check(zr.returncode == 0 and nach_rueckweg_dms(st0, heim) == [] and baeume.stand(heim, sich) == st_sich,
               "D3.4 (%s): der Rückweg nach «--von-dms» und «aufraeumen» stellt den Baum wie vorher her (bis auf die "
               "eigenen Dateien des Umzugs), Sicherungen unverändert" % sitzung,
