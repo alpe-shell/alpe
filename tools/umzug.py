@@ -334,7 +334,8 @@ _GIT_BAEUME = None                  # je Prozess einmal bestimmt (K1 zu 0.2)
 def git_baeume_10():
     """Nur lesend (Nr. 154 (10), B4 (b)): Git-Arbeitsbäume, aus denen 1.0 lief. Einmal je Lauf bestimmt (K1 zu 0.2):
     was _git_baeume_jetzt() findet, vereint mit den Bäumen, die Schritt 1 einer Generation im Protokoll festhielt –
-    die Quellen (Drop-ins, hypr/alpe.conf) entfernt der Umzug selbst, bevor «Einbindungen» läuft."""
+    die Quellen (Drop-ins, hypr/alpe.conf) entfernt der Umzug selbst, bevor «Einbindungen» läuft (bei «quelle: dms»
+    bleiben die Drop-ins stehen, Plan 0.8 Nr. 158 (4) – die Liste wird dann nur zur sicheren Seite hin länger)."""
     global _GIT_BAEUME
     if _GIT_BAEUME is None:
         baeume = set(_git_baeume_jetzt())
@@ -3842,7 +3843,9 @@ def _dropin_zeilen(d, kde_neu):
 def dienste_aus(ctx):
     """F1.7: wants-Verweise dms.service → alpe.service (gleiche Targets), Drop-ins der Unit von 1.0 erst nach dem Abgleich
     mit dem Archiv entfernen, unter KDE kde.conf mit DROPIN_INHALT anlegen (eine vorhandene bleibt). Erst geplant ins
-    Protokoll, dann ausgeführt (fortsetzbar). Kein start, stop, daemon-reload."""
+    Protokoll, dann ausgeführt (fortsetzbar). Kein start, stop, daemon-reload. Bei «quelle: dms» (Plan 0.8 Nr. 158 (4))
+    trägt der Plan je Drop-in «bleibt»: er bleibt stehen, nur seine Zeilen werden genannt; ein Plan ohne diesen Vermerk
+    (vor Nr. 158 (4) geplant) läuft mit der alten Bedeutung weiter."""
     protokoll, ordner = ctx["protokoll"], ctx["ordner"]
     eintrag = protokoll["schritte"].setdefault("dienste", {})
     plan = eintrag.get("plan")
@@ -3934,7 +3937,8 @@ def dienste_aus(ctx):
 
 def dienste_zurueck(ctx):
     """Rückweg (7.10 F1.7): alpe.service-Verweise, die der Umzug angelegt hat, weg; die alten Verweise und Drop-ins aus dem
-    Archiv zurück; nur eine vom Umzug angelegte, unveränderte kde.conf weg. Kein start, stop, daemon-reload."""
+    Archiv zurück; nur eine vom Umzug angelegte, unveränderte kde.conf weg. Kein start, stop, daemon-reload. Drop-ins mit
+    «bleibt» im Plan (Plan 0.8 Nr. 158 (4)) hat der Hinweg nie entfernt – sie kommen nicht aus dem Archiv."""
     eintrag = ctx["protokoll"]["schritte"].get("dienste", {})
     plan = eintrag.get("plan") or {}
     archiv = os.path.join(ctx["ordner"], "sicherung.tar.gz")

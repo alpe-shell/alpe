@@ -91,8 +91,8 @@ dms_zu_10() {
 # (zu10=ja|nein) – wiederhergestellt wird nur, wenn nicht (bei Alpe 1.0 bleibt alles wie bisher, auch wenn die Merkmale
 # später verschwinden). Wirkt «ein» schon (plasmashell maskiert und alpe.service an, oder die eigene kde.conf liegt da,
 # etwa von einem Stand vor dieser Datei oder von «alpe umzug», das sie unter KDE mit demselben Inhalt anlegt), ist der
-# Zustand vorher nicht mehr zu sehen: dann «unbekannt», und «aus» behandelt ihn wie bisher (plasmashell wieder zugelassen, dms.service nicht angefasst). ALPE_KDE_ABBRUCH=STELLE (nur
-# Tests) endet an dieser Stelle mit 9.
+# Zustand vorher nicht mehr zu sehen: dann «unbekannt», und «aus» behandelt ihn wie bisher (plasmashell wieder
+# zugelassen, dms.service nicht angefasst). ALPE_KDE_ABBRUCH=STELLE (nur Tests) endet an dieser Stelle mit 9.
 VORHER="$CONFIG/alpe/kde-vorher"
 abbruch() { if [ "${ALPE_KDE_ABBRUCH:-}" = "$1" ]; then say "ABBRUCH (Test): $1"; exit 9; fi; }
 vorher_wert() { sed -n "s/^$1=//p" "$VORHER" 2>/dev/null | head -n 1; }

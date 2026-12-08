@@ -211,6 +211,8 @@ try:
     kde_conf = os.path.join(heim_o, KDE_CONF)
     hin_ok = (rc_o == 0 and baeume.unterschiede(st_d, baeume.stand(heim_o, [DROPIN_DMS])) == []
               and os.path.isfile(kde_conf) and "QT_QPA_PLATFORMTHEME=kde" in open(kde_conf, encoding="utf-8").read()
+              and "QT_SCALE_FACTOR" not in open(kde_conf, encoding="utf-8").read()
+              and "nicht übernommen (nur genannt): Environment=QT_SCALE_FACTOR=1.25" in aus_o
               and len(plan_o.get("dropins", [])) == 2 and all(d.get("bleibt") for d in plan_o.get("dropins", []))
               and "bleibt stehen (gehört zu DMS)" in aus_o)
     zo = lauf(heim_o, "KDE", "--zurueck", extra=ex(w_arch))
@@ -306,7 +308,8 @@ try:
         zr = lauf(heim2, "KDE", "--zurueck", extra=ex(w_arch))
         kein = zr.returncode == 1 and "Kein Umzug zum Zurücknehmen" in zr.stdout
         reste2 = alle_reste(heim2)
-        if not (rc_ab == 99 and rc_ab2 == 99 and rc_f == 0 and p.get("status") == "fertig"
+        if not (rc_ab == 99 and rc_ab2 == 99 and rc_f == 0 and p.get("status") == "fertig" and p.get("quelle") == "dms"
+                and not dateien_reste(heim) and not dateien_reste(heim2)
                 and baeume.unterschiede(st_d, baeume.stand(heim, [DROPIN_DMS])) == []
                 and baeume.unterschiede(st_d2, baeume.stand(heim2, [DROPIN_DMS])) == []
                 and baeume.stand(heim, sich) == st_s and baeume.stand(heim2, sich2) == st_s2
