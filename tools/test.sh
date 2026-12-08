@@ -64,7 +64,9 @@ for t in tests/test_*.py; do
     case "$t" in tests/test_umzug_*.py) continue ;; esac   # laufen nebenher (oben), Ausgabe unten
     step "$t"
     case "$t" in
-        tests/test_get.py|tests/test_bootstrap*.py)
+        tests/test_get.py|tests/test_bootstrap*.py|tests/test_hypr_einrichten*.py)
+            # Nachtlauf vom 10.12.2026, Teil 1 (CI zu 59fe68a): auch die Tests von «alpe einrichten» unter Hyprland
+            # (D4.1, D4.3) brechen ab, wenn HOME nicht unter einem Temp-Ordner liegt
             # F2 (Plan 6.4): bricht ab, wenn HOME nicht unter einem Temp-Ordner liegt – eigenes HOME und alle
             # XDG-Ordner in einem Temp-Ordner, ohne Session-Bus und Display; anders als die Teile des Umzugs ohne
             # eigenes TMPDIR (läuft nicht nebenher; die Selbstprobe zählt nur Ordner mit dem Präfix alpe-test-get-)

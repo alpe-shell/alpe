@@ -40,6 +40,32 @@ if not shutil.which("bash"):
     sys.exit(0)
 
 text = open(os.path.join(REPO, "tools", "test.sh"), encoding="utf-8").read()
+
+# Nachtlauf vom 10.12.2026, Teil 1 (CI zu 59fe68a, Lauf 47996607573): tests/test_hypr_einrichten.py und
+# tests/test_hypr_einrichten_anlegen.py brachen im Job «tests» und «fedora» mit «ABBRUCH» ab (das HOME des Runners liegt
+# nicht im Temp-Ordner), weil tools/test.sh sie mit dem HOME des Aufrufers startete – am PC unsichtbar, weil test-commit.sh
+# immer ein Temp-HOME setzt. Jeder Test mit diesem Wächter (ausser den Teilen tests/test_umzug_*.py, die tools/test.sh mit
+# eigenem TMPDIR und HOME darunter startet, und diesem Test selbst) muss im Zweig mit eigenem Temp-HOME stehen.
+import fnmatch  # noqa: E402
+zweig = re.search(r"^[ \t]*(tests/test_get\.py[^)\n]*)\)", text, re.M)
+muster = zweig.group(1).split("|") if zweig else []
+waechter = []
+for name in sorted(os.listdir(os.path.join(REPO, "tests"))):
+    if (not (name.startswith("test_") and name.endswith(".py")) or name.startswith("test_umzug_")
+            or name == os.path.basename(__file__)):
+        continue
+    try:
+        inhalt = open(os.path.join(REPO, "tests", name), encoding="utf-8").read()
+    except (OSError, UnicodeDecodeError) as fehler:
+        inhalt = ""
+        check(False, "tests/%s lesbar" % name, fehler)
+    if "liegt nicht unter einem Temp-Ordner" in inhalt:
+        waechter.append("tests/" + name)
+ohne = [t for t in waechter if not any(fnmatch.fnmatchcase(t, m) for m in muster)]
+check(zweig is not None and len(waechter) >= 4 and not ohne,
+      "tools/test.sh: jeder Test mit HOME-Wächter (%d: %s) läuft mit eigenem Temp-HOME (Zweig %s)"
+      % (len(waechter), ", ".join(waechter), "|".join(muster)), ohne)
+
 m = re.search(r'^step "Dienst: PAM und Richtlinie[^\n]*\n.*?^fi\n', text, re.M | re.S)
 check(m is not None, "tools/test.sh hat den Schritt «Dienst: PAM und Richtlinie»")
 if not m:
