@@ -17,7 +17,8 @@ und führt sie mit zwei Attrappen-Teilen aus, die aufeinander warten (laufen sie
 
 Dazu (Nachtlauf vom 10.12.2026, Teil 1): jeder Test unter tests/ mit einem Wächter auf das HOME des Prozesses (Wortlaut
 «liegt nicht unter einem Temp-Ordner»; ausser den Teilen des Umzugs und diesem Test) steht in tools/test.sh im Zweig mit
-eigenem Temp-HOME – sonst bricht er in der CI ab, wo HOME nicht im Temp-Ordner liegt.
+eigenem Temp-HOME – sonst bricht er in der CI ab, wo HOME nicht im Temp-Ordner liegt. Seit Plan 0.8 Nr. 159 (3) zählt
+dazu auch jeder Aufruf von heim_pruefen( mit dem HOME des Prozesses (direkt oder über einen so zugewiesenen Namen).
 """
 import json
 import os
@@ -53,6 +54,57 @@ text = open(os.path.join(REPO, "tools", "test.sh"), encoding="utf-8").read()
 import fnmatch  # noqa: E402
 zweig = re.search(r"^[ \t]*(tests/test_get\.py[^)\n]*)\)", text, re.M)
 muster = zweig.group(1).split("|") if zweig else []
+
+# Plan 0.8 Nr. 159 (3): auch ein Aufruf von heim_pruefen( (tests/umzug_baeume.py) mit dem HOME des Prozesses ist ein
+# solcher Wächter – direkt (heim_pruefen(os.environ["HOME"]), os.getenv, os.path.expanduser("~"), Path.home()) oder über
+# einen Namen, dem die Datei so ein HOME zuweist (heim0 = os.path.realpath(os.environ.get("HOME", "")); heim_pruefen(heim0))
+PROZESS_HOME = re.compile(r"""os\.environ\s*\[\s*["']HOME["']\s*\]|os\.environ\.get\(\s*["']HOME["']|os\.getenv\(\s*["']HOME["']"""
+                          r"""|os\.path\.expanduser\(\s*["']~|Path\.home\(\s*\)""")
+
+
+def erstes_argument(inhalt, start):
+    """Erstes Argument eines Aufrufs, dessen Klammer bei START öffnet (bis zum ersten Komma bzw. zur Klammer auf Ebene 0)."""
+    tiefe, i = 0, start + 1
+    while i < len(inhalt):
+        c = inhalt[i]
+        if c in "([{":
+            tiefe += 1
+        elif c in ")]}":
+            if tiefe == 0:
+                break
+            tiefe -= 1
+        elif c == "," and tiefe == 0:
+            break
+        i += 1
+    return inhalt[start + 1:i].strip()
+
+
+def prozess_home_waechter(inhalt):
+    """Ruft INHALT heim_pruefen( mit dem HOME des Prozesses auf?"""
+    for m in re.finditer(r"\bheim_pruefen\(", inhalt):
+        arg = erstes_argument(inhalt, m.end() - 1)
+        if PROZESS_HOME.search(arg):
+            return True
+        if re.fullmatch(r"[A-Za-z_]\w*", arg):
+            for z in re.finditer(r"^[ \t]*%s[ \t]*=[ \t]*(.+)$" % re.escape(arg), inhalt, re.M):
+                if PROZESS_HOME.search(z.group(1)):
+                    return True
+    return False
+
+
+# Selbstprobe der Erkennung (rot vor Nr. 159 (3): die Prüfung kannte nur den Wortlaut des Wächters)
+for probe, soll in (('baeume.heim_pruefen(os.environ["HOME"], "Lauf")', True),
+                    ("heim_pruefen(os.environ.get('HOME', ''))", True),
+                    ('heim_pruefen(os.path.realpath(os.getenv("HOME")))', True),
+                    ('b.heim_pruefen(os.path.expanduser("~"))', True),
+                    ("heim_pruefen(pathlib.Path.home())", True),
+                    ('heim0 = os.path.realpath(os.environ.get("HOME", "") or "/")\nbaeume.heim_pruefen(heim0, "x")', True),
+                    ('heim = baeume.neues_heim("p-")\nbaeume.heim_pruefen(heim, "Lauf von get.sh")', False),
+                    ('baeume.heim_pruefen(h)\nzusatz = {"HOME": h}', False),
+                    ('def heim_pruefen(heim, wozu="Lauf"):\n    pass', False)):
+    check(prozess_home_waechter(probe) == soll,
+          "Selbstprobe Nr. 159 (3): %s %r" % ("erkannt" if soll else "nicht gemeldet", probe.splitlines()[-1]))
+
 waechter = []
 for name in sorted(os.listdir(os.path.join(REPO, "tests"))):
     if (not (name.startswith("test_") and name.endswith(".py")) or name.startswith("test_umzug_")
@@ -63,7 +115,7 @@ for name in sorted(os.listdir(os.path.join(REPO, "tests"))):
     except (OSError, UnicodeDecodeError) as fehler:
         inhalt = ""
         check(False, "tests/%s lesbar" % name, fehler)
-    if "liegt nicht unter einem Temp-Ordner" in inhalt:
+    if "liegt nicht unter einem Temp-Ordner" in inhalt or prozess_home_waechter(inhalt):
         waechter.append("tests/" + name)
 ohne = [t for t in waechter if not any(fnmatch.fnmatchcase(t, m) for m in muster)]
 check(zweig is not None and len(waechter) >= 4 and not ohne,

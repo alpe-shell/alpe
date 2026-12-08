@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Alpe: tools/test.sh auf genau einem Commit – oder auf mehreren nacheinander (Sammellauf).
 #
-#   bash tools/test-commit.sh HASH [HASH …]    je Commit: Temp-Worktree, eigenes HOME/XDG, tools/test.sh, Protokoll
+#   bash tools/test-commit.sh HASH [HASH …]    je Commit: Temp-Worktree, eigenes HOME/XDG und daneben eigenes TMPDIR
+#                                              (wie die CI, Plan 0.8 Nr. 159 (3)), tools/test.sh, Protokoll
 #   bash tools/test-commit.sh --gruen HASH     0, wenn für diesen Commit ein grünes Protokoll vorliegt, sonst 1
 #
 # HASH ist immer der volle Hash (40 Hex-Zeichen). Symbolische Namen (HEAD, Branch, Tag) und gekürzte Hashes werden
@@ -88,7 +89,9 @@ mkdir -p "$protokolle" || exit 2
 rot=0
 for hash in "$@"; do
     arbeit="$(mktemp -d "${TMPDIR:-/tmp}/alpe-test-commit.XXXXXX")" || exit 2
-    baum="$arbeit/baum" heim="$arbeit/heim" log="$protokolle/test-$hash.log"
+    # Plan 0.8 Nr. 159 (3): wie die CI – eigenes TMPDIR («tmp») neben dem Temp-HOME («heim»), weder darüber noch darunter;
+    # sonst hielte ein Test das HOME des Prozesses für ein Temp-HOME und bräche erst auf dem Runner ab (579828e)
+    baum="$arbeit/baum" heim="$arbeit/heim" temp="$arbeit/tmp" log="$protokolle/test-$hash.log"
     # Nr. 156 (9): nie überschreiben – exklusiv anlegen (noclobber), sonst unter einem Namen mit Zeit
     while ! ( set -C; : >"$log" ) 2>/dev/null; do
         # UTC (Prüfung zu 9368d43): in Ortszeit wäre «lexikalisch = zeitlich» bei der Umstellung im Oktober falsch
@@ -112,10 +115,10 @@ for hash in "$@"; do
         rm -rf "$arbeit"
         exit 2
     fi
-    mkdir -p "$heim/.config" "$heim/.local/share" "$heim/.local/state" "$heim/.cache" "$heim/run"
+    mkdir -p "$heim/.config" "$heim/.local/share" "$heim/.local/state" "$heim/.cache" "$heim/run" "$temp"
     chmod 700 "$heim/run"
     echo "### tools/test.sh auf Commit $hash, Temp-Worktree $baum, Beginn $(date '+%F %T')" >"$log"
-    env -u DBUS_SESSION_BUS_ADDRESS -u WAYLAND_DISPLAY -u DISPLAY -u ALPE_SHELL_DIR \
+    env -u DBUS_SESSION_BUS_ADDRESS -u WAYLAND_DISPLAY -u DISPLAY -u ALPE_SHELL_DIR TMPDIR="$temp" \
         HOME="$heim" XDG_CONFIG_HOME="$heim/.config" XDG_DATA_HOME="$heim/.local/share" XDG_STATE_HOME="$heim/.local/state" \
         XDG_CACHE_HOME="$heim/.cache" XDG_RUNTIME_DIR="$heim/run" "${go_umgebung[@]}" \
         bash "$baum/tools/test.sh" >>"$log" 2>&1
