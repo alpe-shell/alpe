@@ -758,6 +758,11 @@ try:
             "Drop-in des Entwicklungsmodus von 1.1, keine Sicherung: restore lässt ihn aus, damit ein altes Archiv den "
             "Entwicklungsmodus nicht einschaltet; der Umzug liest und schreibt ihn nie (Schritt «Dienste» kennt nur die "
             "Drop-ins von dms.service und kde.conf)",
+        # Plan 0.8 Nr. 158 (3)
+        ".config/alpe/kde-vorher":
+            "Zustand vor «alpe kde ein» (tools/kde-sitzung.sh), keine Sicherung: restore lässt ihn aus, damit ein altes "
+            "Archiv keinen alten Stand bringt; der Umzug ändert, verschiebt und entfernt ihn nie (er nimmt aus "
+            "~/.config/alpe nur, was er selbst anlegt, und löscht dort keine fremde Datei)",
     }
     alpe_text = open(os.path.join(REPO, "tools", "alpe"), encoding="utf-8").read()
 

@@ -167,9 +167,11 @@ try:
           and not [a for a in auf_p if "stop" in a and "dms.service" in a]
           and any("stop alpe.service" in a for a in auf_p)
           and "dms.service (DMS) ist eingeschaltet" in aus_s.stdout and "Unit von Alpe 1.0" not in aus_s.stdout
-          and sc + "disable dms.service" in auf_e and "wieder einschalten: systemctl --user enable dms.service" in aus_e.stdout,
+          and sc + "disable dms.service" in auf_e
+          and "«alpe kde aus» und «alpe entfernen» schalten es wieder ein" in aus_e.stdout,
           "N2 zu D3.5: «alpe kde aus» direkt bei DMS erkannt schaltet dms.service nicht aus (genannt), plasma-jetzt hält es "
-          "nicht an, status nennt «DMS», ein schaltet es aus und nennt den Befehl zum Wiedereinschalten",
+          "nicht an, status nennt «DMS», ein schaltet es aus und sagt, dass «alpe kde aus» es wieder einschaltet "
+          "(0.8 Nr. 158 (3))",
           [aus_a.stdout[-600:], auf_a, auf_p, aus_s.stdout[-400:], aus_e.stdout[-400:]])
     # alpe-namen-ausnahme: umzug-ende
     open(os.path.join(heim, ".config", "alpe", "settings.json"), "w").write("{}\n")

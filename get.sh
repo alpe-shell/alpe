@@ -722,9 +722,9 @@ fi
 # Plan 7.11 (D3.6, 0.8 Nr. 157 (6)): Spuren oder Pakete von DMS, aber kein Merkmal von Alpe 1.0 – «DMS erkannt», wie
 # _art() in tools/umzug.py: kein Halt als 1.0, sondern ein Absatz (Alpe kommt neben DMS, DMS bleibt installiert, nicht
 # beide Shells zugleich, die Befehle zum Ausschalten), dann nach Rückfrage weiter; mit installiertem alpe-shell nur ein
-# Hinweis, kein Rat zum Entfernen der Pakete. Bis zum Entscheid über die geparkte Frage zu «alpe kde ein» (T14 der Prüfung
-# zu D3.5) sagt der Absatz unter KDE, dass Schritt 4 dms.service ausschaltet, und unter Hyprland, dass er die Startzeilen
-# von DMS nach Rückfrage auskommentiert – also keine Zusage «DMS bleibt unberührt» ohne Einschränkung.
+# Hinweis, kein Rat zum Entfernen der Pakete. Unter KDE sagt der Absatz, dass Schritt 4 dms.service ausschaltet und wie
+# es zurückkommt (Plan 0.8 Nr. 158 (3): «alpe kde ein» hält den Zustand vorher fest, «alpe kde aus» und «alpe entfernen»
+# stellen ihn wieder her), unter Hyprland, dass er die Startzeilen von DMS nach Rückfrage auskommentiert.
 dms_erkannt=0
 [ "${#zeichen_10[@]}" -gt 0 ] && [ "${#merkmale_10_da[@]}" -eq 0 ] && dms_erkannt=1
 dms_absatz() {
@@ -748,7 +748,9 @@ dms_absatz() {
                 < <(awk -v re="$START_RE" '$0 !~ /^[[:space:]]*(#|--)/ && $0 ~ re { print FNR ": " $0 }' "$f")
         done < <(startzeilen_dateien aus)
     elif [ "$session" = kde ]; then
-        say "Unter KDE schaltet Schritt 4 («alpe kde ein») dms.service aus – wieder einschalten: systemctl --user enable dms.service"
+        say "Unter KDE schaltet Schritt 4 («alpe kde ein») dms.service aus und hält den Zustand vorher fest"
+        say "(~/.config/alpe/kde-vorher); «alpe kde aus» und «alpe entfernen» schalten dms.service dann wieder ein und lassen"
+        say "plasmashell maskiert, wenn es das vorher war."
     fi
     say "Die Einstellungen von DMS übernimmt auf Wunsch später «alpe umzug --von-dms» (zuerst ansehen: --check --von-dms)."
 }

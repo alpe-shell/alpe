@@ -78,8 +78,10 @@ kwrite() { command -v "$KWRITECONFIG" >/dev/null && run "$KWRITECONFIG" "$@"; }
 # bis Umzug-Ende ~/.cache/alpe).
 # Die Namen von 1.0 bleiben auch nach Umzug-Ende in der Liste – die Sicherungen von 1.0 liegen weiter auf den Rechnern
 # (Nr. 57); sie deckt ein Eintrag «dauerhaft» in tools/namen-ausnahmen.txt (N5, Plan 0.8 Nr. 151 (5)).
+# Plan 0.8 Nr. 158 (3): kde-vorher (Zustand vor «alpe kde ein») bleibt, bis «alpe kde aus» ihn wiederhergestellt und die
+# Datei selbst entfernt hat – unten «KDE Plasma» (unter KDE) bzw. genannt (sonst)
 SICHERUNGEN=(design-sicherung umzug-1.1 plugins.beiseite 'layout.vorher*.json' .alpe-backups .dms-backups
-             '*.vor-alpe' '*.vor-alpe-*' '*.vor-umzug' '*.bak' '*.dms-backup' '*.alpe-backup' '*.vor-undo')
+             '*.vor-alpe' '*.vor-alpe-*' '*.vor-umzug' '*.bak' '*.dms-backup' '*.alpe-backup' '*.vor-undo' kde-vorher)
 sicherung() { local m n="${1##*/}"; for m in "${SICHERUNGEN[@]}"; do [[ $n == $m ]] && return 0; done; return 1; }
 enthaelt_sicherung() {
     local m args=()
@@ -227,8 +229,17 @@ if kde; then
     bold "KDE Plasma"
     # E4.12a: hier nur zurückschalten (ab der nächsten Anmeldung); Alpe anhalten und Plasma starten erst am Schluss
     # (kde-sitzung.sh plasma-jetzt) – vorher endete ein Terminal aus dem Starter samt Skript, bevor etwas zurückgespielt war
+    # alpe-namen-ausnahme: umzug-ende – «DMS erkannt» (Plan 7.11, 0.8 Nr. 158 (3))
+    # Plan 0.8 Nr. 158 (3): «aus» stellt bei «DMS erkannt» den Zustand vor «alpe kde ein» wieder her – im Probelauf genannt
+    if [ "$CHECK" = 1 ] && [ -f "$CONFIG/alpe/kde-vorher" ] && [ "$zu_10" = 0 ]; then
+        say "Zustand vor «alpe kde ein» (~/.config/alpe/kde-vorher): $(grep -E '^(dms\.service|plasmashell)=' "$CONFIG/alpe/kde-vorher" | tr '\n' ' ')– «kde-sitzung.sh aus» stellt ihn wieder her"
+    fi
+    # alpe-namen-ausnahme: umzug-ende
     [ -f "$HERE/tools/kde-sitzung.sh" ] && run bash "$HERE/tools/kde-sitzung.sh" aus | sed 's/^/   /'
     [ -f "$HERE/tools/lockscreen.sh" ] && run bash "$HERE/tools/lockscreen.sh" use kde | sed 's/^/   /'
+elif [ -f "$CONFIG/alpe/kde-vorher" ]; then
+    # Plan 0.8 Nr. 158 (3): ausserhalb von KDE stellt nichts den Zustand wieder her – die Datei bleibt (auch mit --alles)
+    say "bleibt: ~/.config/alpe/kde-vorher – Zustand vor «alpe kde ein»; in einer KDE-Sitzung mit «alpe kde aus» wiederherstellen"
 fi
 # D4.4 (Plan 7.12, P4): was «alpe einrichten» unter Hyprland angelegt hat, nimmt sein Rückweg zurück – erst die Zeilen mit
 # Marke in hyprland.lua, dann die eigenen, unveränderten Dateien unter ~/.config/hypr/alpe, die nichts mehr lädt; die

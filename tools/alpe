@@ -654,7 +654,9 @@ BACKUP_PATHS=(
 # alpe-namen-ausnahme: umzug-ende
 # E4.16 (Auftrag vom 02.12.2026, 1.3): Die Sicherungsordner unter ~/.config/alpe sind selbst Sicherungen – sie kommen
 # nicht ins Archiv (restore entpackt ohnehin nie darüber, E4.8d) und bleiben, wo sie sind; backup nennt sie.
-BACKUP_SKIP=(.config/alpe/design-sicherung .config/alpe/umzug-1.1 .config/alpe/plugins.beiseite)
+# Plan 0.8 Nr. 158 (3): dazu der Zustand vor «alpe kde ein» (kde-vorher) – er gehört zu diesem Rechner und diesem
+# Zeitpunkt; ein Archiv, das ihn zurückspielte, brächte einen alten Stand
+BACKUP_SKIP=(.config/alpe/design-sicherung .config/alpe/umzug-1.1 .config/alpe/plugins.beiseite .config/alpe/kde-vorher)
 # N1 (Plan 0.8 Nr. 151 (3)): Der Drop-in von «alpe entwicklung ein» gehört zum Entwicklungsmodus dieses Rechners (er
 # zeigt auf einen Bau unter ~/.local/lib/alpe, den kein Archiv enthält) – nicht ins Archiv, backup nennt ihn. Die
 # Sicherungen des Sperr-Layouts (layout.vorher*.json, E4.8c-2) kommen nirgends ins Archiv.
@@ -692,7 +694,8 @@ cmd_backup() {
 # *.vor-alpe-* umfasst *.vor-alpe-1.1 und die Sicherungen von fastfetch.py mit Zeitstempel.
 # N1 (Plan 0.8 Nr. 151 (3)): dazu der Drop-in des Entwicklungsmodus (ein Archiv von vor N1 kann ihn enthalten) und die
 # Sicherungen des Sperr-Layouts layout.vorher*.json (E4.8c-2, wie SICHERUNGEN in entfernen.sh).
-RESTORE_SKIP=(.config/alpe/design-sicherung .config/alpe/umzug-1.1 .config/alpe/plugins.beiseite "$ENTW_DROPIN_REL")
+RESTORE_SKIP=(.config/alpe/design-sicherung .config/alpe/umzug-1.1 .config/alpe/plugins.beiseite "$ENTW_DROPIN_REL"
+              .config/alpe/kde-vorher)
 # Die Liste bleibt auch nach Umzug-Ende, denn Sicherungen von 1.0 liegen weiter auf den Rechnern (Plan 0.8 Nr. 57); die
 # Namen von 1.0 darin deckt ein Eintrag «dauerhaft» in tools/namen-ausnahmen.txt (N5, Plan 0.8 Nr. 151 (5)).
 # F2.5 (K7 der Prüfung zu bd1cec4): auch die Sicherungen von «bootstrap.sh --undo» – backup packt den Ordner der Drop-ins
