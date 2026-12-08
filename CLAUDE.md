@@ -64,6 +64,9 @@ Die Shell des Maintainers ist **fish**. In Befehlen für ihn:
   Edit nicht schreiben kann (etwa ungültiges UTF-8), prüft der Test selbst: Er legt die Datei in seinem eigenen
   Temp-Ordner an (das ist Programmausgabe) und bekommt dafür bei Bedarf den Wurzelordner als Parameter
   (Plan 0.8 Nr. 157 (1)).
+- Auch Vorproben und Entwicklungsläufe übernehmen den Arbeitsbaum ohne `cp`: Er kommt über einen Temp-Index im
+  Hauptbaum (`read-tree HEAD`, `add -A` der Pfade, `write-tree`, `commit-tree`) in einen Commit, und den Temp-Worktree
+  darauf schreibt nur git (`git worktree add --detach`); der echte Index bleibt unberührt (Plan 0.8 Nr. 158 (9)).
 
 ## Das laufende System
 
