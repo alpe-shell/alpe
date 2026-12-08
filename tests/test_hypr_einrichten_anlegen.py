@@ -715,6 +715,27 @@ try:
     check(rc_g == 0 and "liegt in einer Sicherung" not in aus_g
           and os.path.isfile(os.path.join(h, "dotfiles-config/hypr/alpe/binds.lua")),
           "A2: ~/.config als Verweis auf einen eigenen Ordner (keine Sicherung) – wird eingerichtet (0)", aus_g[-600:])
+
+    # --- Nachtlauf vom 11.12.2026, Teil 3 (A3): relatives XDG_CONFIG_HOME ----------------------------------------------------
+    # Ein relatives XDG_CONFIG_HOME gilt nicht (XDG Base Directory): das Werkzeug richtet ~/.config/hypr ein, nicht den Ordner
+    # gleichen Namens im Arbeitsordner (die Läufe haben cwd = HOME; dort liegt ein Lockordner konf-relativ/hypr mit einer
+    # eigenen hyprland.lua, der unverändert bleiben muss – vorher richtete das Werkzeug ihn ein)
+    h = baum("a3-relativ")
+    baeume.datei(h, "konf-relativ/hypr/hyprland.lua", BEISPIEL)
+    st_lock = baeume.stand(h, ["konf-relativ"])
+    pr3 = lauf(h, "--check", extra={"XDG_CONFIG_HOME": "konf-relativ"})
+    rc3, aus3 = lauf_pty(h, "j", extra={"XDG_CONFIG_HOME": "konf-relativ"})
+    angelegt3 = (os.path.isfile(os.path.join(h, ".config/hypr/alpe/binds.lua"))
+                 and os.path.isfile(os.path.join(h, ".config/alpe/hypr-einrichten.json")))
+    z3 = lauf(h, "--zurueck", extra={"XDG_CONFIG_HOME": "konf-relativ"})
+    check(pr3.returncode == 0 and "~/.config/hypr/hyprland.lua" in pr3.stdout and rc3 == 0 and angelegt3
+          and z3.returncode == 0
+          and not os.path.lexists(os.path.join(h, ".config/hypr/alpe"))
+          and baeume.unterschiede(st_lock, baeume.stand(h, ["konf-relativ"])) == [],
+          "A3: XDG_CONFIG_HOME relativ («konf-relativ») – übergangen: Probelauf, Anlegen (0) und Rückweg (0) unter "
+          "~/.config/hypr; der Ordner gleichen Namens im Arbeitsordner bleibt unverändert",
+          (pr3.returncode, rc3, z3.returncode, pr3.stdout[-400:], aus3[-400:],
+           baeume.unterschiede(st_lock, baeume.stand(h, ["konf-relativ"]))[:6]))
     check(not os.path.exists(protokoll_fallen), "keine Falle aufgerufen",
           open(protokoll_fallen).read() if os.path.exists(protokoll_fallen) else "")
 finally:

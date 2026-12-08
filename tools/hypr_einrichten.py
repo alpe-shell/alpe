@@ -44,7 +44,11 @@ import time
 
 HIER = os.path.dirname(os.path.realpath(__file__))
 HOME = os.path.expanduser("~")
-KONF = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+# Nachtlauf vom 11.12.2026, Teil 3 (A3): ein relatives XDG_CONFIG_HOME gilt nicht (XDG Base Directory: «If an implementation
+# encounters a relative path in any of these variables it should consider the path invalid and ignore it»; so auch
+# tools/umzug.py, xdg()) – vorher suchte und schrieb das Werkzeug dann relativ zum Arbeitsordner
+_XDG_KONF = os.environ.get("XDG_CONFIG_HOME", "")
+KONF = _XDG_KONF if os.path.isabs(_XDG_KONF) else os.path.join(HOME, ".config")
 HYPR = os.path.join(KONF, "hypr")
 ZIEL = os.path.join(HYPR, "alpe")
 LUA = os.path.join(HYPR, "hyprland.lua")
