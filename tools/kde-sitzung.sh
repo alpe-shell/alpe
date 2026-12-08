@@ -84,9 +84,15 @@ dms_zu_10() {
 # (ln schlägt fehl, wenn es die Datei schon gibt – nie überschreibend; ein weiteres «ein» lässt sie stehen, auch nach
 # einem Abbruch). «aus» stellt ihn wieder her, wenn dms.service nicht zu Alpe 1.0 gehört («DMS erkannt», auch wenn es
 # nicht zu bestimmen ist), und entfernt die Datei erst danach; bei «Alpe 1.0» bleibt «aus» wie bisher, die Datei geht
-# ebenfalls weg. Der Name steht in den Schutzlisten (SICHERUNGEN in tools/entfernen.sh, BACKUP_SKIP und RESTORE_SKIP in
-# tools/alpe, SCHUTZ_NAMEN in tools/umzug.py): «alpe entfernen --alles» lässt die Datei stehen, solange sie nicht
-# wiederhergestellt ist. ALPE_KDE_ABBRUCH=STELLE (nur Tests) endet an dieser Stelle mit 9.
+# ebenfalls weg. Der Name steht in den Schutzlisten SICHERUNGEN in tools/entfernen.sh und BACKUP_SKIP/RESTORE_SKIP in
+# tools/alpe; für den Umzug ist er eine Ausnahme mit Grund im Test F1.11 (tests/test_umzug_aufraeumen_rueckweg.py) – der
+# Umzug ändert die Datei nie. «alpe entfernen --alles» lässt sie stehen, solange sie nicht wiederhergestellt ist.
+# Nachbesserung (Prüfung zu aea064c, Befund 1): Die Datei hält auch fest, ob dms.service bei «ein» zu Alpe 1.0 gehörte
+# (zu10=ja|nein) – wiederhergestellt wird nur, wenn nicht (bei Alpe 1.0 bleibt alles wie bisher, auch wenn die Merkmale
+# später verschwinden). Wirkt «ein» schon (plasmashell maskiert und alpe.service an, oder die eigene kde.conf liegt da,
+# etwa von einem Stand vor dieser Datei), ist der Zustand vorher nicht mehr zu sehen: dann «unbekannt», und «aus»
+# behandelt ihn wie bisher (plasmashell wieder zugelassen, dms.service nicht angefasst). ALPE_KDE_ABBRUCH=STELLE (nur
+# Tests) endet an dieser Stelle mit 9.
 VORHER="$CONFIG/alpe/kde-vorher"
 abbruch() { if [ "${ALPE_KDE_ABBRUCH:-}" = "$1" ]; then say "ABBRUCH (Test): $1"; exit 9; fi; }
 vorher_wert() { sed -n "s/^$1=//p" "$VORHER" 2>/dev/null | head -n 1; }
@@ -99,15 +105,22 @@ vorher_reste() {
     return 0
 }
 vorher_festhalten() {
-    local dms=aus plasma=zugelassen tmp
+    local dms=aus plasma=zugelassen zu10=nein tmp
     vorher_reste
     if [ -e "$VORHER" ] || [ -L "$VORHER" ]; then return 0; fi
     sc is-enabled --quiet dms.service 2>/dev/null && dms=an
     masked && plasma=maskiert
+    dms_zu_10 && zu10=ja
+    if { masked && enabled; } || dropin_unser; then
+        # «ein» wirkt schon – was vorher galt, ist nicht mehr zu sehen
+        plasma=unbekannt
+        [ "$dms" = an ] || dms=unbekannt
+        say "HINWEIS: «alpe kde ein» wirkt schon – der Zustand davor ist nicht mehr zu sehen (plasmashell $plasma, dms.service $dms)."
+    fi
     mkdir -p "$(dirname "$VORHER")" || return 1
     tmp="$VORHER.$$.neu"
     printf '%s\n' "# Zustand vor «alpe kde ein» – «alpe kde aus» und «alpe entfernen» stellen ihn bei DMS ohne Alpe 1.0 wieder her (Alpe, Plan 0.8 Nr. 158 (3))" \
-        "dms.service=$dms" "plasmashell=$plasma" >"$tmp" || { rm -f "$tmp"; return 1; }
+        "dms.service=$dms" "plasmashell=$plasma" "zu10=$zu10" >"$tmp" || { rm -f "$tmp"; return 1; }
     abbruch ein-nach-temp
     ln "$tmp" "$VORHER" 2>/dev/null
     rm -f "$tmp"
@@ -131,7 +144,19 @@ dropin_anlegen() {
         say "bleibt: ${DROPIN/#"$HOME"/\~} mit eigenem Inhalt (QT_QPA_PLATFORMTHEME=kde bitte selbst prüfen)"
         return 0
     fi
-    mkdir -p "$(dirname "$DROPIN")" && printf '%s\n' "$DROPIN_INHALT" >"$DROPIN" || { say "Drop-in ${DROPIN/#"$HOME"/\~} nicht angelegt"; return 1; }
+    # Nachbesserung (Prüfung zu aea064c, Befund 6; Punkt 2.2): über eine Temp-Datei im selben Ordner und ln (nie
+    # überschreibend); eigene Reste eines Abbruchs (kde.conf.<PID>.neu) gehen vorher weg
+    local tmp r
+    mkdir -p "$(dirname "$DROPIN")" || { say "Drop-in ${DROPIN/#"$HOME"/\~} nicht angelegt"; return 1; }
+    for r in "$DROPIN".*.neu; do
+        if [ -f "$r" ] && [ ! -L "$r" ]; then rm -f "$r"; fi
+    done
+    tmp="$DROPIN.$$.neu"
+    printf '%s\n' "$DROPIN_INHALT" >"$tmp" || { rm -f "$tmp"; say "Drop-in ${DROPIN/#"$HOME"/\~} nicht angelegt"; return 1; }
+    abbruch ein-dropin-temp
+    ln "$tmp" "$DROPIN" 2>/dev/null
+    rm -f "$tmp"
+    dropin_unser || { say "Drop-in ${DROPIN/#"$HOME"/\~} nicht angelegt"; return 1; }
     say "Drop-in angelegt: ${DROPIN/#"$HOME"/\~} (QT_QPA_PLATFORMTHEME=kde)"
     sc daemon-reload >/dev/null 2>&1
 }
@@ -209,7 +234,8 @@ aus)
     vorher_reste
     v_dms=""
     v_plasma=""
-    if [ "$dms_lassen" = 1 ] && [ -f "$VORHER" ]; then
+    # Nachbesserung (Befund 1): nur, wenn dms.service auch bei «ein» nicht zu Alpe 1.0 gehörte (zu10=nein)
+    if [ "$dms_lassen" = 1 ] && [ -f "$VORHER" ] && [ "$(vorher_wert zu10)" = nein ]; then
         v_dms="$(vorher_wert dms.service)"
         v_plasma="$(vorher_wert plasmashell)"
     fi
@@ -251,7 +277,12 @@ aus)
         rm -f "$VORHER" && say "Zustand vor «alpe kde ein» erledigt: ${VORHER/#"$HOME"/\~} entfernt"
     fi
     if [ "${2:-}" = "--jetzt" ]; then
+        # Nachbesserung (Befund 2): bleibt plasmashell maskiert und ist dms.service nicht eingeschaltet, könnte jetzt nichts
+        # starten – Alpe läuft dann bis zum Abmelden weiter
         if [ "$dms_lassen" = 1 ] && masked && sc is-enabled --quiet dms.service 2>/dev/null; then zu_plasma dms
+        elif masked; then
+            say "plasmashell bleibt maskiert und dms.service ist nicht eingeschaltet – jetzt startet keine andere Oberfläche;"
+            say "Alpe läuft bis zum Abmelden weiter. Wirksam ab der nächsten Anmeldung."
         else zu_plasma; fi
     else
         say "Wirksam ab der nächsten Anmeldung."
@@ -263,8 +294,11 @@ plasma-jetzt)
     # Alpe 1.0), startet statt Plasma DMS
     if masked && ! dms_zu_10 && sc is-enabled --quiet dms.service 2>/dev/null; then zu_plasma dms; exit $?; fi
     # alpe-namen-ausnahme: umzug-ende
-    # Bei maskiertem plasmashell gäbe es danach keine Oberfläche
-    masked && { say "plasmashell ist noch abgeschaltet – zuerst: bash $0 aus"; exit 1; }
+    # Bei maskiertem plasmashell gäbe es danach keine Oberfläche – Alpe nicht anhalten (Nachbesserung, Befund 2: war
+    # plasmashell schon vor «ein» maskiert, hat «aus» es so gelassen)
+    masked && { say "plasmashell ist maskiert und keine andere Oberfläche eingeschaltet – nichts umgeschaltet, Alpe läuft bis"
+                say "zum Abmelden weiter. War plasmashell schon vor «alpe kde ein» maskiert, gilt das so; sonst zuerst: bash $0 aus"
+                exit 1; }
     zu_plasma ;;
 *)
     # der ganze Kopf bis zur ersten Zeile ohne «#», unabhängig von seiner Länge

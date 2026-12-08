@@ -3120,6 +3120,18 @@ Nachtlauf vom 10.12.2026, Teil 2, je ein Stück mit einem Test, der vorher das b
     Bedarf `tools/namen-ausnahmen.txt`. `--alles` leert `~/.config/alpe` und `~/.local/state/alpe`.
   - Die Prüfung der Zeile D3.5 («kein `systemctl` an `dms.service`») heisst danach: ohne Zustandsdatei keiner; mit «vorher
     an» genau ein `enable`.
+  - **Umgesetzt** (Nachtlauf vom 10.12.2026, Stück (3), `aea064c` und Nachbesserung): Datei `~/.config/alpe/kde-vorher`
+    (`dms.service=an|aus|unbekannt`, `plasmashell=maskiert|zugelassen|unbekannt`, `zu10=ja|nein`), angelegt über eine
+    Temp-Datei und `ln` (nie überschreibend). Wiederhergestellt wird nur, wenn `dms.service` bei `ein` und bei `aus` nicht zu
+    Alpe 1.0 gehört (`zu10=nein`; «DMS erkannt» hier: Art «dms», keine Spuren ohne Merkmal oder nicht zu bestimmen –
+    dieselbe Regel `--auskunft zu-10`, nach der `aus` die Unit schon bisher stehen liess). Wirkt `ein` schon (Stand vor der
+    Datei), heisst der Zustand «unbekannt», und `aus` verhält sich wie bisher. Schutzlisten: `SICHERUNGEN` (`entfernen.sh`),
+    `BACKUP_SKIP` und `RESTORE_SKIP` (`tools/alpe`); für den Umzug eine Ausnahme mit Grund im Test F1.11 (der Umzug ändert
+    die Datei nie). **Zusatz** (über den Wortlaut hinaus, Folge mit E4.12a): bleibt plasmashell maskiert und ist
+    `dms.service` eingeschaltet, starten `aus --jetzt` und `plasma-jetzt` (am Schluss von `alpe entfernen`) DMS statt
+    Plasma; ist keine andere Oberfläche eingeschaltet, halten sie Alpe nicht an (läuft bis zum Abmelden).
+  - **Offen (B, geparkt):** «wieder einschalten» ist nur ja/nein über `enable` (Verweise nach `[Install]`); eigene
+    Verweise über `add-wants` an andere Ziele kommen nicht zurück.
   - Bei «Alpe 1.0» bleibt alles wie bisher (die Unit von 1.0 wird ausgeschaltet und nicht wieder eingeschaltet).
   - `get.sh` sagt danach unter KDE ohne Einschränkung, was mit `dms.service` geschieht (Schritt 4 schaltet es aus) und wie es
     zurückkommt (`alpe kde aus` bzw. `alpe entfernen` schalten es wieder ein).

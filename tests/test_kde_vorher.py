@@ -216,15 +216,19 @@ try:
           [rc, rc_a, zustand_von(z), vorher_text(h), auf_a, aus_a[-600:]])
 
     # ==== D: Abbruch an jeder Stelle von «ein» – fortsetzen, dann «aus» ==================================================
-    for stelle in ("ein-nach-temp", "ein-nach-festhalten", "ein-nach-mask", "ein-nach-dms", "ein-nach-dropin"):
+    for stelle in ("ein-nach-temp", "ein-nach-festhalten", "ein-nach-mask", "ein-nach-dms", "ein-dropin-temp",
+                   "ein-nach-dropin"):
         h, sich, z = baum_neu("d-" + stelle)
         s0 = baeume.stand(h, sich)
         rc1, aus1, _ = kde(h, z, "ein", ALPE_KDE_ABBRUCH=stelle)
         rc2, aus2, auf2 = kde(h, z, "ein")
         text = vorher_text(h) or ""
+        dropin_reste = [n for n in os.listdir(os.path.dirname(os.path.join(h, KDE_CONF))) if n.endswith(".neu")] \
+            if os.path.isdir(os.path.dirname(os.path.join(h, KDE_CONF))) else []
         ok_ein = (rc1 == 9 and rc2 == 0 and "dms.service=an\n" in text and "plasmashell=zugelassen\n" in text
                   and zustand_von(z) == ["an-alpe.service", "maske-plasma-plasmashell.service"] and reste(h) == []
-                  and os.path.isfile(os.path.join(h, KDE_CONF)))
+                  and os.path.isfile(os.path.join(h, KDE_CONF)) and dropin_reste == []
+                  and "Environment=QT_QPA_PLATFORMTHEME=kde" in open(os.path.join(h, KDE_CONF), encoding="utf-8").read())
         rc3, aus3, auf3 = kde(h, z, "aus")
         ok_aus = rc3 == 0 and zustand_von(z) == ["an-dms.service"] and vorher_text(h) is None
         check(ok_ein and ok_aus and baeume.unterschiede(s0, baeume.stand(h, sich)) == []
@@ -280,7 +284,12 @@ try:
         rc, aus, auf = entfernen(h, z, "--alles", "--ja")
         erwartet = ["an-dms.service"] + (["maske-plasma-plasmashell.service"] if maskiert else [])
         start = "systemctl --user start %s" % ("dms.service" if maskiert else "plasma-plasmashell.service")
+        # Plan 7.11 (D3.5, neu gefasst mit Nr. 158 (3)): mit «vorher an» genau ein «enable dms.service», sonst kein Aufruf,
+        # der dms.service ändert oder anhält
+        dms_aendern = [a for a in auf if "dms.service" in a and " is-enabled " not in a and " is-active " not in a
+                       and not a.startswith("systemd-run ") and not a.endswith("start dms.service")]
         check(zustand_von(z) == erwartet and vorher_text(h) is None and start in auf
+              and dms_aendern == ["systemctl --user enable dms.service"]
               and baeume.unterschiede(s0, baeume.stand(h, sich)) == []
               and baeume.unterschiede(dms_vor, baeume.stand(h, [".config/dms", ".local/state/dms", ".cache/dms"])) == []
               and not fallen_von(auf),
@@ -298,6 +307,46 @@ try:
           and "bleibt: ~/.config/alpe/kde-vorher" in aus and not fallen_von(auf),
           "I: «alpe entfernen --alles» unter Hyprland – ~/.config/alpe/kde-vorher bleibt unverändert und wird genannt",
           [rc, baeume.unterschiede(datei_vor, baeume.stand(h, [VORHER])), aus[-1200:]])
+
+    # ==== K (Nachbesserung, Befund 1a): «ein» wirkt schon (Stand vor der Datei) – Zustand «unbekannt», «aus» wie bisher ====
+    h, sich, z = baum_neu("k", plasma_maskiert=True, dms_an=False)
+    open(os.path.join(z, "an-alpe.service"), "w").close()
+    rc, aus, auf = kde(h, z, "ein")
+    text = vorher_text(h) or ""
+    rc_a, aus_a, auf_a = kde(h, z, "aus")
+    check(rc == 0 and "plasmashell=unbekannt\n" in text and "dms.service=unbekannt\n" in text
+          and "wirkt schon" in aus and rc_a == 0 and "systemctl --user unmask plasma-plasmashell.service" in auf_a
+          and not [a for a in auf_a if a.endswith("enable dms.service") and "is-enabled" not in a]
+          and zustand_von(z) == [] and vorher_text(h) is None,
+          "K: wirkt «ein» schon (plasmashell maskiert, alpe.service an), hält «ein» «unbekannt» fest – «aus» lässt "
+          "plasmashell wieder zu und schaltet dms.service nicht ein (rot auf aea064c: «maskiert» festgehalten, nach «aus» "
+          "ohne Oberfläche)", [rc, text, aus[-400:], rc_a, auf_a, zustand_von(z)])
+
+    # ==== L (Befund 1b): bei «ein» Alpe 1.0 (Merkmal), bei «aus» nicht mehr – nichts wiederhergestellt ===================
+    h, sich, z = baum_neu("l", plasma_maskiert=True, merkmal=True)
+    rc, aus, auf = kde(h, z, "ein")
+    text = vorher_text(h) or ""
+    shutil.rmtree(os.path.join(h, "dux-shell"))
+    rc_a, aus_a, auf_a = kde(h, z, "aus")
+    check(rc == 0 and "zu10=ja\n" in text and rc_a == 0 and "systemctl --user unmask plasma-plasmashell.service" in auf_a
+          and not [a for a in auf_a if a.endswith("enable dms.service") and "is-enabled" not in a]
+          and zustand_von(z) == [] and vorher_text(h) is None,
+          "L: gehörte dms.service bei «ein» zu Alpe 1.0 (zu10=ja), stellt «aus» nichts wieder her, auch wenn das Merkmal "
+          "inzwischen fehlt – plasmashell wieder zugelassen, die Unit von 1.0 bleibt aus (rot auf aea064c)",
+          [rc, text, rc_a, auf_a, zustand_von(z), aus_a[-500:]])
+
+    # ==== M (Befund 2): plasmashell bleibt maskiert, keine andere Oberfläche eingeschaltet – Alpe nicht anhalten =========
+    for name_m, extra in (("dms.service vorher aus", {}), ("enable scheitert", {"ATTRAPPE_SCHEITERT": "enable dms.service"})):
+        h, sich, z = baum_neu("m%d" % len(name_m), plasma_maskiert=True, dms_an=(name_m != "dms.service vorher aus"))
+        kde(h, z, "ein")
+        rc, aus, auf = kde(h, z, "aus", "--jetzt", **extra)
+        rc_p, aus_p, auf_p = kde(h, z, "plasma-jetzt")
+        angehalten = [a for a in auf + auf_p if a.startswith("systemd-run ") or " stop " in a or " start " in a]
+        check(not angehalten and "Alpe läuft bis zum Abmelden weiter" in aus and rc_p == 1
+              and "Alpe läuft bis" in aus_p and "maske-plasma-plasmashell.service" in zustand_von(z),
+              "M (%s): bleibt plasmashell maskiert und ist keine andere Oberfläche eingeschaltet, halten «aus --jetzt» und "
+              "«plasma-jetzt» Alpe nicht an (rot auf aea064c: Alpe angehalten, plasmashell maskiert – keine Oberfläche)"
+              % name_m, [rc, aus[-500:], rc_p, aus_p[-300:], angehalten])
 
     # ==== J: Schutzlisten – alpe backup und alpe restore lassen die Datei aus, entfernen.sh führt sie als Sicherung ======
     alpe_text = open(os.path.join(REPO, "tools", "alpe"), encoding="utf-8").read()

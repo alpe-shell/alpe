@@ -648,7 +648,8 @@ try:
             fehler_d.append(("KDE-Satz", aus_c[-800:]))
         # Plan 0.8 Nr. 158 (3): ohne Einschränkung, wie dms.service zurückkommt – nicht mehr «wieder einschalten:
         # systemctl --user enable dms.service» von Hand
-        if sitzung == "kde" and ("«alpe kde aus» und «alpe entfernen» schalten dms.service dann wieder ein" not in flach_c
+        if sitzung == "kde" and ("«alpe kde aus» und «alpe entfernen» schalten dms.service dann wieder ein, wenn es vorher "
+                                 "eingeschaltet war" not in flach_c
                                  or "wieder einschalten: systemctl --user enable dms.service" in flach_c):
             fehler_d.append(("KDE-Satz Nr. 158 (3)", aus_c[-800:]))
         if sitzung == "hyprland" and "autostart.conf: 1: exec-once = dms run" not in aus_c:

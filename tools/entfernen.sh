@@ -233,6 +233,7 @@ if kde; then
     # Plan 0.8 Nr. 158 (3): «aus» stellt bei «DMS erkannt» den Zustand vor «alpe kde ein» wieder her – im Probelauf genannt
     if [ "$CHECK" = 1 ] && [ -f "$CONFIG/alpe/kde-vorher" ] && [ "$zu_10" = 0 ]; then
         say "Zustand vor «alpe kde ein» (~/.config/alpe/kde-vorher): $(grep -E '^(dms\.service|plasmashell)=' "$CONFIG/alpe/kde-vorher" | tr '\n' ' ')– «kde-sitzung.sh aus» stellt ihn wieder her"
+        say "(die Datei nennt der Probelauf unten als Sicherung; der Lauf entfernt sie schon hier, nach dem Wiederherstellen)"
     fi
     # alpe-namen-ausnahme: umzug-ende
     [ -f "$HERE/tools/kde-sitzung.sh" ] && run bash "$HERE/tools/kde-sitzung.sh" aus | sed 's/^/   /'
@@ -658,7 +659,10 @@ kde && [ -f "$HERE/tools/kde-sitzung.sh" ] && umschalten=1
 if [ "$umschalten" = 1 ] || [ "${#halten[@]}" -gt 0 ]; then
     if [ "$CHECK" = 0 ]; then
         if [ "$umschalten" = 1 ]; then
+            # Plan 0.8 Nr. 158 (3): stellt die Shell von vorher wieder die Oberfläche, startet statt Plasma sie
+            # (kde-sitzung.sh plasma-jetzt)
             say "Alpe wird jetzt angehalten, danach startet Plasma (ein Terminal aus dem Starter von Alpe schliesst sich dabei)."
+            say "War plasmashell schon vor «alpe kde ein» maskiert, startet stattdessen die Shell von vorher."
         else
             say "Alpe wird jetzt angehalten (ein Terminal aus dem Starter von Alpe schliesst sich dabei)."
         fi

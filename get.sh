@@ -749,8 +749,8 @@ dms_absatz() {
         done < <(startzeilen_dateien aus)
     elif [ "$session" = kde ]; then
         say "Unter KDE schaltet Schritt 4 («alpe kde ein») dms.service aus und hält den Zustand vorher fest"
-        say "(~/.config/alpe/kde-vorher); «alpe kde aus» und «alpe entfernen» schalten dms.service dann wieder ein und lassen"
-        say "plasmashell maskiert, wenn es das vorher war."
+        say "(~/.config/alpe/kde-vorher); «alpe kde aus» und «alpe entfernen» schalten dms.service dann wieder ein, wenn es"
+        say "vorher eingeschaltet war, und lassen plasmashell maskiert, wenn es das vorher war."
     fi
     say "Die Einstellungen von DMS übernimmt auf Wunsch später «alpe umzug --von-dms» (zuerst ansehen: --check --von-dms)."
 }
