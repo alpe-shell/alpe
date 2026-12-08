@@ -5,10 +5,13 @@
 #                                         Eintrag in CHANGELOG.md, und dass unter diesem Eintrag etwas steht
 #
 # Das Skript prüft nur: Es liest Brand.qml und CHANGELOG.md, schreibt nichts, setzt keinen Tag und lädt nichts hoch
-# (tests/test_release.py prüft das mit Fallen für git, gh, curl und wget und dem Stand des Baums vorher/nachher).
+# (tests/test_release.py prüft das mit Fallen für git, gh, curl und wget und dem Stand des Testbaums sowie von HOME,
+# TMPDIR und XDG_* vorher/nachher).
 # Rückgabewert 0 alles passt, 1 eine Prüfung scheitert, 2 Aufruf ohne Tag.
 # Plan G1 (0.8 Nr. 156 (10)): ein Tag mit leerem Abschnitt im CHANGELOG scheitert – als Inhalt zählt jede Zeile zwischen
-# der obersten Überschrift «## …» und der nächsten, die weder leer ist noch nur ein HTML-Kommentar «<!-- … -->».
+# der obersten Überschrift «## …» und der nächsten, die weder leer ist noch in einem HTML-Kommentar steht (einzeilig
+# «<!-- … -->» oder über mehrere Zeilen von einer Zeile, die mit «<!--» beginnt, bis zur Zeile mit «-->»).
+# Der Job in .github/workflows/release.yml läuft erst nach dem Push des Tags – vor «git tag» das Skript lokal ausführen.
 set -uo pipefail
 ALPE_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 
@@ -28,8 +31,14 @@ if [ "$brand" = "$want" ]; then printf 'ok    Brand.qml: %s\n' "$brand"
 else printf 'FEHLER: Brand.qml hat Version «%s», der Tag sagt «%s»\n' "${brand:-?}" "$want"; fails=1; fi
 if [ "$changelog" = "$want" ]; then printf 'ok    CHANGELOG.md: oberster Eintrag %s\n' "$changelog"
 else printf 'FEHLER: oberster Eintrag in CHANGELOG.md ist «%s», der Tag sagt «%s»\n' "${changelog:-?}" "$want"; fails=1; fi
-# Inhalt des obersten Abschnitts: Zeilen bis zur nächsten Überschrift «## », ohne leere und ohne reine HTML-Kommentare
-inhalt="$(awk '/^## / { n++; next } n == 1 && $0 !~ /^[[:space:]]*$/ && $0 !~ /^[[:space:]]*<!--.*-->[[:space:]]*$/ { z++ }
+# Inhalt des obersten Abschnitts: Zeilen bis zur nächsten Überschrift «## », ohne leere und ohne HTML-Kommentare (auch
+# über mehrere Zeilen: «kom» gilt von einer Zeile, die mit «<!--» beginnt und kein «-->» enthält, bis zur Zeile mit «-->»)
+inhalt="$(awk '/^## / { n++; next }
+               n != 1 { next }
+               kom { if ($0 ~ /-->/) kom = 0; next }
+               /^[[:space:]]*<!--/ && $0 !~ /-->/ { kom = 1; next }
+               /^[[:space:]]*$/ || /^[[:space:]]*<!--.*-->[[:space:]]*$/ { next }
+               { z++ }
                END { print z + 0 }' "$ALPE_DIR/CHANGELOG.md" 2>/dev/null)"
 if [ "${inhalt:-0}" -gt 0 ]; then printf 'ok    CHANGELOG.md: unter dem obersten Eintrag stehen %s Zeilen\n' "$inhalt"
 else printf 'FEHLER: unter dem obersten Eintrag in CHANGELOG.md («## %s») steht nichts – zuerst die Änderungen dieser Fassung eintragen\n' "${changelog:-?}"; fails=1; fi

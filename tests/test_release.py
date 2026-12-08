@@ -1,6 +1,7 @@
 """Prüft tools/release-pruefen.sh: Tag gegen Brand.qml und CHANGELOG.md, Inhalt unter dem obersten Eintrag (Plan G1,
 0.8 Nr. 156 (10)), und dass das Skript nur prüft – nichts schreibt, keinen Tag setzt, nichts hochlädt (Fallen für git,
-gh, curl und wget vorne im PATH, Stand jedes Testbaums vorher/nachher).
+gh, curl und wget vorne im PATH, Stand jedes Testbaums sowie eines beobachteten Ordners mit HOME, TMPDIR und XDG_* des
+Skripts vorher/nachher, auch beim Lauf auf das Repository).
 
     python3 tests/test_release.py
 
@@ -40,6 +41,18 @@ for _name in ("git", "gh", "curl", "wget"):
     os.chmod(os.path.join(FALLEN, _name), 0o755)
 veraendert = []
 laeufe = []
+# Beobachteter Ordner: HOME, TMPDIR und XDG_* des Skripts liegen darin (Befund 3 der Prüfung zu Teil 2 vom 11.12.2026 –
+# eine Umleitung nach «$HOME/…» oder «$TMPDIR/…» ginge an den Fallen vorbei)
+BEOBACHTET = os.path.join(tempfile.tempdir, "beobachtet")
+UMGEBUNG = {"HOME": os.path.join(BEOBACHTET, "heim"), "TMPDIR": os.path.join(BEOBACHTET, "tmp"),
+            "XDG_CONFIG_HOME": os.path.join(BEOBACHTET, "heim", ".config"),
+            "XDG_DATA_HOME": os.path.join(BEOBACHTET, "heim", ".local", "share"),
+            "XDG_STATE_HOME": os.path.join(BEOBACHTET, "heim", ".local", "state"),
+            "XDG_CACHE_HOME": os.path.join(BEOBACHTET, "heim", ".cache"),
+            "XDG_RUNTIME_DIR": os.path.join(BEOBACHTET, "laufzeit")}
+for _ordner in UMGEBUNG.values():
+    os.makedirs(_ordner, exist_ok=True)
+os.chmod(UMGEBUNG["XDG_RUNTIME_DIR"], 0o700)
 
 
 def stand(root):
@@ -69,16 +82,20 @@ def repo(brand=None, changelog="# Änderungen\n\n## 1.1 (Dezember 2026)\n\n- neu
 
 
 def run(root, *args, baum=True):
-    """Das Skript in ROOT mit den Fallen vorne im PATH; mit BAUM wird jede Änderung am Testbaum festgehalten."""
-    vorher = stand(root) if baum else None
-    env = dict(os.environ, PATH=FALLEN + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"))
+    """Das Skript in ROOT mit den Fallen vorne im PATH und HOME/TMPDIR/XDG_* im beobachteten Ordner; jede Änderung im
+    beobachteten Ordner und (mit BAUM) am Testbaum wird festgehalten."""
+    vorher = stand(root) if baum else {}
+    vorher_b = stand(BEOBACHTET)
+    env = dict(os.environ, PATH=FALLEN + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"), **UMGEBUNG)
     out = subprocess.run(["bash", os.path.join(root, "tools", "release-pruefen.sh"), *args], capture_output=True,
-                         text=True, env=env, stdin=subprocess.DEVNULL)
-    if baum:
-        laeufe.append(args)
-        nachher = stand(root)
-        veraendert.extend("%s: %s" % (args, rel) for rel in sorted(set(vorher) | set(nachher))
-                          if vorher.get(rel) != nachher.get(rel))
+                         text=True, env=env, stdin=subprocess.DEVNULL, cwd=UMGEBUNG["HOME"])
+    laeufe.append(args)
+    nachher = stand(root) if baum else {}
+    nachher_b = stand(BEOBACHTET)
+    veraendert.extend("%s: %s" % (args, rel) for rel in sorted(set(vorher) | set(nachher))
+                      if vorher.get(rel) != nachher.get(rel))
+    veraendert.extend("%s: beobachtet/%s" % (args, rel) for rel in sorted(set(vorher_b) | set(nachher_b))
+                      if vorher_b.get(rel) != nachher_b.get(rel))
     return out.returncode, out.stdout, out.stderr
 
 
@@ -99,6 +116,9 @@ expect((code, "Brand.qml hat Version «?»" in out), (1, True), "Brand.qml fehlt
 code, out, _err = run(repo(brand="1.1"), "neu")
 expect((code, "«neu» ist kein Versions-Tag" in out, "ok" in out), (1, True, False),
        "kein Versions-Tag: Rückgabewert 1 mit eigener Meldung, vor jeder anderen Prüfung")
+code, out, _err = run(repo(brand="1.1"), "vx.y")
+expect((code, "«vx.y» ist kein Versions-Tag" in out, "ok" in out), (1, True, False),
+       "kein Versions-Tag «vx.y» (Punkt, aber keine Ziffern): Rückgabewert 1 mit eigener Meldung")
 code, out, err = run(repo(brand="1.1"))
 expect((code, out, "Aufruf:" in err), (2, "", True), "ohne Tag: Rückgabewert 2, Aufruf auf stderr erklärt")
 
@@ -107,13 +127,15 @@ LEER = "FEHLER: unter dem obersten Eintrag in CHANGELOG.md («## 1.1») steht ni
 for name, text in (("nur die Überschrift, darunter gleich der nächste Eintrag", "# Ä\n\n## 1.1\n\n## 1.0 (November 2026)\n\n- alt\n"),
                    ("nur Leerzeichen und Tabulatoren", "## 1.1\n   \n\t\n## 1.0\n- alt\n"),
                    ("nur ein HTML-Kommentar", "## 1.1\n<!-- kommt in G1 -->\n\n## 1.0\n- alt\n"),
+                   ("nur ein HTML-Kommentar über drei Zeilen", "## 1.1\n<!--\n- Platzhalter\n-->\n\n## 1.0\n- alt\n"),
                    ("Überschrift am Ende der Datei", "# Ä\n\n## 1.1\n")):
     code, out, _err = run(repo(brand="1.1", changelog=text), "v1.1")
     expect((code, fehler_zeilen(out) and fehler_zeilen(out)[0].startswith(LEER), len(fehler_zeilen(out))), (1, True, 1),
            "G1: leerer oberster Abschnitt (%s) – Rückgabewert 1, genau diese Meldung" % name)
 for name, text, zeilen in (("eine Zeile direkt unter der Überschrift, am Ende der Datei", "## 1.1 (Dezember 2026)\n- neu\n", 1),
                            ("Text mit einem Kommentar dahinter zählt", "## 1.1\nText <!-- Notiz -->\n\n## 1.0\n", 1),
-                           ("zwei Zeilen, der Abschnitt darunter zählt nicht mit", "## 1.1\n\n- a\n- b\n\n## 1.0\n- c\n- d\n- e\n", 2)):
+                           ("zwei Zeilen, der Abschnitt darunter zählt nicht mit", "## 1.1\n\n- a\n- b\n\n## 1.0\n- c\n- d\n- e\n", 2),
+                           ("eine Zeile nach einem Kommentar über mehrere Zeilen", "## 1.1\n<!--\nNotiz\n-->\n- neu\n", 1)):
     code, out, _err = run(repo(brand="1.1", changelog=text), "v1.1")
     expect((code, "ok    CHANGELOG.md: unter dem obersten Eintrag stehen %d Zeilen" % zeilen in out), (0, True),
            "G1: Abschnitt mit Inhalt (%s) – Rückgabewert 0, %d Zeilen gezählt" % (name, zeilen))
@@ -121,15 +143,10 @@ code, out, err = run(repo(brand="1.1", changelog=None), "v1.1")
 expect((code, len(fehler_zeilen(out)), "Traceback" in err), (1, 2, False),
        "ohne CHANGELOG.md: Rückgabewert 1, zwei Meldungen (Eintrag und Inhalt), kein Absturz")
 
-# --- prüft nur: nichts geschrieben, kein Tag, nichts hochgeladen ----------------------------------------------------------
-expect((veraendert, len(laeufe)), ([], 14),
-       "prüft nur: kein Testbaum hat sich in einem der %d Läufe verändert (Inhalt, Inode, Zeit, Rechte)" % len(laeufe))
-expect(open(FALLEN_PROTOKOLL).read() if os.path.exists(FALLEN_PROTOKOLL) else "", "",
-       "prüft nur: kein Aufruf von git, gh, curl oder wget (Fallen vorne im PATH)")
-
 # --- Das Repository selbst ------------------------------------------------------------------------------------------------
-# Brand.qml und der oberste Eintrag stimmen überein. Solange der Abschnitt der nächsten Fassung leer ist (bis G1 steht unter
-# «## 1.1» nur die Überschrift, 0.8 Nr. 141 (4)), meldet das Skript genau das und endet mit 1 – ein Tag schlüge dann fehl.
+# Brand.qml und der oberste Eintrag stimmen überein. Nach jedem Versionssprung legt der Sprung-Commit nur die Überschrift der
+# neuen Fassung an, der Inhalt folgt vor dem Tag (0.8 Nr. 141 (4)) – solange meldet das Skript genau das und endet mit 1
+# (ein Tag schlüge dann fehl). Diese Ausnahme gilt dauerhaft und nur für diese eine Meldung.
 oben = re.findall(r"(?m)^## ([0-9][0-9.]*)", open(os.path.join(HERE, "CHANGELOG.md"), encoding="utf-8").read())
 fassung = oben[0] if oben else "?"
 code, out, _err = run(HERE, "v" + fassung, baum=False)
@@ -138,5 +155,15 @@ leer_gemeldet = fehler_zeilen(out) == [z for z in fehler_zeilen(out) if z.starts
 expect((ok_versionen, (code == 0 and not fehler_zeilen(out)) or (code == 1 and len(fehler_zeilen(out)) == 1 and leer_gemeldet)),
        (True, True), "dieses Repository: Brand.qml und CHANGELOG.md gleich (%s); Rückgabewert 0, oder 1 nur wegen des "
        "leeren Abschnitts\n%s" % (fassung, out))
+if code == 1:
+    print("       Hinweis: «bash tools/release-pruefen.sh v%s» endet heute mit 1 – ein Tag v%s schlüge fehl, bis unter "
+          "«## %s» im CHANGELOG etwas steht." % (fassung, fassung, fassung))
+
+# --- prüft nur: nichts geschrieben, kein Tag, nichts hochgeladen (alle Läufe, auch der auf das Repository) -----------------
+expect((veraendert, len(laeufe)), ([], 18),
+       "prüft nur: weder ein Testbaum noch HOME, TMPDIR oder XDG_* des Skripts haben sich in einem der %d Läufe verändert "
+       "(Inhalt, Inode, Zeit, Rechte)" % len(laeufe))
+expect(open(FALLEN_PROTOKOLL).read() if os.path.exists(FALLEN_PROTOKOLL) else "", "",
+       "prüft nur: kein Aufruf von git, gh, curl oder wget in einem der %d Läufe (Fallen vorne im PATH)" % len(laeufe))
 print("%d von %d Prüfungen bestanden" % (checks - failures, checks) if failures else "alle %d Prüfungen bestanden" % checks)
 sys.exit(1 if failures else 0)
