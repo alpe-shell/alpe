@@ -1443,21 +1443,31 @@ try:
           "kein Absturz", (z0, ohne_sperre, z1))
     # Auflage K-f der Prüfung zu adf9c6c: auch ohne Leserecht (0o000) und bei schreibgeschütztem Ordner mit «sperre» und
     # einem eigenen Rest (0o500) endet «--zurueck» mit 3 und nennt den Grund, kein Absturz
-    kf = []
-    for rechte_f, mit_rest in ((0o000, False), (0o500, True)):
+    # Nachtlauf vom 11.12.2026, Teil 5 (H-a): je Fall die eigene Meldung; bei 0o500 bleiben Rest, sperre und die fremde
+    # Datei unverändert (Inhalt, Inode, Zeit, Rechte); die Rechte gehen auch nach einem Absturz des Tests zurück (finally)
+    for rechte_f, mit_rest, meldung_f in ((0o000, False, "keine Rechte"), (0o500, True, "nicht entfernt")):
         heim_f, _s = baum("kde", mit_umzug_ordner=False)
         baeume.datei(heim_f, ".config/alpe/umzug-1.1/notiz.txt", "fremd\n")
         if mit_rest:
             baeume.datei(heim_f, ".config/alpe/umzug-1.1/sperre", "")
             baeume.datei(heim_f, ".config/alpe/umzug-1.1/protokoll.json.4242.neu", "{\n")
         u_f = os.path.join(heim_f, ".config/alpe/umzug-1.1")
+        st_f = baeume.stand(heim_f, [".config/alpe/umzug-1.1"])
         os.chmod(u_f, rechte_f)
-        z_f = lauf12(heim_f, UMZUG12 + ["--zurueck"], w_arch)
-        os.chmod(u_f, 0o700)
-        if not (z_f[0] == 3 and "Traceback" not in z_f[1] and ("keine Rechte" in z_f[1] or "nicht entfernt" in z_f[1])):
-            kf.append((oct(rechte_f), z_f))
-    check(kf == [], "K-f: «--zurueck» bei umzug-1.1 ohne Rechte (0o000) bzw. schreibgeschützt mit sperre und Rest (0o500) – "
-                    "Rückgabewert 3 mit Grund, kein Absturz", kf)
+        try:
+            z_f = lauf12(heim_f, UMZUG12 + ["--zurueck"], w_arch)
+            st_f2 = baeume.stand(heim_f, [".config/alpe/umzug-1.1"]) if mit_rest else None
+        finally:
+            os.chmod(u_f, 0o700)
+        # der Ordner selbst: nur Rechte und Änderungszeit des chmod, sonst gleich
+        st_f = {k: v for k, v in st_f.items() if k != ".config/alpe/umzug-1.1"}
+        unveraendert = st_f2 is None or {k: v for k, v in st_f2.items() if k != ".config/alpe/umzug-1.1"} == st_f
+        check(z_f[0] == 3 and "Traceback" not in z_f[1] and meldung_f in z_f[1] and unveraendert,
+              "K-f (H-a): «--zurueck» bei umzug-1.1 %s – Rückgabewert 3 mit «%s», kein Absturz%s"
+              % ("ohne Rechte (0o000)" if not mit_rest else "schreibgeschützt (0o500) mit sperre und eigenem Rest", meldung_f,
+                 "; Rest, sperre und notiz.txt unverändert" if mit_rest else ""),
+              (z_f, baeume.unterschiede(st_f, {k: v for k, v in (st_f2 or {}).items()
+                                               if k != ".config/alpe/umzug-1.1"}) if mit_rest else None))
     # Auflage K-c (K6 der Gruppenprüfung): tief verschachteltes JSON – «--offen» 3 mit «zu tief verschachtelt», die Auskunft
     # nennt es ebenso (die Datei legt der Test selbst an)
     heim_t, _s = baum("kde", mit_umzug_ordner=False)
