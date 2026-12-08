@@ -291,6 +291,30 @@ def xdg_meldung(liste):
             "nichts geändert" % ", ".join("%s=%s" % (n, p) for n, p in liste))
 
 
+def basis_in_sicherung():
+    """Nachtlauf vom 11.12.2026, Teil 3 (A1), nur lesend: die Basisordner (~/.config, ~/.local, ~/.local/share,
+    ~/.local/state, ~/.cache bzw. XDG_*), die – Verweise aufgelöst – in einer Sicherung der Schutzliste liegen, etwa
+    ~/.config als Verweis auf ~/.config.vor-phase-a oder XDG_CONFIG_HOME=~/.config.vor-phase-a. Durch einen solchen Ordner
+    schriebe jeder Schritt in die Sicherung (Protokoll, Archiv, Kopien) – darum hält der Umzug vor der ersten Änderung an.
+    Liste von (Basisordner, aufgelöster Pfad)."""
+    heim = os.path.realpath(HOME)
+    aus = []
+    for b in dict.fromkeys(basisordner()):
+        if not os.path.lexists(b):
+            continue
+        r = os.path.realpath(b)
+        r_rel = os.path.relpath(r, heim) if (r + os.sep).startswith(heim + os.sep) else r
+        if ist_geschuetzt(b) or ist_geschuetzt(r_rel):
+            aus.append((b, r))
+    return aus
+
+
+def sicherung_meldung(liste):
+    return ("%s – der Umzug schreibt nie in eine Sicherung; zuerst den Verweis bzw. die XDG-Variable auf einen eigenen "
+            "Ordner richten; nichts geändert" % "; ".join("%s liegt in einer Sicherung (%s)" % (zeige(b), zeige(r))
+                                                          for b, r in liste))
+
+
 def basis_verweise():
     """Nur lesend (Nr. 154 (1)): Basisordner unter HOME, die Verweise sind – Schritt 1 nennt sie, nichts hält an."""
     return [b for b in dict.fromkeys(basisordner()) if not os.path.isabs(rel(b)) and os.path.islink(b)]
@@ -4202,6 +4226,10 @@ def nur_dateien():
             return 0
         print("alpe umzug --nur-dateien: angehalten, nichts geschrieben – " + verweis_meldung(v))
         return 1
+    sich = basis_in_sicherung()
+    if sich:                                      # Teil 3 vom 11.12.2026 (A1): settings.json entstünde in der Sicherung
+        print("alpe umzug --nur-dateien: angehalten, nichts geschrieben – " + sicherung_meldung(sich))
+        return 1
     sperre = sperre_nehmen(versuche=100)
     if sperre is None:
         print("alpe umzug --nur-dateien: ein Umzug hält die Sperre länger als 5 s.")
@@ -5030,6 +5058,10 @@ def aufraeumen_befehl(nur_zeigen):
     anderer Lauf hält die Sperre."""
     ordner, protokoll = aktuelle_generation()
     kopf = "alpe umzug aufraeumen" + (" – Probelauf (ändert nichts)" if nur_zeigen else "")
+    sich = basis_in_sicherung()
+    if sich:                                      # Teil 3 vom 11.12.2026 (A1): nie durch einen Basisordner in eine Sicherung
+        print("%s: %s – %s" % (kopf, "hielte an" if nur_zeigen else "angehalten", sicherung_meldung(sich)))
+        return 1
     if protokoll is None or protokoll.get("status") != "fertig":
         print("%s: kein fertiger Umzug%s – zuerst «alpe umzug», nach dem Neustart dann «alpe umzug aufraeumen»; nichts "
               "geändert." % (kopf, "" if protokoll is None else " (Status: %s)" % status_text(protokoll.get("status"))))
@@ -5363,6 +5395,9 @@ def pruefen_probe(ctx):
     aussen = xdg_ausserhalb()
     if aussen:                                    # Nr. 155 (7): derselbe Halt wie beim Umzug
         zeilen.append("hält an (Rückgabewert 1): " + xdg_meldung(aussen))
+    sich = basis_in_sicherung()
+    if sich:                                      # Teil 3 vom 11.12.2026 (A1): derselbe Halt wie beim Umzug
+        zeilen.append("hält an (Rückgabewert 1): " + sicherung_meldung(sich))
     return zeilen
 
 
@@ -5374,6 +5409,8 @@ def pruefen_aus(ctx):
         raise SchrittFehler("zu wenig Platz: frei %s, nötig etwa %s" % (_mb(b["frei"]), _mb(b["noetig"])))
     if xdg_ausserhalb():                          # Nr. 155 (7); umziehen hält schon vorher an, ohne etwas zu schreiben
         raise SchrittFehler(xdg_meldung(xdg_ausserhalb()))
+    if basis_in_sicherung():                      # Teil 3 vom 11.12.2026 (A1); ebenso
+        raise SchrittFehler(sicherung_meldung(basis_in_sicherung()))
     # K1 zu 0.2: die Git-Bäume von 1.0 einmal festhalten – spätere Schritte entfernen ihre Quellen (Drop-ins, alpe.conf)
     return {"system": b["system"], "funde": b["funde"], "paket": b["paket"], "git_baeume": git_baeume_10()}
 
@@ -5655,6 +5692,12 @@ def umziehen(handgriffe=True, von_dms_gewuenscht=False):
         # Nr. 155 (7): XDG-Ordner ausserhalb von HOME – vor Sperre, Protokoll und Archiv anhalten, nichts schreiben
         print("Schritt 1 – Prüfen: angehalten – " + xdg_meldung(aussen))
         return 1
+    sich = basis_in_sicherung()
+    if sich:
+        # Teil 3 vom 11.12.2026 (A1): ein Basisordner liegt (aufgelöst) in einer Sicherung – vor Sperre, Protokoll und
+        # Archiv anhalten (vorher entstanden sie in der Sicherung, erst Schritt 4 hielt an)
+        print("Schritt 1 – Prüfen: angehalten – " + sicherung_meldung(sich))
+        return 1
     v = verweis_auf_weg(UMZUG)
     if v:
         # Nr. 153 (5): auch Protokoll, Sperre und Archiv entstünden hinter dem Verweis – nichts schreiben, fortsetzbar
@@ -5929,6 +5972,12 @@ def zuruecknehmen(nur_zeigen):
     if os.path.isdir(UMZUG) and not os.access(UMZUG, os.R_OK | os.X_OK):
         print("alpe umzug --zurueck: Stand nicht lesbar – %s: keine Rechte (Ordner des Umzugs nicht lesbar)" % zeige(UMZUG))
         return 3
+    sich = basis_in_sicherung()
+    if sich:
+        # Teil 3 vom 11.12.2026 (A1): der Rückweg schriebe durch den Basisordner in die Sicherung – vor allem anderen halten
+        print(("Rückweg – Probelauf: hielte an, nichts geschrieben: " if nur_zeigen
+               else "Rückweg angehalten, nichts geschrieben: ") + sicherung_meldung(sich))
+        return 1
     ordner, protokoll = aktuelle_generation()
     if protokoll is None:
         rc = _reste_ohne_protokoll(nur_zeigen)

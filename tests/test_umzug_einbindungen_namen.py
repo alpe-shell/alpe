@@ -480,6 +480,65 @@ try:
         shutil.rmtree(heim, ignore_errors=True)
         shutil.rmtree(aussen, ignore_errors=True)
 
+    # Nachtlauf vom 11.12.2026, Teil 3 (A1): ein Basisordner, der aufgelöst in einer Sicherung liegt (~/.config als Verweis
+    # in eine Sicherung, XDG_CONFIG_HOME auf eine Sicherung, ~/.local/state als Verweis auf «*.bak»). Vorher entstanden
+    # Protokoll, Archiv und Sperre in der Sicherung (Schritte 1–3), erst Schritt 4 hielt an. Jetzt hält jeder Weg, der
+    # schreiben würde, vor der ersten Änderung an (Rückgabewert 1), der Probelauf nennt es; der ganze Baum samt Sicherungen
+    # bleibt gleich (Inhalt, Inode, Zeit, Rechte – Punkt 2.2)
+    SICH_A1 = ".dms-backups/2026-01-01_00-00-00"
+    for fall_a1 in ("config-verweis", "xdg-config", "state-verweis", "rueckweg"):
+        heim, sich = baum("kde")
+        extra_a1 = None
+        if fall_a1 == "rueckweg":                            # erst ein ganzer Umzug, dann ~/.config in die Sicherung
+            vor_a1 = lauf(heim, "KDE")
+            if vor_a1.returncode != 0:
+                check(False, "A1 (rueckweg): der Umzug vorher endete mit 0", vor_a1.stdout[-600:])
+        if fall_a1 in ("config-verweis", "rueckweg"):
+            os.makedirs(os.path.join(heim, SICH_A1), exist_ok=True)
+            os.rename(os.path.join(heim, ".config"), os.path.join(heim, SICH_A1, "config"))
+            baeume.verweis(heim, ".config", os.path.join(SICH_A1, "config"))
+            erwartet_a1 = "~/.config liegt in einer Sicherung (~/%s/config)" % SICH_A1
+        elif fall_a1 == "xdg-config":
+            os.rename(os.path.join(heim, ".config"), os.path.join(heim, ".konf.vor-phase-a"))
+            extra_a1 = {"XDG_CONFIG_HOME": os.path.join(heim, ".konf.vor-phase-a")}
+            erwartet_a1 = "~/.konf.vor-phase-a liegt in einer Sicherung (~/.konf.vor-phase-a)"
+        else:
+            os.rename(os.path.join(heim, ".local/state"), os.path.join(heim, ".local/state.bak"))
+            baeume.verweis(heim, ".local/state", "state.bak")
+            erwartet_a1 = "~/.local/state liegt in einer Sicherung (~/.local/state.bak)"
+        st0 = baeume.stand(heim)
+        # nach einem fertigen Umzug: Rückweg (auch --check), aufraeumen --check und ein erneuter Umzug; davor zusätzlich
+        # Probelauf und --nur-dateien (nach dem Umzug ist settings.json da, --nur-dateien hätte dann nichts zu tun)
+        laeufe_a1 = ([(), ("--zurueck", "--check"), ("--zurueck",), ("aufraeumen", "--check")] if fall_a1 == "rueckweg"
+                     else [("--check",), (), ("--nur-dateien",), ("--zurueck", "--check"), ("--zurueck",),
+                           ("aufraeumen", "--check")])
+        ergebnis_a1 = [(a, lauf(heim, "KDE", *a, extra=extra_a1)) for a in laeufe_a1]
+        st1 = baeume.stand(heim)
+        falsch_a1 = []
+        for a, r in ergebnis_a1:
+            soll = 0 if a == ("--check",) else 1
+            if r.returncode != soll or erwartet_a1 not in r.stdout or "Traceback" in r.stdout + r.stderr:
+                falsch_a1.append("%s: rc %d – %s" % (" ".join(a) or "Umzug", r.returncode, r.stdout[-300:] + r.stderr[-200:]))
+        aus_a1 = dict((a, r.stdout) for a, r in ergebnis_a1)
+        check(not falsch_a1 and ("hält an (Rückgabewert 1): " + erwartet_a1 in aus_a1.get(("--check",), "")
+                                 or fall_a1 == "rueckweg")
+              and "Schritt 1 – Prüfen: angehalten – " + erwartet_a1 in aus_a1.get((), "")
+              and baeume.unterschiede(st0, st1) == [],
+              "A1 (%s): Basisordner in einer Sicherung – %s halten vor der ersten Änderung an (1); ganzer Baum samt "
+              "Sicherungen unverändert" % (fall_a1, "Umzug, Rückweg (auch --check) und aufraeumen --check"
+                                           if fall_a1 == "rueckweg" else "Probelauf nennt den Halt (0), Umzug, "
+                                           "--nur-dateien, --zurueck (auch --check) und aufraeumen --check"),
+              "\n".join(falsch_a1) + "\n" + "\n".join(baeume.unterschiede(st0, st1)[:20]))
+        shutil.rmtree(heim, ignore_errors=True)
+    # Gegenstück: ~/.config als Verweis auf einen Ordner, der keine Sicherung ist, hält nichts an (K5 zu 0.2 (b) bleibt)
+    heim, sich = baum("kde")
+    os.rename(os.path.join(heim, ".config"), os.path.join(heim, "dotfiles-config"))
+    baeume.verweis(heim, ".config", "dotfiles-config")
+    r = lauf(heim, "KDE")
+    check(r.returncode == 0 and "liegt in einer Sicherung" not in r.stdout,
+          "A1: ~/.config als Verweis auf einen eigenen Ordner (keine Sicherung) – der Umzug läuft durch", r.stdout[-600:])
+    shutil.rmtree(heim, ignore_errors=True)
+
     # R4 und Nachtrag: ~/.emacs.el wird umgestellt; jede Datei, die der Schritt umschreiben kann (einbindung_pfade),
     # liegt unverändert im Archiv – auch ~/.emacs.el, eine Unit unter systemd/user und eine matugen-Vorlage ausserhalb
     # von ~/.config/matugen (archiv_quellen nimmt dieselbe Auswahl wie der Schritt)
