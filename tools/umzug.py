@@ -43,7 +43,10 @@ Einträge daraus zurück, nie über eine Sicherung. Rechte (Nr. 153 (6)): Archiv
 Ordner, die der Umzug unter umzug-1.1 anlegt (auch umzug-1.1 selbst), 0700 – unabhängig von der Umask. Ordner als
 Verweis (Nr. 153 (5)): Schritt 1 nennt sie; ein Schritt, der durch einen Verweis auf einen Ordner schreiben müsste,
 hält fortsetzbar an (Status «wartet», die Meldung nennt den Ordner und den Ausweg); liegt umzug-1.1 selbst hinter
-einem solchen Verweis, schreibt der Umzug gar nichts und endet mit 4.
+einem solchen Verweis, schreibt der Umzug gar nichts und endet mit 4. Basisordner in einer Sicherung (Nachtlauf vom
+11.12.2026, Teil 3, A1): liegt ein Basisordner – Verweise aufgelöst – in einer Sicherung der Schutzliste (etwa ~/.config als
+Verweis auf ~/.config.vor-phase-a), halten Umzug, Rückweg, «aufraeumen» und «--nur-dateien» vor der ersten Änderung an
+(Rückgabewert 1; basis_in_sicherung), und «--auskunft xdg» nennt es, damit der Übergang vor dem Paket anhält (A1b).
 
 Fremde Programme nur über ALPE_*-Variablen. Für Tests: ALPE_UMZUG_NUR_TEMP=1 lässt das Werkzeug abbrechen, wenn HOME
 nicht unter dem Temp-Ordner liegt; nur dann wirken ALPE_UMZUG_ABBRUCH=N (harter Abbruch an der N-ten Abbruchstelle,
@@ -5578,11 +5581,21 @@ def auskunft(was):
         # K1 des Prüfers zu 0.2 (Nr. 155 (7)): liegt ein XDG-Basisordner ausserhalb von HOME, hält der volle Umzug in
         # Schritt 1 an – der Übergang («alpe update», install.sh) und doctor fragen das vorher ab, damit nichts geändert
         # wird (auch kein Paket installiert)
+        # Teil 3 vom 11.12.2026 (A1b): ebenso ein Basisordner, der aufgelöst in einer Sicherung liegt (A1) – sonst
+        # installierte «alpe update» das Paket, bevor der Umzug in Schritt 1 anhält
         liste = xdg_ausserhalb()
-        if not liste:
+        sich = basis_in_sicherung()
+        if not liste and not sich:
             return None
-        return ("%s ausserhalb von HOME – der Umzug hält in Schritt 1 an; diesen Aufbau bitte von Hand umziehen (der "
-                "Umzug kennt nur Ordner unter HOME)" % ", ".join("%s=%s" % (n, p) for n, p in liste))
+        saetze = []
+        if liste:
+            saetze.append("%s ausserhalb von HOME – der Umzug hält in Schritt 1 an; diesen Aufbau bitte von Hand umziehen "
+                          "(der Umzug kennt nur Ordner unter HOME)" % ", ".join("%s=%s" % (n, p) for n, p in liste))
+        if sich:
+            saetze.append("%s – der Umzug hält in Schritt 1 an (er schreibt nie in eine Sicherung); zuerst den Verweis bzw. "
+                          "die XDG-Variable auf einen eigenen Ordner richten"
+                          % "; ".join("%s liegt in einer Sicherung (%s)" % (zeige(b), zeige(r)) for b, r in sich))
+        return "; ".join(saetze)
     if was == "laeuft":
         # F2.5 (Plan 6.4, PA4): «bootstrap.sh --undo» hält an, solange ein Umzug offen ist – ein anderer Lauf hält die
         # Sperre, oder die jüngste Generation ist weder fertig noch zurückgenommen (läuft, wartet, angehalten)

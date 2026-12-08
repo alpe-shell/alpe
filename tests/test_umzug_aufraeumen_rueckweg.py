@@ -1502,6 +1502,30 @@ try:
           str(x_ohne) + str(x_mit) + "\n---\n" + i_xdg[1][-600:] + "\n---\n" + str(d_umzug) + str(a_xdg))
     shutil.rmtree(heim, ignore_errors=True)
     shutil.rmtree(aussen, ignore_errors=True)
+    # Nachtlauf vom 11.12.2026, Teil 3 (A1b): ein Basisordner, der aufgelöst in einer Sicherung liegt (~/.local/state als
+    # Verweis auf ~/.local/state.bak) – «--auskunft xdg» nennt ihn wie einen XDG-Ordner ausserhalb von HOME; der Übergang hält
+    # vor der Paket-Rückfrage an (rc 1, kein Paketbefehl), doctor nennt den Halt statt «alpe umzug»; nichts geändert
+    heim, sich = baum("kde")
+    os.rename(os.path.join(heim, ".local/state"), os.path.join(heim, ".local/state.bak"))
+    baeume.verweis(heim, ".local/state", "state.bak")
+    satz_b = "~/.local/state liegt in einer Sicherung (~/.local/state.bak)"
+    st_h = baeume.stand(heim)
+    a12 = stand12()
+    x_b = lauf12(heim, UMZUG12 + ["--auskunft", "xdg"], w_arch)
+    i_b = lauf12(heim, INSTALL, w_arch, antwort="j")
+    a_b = aufrufe12(a12)
+    d_b = lauf12(heim, ALPE_BEFEHL + ["doctor"], w_arch)
+    d_umzug_b = [z for z in d_b[1].splitlines() if "umgezogen" in z or "in einer Sicherung" in z]
+    check(x_b[0] == 0 and x_b[1].startswith(satz_b) and "hält in Schritt 1 an" in x_b[1]
+          and i_b[0] == 1 and "– aber: " + satz_b in i_b[1] and "Nichts geändert (kein Paket, kein Umzug)." in i_b[1]
+          and "[j/N]" not in i_b[1] and a_b == []
+          and any("– aber: " + satz_b in z for z in d_umzug_b)
+          and not any(z.rstrip().endswith("– alpe umzug") for z in d_umzug_b)
+          and baeume.unterschiede(st_h, baeume.stand(heim)) == [],
+          "A1b: ~/.local/state in einer Sicherung – «--auskunft xdg» 0 mit dem Satz; der Übergang hält vor der "
+          "Paket-Rückfrage an (rc 1, kein Paketbefehl); doctor nennt den Halt statt «alpe umzug»; Baum samt Zeiten "
+          "unverändert", str(x_b) + "\n---\n" + i_b[1][-600:] + "\n---\n" + str(d_umzug_b) + str(a_b))
+    shutil.rmtree(heim, ignore_errors=True)
     check(not os.path.exists(fallen_protokoll),
           "F1.12: keine Falle – Paketverwaltung, sudo und git nur über die Attrappen (kein Netz)",
           open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")
