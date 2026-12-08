@@ -850,6 +850,12 @@ try:
           and "Probelauf – nichts" not in aus_g.stdout,
           "Nr. 158 (8): ältere Generation unlesbar, jüngste lesbar – «alpe entfernen --check» hält an (4) und nennt genau "
           "die unlesbare Datei samt Grund; nichts geändert", aus_g.stdout[-900:])
+    # Auflage K-c (K9 der Gruppenprüfung): die Auskunft «unlesbar» ruft entfernen.sh mit -W ignore – Warnungen von Python
+    # gehören nicht in die Liste «Datei und Grund» (statisch geprüft: eine Warnung lässt sich hier nicht verlässlich auslösen)
+    zeilen_k9 = [z for z in open(QUELLE, encoding="utf-8").read().splitlines()
+                 if "--auskunft unlesbar" in z and "python3" in z]
+    check(zeilen_k9 and all(" -W ignore " in z for z in zeilen_k9),
+          "K-c (K9): entfernen.sh ruft «umzug.py --auskunft unlesbar» mit python3 -W ignore", zeilen_k9)
     # robust für Gegenproben: auf einem alten Stand ohne Halt kann «--ja»/«--alles» den Ordner schon entfernt haben
     shutil.rmtree(os.path.join(heim, ".config/alpe/umzug-1.1"), ignore_errors=True)
     # robust für Gegenproben: auf einem alten Stand (N1) kann «--alles» den Baum schon gelöscht haben

@@ -1349,7 +1349,10 @@ case "$session" in
         if [ "$CHECK" = 0 ] && kein_terminal; then hypr_durch=ohne
         elif [ "$CHECK" = 0 ] && [ "$e_rc" != 0 ]; then hypr_durch=nein
         fi
-        if [ "$hypr_durch" = 0 ] && [ "$dms_erkannt" = 1 ] && dms_setup "$CONFIG/hypr/hyprland.lua"; then
+        # Auflage K-a der Prüfung zu Teil 3: auch ohne Terminal («ohne») – sonst nennte der Schluss «zuerst alpe einrichten»,
+        # das bei «dms setup» nichts anlegt
+        if { [ "$hypr_durch" = 0 ] || [ "$hypr_durch" = ohne ]; } && [ "$dms_erkannt" = 1 ] \
+            && dms_setup "$CONFIG/hypr/hyprland.lua"; then
             hypr_durch=dms
         fi
         case "$hypr_durch:$e_rc" in

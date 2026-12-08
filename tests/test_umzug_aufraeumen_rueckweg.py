@@ -1427,6 +1427,30 @@ try:
     check(r32 == [],
           "3.2: «alpe umzug --zurueck» ohne Protokoll (1.0 und DMS) – der Probelauf nennt die eigenen Temp-Reste und ändert "
           "nichts; der Rückweg entfernt unter der Sperre nur sie (fremde Datei und Ordner bleiben), Rückgabewert 1", r32)
+    # Auflage K-b der Prüfung zu Teil 3: ohne Reste legt «--zurueck» keine Sperre an; ohne Rechte am Ordner nennt es ihn (3)
+    # statt abzustürzen
+    heim_r, _s = baum("kde", mit_umzug_ordner=False)
+    baeume.datei(heim_r, ".config/alpe/umzug-1.1/notiz.txt", "fremd\n")
+    u = os.path.join(heim_r, ".config/alpe/umzug-1.1")
+    z0 = lauf12(heim_r, UMZUG12 + ["--zurueck"], w_arch)
+    ohne_sperre = sorted(os.listdir(u)) == ["notiz.txt"]
+    os.chmod(u, 0o600)
+    z1 = lauf12(heim_r, UMZUG12 + ["--zurueck"], w_arch)
+    os.chmod(u, 0o700)
+    check(z0[0] == 1 and ohne_sperre and z1[0] == 3 and "keine Rechte (Ordner des Umzugs nicht lesbar)" in z1[1]
+          and "Traceback" not in z1[1],
+          "K-b: «--zurueck» ohne Protokoll und ohne Reste legt keine Sperre an (1); ohne Rechte am Ordner nennt es ihn (3), "
+          "kein Absturz", (z0, ohne_sperre, z1))
+    # Auflage K-c (K6 der Gruppenprüfung): tief verschachteltes JSON – «--offen» 3 mit «zu tief verschachtelt», die Auskunft
+    # nennt es ebenso (die Datei legt der Test selbst an)
+    heim_t, _s = baum("kde", mit_umzug_ordner=False)
+    baeume.datei(heim_t, ".config/alpe/umzug-1.1/protokoll.json", "[" * 200000 + "\n")
+    o_t = lauf12(heim_t, UMZUG12 + ["--offen"], w_arch)
+    a_t = lauf12(heim_t, UMZUG12 + ["--auskunft", "unlesbar"], w_arch)
+    check(o_t[0] == 3 and "zu tief verschachtelt" in o_t[1] and a_t[0] == 0 and "zu tief verschachtelt" in a_t[1]
+          and "Traceback" not in o_t[1] + a_t[1],
+          "K-c (K6): tief verschachteltes JSON – «--offen» 3 und «--auskunft unlesbar» nennen «zu tief verschachtelt», kein "
+          "Absturz", (o_t[0], o_t[1][-300:], a_t[0], a_t[1][-300:]))
     check(n158 == [],
           "Nr. 158 (8): «--offen» nennt bei falschem Aufbau und fehlenden Rechten Datei und Grund (3); «--auskunft "
           "unlesbar» nennt sie auch, für jede Generation (eine ältere unlesbare bei lesbarer jüngster); nichts geändert",

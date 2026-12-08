@@ -184,6 +184,24 @@ try:
               "übernimmt nichts (sonst übernähme «alpe start» die Einstellungen von DMS ohne Rückfrage)" % sitzung,
               (ck.stdout[-600:], nd.stdout[-600:]))
 
+    # --- Auflage K-d der Prüfung zu Teil 3: Hyprland mit DMS über eine Startzeile, ohne eingeschaltete Unit – auch die
+    # Meldung des Schritts «Dienste» sagt «DMS», nicht «1.0» (Umzug und Rückweg samt Probeläufen)
+    heim_d, _s_d = dms_baum("hyprland", "alpe-test-umzug-vondms-start-")
+    os.remove(os.path.join(heim_d, ".config/systemd/user/hyprland-session.target.wants/dms.service"))
+    baeume.datei(heim_d, ".config/hypr/hyprland.lua", open(os.path.join(heim_d, ".config/hypr/hyprland.lua"),
+                                                           encoding="utf-8").read() + 'hl.exec_cmd("dms run")\n')
+    pr_d = lauf(heim_d, "Hyprland", "--check", "--von-dms", extra=ex(w_fed))
+    rc_d, aus_d = lauf_pty(heim_d, "j", "--von-dms", extra=ex(w_fed), desktop="Hyprland")
+    zc_d = lauf(heim_d, "Hyprland", "--zurueck", "--check", extra=ex(w_fed))
+    zr_d = lauf(heim_d, "Hyprland", "--zurueck", extra=ex(w_fed))
+    mit_10_d = [(n_t, z) for n_t, t_t in (("--check --von-dms", pr_d.stdout), ("--von-dms", aus_d),
+                                          ("--zurueck --check", zc_d.stdout), ("--zurueck", zr_d.stdout))
+                for z in t_t.splitlines() if "1.0" in z and "nicht zu Alpe 1.0" not in z]
+    check(rc_d == 0 and zr_d.returncode == 0 and mit_10_d == [] and "Keine Unit von DMS war eingeschaltet" in pr_d.stdout,
+          "K-d: Hyprland mit DMS über eine Startzeile ohne eingeschaltete Unit – Probelauf, Umzug und Rückweg nennen «DMS», "
+          "nirgends «1.0» (rot vor K-d: «Keine Unit von 1.0 war eingeschaltet»)",
+          (rc_d, zr_d.returncode, mit_10_d[:10], pr_d.stdout[-800:]))
+
     # --- T3 (b): Alpe hat schon eigene Einstellungen – sie bleiben, Kollision im Protokoll ------------------------------
     heim, _s = dms_baum("kde", "alpe-test-umzug-vondms-eigen-")
     baeume.datei(heim, ".config/alpe/settings.json", '{"currentThemeName": "alpe"}\n')

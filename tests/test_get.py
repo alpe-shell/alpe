@@ -1082,6 +1082,12 @@ try:
           aus_c.split("4. Einrichten")[-1].split("Fertig")[0].replace("zurück: alpe-dienst systemd disable", ""),
           "K3 (Nr. 158 (1)): Probelauf bei «dms setup» – kein «würde: … alpe-dienst systemd enable», Hinweis statt dessen",
           aus_c[-1200:])
+    # Auflage K-a der Prüfung zu Teil 3: auch ohne Terminal nennt der Schluss bei «dms setup» «alpe umzug --von-dms»
+    rc_o, aus_o = lauf(h, "Hyprland", w4)
+    schluss_do = aus_o.split("Noch nicht getan (später von Hand):")[-1] if "Noch nicht getan" in aus_o else ""
+    check(rc_o == 1 and "zuerst /usr/bin/alpe umzug --von-dms" in schluss_do and "zuerst /usr/bin/alpe einrichten" not in
+          schluss_do, "K-a: «dms setup» unter Hyprland ohne Terminal – der Schluss nennt «alpe umzug --von-dms», nicht "
+          "«zuerst alpe einrichten» (Rückgabewert 1)", aus_o[-1200:])
     # Auflage K1 der Gruppenprüfung: unter Hyprland ohne Terminal kein Einschalten, und der Schluss nennt die Folge
     h = baeume.neues_heim(PRAEFIX + "heim-")
     heime.append(h)

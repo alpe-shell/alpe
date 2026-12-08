@@ -2982,8 +2982,15 @@ def hyprland_probe(ctx):
         zeilen.append("~/%s: Umlenkung wird entfernt (im Archiv)" % rel(HYPR_ALPE_CONF))
     if bf["aelteste"]:
         zeilen.append("älteste hyprland.lua vor Alpe: ~/%s (bleibt, ins Protokoll)" % bf["aelteste"])
-    zeilen += ["Hinweis: %s" % h for h in bf["hinweise"]]                 # N4
+    zeilen += ["Hinweis: %s" % _quelle_text(h, ctx) for h in bf["hinweise"]]     # N4
     return zeilen or ["nichts umzuschreiben"]
+
+
+def _quelle_text(text, ctx):
+    """Auflage K-d der Prüfung zu Teil 3 des Nachtlaufs vom 10.12.2026: in den Hinweisen des Schritts «Hyprland» (etwa
+    «Start der Shell von 1.0 → «alpe start» (1.0 startete ohne systemd)») heisst die Quelle nach einem Umzug von DMS
+    «DMS» – dort gibt es keine Alpe 1.0, jedes «1.0» meint die Shell, von der umgezogen wird."""
+    return text.replace("1.0", "DMS") if von_dms(ctx) else text
 
 
 def hyprland_aus(ctx):
@@ -3009,7 +3016,7 @@ def hyprland_aus(ctx):
     if plan["aelteste"]:
         print("    älteste hyprland.lua vor Alpe: ~/%s" % plan["aelteste"])
     for h in plan.get("hinweise", []):
-        print("    Hinweis: %s" % h)                         # N4
+        print("    Hinweis: %s" % _quelle_text(h, ctx))      # N4
     for o in plan["ordner_neu"]:
         _ordner_anlegen(os.path.join(HOME, o), [])        # im Protokoll (ordner_neu)
     for e in plan["kopien"]:
@@ -3751,9 +3758,11 @@ HINWEIS_OHNE_VERWEIS = ("Keine Unit von 1.0 war eingeschaltet – alpe.service s
                         "unter Hyprland «alpe systemd enable»")
 
 
-def hinweis_dienste(wants, system=None):
+def hinweis_dienste(wants, system=None, dms=False):
     """Was der Schritt am Ende meldet: mit Verweisen von 1.0 «wirksam ab dem Neustart»; ohne sie, ob alpe.service schon
-    eingeschaltet ist (ein Verweis <ziel>.wants/alpe.service) – sonst, wie man es einschaltet (D2 zu F1.7)."""
+    eingeschaltet ist (ein Verweis <ziel>.wants/alpe.service) – sonst, wie man es einschaltet (D2 zu F1.7). DMS (Auflage K-d
+    der Prüfung zu Teil 3 des Nachtlaufs vom 10.12.2026): nach einem Umzug von DMS heisst die Quelle «DMS»."""
+    q = "DMS" if dms else "1.0"
     if wants:
         return HINWEIS_ANMELDEN
     try:
@@ -3762,17 +3771,17 @@ def hinweis_dienste(wants, system=None):
     except FileNotFoundError:
         an = []
     stehen = hypr_startzeilen_dms_pfad() if system == "hyprland" else []
-    zusatz = (" – die Startzeile von 1.0 steht noch (von Hand auf «alpe start» umstellen oder entfernen, sonst startet "
-              "weiter 1.0): " + "; ".join(stehen)) if stehen else ""
+    zusatz = (" – die Startzeile von %s steht noch (von Hand auf «alpe start» umstellen oder entfernen, sonst startet "
+              "weiter %s): " % (q, q) + "; ".join(stehen)) if stehen else ""
     if an:                                                           # Qc: auch hier die stehengebliebene Startzeile
-        return "Keine Unit von 1.0 war eingeschaltet; alpe.service ist schon eingeschaltet (%s)" % ", ".join(an) + zusatz
+        return "Keine Unit von %s war eingeschaltet; alpe.service ist schon eingeschaltet (%s)" % (q, ", ".join(an)) + zusatz
     if stehen:                                                       # Pa: eine stehengebliebene Startzeile von 1.0
-        return HINWEIS_OHNE_VERWEIS + zusatz
+        return HINWEIS_OHNE_VERWEIS.replace("1.0", q) + zusatz
     if system == "hyprland" and hypr_start_ueber_zeile():          # P6: nur unter Hyprland
         # M1 zu F1.8a: der Schritt «Hyprland» macht die Startzeile von 1.0 zu «alpe start» – kein zweiter Startweg
-        return ("Keine Unit von 1.0 war eingeschaltet; die Shell startet über «alpe start» in der Hyprland-Konfiguration "
-                "(aus der Startzeile von 1.0) – alpe.service nicht zusätzlich einschalten (sonst zwei Shells)")
-    return HINWEIS_OHNE_VERWEIS
+        return ("Keine Unit von %s war eingeschaltet; die Shell startet über «alpe start» in der Hyprland-Konfiguration "
+                "(aus der Startzeile von %s) – alpe.service nicht zusätzlich einschalten (sonst zwei Shells)" % (q, q))
+    return HINWEIS_OHNE_VERWEIS.replace("1.0", q)
 
 
 def dropin_inhalt():
@@ -3901,7 +3910,7 @@ def dienste_probe(ctx):
     if v and (wants or dropins):
         zeilen.append("hält an (Status «wartet»): " + verweis_meldung(v))
     zeilen.append("ohne --jetzt kein «systemctl start», «stop» oder «daemon-reload»; gemeldet wird: "
-                  + hinweis_dienste(wants, _system(ctx)))
+                  + hinweis_dienste(wants, _system(ctx), von_dms(ctx)))
     return zeilen
 
 
@@ -4015,7 +4024,7 @@ def dienste_aus(ctx):
         os.rmdir(dropin_ordner)
         ordner_sync(os.path.dirname(dropin_ordner))
         abbruchstelle("nach dem Entfernen von dms.service.d")
-    print("    " + hinweis_dienste(plan["wants"], _system(ctx)))
+    print("    " + hinweis_dienste(plan["wants"], _system(ctx), von_dms(ctx)))
     return {"wants": [w["ziel"] for w in plan["wants"]], "dropins": len(plan["dropins"]), "kde_conf": plan["kde_conf"]}
 
 
@@ -4062,7 +4071,7 @@ def dienste_zurueck(ctx):
         # nicht aus dem Archiv
         if von_dms(ctx):
             print("    Unit von DMS wieder eingeschaltet (aus dem Archiv): %d Einträge%s"
-                  % (len(namen), "" if entfernt else " – die Drop-ins an dms.service blieben stehen"))
+                  % (len(namen), "" if entfernt else " – etwaige Drop-ins an dms.service blieben stehen"))
         else:
             print("    Unit von 1.0 wieder eingeschaltet, Drop-ins zurück (aus dem Archiv): %d Einträge" % len(namen))
     print("    Wirksam ab dem nächsten Neustart des Rechners (der Rückweg schaltet keine Unit um)")
@@ -5815,7 +5824,7 @@ def rueckweg_liste(desktop, dms=False):
         "  Standardprogramme in %s" % zeige(os.path.join(KONF, "mimeapps.list")),
         "  Autostart: Abhängigkeiten anderer Units auf die Shell zeigen wieder auf dms.service (etwa After=)",
         "  Verknüpfungen der Dienste: die vom Umzug angelegten Verweise auf alpe.service weg, %s%s"
-        % ("die Verweise von dms.service zurück (seine Drop-ins blieben stehen)" if dms
+        % ("die Verweise von dms.service zurück (etwaige Drop-ins blieben stehen)" if dms
            else "die Verweise und Drop-ins von dms.service zurück", ", eine vom Umzug angelegte kde.conf weg" if kde else ""),
         "  zur Seite gelegte Plugin-Kopien: zurück nach %s" % zeige(os.path.join(KONF, "alpe", "plugins")),
         "Wirkt erst nach dem nächsten Neustart des Rechners:",
@@ -5862,15 +5871,31 @@ def _reste_ohne_protokoll(nur_zeigen):
     """Teil 3.2 des Nachtlaufs vom 10.12.2026 (T10 der Prüfung zu D3.4): «--zurueck» ohne Protokoll räumt die eigenen
     Temp-Reste unter umzug-1.1/ auf (etwa protokoll.json.<pid>.neu nach einem Abbruch vor dem ersten Umbenennen) – unter der
     Sperre, nur eigene Namen, den Ordner selbst nicht; im Probelauf nur genannt. Rückgabe: 75, wenn ein anderer Lauf die
-    Sperre hält, sonst None."""
+    Sperre hält, 3 ohne Rechte am Ordner (bzw. wenn sich die Sperre nicht nehmen lässt), sonst None."""
     if not os.path.isdir(UMZUG) or os.path.islink(UMZUG):
         return None
-    if nur_zeigen:
+    # Auflage K-b der Prüfung zu Teil 3: ohne Rechte am Ordner nennen (Datei und Grund, 3), statt beim Nehmen der Sperre
+    # abzustürzen; die Sperre nur nehmen, wenn es Reste gibt (sonst legte «--zurueck» sperre ohne Not an)
+    if not os.access(UMZUG, os.R_OK | os.X_OK):
+        print("alpe umzug --zurueck: Stand nicht lesbar – %s: keine Rechte (Ordner des Umzugs nicht lesbar)" % zeige(UMZUG))
+        return 3
+    try:
         reste = reste_entfernen(UMZUG, nur_zeigen=True)
+    except OSError as fehler:
+        print("alpe umzug --zurueck: Stand nicht lesbar – %s: %s" % (zeige(UMZUG), fehler.strerror or fehler))
+        return 3
+    if nur_zeigen:
         if reste:
             print("Rückweg – Probelauf: würde eigene Temp-Reste unter %s entfernen: %s" % (zeige(UMZUG), ", ".join(reste)))
         return None
-    sperre = sperre_nehmen()
+    if not reste:
+        return None
+    try:
+        sperre = sperre_nehmen()
+    except OSError as fehler:
+        print("alpe umzug --zurueck: Sperre nicht zu nehmen – %s: %s" % (zeige(os.path.join(UMZUG, "sperre")),
+                                                                      fehler.strerror or fehler))
+        return 3
     if sperre is None:
         print("Ein anderer Umzug läuft gerade (Sperre) – später nochmals «alpe umzug --zurueck».")
         return 75
