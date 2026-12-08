@@ -3796,9 +3796,12 @@ def dienste_probe(ctx):
                       % ("DMS" if von_dms(ctx) else "1.0", w["alt"], w["neu"], UNIT_PAKET))     # T7 zu D3.4
     kde_neu = _system(ctx) == "kde" and not os.path.lexists(KDE_CONF)
     for d in dropins:
-        zeilen.append("Drop-in ~/%s: ins Archiv, dann entfernt%s" % (
-            d["datei"], " (ein Drop-in an der Unit von DMS – «alpe umzug --zurueck» stellt ihn wieder her)"
-            if von_dms(ctx) else ""))
+        # Plan 0.8 Nr. 158 (4): bei «quelle: dms» bleiben die Drop-ins an der Unit von DMS stehen (DMS bleibt installiert,
+        # samt seinen Unit-Einstellungen); übernommen wird nur QT_QPA_PLATFORMTHEME=kde nach kde.conf, der Rest genannt
+        if von_dms(ctx):
+            zeilen.append("Drop-in ~/%s: bleibt stehen (ein Drop-in an der Unit von DMS – gehört zu DMS)" % d["datei"])
+        else:
+            zeilen.append("Drop-in ~/%s: ins Archiv, dann entfernt" % d["datei"])
         zeilen += ["    " + z for z in _dropin_zeilen(d, kde_neu)]
     if _system(ctx) == "kde":
         if os.path.lexists(KDE_CONF):
@@ -3857,6 +3860,11 @@ def dienste_aus(ctx):
             v = verweis_auf_weg(os.path.dirname(KDE_CONF))
         if v:
             raise SchrittWartet("wartet – " + verweis_meldung(v), "Verweis")
+        # Plan 0.8 Nr. 158 (4): bei «quelle: dms» bleiben die Drop-ins stehen – im Plan vermerkt, damit ein Fortsetzen und
+        # der Rückweg dasselbe sehen
+        if von_dms(ctx):
+            for d in dropins:
+                d["bleibt"] = True
         plan = {"system": system, "wants": wants, "dropins": dropins, "kde_conf": kde,
                 "kde_ordner_neu": kde == "anlegen" and not os.path.lexists(os.path.dirname(KDE_CONF)),
                 "dropin_ordner": rel(os.path.join(SYSTEMD, "dms.service.d"))}
@@ -3894,6 +3902,13 @@ def dienste_aus(ctx):
         if d["status"] == "fertig":
             continue
         p = os.path.join(HOME, d["datei"])
+        if d.get("bleibt"):
+            d["status"] = "fertig"
+            schreibe_protokoll(ordner, protokoll)
+            print("    Drop-in ~/%s bleibt stehen (gehört zu DMS)" % d["datei"])
+            for z in _dropin_zeilen(d, plan["kde_conf"] in ("anlegen", "angelegt")):
+                print("        " + z)
+            continue
         if os.path.lexists(p):
             if not _im_archiv(archiv, p):
                 raise SchrittFehler("Drop-in ~/%s liegt nicht unverändert im Archiv – nicht entfernt" % d["datei"])
@@ -3906,8 +3921,8 @@ def dienste_aus(ctx):
         for z in _dropin_zeilen(d, plan["kde_conf"] in ("anlegen", "angelegt")):
             print("        " + z)
     dropin_ordner = os.path.join(HOME, plan["dropin_ordner"])
-    if plan["dropins"] and os.path.isdir(dropin_ordner) and not os.path.islink(dropin_ordner) \
-            and not os.listdir(dropin_ordner):
+    if [d for d in plan["dropins"] if not d.get("bleibt")] and os.path.isdir(dropin_ordner) \
+            and not os.path.islink(dropin_ordner) and not os.listdir(dropin_ordner):
         plan["dropin_ordner_entfernt"] = True              # vorher vermerkt – ein Abbruch dazwischen setzt fort
         schreibe_protokoll(ordner, protokoll)
         os.rmdir(dropin_ordner)
@@ -3937,9 +3952,12 @@ def dienste_zurueck(ctx):
             except OSError:
                 pass
     namen = []
-    if plan.get("dropin_ordner_entfernt") or any(d.get("status") == "fertig" for d in plan.get("dropins", [])):
+    # Plan 0.8 Nr. 158 (4): stehen gebliebene Drop-ins (bleibt, «quelle: dms») nimmt der Rückweg nicht aus dem Archiv –
+    # er hat sie nie entfernt; fehlt einer, hat der Nutzer ihn seither selbst entfernt
+    entfernt = [d for d in plan.get("dropins", []) if not d.get("bleibt")]
+    if plan.get("dropin_ordner_entfernt") or any(d.get("status") == "fertig" for d in entfernt):
         namen.append(plan["dropin_ordner"])
-    namen += [d["datei"] for d in plan.get("dropins", []) if not os.path.lexists(os.path.join(HOME, d["datei"]))]
+    namen += [d["datei"] for d in entfernt if not os.path.lexists(os.path.join(HOME, d["datei"]))]
     for w in reversed(plan.get("wants", [])):
         neu = os.path.join(HOME, w["neu"])
         _eigene_reste(neu)                                 # Temp-Rest eines abgebrochenen Hinwegs
@@ -5027,8 +5045,8 @@ DMS_ERKANNT = ("DMS erkannt, aber kein Merkmal von Alpe 1.0 – Alpe läuft nebe
 QUELLEN_DMS_TEXT = "~/.config/dms, ~/.local/state/dms, ~/.cache/dms"
 # T7 der Prüfung zu D3.4: was der Umzug von DMS ändert – derselbe Satz im Probelauf und vor der Rückfrage
 VON_DMS_UMFANG = ("Alpe 1.1 übernimmt die Einstellungen von DMS (Kopien; die von DMS bleiben in %s) und startet statt DMS: "
-                  "dms.service wird ausgeschaltet und alpe.service eingeschaltet, Drop-ins an dms.service kommen ins "
-                  "Archiv, unter Hyprland werden hyprland.lua und die Teile unter hypr/dms auf Alpe umgeschrieben bzw. "
+                  "dms.service wird ausgeschaltet und alpe.service eingeschaltet, Drop-ins an dms.service bleiben stehen "
+                  "(nur QT_QPA_PLATFORMTHEME=kde geht nach alpe.service.d/kde.conf), unter Hyprland werden hyprland.lua und die Teile unter hypr/dms auf Alpe umgeschrieben bzw. "
                   "kopiert. DMS bleibt installiert, seine Ordner bleiben auch nach «alpe umzug aufraeumen». «alpe umzug "
                   "--zurueck» nimmt alles zurück." % QUELLEN_DMS_TEXT)
 

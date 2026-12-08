@@ -186,21 +186,41 @@ try:
           "D3.4, T3 (b): eine eigene ~/.config/alpe/settings.json bleibt beim Umzug von DMS (im Probelauf und vor der "
           "Rückfrage genannt, im Protokoll als Kollision)", (pr.stdout[-800:], aus_j[-800:], koll))
 
-    # --- T13 der Prüfung zu D3.5: ein eigener Drop-in an dms.service – hält Option (a) der geparkten Frage B fest (bis zum
-    # Entscheid): im Probelauf genannt, beim Umzug ins Archiv und entfernt, der Rückweg stellt ihn bytegleich wieder her
-    heim_o, _s_o = dms_baum("kde", "alpe-test-umzug-vondms-dropin-")
-    over = ".config/systemd/user/dms.service.d/override.conf"
-    baeume.datei(heim_o, over, "[Service]\nEnvironment=QT_SCALE_FACTOR=1.25\n")
-    sha_o = sha(heim_o, over)
+    # --- Plan 0.8 Nr. 158 (4) (bis dahin T13 der Prüfung zu D3.5, Option (a)): eigene Drop-ins an dms.service bleiben beim
+    # Umzug von DMS stehen – byte-, inode- und zeitgleich nach Probelauf, Umzug und Rückweg; übernommen wird nur
+    # QT_QPA_PLATFORMTHEME=kde nach alpe.service.d/kde.conf (wie bei 1.0), jede andere Zeile genannt (rot vor Nr. 158 (4):
+    # dort ins Archiv und entfernt)
+    DROPIN_DMS = ".config/systemd/user/dms.service.d"
+    KDE_CONF = ".config/systemd/user/alpe.service.d/kde.conf"
+
+    def dropin_baum(praefix):
+        h, s = dms_baum("kde", praefix)
+        baeume.datei(h, DROPIN_DMS + "/override.conf", "[Service]\nEnvironment=QT_SCALE_FACTOR=1.25\n")
+        baeume.datei(h, DROPIN_DMS + "/qt.conf", "[Service]\nEnvironment=QT_QPA_PLATFORMTHEME=kde\n")
+        return h, s
+    heim_o, sich_o = dropin_baum("alpe-test-umzug-vondms-dropin-")
+    st0_o, st_d, st_s = baeume.stand(heim_o), baeume.stand(heim_o, [DROPIN_DMS]), baeume.stand(heim_o, sich_o)
     po = lauf(heim_o, "KDE", "--check", "--von-dms", extra=ex(w_arch))
+    probe_ok = (po.returncode == 0 and baeume.unterschiede(st0_o, baeume.stand(heim_o)) == []
+                and "Drop-in ~/%s/override.conf: bleibt stehen" % DROPIN_DMS in po.stdout
+                and "nicht übernommen (nur genannt): Environment=QT_SCALE_FACTOR=1.25" in po.stdout
+                and "übernommen in kde.conf: Environment=QT_QPA_PLATFORMTHEME=kde" in po.stdout
+                and "ins Archiv, dann entfernt" not in po.stdout)
     rc_o, aus_o = lauf_pty(heim_o, "j", "--von-dms", extra=ex(w_arch), desktop="KDE")
-    weg_o = not os.path.lexists(os.path.join(heim_o, over))
+    plan_o = juengstes(heim_o).get("schritte", {}).get("dienste", {}).get("plan", {})
+    kde_conf = os.path.join(heim_o, KDE_CONF)
+    hin_ok = (rc_o == 0 and baeume.unterschiede(st_d, baeume.stand(heim_o, [DROPIN_DMS])) == []
+              and os.path.isfile(kde_conf) and "QT_QPA_PLATFORMTHEME=kde" in open(kde_conf, encoding="utf-8").read()
+              and len(plan_o.get("dropins", [])) == 2 and all(d.get("bleibt") for d in plan_o.get("dropins", []))
+              and "bleibt stehen (gehört zu DMS)" in aus_o)
     zo = lauf(heim_o, "KDE", "--zurueck", extra=ex(w_arch))
-    check(po.returncode == 0 and "Drop-in ~/%s: ins Archiv, dann entfernt (ein Drop-in an der Unit von DMS" % over in po.stdout
-          and rc_o == 0 and weg_o and zo.returncode == 0 and sha(heim_o, over) == sha_o,
-          "T13 (Option (a) bis zum Entscheid): ein eigener Drop-in an dms.service wird beim Umzug von DMS genannt, ins "
-          "Archiv genommen und entfernt; der Rückweg stellt ihn bytegleich her", (po.stdout[-1200:], aus_o[-800:],
-                                                                                 zo.stdout[-600:]))
+    rueck_ok = (zo.returncode == 0 and baeume.unterschiede(st_d, baeume.stand(heim_o, [DROPIN_DMS])) == []
+                and not os.path.lexists(kde_conf) and baeume.stand(heim_o, sich_o) == st_s)
+    check(probe_ok and hin_ok and rueck_ok,
+          "Nr. 158 (4): eigene Drop-ins an dms.service bleiben beim Umzug von DMS stehen (Probelauf: genannt, ganzer Baum "
+          "unverändert; Umzug: byte-, inode- und zeitgleich, nur QT_QPA_PLATFORMTHEME=kde in kde.conf übernommen, die "
+          "übrige Zeile genannt; Rückweg: Drop-ins unverändert, kde.conf weg; Sicherungen unverändert)",
+          (probe_ok, hin_ok, rueck_ok, po.stdout[-1200:], aus_o[-800:], zo.stdout[-600:], plan_o.get("dropins")))
 
     # --- K12 der Prüfung zu D3.4: nur Pakete von DMS, keine Einstellungen – «art» dms, der Probelauf mit Schalter zeigt einen
     # Umzug von DMS ohne Dateien und ändert nichts; ohne Schalter Hinweis wie bei Spuren (Verhalten festgehalten, Plan 7.11)
@@ -266,6 +286,42 @@ try:
     check(stellen >= 20 and fehler == [],
           "D3.4, Punkt 2.2: Abbruch an jeder der %d Stellen des Umzugs von DMS (Hyprland) – fortgesetzt fertig mit «quelle: "
           "dms», bzw. zurückgenommen wie vorher; keine Temp-Reste, Sicherungen unverändert" % stellen, fehler[:3])
+
+    # --- Nr. 158 (4), Punkt 2.2: Abbruch an jeder Stelle des Umzugs von DMS unter KDE mit Drop-ins an dms.service –
+    # fortgesetzt bzw. zurückgenommen; die Drop-ins bleiben in jedem Fall byte-, inode- und zeitgleich
+    stellen_k = 0
+    fehler_k = []
+    for n in range(1, 600):
+        heim, sich = dropin_baum("alpe-test-umzug-vondms-abk-")
+        st_s, st_d = baeume.stand(heim, sich), baeume.stand(heim, [DROPIN_DMS])
+        rc_ab, aus_ab = lauf_pty(heim, "j", "--von-dms", extra=dict(ex(w_arch), ALPE_UMZUG_ABBRUCH=str(n)), desktop="KDE")
+        if rc_ab == 0:
+            break
+        stellen_k += 1
+        heim2, sich2 = dropin_baum("alpe-test-umzug-vondms-abk-")
+        st02, st_s2, st_d2 = baeume.stand(heim2), baeume.stand(heim2, sich2), baeume.stand(heim2, [DROPIN_DMS])
+        rc_ab2, _a2 = lauf_pty(heim2, "j", "--von-dms", extra=dict(ex(w_arch), ALPE_UMZUG_ABBRUCH=str(n)), desktop="KDE")
+        rc_f, aus_f = lauf_pty(heim, "j", "--von-dms", extra=ex(w_arch), desktop="KDE")
+        p = juengstes(heim)
+        zr = lauf(heim2, "KDE", "--zurueck", extra=ex(w_arch))
+        kein = zr.returncode == 1 and "Kein Umzug zum Zurücknehmen" in zr.stdout
+        reste2 = alle_reste(heim2)
+        if not (rc_ab == 99 and rc_ab2 == 99 and rc_f == 0 and p.get("status") == "fertig"
+                and baeume.unterschiede(st_d, baeume.stand(heim, [DROPIN_DMS])) == []
+                and baeume.unterschiede(st_d2, baeume.stand(heim2, [DROPIN_DMS])) == []
+                and baeume.stand(heim, sich) == st_s and baeume.stand(heim2, sich2) == st_s2
+                and not alle_reste(heim) and (zr.returncode == 0 or kein)
+                and nach_rueckweg_dms(st02, heim2) == []
+                and (not reste2 or (kein and all(r.startswith(U + "/protokoll.json.") for r in reste2)))):
+            fehler_k.append((n, rc_ab, rc_ab2, rc_f, p.get("status"), zr.returncode,
+                             baeume.unterschiede(st_d, baeume.stand(heim, [DROPIN_DMS]))[:3],
+                             nach_rueckweg_dms(st02, heim2)[:5], aus_ab[-300:], zr.stdout[-300:]))
+        shutil.rmtree(heim, ignore_errors=True)
+        shutil.rmtree(heim2, ignore_errors=True)
+    check(stellen_k >= 20 and fehler_k == [],
+          "Nr. 158 (4), Punkt 2.2: Abbruch an jeder der %d Stellen des Umzugs von DMS unter KDE mit Drop-ins – fortgesetzt "
+          "fertig bzw. zurückgenommen wie vorher; die Drop-ins byte-, inode- und zeitgleich, Sicherungen unverändert"
+          % stellen_k, fehler_k[:3])
     g.keine_falle(__file__)
 finally:
     g.aufraeumen()

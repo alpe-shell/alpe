@@ -3136,9 +3136,11 @@ Nachtlauf vom 10.12.2026, Teil 2, je ein Stück mit einem Test, der vorher das b
   - `get.sh` sagt danach unter KDE ohne Einschränkung, was mit `dms.service` geschieht (Schritt 4 schaltet es aus) und wie es
     zurückkommt (`alpe kde aus` bzw. `alpe entfernen` schalten es wieder ein).
 - **(4) Drop-ins an `dms.service` bei `--von-dms`, (b)** (einzeln geprüft, Punkt 2.2 ganz): Bei «quelle: dms» bleiben die
-  Drop-ins `dms.service.d/*.conf` im Schritt «Dienste» stehen – kein Archiv, kein Entfernen. Übernommen wird nur eine Zeile
-  `QT_QPA_PLATFORMTHEME=kde` nach `alpe.service.d/kde.conf`, wie bei 1.0; jede andere Zeile nennen Probelauf und Umzug. Bisher
-  (bis zum Entscheid (a)) kamen sie ins Archiv und wurden entfernt.
+  Drop-ins `dms.service.d/*.conf` im Schritt «Dienste» stehen – kein Entfernen (das Archiv des Umzugs enthält sie weiter als
+  Kopie, wie alles unter `~/.config`). Übernommen wird nur eine Zeile `QT_QPA_PLATFORMTHEME=kde` nach
+  `alpe.service.d/kde.conf`, wie bei 1.0; jede andere Zeile nennen Probelauf und Umzug. Bisher (bis zum Entscheid (a)) kamen
+  sie ins Archiv und wurden entfernt. **Umgesetzt** (Nachtlauf vom 10.12.2026, Stück (4)): im Plan des Schritts je Drop-in
+  `bleibt`; der Rückweg nimmt solche nie aus dem Archiv; der Satz vor der Rückfrage (`VON_DMS_UMFANG`) sagt es.
 - **(5) Eigene `~/.config/alpe/settings.json` vor `--von-dms`, (a):** bleibt, wie in D3.4 umgesetzt.
 - **(6) `alpe doctor`, (b):** warnt bei «DMS erkannt» auch bei nur eingeschaltetem `dms.service` (nicht erst bei laufendem),
   mit `systemctl --user disable dms.service`, und nennt unter Hyprland die Startzeilen von DMS wie `get.sh`.
