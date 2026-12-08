@@ -1017,15 +1017,18 @@ try:
     # D4.5 (Plan 7.12, P7, T33): unter Hyprland ruft Schritt 4 «alpe einrichten» am Terminal mit dem Terminal als Eingabe
     # (es fragt selbst; «--ja» gibt get.sh nicht weiter). Rückgabewert 3 (abgelehnt) und 4 (keine Konfiguration) sind
     # offen, kein Fehler; 1 ist ein Fehler. Die Antworten «n» gelten den Fragen von get.sh (einschalten, Design)
+    # Plan 0.8 Nr. 158 (1) (H11 (b)): «Jetzt einschalten?» nur nach 0; sonst keine Frage, kein alpe-dienst, die Startzeilen
+    # bleiben, und der Schluss nennt «zuerst alpe einrichten, dann alpe-dienst systemd enable» (rot vor Nr. 158 (1): dort
+    # wurde gefragt, mit dem Hinweis K27)
     d45 = []
+    folge = "zuerst /usr/bin/alpe einrichten, dann /usr/bin/alpe-dienst systemd enable"
     for args_d, rc_einr, erwartet_rc, im_schluss, warnung in (
             ((), "0", 0, None, False),
             (("--ja",), "0", 0, None, False),
-            ((), "3", 0, "   /usr/bin/alpe einrichten", False),
-            ((), "4", 0, "   Hyprland einmal starten (es legt ~/.config/hypr/hyprland.lua an), dann: /usr/bin/alpe einrichten",
-             False),
-            ((), "5", 0, "   /usr/bin/alpe einrichten", False),
-            ((), "1", 1, "   /usr/bin/alpe einrichten", True)):
+            ((), "3", 0, "   " + folge, False),
+            ((), "4", 0, "   Hyprland einmal starten (es legt ~/.config/hypr/hyprland.lua an), dann: " + folge, False),
+            ((), "5", 0, "   " + folge, False),
+            ((), "1", 1, "   " + folge, True)):
         h = baeume.neues_heim(PRAEFIX + "heim-")
         heime.append(h)
         merk_d = os.path.join(tmp, "stdin-merk-%d" % len(d45) + "-" + rc_einr + "-" + str(len(args_d)))
@@ -1039,24 +1042,40 @@ try:
                 and (im_schluss is None or im_schluss.strip() in [z.strip() for z in schluss_d.splitlines()])
                 and (im_schluss is not None or "/usr/bin/alpe einrichten" not in schluss_d)
                 and (("«alpe einrichten» ging nicht ganz durch" in aus) == warnung))
-        # K27 der Prüfung zu D4.5: ist Hyprland nicht eingerichtet, steht vor «Jetzt einschalten?» der Hinweis
-        hinweis_k27 = "Alpe startet unter Hyprland erst, wenn «alpe einrichten» durch ist"
+        schluss_zeilen = [z.strip() for z in schluss_d.splitlines()]
         if rc_einr == "0":
-            ok_d = ok_d and hinweis_k27 not in aus
-        elif rc_einr == "1":
-            # T54 der Prüfung zu D4.5N: nach einem Fehler nur der Verweis auf die Ausgabe, vor der Frage
-            ok_d = (ok_d and hinweis_k27 not in aus and "Vor dem Einschalten die Ausgabe von «alpe einrichten» oben prüfen."
-                    in aus and aus.index("Vor dem Einschalten die Ausgabe") < aus.index("Jetzt einschalten?"))
+            ok_d = ok_d and "Jetzt einschalten?" in aus and "Nicht eingeschaltet" not in aus
         else:
-            ok_d = (ok_d and hinweis_k27 in aus and "Jetzt einschalten?" in aus
-                    and aus.index(hinweis_k27) < aus.index("Jetzt einschalten?")
-                    and "die Startzeilen deiner bisherigen" in aus)
+            # Nr. 158 (1): keine Frage, kein Aufruf von alpe-dienst, keine eigene Zeile «alpe einrichten» im Schluss
+            ok_d = (ok_d and "Jetzt einschalten?" not in aus and "Nicht eingeschaltet" in aus
+                    and not [a for a in aufrufe(a0) if a.startswith("alpe-dienst")]
+                    and "/usr/bin/alpe einrichten" not in schluss_zeilen)
+            if rc_einr == "1":
+                # T54 der Prüfung zu D4.5N: nach einem Fehler der Verweis auf die Ausgabe oben
+                ok_d = ok_d and "Nicht eingeschaltet – die Ausgabe von «alpe einrichten» oben prüfen." in aus
+            else:
+                ok_d = ok_d and "Alpe startet unter Hyprland erst, wenn «alpe einrichten» durch ist" in aus
         if not ok_d:
             d45.append((args_d, rc_einr, rc, stdin_d, aufrufe(a0), aus[-900:]))
     check(d45 == [],
-          "D4.5 (P7, T33): Hyprland – «alpe einrichten» läuft am Terminal mit dem Terminal als Eingabe (auch mit --ja, das "
-          "get.sh nicht weitergibt); 3, 4 und 5 stehen im Schluss als offen (Rückgabewert 0), 1 ist ein Fehler (1); ist "
-          "Hyprland nicht eingerichtet, steht vor «Jetzt einschalten?» der Hinweis (K27)", d45)
+          "D4.5 (P7, T33), Nr. 158 (1): Hyprland – «alpe einrichten» läuft am Terminal mit dem Terminal als Eingabe (auch mit "
+          "--ja, das get.sh nicht weitergibt); «Jetzt einschalten?» nur nach 0; nach 3, 4, 5 und 1 keine Frage, kein "
+          "alpe-dienst, im Schluss «zuerst alpe einrichten, dann alpe-dienst systemd enable» (Rückgabewert 0, nach 1 ein "
+          "Fehler: 1)", d45)
+    # Hinweis 7 der Prüfung zu Teil 0: DMS mit «dms setup» (require("dms.…") in hyprland.lua, «DMS erkannt») – «alpe
+    # einrichten» endet mit 0, legt aber nichts an; get.sh fragt nicht und nennt «alpe umzug --von-dms»
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    baeume.baue_dms(h, "hyprland")
+    a0 = stand_attrappen()
+    rc, aus = lauf(h, "Hyprland", w4, tty="n\nn", extra={"ATTRAPPE_ALPE_RC_SONST": "0"})
+    schluss_d = aus.split("Noch nicht getan (später von Hand):")[-1] if "Noch nicht getan" in aus else ""
+    check(rc == 0 and "Jetzt einschalten?" not in aus and "mit «dms setup» eingerichtet" in aus
+          and "zuerst /usr/bin/alpe umzug --von-dms (übernimmt die Einrichtung von DMS), dann /usr/bin/alpe-dienst systemd "
+              "enable" in schluss_d
+          and not [a for a in aufrufe(a0) if a.startswith("alpe-dienst")],
+          "Nr. 158 (1), Hinweis 7: DMS mit «dms setup» unter Hyprland – keine Frage «Jetzt einschalten?», der Schluss nennt "
+          "«alpe umzug --von-dms», dann «alpe-dienst systemd enable»", [rc, aufrufe(a0), aus[-1200:]])
 
     # KDE, «j» bei allen drei Fragen: einrichten, kde ein --jetzt, design apply – in dieser Folge über /usr/bin/alpe
     h = baeume.neues_heim(PRAEFIX + "heim-")

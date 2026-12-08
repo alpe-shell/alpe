@@ -1324,21 +1324,47 @@ case "$session" in
                    offene_befehle+=("$alpe_bin einrichten"); schritt4_fehler=1 ;;
             esac
         fi
-        # K27 der Prüfung zu D4.5 (Frage H11, bis zum Entscheid Weg (a)): ist ~/.config/hypr/alpe nicht angelegt, startet
-        # niemand hyprland-session.target – das Einschalten bliebe ohne Wirkung, und die Startzeilen der bisherigen Shell
-        # wären danach auskommentiert
-        # T54 der Prüfung zu D4.5N: nach einem Fehler (1 u. a.) ist unklar, ob der Schritt Hyprland berührt ist – dann nur
-        # der Verweis auf die Ausgabe
-        case "$e_rc" in
-            0) ;;
-            3|4|5)
+        # Plan 0.8 Nr. 158 (1) (H11 (b)): «Jetzt einschalten?» nur, wenn «alpe einrichten» durch ist (Rückgabewert 0) –
+        # sonst startet niemand hyprland-session.target, das Einschalten bliebe ohne Wirkung, und die Startzeilen der
+        # bisherigen Shell wären danach auskommentiert (K27). Dann fragt get.sh nicht, und der Schluss nennt «zuerst alpe
+        # einrichten, dann alpe-dienst systemd enable». Nach einem Fehler (1 u. a., T54) ebenso, mit dem Verweis auf die
+        # Ausgabe oben. Hinweis 7 der Prüfung zu Teil 0: Ist DMS mit «dms setup» eingerichtet (require("dms.…") in
+        # hyprland.lua, «DMS erkannt»), legt «alpe einrichten» nichts an und endet mit 0 – «zuerst alpe einrichten» führte im
+        # Kreis; dann nennt der Schluss «alpe umzug --von-dms».
+        hypr_durch=0
+        [ "$CHECK" = 1 ] || kein_terminal || [ "$e_rc" = 0 ] || hypr_durch=nein
+        if [ "$hypr_durch" = 0 ] && [ "$CHECK" = 0 ] && ! kein_terminal && [ "$dms_erkannt" = 1 ] \
+            && grep -qE "^[[:space:]]*require[[:space:]]*\(?[[:space:]]*[\"']dms[./]" "$CONFIG/hypr/hyprland.lua" 2>/dev/null; then
+            hypr_durch=dms
+        fi
+        case "$hypr_durch:$e_rc" in
+            0:*) ;;
+            dms:*)
+                warn "DMS ist hier mit «dms setup» eingerichtet – «alpe einrichten» hat unter ~/.config/hypr nichts angelegt."
+                say "Nicht eingeschaltet: ohne die Dateien unter ~/.config/hypr/alpe startete nach dem Anmelden keine Shell." ;;
+            nein:3|nein:4|nein:5)
                 warn "Alpe startet unter Hyprland erst, wenn «alpe einrichten» durch ist (~/.config/hypr/alpe mit start.lua)."
-                say "Schaltest du jetzt ein, startet bis dahin nach dem Anmelden keine Shell – die Startzeilen deiner bisherigen"
-                say "Shell (unten) wären auskommentiert. Besser: zuerst «alpe einrichten», dann «alpe-dienst systemd enable»." ;;
-            *) say "Vor dem Einschalten die Ausgabe von «alpe einrichten» oben prüfen." ;;
+                say "Nicht eingeschaltet: bis dahin startete nach dem Anmelden keine Shell, und die Startzeilen deiner bisherigen"
+                say "Shell wären auskommentiert." ;;
+            *) warn "Nicht eingeschaltet – die Ausgabe von «alpe einrichten» oben prüfen." ;;
         esac
+        if [ "$hypr_durch" != 0 ]; then
+            # die offene Zeile zu «alpe einrichten» (oben) durch die Folge ersetzen
+            rest=()
+            for b in "${offene_befehle[@]}"; do
+                case "$b" in "$alpe_bin einrichten"|*", dann: $alpe_bin einrichten") ;; *) rest+=("$b") ;; esac
+            done
+            offene_befehle=("${rest[@]}")
+            case "$hypr_durch:$e_rc" in
+                dms:*) offene_befehle+=("zuerst $alpe_bin umzug --von-dms (übernimmt die Einrichtung von DMS), dann $dienst_bin systemd enable") ;;
+                nein:4) offene_befehle+=("Hyprland einmal starten (es legt ~/.config/hypr/hyprland.lua an), dann: zuerst $alpe_bin einrichten, dann $dienst_bin systemd enable") ;;
+                *) offene_befehle+=("zuerst $alpe_bin einrichten, dann $dienst_bin systemd enable") ;;
+            esac
+        fi
         say "Hyprland startet Alpe über alpe.service (hyprland-session.target; zurück: alpe-dienst systemd disable)."
-        if [ -n "$(startzeilen_dateien aus)" ]; then
+        if [ "$hypr_durch" != 0 ]; then
+            :   # Nr. 158 (1): nicht angeboten, die Startzeilen bleiben – der Schluss nennt die Folge
+        elif [ -n "$(startzeilen_dateien aus)" ]; then
             say "Diese Zeilen starten die Shell schon selbst; neben alpe.service liefen sonst zwei Shells. Auskommentiert"
             say "werden einzelne Anweisungen in einer Zeile; andere Zeilen sowie Dateien, die Verweise, Hardlinks oder"
             say "schreibgeschützt sind, nennt get.sh nur:"
@@ -1346,7 +1372,9 @@ case "$session" in
                 grep -nE -- "$START_RE" "$f" | grep -vE '^[0-9]+:[[:space:]]*(#|--)' | sed "s|^|      ${f/#"$HOME"/\~}:|" || true
             done
         fi
-        if eingriff "Jetzt einschalten?" "$dienst_bin" systemd enable; then
+        if [ "$hypr_durch" != 0 ]; then
+            :
+        elif eingriff "Jetzt einschalten?" "$dienst_bin" systemd enable; then
             # Nachtrag F2.4 (1): gelingt das Auskommentieren nicht ganz, laufen zwei Shells – Rückgabewert 1
             startzeilen_umstellen aus || startzeilen_fehler=1
         elif [ "$CHECK" = 1 ]; then
