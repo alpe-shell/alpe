@@ -213,6 +213,18 @@ try:
     check(ergebnis_g == (nutzer_g, "Start der Shell von DMS → «alpe start» (DMS startete ohne systemd)", eigen_g),
           "K-g: nach einem Umzug von DMS werden nur die eigenen Wendungen der Hinweise zu «DMS» – eine Zeile des Nutzers mit "
           "«1.0» bleibt unverändert; ohne «quelle: dms» bleibt alles", ergebnis_g)
+    # Nachtlauf vom 11.12.2026, Teil 5 (H-c): dasselbe über die Ausgabe – ein Baum mit reinem DMS unter Hyprland, in
+    # hypr/dms/binds-user.lua eine Bindung mit einem Pfad zu «dms» in einer Lua-Verkettung und «1.0» darin; der Probelauf von
+    # --von-dms nennt sie als Hinweis und zeigt die Zeile unverändert (kein «scale DMS»)
+    heim_h, _s_h = dms_baum("hyprland", "alpe-test-umzug-vondms-hc-")
+    zeile_h = 'hl.bind("SUPER + F12", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bin/dms ipc call scale 1.0"))'
+    baeume.datei(heim_h, ".config/hypr/dms/binds-user.lua", (lies(heim_h, ".config/hypr/dms/binds-user.lua") or "") + zeile_h + "\n")
+    pr_h = lauf(heim_h, "Hyprland", "--check", "--von-dms", extra=ex(w_fed))
+    hinweise_h = [z for z in pr_h.stdout.splitlines() if "Lua-Verkettung" in z]
+    check(pr_h.returncode == 0 and hinweise_h and all(zeile_h in z for z in hinweise_h)
+          and not any("scale DMS" in z for z in pr_h.stdout.splitlines()),
+          "H-c: Probelauf von --von-dms – der Hinweis zur Lua-Verkettung zeigt die Zeile des Nutzers samt «1.0» unverändert "
+          "(kein «scale DMS»)", (pr_h.returncode, hinweise_h, pr_h.stdout[-800:]))
 
     # --- T3 (b): Alpe hat schon eigene Einstellungen – sie bleiben, Kollision im Protokoll ------------------------------
     heim, _s = dms_baum("kde", "alpe-test-umzug-vondms-eigen-")
