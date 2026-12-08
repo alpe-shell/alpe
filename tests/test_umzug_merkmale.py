@@ -99,11 +99,16 @@ try:
     vergleich = []                 # (Baum, Liste get.sh, Liste Umzug) für jeden Baum, in dem beide nicht übereinstimmen
     verglichen = []                # K1 der Prüfung zu D3.1: die Namen aller verglichenen Bäume
 
-    def vergleiche(name, heim, w=w_arch_dms, desktop="Hyprland"):
+    def vergleiche(name, heim, w=w_arch_dms, desktop="Hyprland", ohne_spuren=False):
+        """OHNE_SPUREN (Plan 0.8 Nr. 158 (7)): im Baum keine Spur von DMS – get.sh zeigt die Zeile dann nicht (None), und
+        der Umzug nennt kein Merkmal; sonst muss die Zeile da sein und dieselben Merkmale nennen."""
         verglichen.append(name)
         rc_a, liste_u = auskunft(heim, desktop)
         rc_g, liste_g, rest = getsh_merkmale(heim, w, desktop)
-        if liste_g is None or sorted(liste_g) != sorted(liste_u) or rc_g != 0 or rc_a != (0 if liste_u else 1):
+        if ohne_spuren:
+            if liste_g is not None or liste_u != [] or rc_g != 0 or rc_a != 1:
+                vergleich.append((name, "ohne Spuren: keine Zeile erwartet", rc_g, liste_g, rc_a, liste_u, rest))
+        elif liste_g is None or sorted(liste_g) != sorted(liste_u) or rc_g != 0 or rc_a != (0 if liste_u else 1):
             vergleich.append((name, rc_g, liste_g, rc_a, liste_u, rest))
         return liste_u
 
@@ -268,7 +273,8 @@ try:
                      "Rechner heisst über die übrigen Merkmale weiter «1.0» (KDE und Hyprland), get.sh und Umzug gleich", k31)
     heim = baeume.neues_heim("alpe-test-umzug-leer-")
     g.heime.append(heim)
-    vergleiche("leeres HOME", heim, w=w_arch)
+    # Plan 0.8 Nr. 158 (7): ohne jede Spur von DMS keine Zeile «Merkmale von Alpe 1.0» (rot vor Nr. 158 (7): «keine»)
+    vergleiche("leeres HOME", heim, w=w_arch, ohne_spuren=True)
     b_leer, b_paket = befund(heim, w_arch), befund(heim, w_arch_dms)
     check(b_leer.get("art") == "" and b_paket.get("art") == "dms" and b_paket.get("erkannt") is False,
           "D3.1: ohne Spuren «art» leer; nur das Paket von DMS: «dms», aber nicht «erkannt» (Pakete zählen dort nicht, "

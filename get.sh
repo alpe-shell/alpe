@@ -684,7 +684,9 @@ merkmale_10() {   # gibt die Merkmale je Zeile aus, in der Reihenfolge der Liste
 # alpe-namen-ausnahme: umzug-ende
 merkmale_10_da=()
 while IFS= read -r z; do [ -n "$z" ] && merkmale_10_da+=("$z"); done < <(merkmale_10)
-if [ "$CHECK" = 1 ]; then
+# Plan 0.8 Nr. 158 (7): die Zeile nur, wenn Spuren von DMS da sind (zeichen_10: Einstellungen, Unit, Drop-ins, Pakete) –
+# auf einem Rechner ohne jede Spur sagte «keine» nichts
+if [ "$CHECK" = 1 ] && [ "${#zeichen_10[@]}" -gt 0 ]; then
     if [ "${#merkmale_10_da[@]}" -gt 0 ]; then
         say "Merkmale von Alpe 1.0: $(printf '%s|' "${merkmale_10_da[@]}" | sed 's/|$//; s/|/, /g')"
     else
