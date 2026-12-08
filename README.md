@@ -123,7 +123,9 @@ nur, was Alpe unterscheidet:
 - `tools/`, `get.sh`, `bootstrap.sh`, `install.sh` – Einrichtung und der Befehl `alpe`,
 - `tests/`, `entwicklung/` – Prüfungen (auch auf GitHub bei jedem Push) und Testumgebungen.
 
-Wie die Teile arbeiten, steht in [docs/technik.md](docs/technik.md).
+Wie die Teile arbeiten, steht in [docs/technik.md](docs/technik.md). Plugins von Alpe 1.0 für 1.1 anpassen:
+[docs/plugins-anpassen.md](docs/plugins-anpassen.md). Startet die Leiste nach einem Update von Qt nicht mehr:
+[docs/nach-qt-update.md](docs/nach-qt-update.md).
 
 ## Fehler melden, mitmachen
 

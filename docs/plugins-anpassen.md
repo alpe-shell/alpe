@@ -1,11 +1,31 @@
-# Fremde Plugins an Alpe 1.1 anpassen
+# Plugins anpassen: von Alpe 1.0 auf 1.1
 
-Mit Alpe 1.1 heissen die internen Namen anders (Plan 2.3). Die Übergangs-Hüllen für Plugins, die
-für die Dux Modular Shell geschrieben wurden, gibt es seit D7.8 nicht mehr: Ein unangepasstes
-Plugin lädt unter 1.1 nicht («DankIcon is not a type», «module "qs.DCommon.Widgets" is not
-installed»). Diese Anleitung gilt für Plugins, die nicht im Alpe-Repository liegen, weil ihre
-Lizenz eine Weitergabe nicht erlaubt, unklar oder eine andere ist: **hueManager**, **sathiAi**
-und **calculator**. Du passt eine eigene Kopie an.
+Mit Alpe 1.1 heissen viele interne Namen anders als in Alpe 1.0 und in der Dux Modular Shell, auf der Alpe aufbaut.
+Ein Plugin, das für 1.0 geschrieben ist, lädt unter 1.1 darum meist nicht («DankIcon is not a type», «module
+"qs.DCommon.Widgets" is not installed»). Diese Anleitung ist für zwei Leser:
+
+- **Du benutzt ein Plugin, das nicht mit Alpe kommt** (ein «fremdes» Plugin): Du passt eine eigene Kopie an – Abschnitte
+  «Was der Umzug selbst tut», «Grundsatz», «Was sich ändert», «Beispiele» und «Prüfen».
+- **Du schreibst ein Plugin:** Abschnitt «Für Autoren von Plugins».
+
+Die Plugins, die mit Alpe kommen (Wetter, Radar, Sport und die übrigen unter `plugins/` im Repository), sind schon
+angepasst; an ihnen ist nichts zu tun.
+
+## Was der Umzug selbst tut
+
+`alpe umzug` (der Wechsel einer Einrichtung von 1.0 auf 1.1; zuerst immer `alpe umzug --check`) tut für Plugins genau
+das:
+
+- **Einstellungen:** Die Einstellungen der Plugins (`plugin_settings.json`) übernimmt er nach `~/.config/alpe/`,
+  ebenso, welche Plugins eingeschaltet sind.
+- **Plugins, die mit Alpe kommen:** Sie kommen aus dem Paket. Liegt unter `~/.config/alpe/plugins/` eine eigene Kopie
+  davon, verdeckte sie die Fassung des Pakets; der Umzug legt sie darum zur Seite nach
+  `~/.config/alpe/plugins.beiseite/<Zeit>/`, wo sie unverändert bleibt.
+- **Fremde Plugins:** Er kopiert sie nicht und ändert nichts an ihnen. Sie bleiben unter `~/.config/dms/plugins/`, wo
+  Alpe 1.0 sie liest. Jedes, das unter 1.1 nicht ohne Anpassung lädt, nennt der Probelauf und der Umzug mit Namen
+  (auch eine Kopie unter `~/.config/alpe/plugins/`, die noch alte Namen trägt), dazu diese Anleitung – im Paket unter
+  `/usr/share/doc/alpe-shell/plugins-anpassen.md`, im Netz auf GitHub zur Fassung von Alpe.
+- **Was er nicht tut:** Er schreibt kein fremdes Plugin um. Das ist deine Kopie (unten) bzw. Sache des Autors.
 
 ## Grundsatz: zwei Ordner, die alte Kopie bleibt
 
@@ -16,17 +36,15 @@ und **calculator**. Du passt eine eigene Kopie an.
 
 Du kopierst das Plugin aus dem alten Ordner in den neuen und änderst nur die Kopie. So läuft 1.0
 unverändert weiter, und 1.1 findet beim ersten Start schon die passende Fassung. Der Umzug
-(`alpe umzug`, Plan 7.2) überschreibt eine Fassung, die unter `~/.config/alpe/plugins/` schon
+(`alpe umzug`) überschreibt eine Fassung, die unter `~/.config/alpe/plugins/` schon
 liegt, nicht.
 
-Alle Befehle unten sind für fish geschrieben, ein Befehl pro Zeile.
+Die Befehle unten laufen in fish, bash und zsh gleich, ein Befehl pro Zeile.
 
-**Drei Regeln, damit kein Befehl am falschen Ort läuft** (Zwischenfall vom 23.11.2026,
-`docs/plan/offene-faelle.md`, «Mac-Test»):
+**Drei Regeln, damit kein Befehl am falschen Ort läuft:**
 
-1. **Jeder Block gilt nur auf dem Rechner, der darüber steht**, und nur, wenn der Prüfbefehl am
-   Anfang des Blocks den Ordner des Plugins nennt. Meldet `ls` «nicht gefunden», liegt das Plugin
-   auf diesem Rechner nicht: den ganzen Block auslassen.
+1. **Jeder Block gilt nur, wenn der Prüfbefehl am Anfang des Blocks den Ordner des Plugins nennt.**
+   Meldet `ls` «nicht gefunden», liegt das Plugin auf diesem Rechner nicht: den ganzen Block auslassen.
 2. **Kein `cd`, keine relativen Muster.** Jeder `sed`-Befehl nennt den vollen Pfad unter
    `~/.config/alpe/plugins/<Plugin>/`. Einen Befehl nie auf ein Muster wie `**.qml` ohne Pfad
    davor kürzen – er träfe alle QML-Dateien unter dem Ordner, in dem das Terminal gerade steht.
@@ -69,19 +87,23 @@ Umzug. Die Seite der Einstellungen heisst weiterhin `plugins`
 `DankDropdown`, `DToggle` und `DankToggle` (und alle anderen Paare) werden zu demselben Typ
 `AlpeButton`, `AlpeDropdown`, `AlpeToggle`. Das ist kein Zusammenlegen zweier Bauteile: Die
 `Dank*`-Namen waren schon in der Dux Modular Shell reine Weiterleitungen auf die `D*`-Typen, und
-D7 hat nur umbenannt. Eigenschaften, Signale und Funktionen sind dieselben wie vorher (geprüft
+Alpe 1.1 hat nur umbenannt. Eigenschaften, Signale und Funktionen sind dieselben wie vorher (geprüft
 gegen den Stand des Ursprungs für `Button`, `Dropdown`, `Toggle`, `ListView`, `Spinner`, `Icon`,
 `Slider`, `ActionButton`, `TextField`); `AlpeListView` und `AlpeSpinner` gibt es.
 
-**`requires_alpe`.** Die Angabe wird mit der Version von Alpe verglichen (`Brand.version`); passt
-sie nicht, zeigt die Plugin-Seite einen Hinweis, geladen wird das Plugin trotzdem. In dieser
-Anleitung steht `">=1.1"`: Alpe meldet die Version 1.1, und die Plugins im Repository verlangen
-dieselbe.
+**`requires_alpe`.** Die Angabe in `plugin.json` wird mit der Fassung von Alpe verglichen (in den
+Ausgabe von `alpe version`, im Quelltext `Brand.version`). Erlaubt sind `>=`, `>`, `<=`, `<` und `=` vor einer Fassung
+wie `1.1`; ohne Zeichen gilt `>=`. Passt sie nicht, zeigt die Seite «Plugins» einen Hinweis («Requires Alpe …»),
+geladen wird das Plugin trotzdem – die Angabe ist ein Hinweis, keine Sperre. In dieser Anleitung steht `">=1.1"`: Alpe
+meldet die Fassung 1.1, und die Plugins im Repository verlangen dieselbe.
 
 `import qs.Widgets` bleibt nur stehen, wenn die Datei ausser den `Dank*`-Typen noch andere Typen
 daraus benutzt. Steht beides da, gewinnt bei gleichen Namen der zuletzt importierte Typ.
 
-## PC: hueManager und sathiAi
+## Beispiele: drei verbreitete Plugins
+
+Die folgenden Blöcke zeigen den Weg an drei Plugins, die für die Dux Modular Shell geschrieben sind und nicht mit Alpe
+kommen. Für ein anderes Plugin gehst du gleich vor: kopieren, die alten Namen aus der Tabelle oben ersetzen, prüfen.
 
 ### hueManager (derethil/dms-hue-manager)
 
@@ -89,8 +111,8 @@ Benutzt `DankIcon`, `DankSlider`, `DankListView`, `DankToggle`, `DankDropdown`, 
 aus `qs.Widgets` in `src/HueSettings.qml` und `src/Widgets/*.qml`. Kein Aufruf von `dms` im
 Plugin selbst (nur in `devenv.nix`, für die Entwicklung).
 
-**Gilt am PC und am Mac.** Zuerst prüfen, ob das Plugin auf diesem Rechner liegt und ob es die
-Kopie noch nicht gibt – die erste Zeile muss den Ordner nennen, die zweite «nicht gefunden» melden:
+Zuerst prüfen, ob das Plugin auf diesem Rechner liegt und ob es die Kopie noch nicht gibt – die
+erste Zeile muss den Ordner nennen, die zweite «nicht gefunden» melden:
 
 ```
 ls -d ~/.config/dms/plugins/hueManager
@@ -130,8 +152,7 @@ Benutzt `qs.DCommon.Widgets` mit `DActionButton`, `DTextField`, `DDropdown`, `DB
 eigene Datei des Plugins und darf so heissen; umbenennen ist freiwillig. Eigene Änderungen an der
 alten Kopie (etwa ein anderes Symbol in `Sathi.qml`) kommen mit der Kopie mit.
 
-**Gilt nur am PC – am Mac gibt es sathiAi nicht; dort den ganzen Block auslassen.** Zuerst prüfen:
-Die erste Zeile muss den Ordner nennen, die zweite «nicht gefunden» melden.
+Zuerst prüfen: Die erste Zeile muss den Ordner nennen, die zweite «nicht gefunden» melden.
 
 ```
 ls -d ~/.config/dms/plugins/sathiAi
@@ -160,21 +181,13 @@ Feldern nur `"dependencies": []`). Freiwillig: `"requires_alpe": ">=1.1"` ergän
 `dms ipc call plugins reload …` in `.vscode/settings.json` gehört zur Entwicklungsumgebung des
 Autors und wird von Alpe nicht gelesen.
 
-## Mac: hueManager und calculator
-
-### hueManager
-
-Der Block «hueManager» oben gilt unverändert auch am Mac: die beiden Prüfbefehle, dann die vier
-Befehle, dann die Nachschau zum doppelten Import. **Den Block «sathiAi» am Mac nicht ausführen.**
-
 ### calculator (rochacbruno/DankCalculator, AGPL-3.0)
 
 Benutzt keine `Dank*`-Typen. Zu ändern sind der Aufruf der Zwischenablage (`dms cl copy`) und
 zwei Einträge in `plugin.json`.
 
-**Gilt am Mac** (am PC liegt die für Alpe angepasste Fassung schon fertig in `~/alpe-plugins`; dort
-diesen Block nicht ausführen, sondern den Ordner von dort kopieren). Zuerst prüfen: Die erste Zeile muss den Ordner nennen, die zweite
-«nicht gefunden» melden.
+Hast du schon eine für Alpe angepasste Fassung (etwa aus einem eigenen Repository), kopierst du diese statt der Befehle
+unten. Sonst zuerst prüfen: Die erste Zeile muss den Ordner nennen, die zweite «nicht gefunden» melden.
 
 ```
 ls -d ~/.config/dms/plugins/calculator
@@ -195,23 +208,36 @@ sed -i -E 's/"requires": \["dms"\]/"requires": ["alpe-dienst"]/' ~/.config/alpe/
 ~/.config/alpe/plugins/calculator_history.json failed». Das Plugin legt seinen Verlauf im
 Sammelordner der Plugins ab statt im eigenen Ordner (`pluginDirectory`); gibt es die Datei noch
 nicht, meldet Quickshell das Lesen als gescheitert, und das Plugin beginnt mit leerem Verlauf.
-Unter 1.0 ist es gleich (beim Mac-Test am 23.11.2026 beobachtet) – kein Fehler von Alpe, nichts
-anzupassen.
+Unter 1.0 ist es gleich – kein Fehler von Alpe, nichts anzupassen.
 
-Die AGPL verlangt, Änderungen kenntlich zu machen, wenn du die Fassung weitergibst: dann oben in
-`CalculatorLauncher.qml` einen Kommentar mit Datum und Änderung ergänzen und eine `CHANGES.md`
-dazulegen; die Datei `LICENSE` bleibt unverändert.
+Die AGPL verlangt, Änderungen kenntlich zu machen, wenn du die Fassung weitergibst (auch, wenn du
+ein Repository mit der angepassten Fassung veröffentlichst): ein Änderungsvermerk mit Datum im Kopf
+jeder geänderten Quelldatei (etwa oben in `CalculatorLauncher.qml`), eine `CHANGES.md`, die **jede**
+geänderte Datei nennt (auch `README.md` und `plugin.json`), und die unveränderte `LICENSE` des
+Originals. Jede spätere Änderung – etwa `requires_alpe` auf `">=1.1"` – bekommt einen eigenen
+Eintrag mit Datum.
 
-**Dasselbe gilt für das lokale Repository `~/alpe-plugins`**, in dem die für Alpe angepasste
-Fassung des calculator liegt: Sobald es eine Remote bekommt und gepusht wird, ist das eine
-Weitergabe. Dann müssen dort vorliegen: ein Änderungsvermerk mit Datum im Kopf jeder geänderten
-Quelldatei, eine `CHANGES.md`, die **jede** geänderte Datei nennt (auch `README.md` und
-`plugin.json`), und die unveränderte `LICENSE` des Originals. Jede spätere Änderung – etwa
-`requires_alpe` auf `">=1.1"` – bekommt einen eigenen Eintrag mit Datum.
+## Für Autoren von Plugins
+
+Was ein Plugin für Alpe 1.1 braucht:
+
+- **Namen nach der Tabelle oben.** Typen `Alpe…` statt `D…`/`Dank…`, `import qs.Alpe.Widgets` statt
+  `qs.DCommon.Widgets`, `qs.Alpe.Dash` statt `qs.Modules.DDash`, das Programm `alpe-dienst` statt `dms`.
+- **`plugin.json`:** `"requires_alpe": ">=1.1"` statt `requires_dms`; `"requires": ["alpe-dienst"]`, wenn das Plugin
+  das Programm aufruft; die Fähigkeit `bar-widget` statt `dankbar-widget`. Die ID bleibt – dann findet Alpe die
+  Einstellungen, die der Umzug übernommen hat, unter derselben ID wieder.
+- **Ablage:** Alpe 1.1 liest Plugins unter `~/.config/alpe/plugins/`; Alpe 1.0 und die Dux Modular Shell lesen
+  `~/.config/dms/plugins/`.
+- **Eine Fassung für beide geht nicht:** Die Typen heissen in 1.0 und 1.1 verschieden, ein Plugin lädt nur in einer
+  der beiden. Wer beide bedienen will, führt zwei Fassungen (etwa zwei Zweige oder zwei Releases) und sagt in der
+  Beschreibung, welche wofür ist.
+- **Prüfen:** die Befehle aus «Prüfen» unten auf den eigenen Ordner, dann unter 1.1 das Plugin unter «Plugins»
+  einschalten und das Protokoll ansehen (`alpe log`).
 
 ## Prüfen
 
-Vor dem Wechsel auf 1.1 – in der Kopie darf keine alte Stelle mehr stehen.
+Vor dem Wechsel auf 1.1 – in der Kopie darf keine alte Stelle mehr stehen. Die Befehle stehen für die drei Beispiele;
+für ein anderes Plugin ersetzt du den Ordnernamen am Ende der Zeile.
 
 **1. Bekannte alte Stellen.** Jeder Befehl gibt nichts aus, wenn alles angepasst ist. Bei sathiAi
 bleiben die eigene Datei `ui/DankRectangle.qml` und ihre Verwendung als Treffer stehen; das ist
