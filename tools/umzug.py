@@ -439,24 +439,31 @@ def _eigene_temp(name, namen=EIGENE_DATEIEN):
     return len(teile) == 3 and teile[2] == "neu" and teile[1].isdigit() and teile[0] in namen
 
 
-def reste_entfernen(ordner):
+def reste_entfernen(ordner, nur_zeigen=False):
     """Liegengebliebene eigene Temp-Dateien (*.<pid>.neu) eines abgebrochenen Laufs entfernen – nur die eigenen. Unter
-    umzug-1.1/ dazu eine Generation im Aufbau (.generation-*.neu), wenn sie nur eigene Dateien enthält."""
+    umzug-1.1/ dazu eine Generation im Aufbau (.generation-*.neu), wenn sie nur eigene Dateien enthält. Gibt die Namen
+    zurück (Teil 3.2 des Nachtlaufs vom 10.12.2026); mit NUR_ZEIGEN wird nichts entfernt."""
+    weg = []
     try:
-        namen = os.listdir(ordner)
+        namen = sorted(os.listdir(ordner))
     except FileNotFoundError:
-        return
+        return weg
     for name in namen:
         pfad = os.path.join(ordner, name)
         if _eigene_temp(name) and os.path.isfile(pfad) and not os.path.islink(pfad):
-            os.remove(pfad)
+            weg.append(name)
+            if not nur_zeigen:
+                os.remove(pfad)
         elif (ordner == UMZUG and name.startswith(GEN_TEMP) and name.endswith(".neu") and os.path.isdir(pfad)
               and not os.path.islink(pfad)):
             innen = os.listdir(pfad)
             if all(n in EIGENE_DATEIEN or _eigene_temp(n) for n in innen):
-                for n in innen:
-                    os.remove(os.path.join(pfad, n))
-                os.rmdir(pfad)
+                weg.append(name + "/")
+                if not nur_zeigen:
+                    for n in innen:
+                        os.remove(os.path.join(pfad, n))
+                    os.rmdir(pfad)
+    return weg
 
 
 # --- Ausnahmen der Schutzliste für den Umzug selbst (Plan 7.10) -----------------------------------------------------
@@ -5851,8 +5858,41 @@ def rueckweg_liste(desktop, dms=False):
     return zeilen
 
 
+def _reste_ohne_protokoll(nur_zeigen):
+    """Teil 3.2 des Nachtlaufs vom 10.12.2026 (T10 der Prüfung zu D3.4): «--zurueck» ohne Protokoll räumt die eigenen
+    Temp-Reste unter umzug-1.1/ auf (etwa protokoll.json.<pid>.neu nach einem Abbruch vor dem ersten Umbenennen) – unter der
+    Sperre, nur eigene Namen, den Ordner selbst nicht; im Probelauf nur genannt. Rückgabe: 75, wenn ein anderer Lauf die
+    Sperre hält, sonst None."""
+    if not os.path.isdir(UMZUG) or os.path.islink(UMZUG):
+        return None
+    if nur_zeigen:
+        reste = reste_entfernen(UMZUG, nur_zeigen=True)
+        if reste:
+            print("Rückweg – Probelauf: würde eigene Temp-Reste unter %s entfernen: %s" % (zeige(UMZUG), ", ".join(reste)))
+        return None
+    sperre = sperre_nehmen()
+    if sperre is None:
+        print("Ein anderer Umzug läuft gerade (Sperre) – später nochmals «alpe umzug --zurueck».")
+        return 75
+    try:
+        if generationen():                         # unter der Sperre neu: ein Lauf hat eben ein Protokoll angelegt
+            return None
+        reste = reste_entfernen(UMZUG)
+        if reste:
+            ordner_sync(UMZUG)
+            print("Eigene Temp-Reste unter %s entfernt: %s" % (zeige(UMZUG), ", ".join(reste)))
+    finally:
+        os.close(sperre)
+    return None
+
+
 def zuruecknehmen(nur_zeigen):
     ordner, protokoll = aktuelle_generation()
+    if protokoll is None:
+        rc = _reste_ohne_protokoll(nur_zeigen)
+        if rc is not None:
+            return rc
+        ordner, protokoll = aktuelle_generation()
     rc = _schon_zurueck(ordner, protokoll)
     if rc is not None:
         return rc

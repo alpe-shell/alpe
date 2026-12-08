@@ -1400,6 +1400,33 @@ try:
     if not (o_b[0] == 3 and "umzug-1.1: keine Rechte (Ordner des Umzugs nicht lesbar)" in o_b[1]
             and u_b[0] == 0 and "umzug-1.1: keine Rechte" in u_b[1]):
         n158.append(("umzug-1.1 ohne x", o_b, u_b))
+    # Teil 3.2 des Nachtlaufs vom 10.12.2026 (T10 der Prüfung zu D3.4): «--zurueck» ohne Protokoll räumt die eigenen
+    # Temp-Reste unter umzug-1.1/ auf (Datei des Protokolls, Generation im Aufbau), nie fremde Dateien und nie den Ordner;
+    # der Probelauf nennt sie und ändert nichts – für einen Baum von 1.0 und einen mit reinem DMS (rot vor 3.2)
+    r32 = []
+    for art_32 in ("1.0", "dms"):
+        if art_32 == "1.0":
+            heim_r, _s = baum("kde", mit_umzug_ordner=False)
+        else:
+            heim_r = baeume.neues_heim("alpe-test-umzug-r32-dms-")
+            heime.append(heim_r)
+            baeume.baue_dms(heim_r, "kde")
+        baeume.datei(heim_r, ".config/alpe/umzug-1.1/protokoll.json.4242.neu", "{\n")
+        baeume.datei(heim_r, ".config/alpe/umzug-1.1/.generation-20261201-120000.4242.neu/protokoll.json.4243.neu", "{\n")
+        baeume.datei(heim_r, ".config/alpe/umzug-1.1/notiz.txt", "fremd\n")
+        st_r = baeume.stand(heim_r)
+        zc = lauf12(heim_r, UMZUG12 + ["--zurueck", "--check"], w_arch)
+        gleich_c = baeume.unterschiede(st_r, baeume.stand(heim_r)) == []
+        zr = lauf12(heim_r, UMZUG12 + ["--zurueck"], w_arch)
+        u = os.path.join(heim_r, ".config/alpe/umzug-1.1")
+        if not (zc[0] == 1 and "würde eigene Temp-Reste" in zc[1] and "protokoll.json.4242.neu" in zc[1]
+                and ".generation-20261201-120000.4242.neu/" in zc[1] and gleich_c
+                and zr[0] == 1 and "Kein Umzug zum Zurücknehmen" in zr[1] and "Eigene Temp-Reste" in zr[1]
+                and sorted(n for n in os.listdir(u) if n != "sperre") == ["notiz.txt"]):
+            r32.append((art_32, zc, gleich_c, zr, sorted(os.listdir(u)) if os.path.isdir(u) else None))
+    check(r32 == [],
+          "3.2: «alpe umzug --zurueck» ohne Protokoll (1.0 und DMS) – der Probelauf nennt die eigenen Temp-Reste und ändert "
+          "nichts; der Rückweg entfernt unter der Sperre nur sie (fremde Datei und Ordner bleiben), Rückgabewert 1", r32)
     check(n158 == [],
           "Nr. 158 (8): «--offen» nennt bei falschem Aufbau und fehlenden Rechten Datei und Grund (3); «--auskunft "
           "unlesbar» nennt sie auch, für jede Generation (eine ältere unlesbare bei lesbarer jüngster); nichts geändert",
