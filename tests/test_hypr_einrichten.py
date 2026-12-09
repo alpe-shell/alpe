@@ -77,14 +77,14 @@ try:
         heime.append(h)
         return h
 
-    def lauf(h, *args, pfad=None, extra=None):
+    def lauf(h, *args, pfad=None, extra=None, cwd=None):
         env = {"HOME": h, "XDG_CONFIG_HOME": os.path.join(h, ".config"), "XDG_STATE_HOME": os.path.join(h, ".local/state"),
                "XDG_CACHE_HOME": os.path.join(h, ".cache"), "XDG_DATA_HOME": os.path.join(h, ".local/share"),
                "PATH": pfad or ohne_terminal_pfad, "LANG": "C.UTF-8", "ALPE_HYPR_NUR_TEMP": "1",
                "ALPE_UMZUG_NUR_TEMP": "1", "ALPE_UMZUG_WURZEL": wurzel, "TMPDIR": baeume.TEMP}
         env.update(extra or {})
         return subprocess.run([sys.executable, "-I", WERKZEUG] + list(args), capture_output=True, text=True, timeout=120,
-                              env=env, stdin=subprocess.DEVNULL, cwd=h)
+                              env=env, stdin=subprocess.DEVNULL, cwd=cwd or h)
 
     BEISPIEL = ("-- Beispielkonfiguration von Hyprland (Testbaum)\n"
                 "hl.config({ general = { gaps_in = 4 } })\n"
@@ -296,10 +296,18 @@ try:
     r = lauf(h, "--unbekannt")
     check(r.returncode == 2 and "Aufruf:" in r.stdout, "D4.1, D4.3: eine unbekannte Angabe – nur der Aufruf (Rückgabewert 2)",
           r.stdout)
-    r = lauf("/var/empty", "--check")
-    # Teil 3.3 des Nachtlaufs vom 10.12.2026: die Temp-Sperre hat den eigenen Rückgabewert 8 (vorher 2 wie «angehalten»)
-    check(r.returncode == 8 and "ABBRUCH" in r.stdout, "Wächter, 3.3: HOME ausserhalb des Temp-Ordners – Abbruch mit dem "
-          "eigenen Rückgabewert 8", (r.returncode, r.stdout))
+    # Teil 3.3 des Nachtlaufs vom 10.12.2026: die Temp-Sperre hat den eigenen Rückgabewert 8 (vorher 2 wie «angehalten»).
+    # Nachtlauf vom 12.12.2026, Teil 2 (CI zu f930468): Vorher lief der Aufruf mit HOME=/var/empty und cwd=HOME – auf
+    # ubuntu-latest gibt es /var/empty nicht, subprocess brach mit FileNotFoundError ab. Jetzt unabhängig vom Rechner: ein
+    # HOME ausserhalb des Temp-Ordners, das es überall gibt («/»), und eines, das es nirgends gibt; Arbeitsordner der
+    # eigene Temp-Ordner.
+    fehlt = "/alpe-test-hypr-heim-fehlt-%d" % os.getpid()
+    while os.path.lexists(fehlt):
+        fehlt += "-x"
+    for fremd, art in (("/", "vorhanden"), (fehlt, "fehlt")):
+        r = lauf(fremd, "--check", cwd=tmp)
+        check(r.returncode == 8 and "ABBRUCH" in r.stdout, "Wächter, 3.3: HOME ausserhalb des Temp-Ordners (%s) – Abbruch "
+              "mit dem eigenen Rückgabewert 8" % art, (fremd, r.returncode, r.stdout, r.stderr[-400:]))
     check(not os.path.exists(protokoll_fallen), "keine Falle aufgerufen (kein Terminal, hyprctl, systemctl …)",
           open(protokoll_fallen).read() if os.path.exists(protokoll_fallen) else "")
 finally:
