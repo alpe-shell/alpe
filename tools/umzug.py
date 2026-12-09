@@ -2509,7 +2509,8 @@ def kuerzel_zurueck(ctx):
         # K2 zu 0.2: «zurück auf 1.0» nur, wenn wirklich ersetzt (bei fremder Änderung neu gelesen, sonst angehalten)
         if _zurueck_ersetzen(p, lambda t, rueck=rueck: "\n".join(_ersetze_zeile(z, rueck) for z in t.split("\n")),
                              text=True):
-            print("    ~/%s: Befehle zurück auf 1.0" % b["datei"])
+            # Teil 5 vom 11.12.2026: nach einem Umzug von DMS heisst die Quelle «DMS»
+            print("    ~/%s: Befehle zurück auf %s" % (b["datei"], "DMS" if von_dms(ctx) else "1.0"))
     k = plan.get("klassen")
     if k and k.get("status") == "fertig" and _kde_gruppe("kwinrc", BLUR_GRUPPE).get("WindowClasses") == k.get("nachher"):
         _kde_setzen("kwinrc", ["Effect-better-blur-dx"], "WindowClasses", k["vorher"].replace("\\n", "\n"))
@@ -3100,8 +3101,8 @@ def hyprland_aus(ctx):
             if not _hypr_gleich(z, e):
                 daten_10 = _hypr_daten(q, plan)
                 _zurueck_ersetzen(z, lambda _alt, d=daten_10: d, "des Umzugs")
-            print("    ~/%s: die Fassung von 1.0 gewinnt, die von 1.1 liegt unter %s.vor-umzug"
-                  % (e["ziel"], os.path.basename(z)))
+            print("    ~/%s: die Fassung von %s gewinnt, die von 1.1 liegt unter %s.vor-umzug"
+                  % (e["ziel"], "DMS" if von_dms(ctx) else "1.0", os.path.basename(z)))   # Teil 5 vom 11.12.2026
         e["status"] = "fertig"
         schreibe_protokoll(ordner, protokoll)
         abbruchstelle("nach %s" % e["ziel"])
@@ -3176,7 +3177,8 @@ def _regeln_zurueck(ctx, e):
         sicherung_reste_entfernen(q + ".vor-alpe-1.1")
         sicherung_anlegen(q, q + ".vor-alpe-1.1")
     if _zurueck_ersetzen(q, lambda _alt: ziel_daten):
-        print("    ~/%s: Regeln im aktuellen Stand zurück für 1.0 (aus ~/%s)" % (e["quelle"], e["ziel"]))
+        print("    ~/%s: Regeln im aktuellen Stand zurück für %s (aus ~/%s)"
+              % (e["quelle"], "DMS" if von_dms(ctx) else "1.0", e["ziel"]))          # Teil 5 vom 11.12.2026
 
 
 def hyprland_zurueck(ctx):

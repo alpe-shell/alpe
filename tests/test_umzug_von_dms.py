@@ -226,6 +226,41 @@ try:
           "H-c: Probelauf von --von-dms – der Hinweis zur Lua-Verkettung zeigt die Zeile des Nutzers samt «1.0» unverändert "
           "(kein «scale DMS»)", (pr_h.returncode, hinweise_h, pr_h.stdout[-800:]))
 
+    # --- Nachtlauf vom 11.12.2026, Teil 5: «1.0»-Texte in Zweigen, die die übrigen Bäume nicht erreichen – nach einem Umzug
+    # von DMS heisst die Quelle «DMS»: (a) Hyprland, eine eigene Fassung unter hypr/alpe/ wird ersetzt («die Fassung von DMS
+    # gewinnt»); (b) Hyprland, eine nach dem Umzug geänderte Fensterregel kommt im Rückweg zurück («Regeln … zurück für DMS»);
+    # (c) KDE, ein eigenes Befehlskürzel mit «dms ipc» kommt im Rückweg zurück («Befehle zurück auf DMS»). Dazu: in keiner
+    # Ausgabe dieser Läufe eine Zeile mit «1.0» (Zeilen des Nutzers enthalten hier keines)
+    heim_t, _s_t = dms_baum("hyprland", "alpe-test-umzug-vondms-texte-h-")
+    baeume.datei(heim_t, ".config/hypr/alpe/binds-user.lua", "-- eigene Fassung (Testbaum)\n")
+    baeume.datei(heim_t, ".config/hypr/dms/windowrules.lua",
+                 "-- DMS-RULE: id=dms_rule_1, name=Rechner\nhl.window_rule({ match = { class = \"rechner\" }, float = true })\n")
+    rc_th, aus_th = lauf_pty(heim_t, "j", "--von-dms", extra=ex(w_fed), desktop="Hyprland")
+    baeume.datei(heim_t, ".config/hypr/alpe/windowrules.lua",
+                 (lies(heim_t, ".config/hypr/alpe/windowrules.lua") or "")
+                 + "\n-- ALPE-RULE: id=alpe_rule_2, name=Notizen\nhl.window_rule({ match = { class = \"notizen\" }, float = true })\n")
+    zr_th = lauf(heim_t, "Hyprland", "--zurueck", extra=ex(w_fed))
+    check(rc_th == 0 and "binds-user.lua: die Fassung von DMS gewinnt" in aus_th and "Fassung von 1.0" not in aus_th,
+          "«1.0»-Texte (a): Umzug von DMS unter Hyprland, eigene Fassung unter hypr/alpe/ – «die Fassung von DMS gewinnt»",
+          (rc_th, aus_th[-800:]))
+    check(zr_th.returncode == 0 and "Regeln im aktuellen Stand zurück für DMS" in zr_th.stdout
+          and "zurück für 1.0" not in zr_th.stdout,
+          "«1.0»-Texte (b): Rückweg nach einem Umzug von DMS, geänderte Fensterregel – «Regeln im aktuellen Stand zurück für "
+          "DMS»", (zr_th.returncode, zr_th.stdout[-800:]))
+    heim_tk, _s_tk = dms_baum("kde", "alpe-test-umzug-vondms-texte-k-")
+    baeume.datei(heim_tk, ".local/share/applications/net.local.dms-probe.desktop",
+                 "[Desktop Entry]\nType=Application\nName=Starter\nExec=dms ipc call spotlight toggle\nNoDisplay=true\n")
+    rc_tk, aus_tk = lauf_pty(heim_tk, "j", "--von-dms", extra=ex(w_arch), desktop="KDE")
+    zr_tk = lauf(heim_tk, "KDE", "--zurueck", extra=ex(w_arch))
+    check(rc_tk == 0 and zr_tk.returncode == 0 and "net.local.dms-probe.desktop: Befehle zurück auf DMS" in zr_tk.stdout
+          and "zurück auf 1.0" not in zr_tk.stdout,
+          "«1.0»-Texte (c): Rückweg nach einem Umzug von DMS unter KDE, eigenes Befehlskürzel – «Befehle zurück auf DMS»",
+          (rc_tk, zr_tk.returncode, zr_tk.stdout[-800:]))
+    mit_10_t = [(n_t, z) for n_t, t_t in (("Hyprland --von-dms", aus_th), ("Hyprland --zurueck", zr_th.stdout),
+                                          ("KDE --von-dms", aus_tk), ("KDE --zurueck", zr_tk.stdout))
+                for z in t_t.splitlines() if "1.0" in z and "nicht zu Alpe 1.0" not in z]
+    check(mit_10_t == [], "«1.0»-Texte: in keiner Ausgabe dieser vier Läufe eine Zeile mit «1.0»", mit_10_t[:10])
+
     # --- T3 (b): Alpe hat schon eigene Einstellungen – sie bleiben, Kollision im Protokoll ------------------------------
     heim, _s = dms_baum("kde", "alpe-test-umzug-vondms-eigen-")
     baeume.datei(heim, ".config/alpe/settings.json", '{"currentThemeName": "alpe"}\n')
