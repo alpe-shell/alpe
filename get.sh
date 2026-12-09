@@ -602,15 +602,18 @@ for name in XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_DATA_HOME; do
 done
 # Plan 0.8 Nr. 160 (8): ein Basisordner, der – Verweise aufgelöst – in einer Sicherung liegt (etwa ~/.config als Verweis
 # auf ~/.config.vor-phase-a), hält wie im Umzug vor dem Paket an: dieselbe Regel wie basis_in_sicherung() und
-# ist_geschuetzt() mit SCHUTZ_NAMEN in tools/umzug.py; tests/test_get.py vergleicht mit «alpe umzug --auskunft xdg».
+# ist_geschuetzt() mit SCHUTZ_NAMEN in tools/umzug.py; tests/test_get.py vergleicht mit «alpe umzug --auskunft xdg» und
+# die Muster hier mit SCHUTZ_NAMEN. Liegt ein Basisordner zugleich ausserhalb von HOME, nennt get.sh nur den XDG-Halt
+# (der kommt zuerst); «--auskunft xdg» nennt beide Sätze – angehalten wird in beiden Fällen.
 # alpe-namen-ausnahme: umzug-ende
 in_sicherung() {   # in_sicherung PFAD – relativ zu HOME (oder absolut, wenn ausserhalb): in oder unter einer Sicherung?
-    local t
+    local t teile=()
     case "/$1/" in
         /.local/bin/alpe.vorher/*|/.local/bin/dms.vor-alpe/*) return 0 ;;
     esac
-    local IFS=/
-    for t in $1; do
+    # K8-4: zerlegen ohne Globbing (wie fnmatchcase je Pfadteil, ohne Bezug zum Arbeitsordner)
+    IFS=/ read -r -a teile <<<"$1"
+    for t in ${teile[@]+"${teile[@]}"}; do
         case "$t" in
             .dms-backups|.alpe-backups|*.vor-alpe|*.vor-alpe-*|*.vor-umzug|*.bak|*.dms-backup|*.alpe-backup) return 0 ;;
             layout.vorher*.json|design-sicherung|umzug-1.1|plugins.beiseite|*.vor-phase-a|*.vor-d7|*.vor-undo) return 0 ;;
@@ -625,19 +628,20 @@ relativ_zu_heim() {   # wie rel() in tools/umzug.py: relativ zu HOME, sonst unve
     case "$r" in ..|../*) printf '%s' "$1" ;; *) printf '%s' "$r" ;; esac
 }
 basis_sicherung=()
-heim_real="$(realpath -m -- "$HOME")"
+heim_real="$(realpath -m -- "$HOME" 2>/dev/null || printf '%s' "$HOME")"   # K8-5: Rückfall statt Abbruch unter set -e
 gesehen_basis=" "
 for paar in XDG_CONFIG_HOME:.config -:.local XDG_DATA_HOME:.local/share XDG_STATE_HOME:.local/state XDG_CACHE_HOME:.cache; do
     name="${paar%%:*}" b="$HOME/${paar#*:}"
     if [ "$name" != - ]; then
         case "${!name:-}" in /*) b="${!name}" ;; esac
     fi
-    b="$(realpath -ms -- "$b")"
+    b="$(realpath -ms -- "$b" 2>/dev/null || printf '%s' "$b")"
     case "$gesehen_basis" in *" $b "*) continue ;; esac
     gesehen_basis="$gesehen_basis$b "
     [ -e "$b" ] || [ -L "$b" ] || continue
-    r="$(realpath -m -- "$b")"
-    case "$r/" in "$heim_real"/*) r_rel="${r#"$heim_real"/}" ;; *) r_rel="$r" ;; esac
+    r="$(realpath -m -- "$b" 2>/dev/null || printf '%s' "$b")"
+    # K8-3: HOME selbst ist «.» (wie os.path.relpath), nicht der absolute Pfad
+    case "$r" in "$heim_real") r_rel=. ;; "$heim_real"/*) r_rel="${r#"$heim_real"/}" ;; *) r_rel="$r" ;; esac
     if in_sicherung "$(relativ_zu_heim "$b")" || in_sicherung "$r_rel"; then
         basis_sicherung+=("${b/#"$HOME"/\~} liegt in einer Sicherung (${r/#"$HOME"/\~})")
     fi
@@ -756,8 +760,9 @@ if [ "$CHECK" = 1 ] && { [ "${#zeichen_10[@]}" -gt 0 ] || [ "${#merkmale_10_da[@
     fi
 fi
 # KB2 der Prüfung zu F2.3: ein früherer Lauf brach zwischen Paketbefehl und Merkliste ab – jetzt nachtragen, vor den
-# Halten (nicht im Probelauf)
-nachtragen || true
+# Halten (nicht im Probelauf); K8-2 der Prüfung zu Nr. 160 (8): nicht, wenn ein Basisordner in einer Sicherung liegt –
+# die Merkliste liegt unter $CONFIG/alpe, es würde in die Sicherung geschrieben
+if [ "${#basis_sicherung[@]}" -eq 0 ]; then nachtragen || true; fi
 alpe_11_da=0
 installed_pkg alpe-shell && alpe_11_da=1
 halt_vor_paket() {   # halt_vor_paket ZEILE…: anhalten, im Probelauf mit 0, sonst mit 1

@@ -775,10 +775,37 @@ try:
         elif name == "cache-eigen":
             os.makedirs(os.path.join(h, ".cache-eigen"))
             x["XDG_CACHE_HOME"] = os.path.join(h, ".cache-eigen")
+        # 3.8K (K8-1 der Prüfung zu Entscheid 8): je Musterart ein Fall – fester Pfad, Ordnername, Muster mit Stern in der
+        # Mitte, Endung; Gegenfall Gross/klein (*.BAK zählt nicht, wie fnmatchcase); K8-3: XDG-Ordner = HOME selbst unter
+        # einem Ordner *.bak (der Umzug hält nicht – «.»); K8-5: ~/.cache als Verweis auf sich selbst (kein Absturz)
+        elif name == "state-fester-pfad":
+            os.makedirs(os.path.join(h, ".local", "bin", "alpe.vorher", "s"))
+            x["XDG_STATE_HOME"] = os.path.join(h, ".local", "bin", "alpe.vorher", "s")
+        elif name == "cache-umzug-ordner":
+            os.makedirs(os.path.join(h, ".config", "alpe", "umzug-1.1", "c"))
+            x["XDG_CACHE_HOME"] = os.path.join(h, ".config", "alpe", "umzug-1.1", "c")
+        elif name == "cache-layout-vorher":
+            os.makedirs(os.path.join(h, "layout.vorher-7.json"))
+            x["XDG_CACHE_HOME"] = os.path.join(h, "layout.vorher-7.json")
+        elif name == "data-vor-undo":
+            os.makedirs(os.path.join(h, "daten.vor-undo"))
+            x["XDG_DATA_HOME"] = os.path.join(h, "daten.vor-undo")
+        elif name == "cache-gross-BAK":
+            os.makedirs(os.path.join(h, "cache.BAK"))
+            x["XDG_CACHE_HOME"] = os.path.join(h, "cache.BAK")
+        elif name == "config-gleich-home-unter-bak":
+            h2 = os.path.join(h, "konto.bak")
+            os.makedirs(os.path.join(h2, ".config"))
+            heime.append(h2)
+            return h2, {"XDG_CONFIG_HOME": h2}
+        elif name == "cache-schleife":
+            shutil.rmtree(os.path.join(h, ".cache"), ignore_errors=True)
+            os.symlink(".cache", os.path.join(h, ".cache"))
         return h, x
 
     for name in ("config-verweis-sicherung", "data-in-dms-backups", "state-bak", "local-verweis-aussen-vor-alpe",
-                 "config-verweis-eigen", "cache-eigen"):
+                 "config-verweis-eigen", "cache-eigen", "state-fester-pfad", "cache-umzug-ordner", "cache-layout-vorher",
+                 "data-vor-undo", "cache-gross-BAK", "config-gleich-home-unter-bak", "cache-schleife"):
         h, x = basis_fall(name)
         rc_u = umzug_rc(h, w_paru, "--auskunft", "xdg", extra=x)
         st = baeume.stand(h)
@@ -789,10 +816,33 @@ try:
         if haelt:
             gehalten.append(name)
     check(abweichend == [] and sorted(gehalten) == sorted(["config-verweis-sicherung", "data-in-dms-backups", "state-bak",
-                                                           "local-verweis-aussen-vor-alpe"]),
+                                                           "local-verweis-aussen-vor-alpe", "state-fester-pfad",
+                                                           "cache-umzug-ordner", "cache-layout-vorher", "data-vor-undo"]),
           "Nr. 160 (8): get.sh hält bei einem Basisordner in einer Sicherung vor dem Paket an, genau wie «alpe umzug "
           "--auskunft xdg» (Verweis auf *.vor-phase-a, XDG in .dms-backups, *.bak, Verweis nach aussen in *.vor-alpe; "
           "Gegenfälle Verweis/XDG auf eigene Ordner); Probelauf ändert nichts", [abweichend, gehalten])
+    # 3.8K, K8-1: die Muster von in_sicherung() in get.sh sind genau SCHUTZ_NAMEN aus tools/umzug.py (feste Pfade
+    # «~/x» als «/x/*», Ordnernamen «x/» als «x») – kommt dort ein Name dazu, ist dieser Test rot
+    import ast  # noqa: E402
+    baum_u = ast.parse(open(os.path.join(REPO, "tools", "umzug.py"), encoding="utf-8").read())
+    schutz = next((ast.literal_eval(k.value) for k in baum_u.body if isinstance(k, ast.Assign)
+                   and any(getattr(t, "id", "") == "SCHUTZ_NAMEN" for t in k.targets)), ())
+    soll = {"/%s/*" % n[2:] if n.startswith("~/") else n.rstrip("/") for n in schutz}
+    get_text = open(GET, encoding="utf-8").read()
+    rumpf = get_text.split("in_sicherung() {", 1)[-1].split("\n}\n", 1)[0]
+    ist = {m for zeile in rumpf.splitlines() if ") return 0 ;;" in zeile
+           for m in zeile.strip().split(")", 1)[0].split("|")}
+    check(len(soll) >= 17 and ist == soll, "3.8K, K8-1: die Muster in get.sh (in_sicherung) sind genau SCHUTZ_NAMEN aus "
+          "tools/umzug.py", [sorted(soll - ist), sorted(ist - soll)])
+    # 3.8K, K8-2: liegt ~/.config in einer Sicherung, schreibt get.sh auch die Merkliste nicht nach (kein Schreiben in die
+    # Sicherung, auch nicht das Entfernen von pakete.offen aus einem früheren Lauf); ohne --check, ohne Terminal
+    h, x = basis_fall("config-verweis-sicherung")
+    baeume.datei(h, ".config.vor-phase-a/alpe/pakete.offen", "kora-icon-theme\n")
+    st = baeume.stand(h)
+    rc_n, aus_n = lauf(h, "KDE", w_paru, extra=x)
+    check(rc_n == 1 and "liegt in einer Sicherung" in aus_n and baeume.unterschiede(st, baeume.stand(h)) == [],
+          "3.8K, K8-2: Basisordner in einer Sicherung – get.sh hält an und trägt die Merkliste nicht nach (nichts in der "
+          "Sicherung geändert, pakete.offen bleibt)", [rc_n, aus_n[-500:], baeume.unterschiede(st, baeume.stand(h))])
 
     # ==== F2.3: empfohlene Pakete, Merkliste (Plan 6.4) ===============================================================
     def lies_text(pfad):
