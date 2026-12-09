@@ -683,6 +683,55 @@ try:
     check(d36 == [], "D3.6: get.sh bei «DMS erkannt» (KDE und Hyprland) – Absatz statt Halt, Befehl zum Ausschalten ohne "
           "--now, KDE: Satz zu «alpe kde ein», Hyprland: Startzeile genannt; ohne Terminal 1, «n» 1 (nichts geändert), «j» "
           "weiter zum Paket; mit alpe-shell nur Hinweis, kein Rat zum Entfernen; --aus-quelle nicht mehr gesperrt (D3.7)", d36)
+
+    # Plan 0.8 Nr. 160 (6), Nachtlauf vom 12.12.2026, Teil 3.2: «alpe doctor» nennt unter Hyprland bei «DMS erkannt» genau
+    # die Startzeilen, die «get.sh --check» nennt – dieselbe Regel (tools/hypr-startzeilen.sh). Baum mit einem Ordner-Verweis
+    # eine Ebene tief, einem Ordner-Verweis darin (dem folgt get.sh nicht), einem Verweis zurück nach hypr (dieselben
+    # Dateien unter zweitem Weg), einer Startzeile «alpe start», einer auskommentierten Zeile und Sicherungen (*.vor-*,
+    # .dms-backups). Rot vor Nr. 160 (6): doctor folgte mit grep -R jedem Verweis, nannte Dateien doppelt und nur «dms run».
+    h = baeume.neues_heim(PRAEFIX + "heim-startzeilen-")
+    heime.append(h)
+    baeume.baue_dms(h, "hyprland")
+    baeume.datei(h, ".config/hypr/autostart.conf", "exec-once = dms run\n# exec-once = dms run --alt\n")
+    baeume.datei(h, ".config/hypr/start.lua", 'hl.exec_cmd("alpe start")\n')
+    baeume.datei(h, ".config/hypr/autostart.conf.vor-alpe-get", "exec-once = dms run\n")
+    baeume.datei(h, ".config/hypr/.dms-backups/2026-08-15/autostart.conf", "exec-once = dms run\n")
+    baeume.datei(h, "dotfiles/extra/start.conf", "\n\nexec-once = dms run\n")
+    baeume.datei(h, "dotfiles/tief/tief.conf", "exec-once = dms run\n")
+    os.symlink(os.path.join(h, "dotfiles/tief"), os.path.join(h, "dotfiles/extra/tief"))
+    os.symlink(os.path.join(h, "dotfiles/extra"), os.path.join(h, ".config/hypr/extra"))
+    os.symlink(os.path.join(h, ".config/hypr"), os.path.join(h, ".config/hypr/zurueck"))
+    rc_s, aus_s = lauf(h, "Hyprland", w_paru, "--check")
+    zeilen_get, drin = [], False
+    for z in aus_s.splitlines():
+        if "zurück: get.sh --zurueck-start):" in z:
+            drin = True
+            continue
+        if drin:
+            if z.startswith("      ~/"):
+                zeilen_get.append(z.strip())
+            else:
+                drin = False
+    leer = os.path.join(tmp, "attrappen", "attrappe-leer")
+    if not os.path.exists(leer):
+        with open(leer, "w", encoding="utf-8") as handle:
+            handle.write("#!/bin/bash\nexit 1\n")
+        os.chmod(leer, 0o755)
+    zusatz = dict(attrappen)
+    zusatz.update({"ALPE_UMZUG_NUR_TEMP": "1", "ALPE_UMZUG_WURZEL": w_paru, "TMPDIR": baeume.TEMP,
+                   "ALPE_DIENST": leer, "ALPE_PGREP": leer, "ALPE_JOURNALCTL": leer})
+    env_d = baeume.umgebung(h, "Hyprland", pfad_vorne=[fallen], extra=zusatz)
+    doc = subprocess.run(["bash", os.path.join(REPO, "tools", "alpe"), "doctor", "dienst"], capture_output=True, text=True,
+                         timeout=120, env=env_d, stdin=subprocess.DEVNULL, cwd=h)
+    zeilen_doc = [z.split("Startzeile von DMS: ", 1)[1].rsplit(" – startet DMS neben Alpe", 1)[0]
+                  for z in doc.stdout.splitlines() if "Startzeile von DMS: " in z]
+    check(rc_s == 0 and "DMS erkannt (kein Alpe 1.0)" in doc.stdout and zeilen_get and zeilen_doc == zeilen_get
+          and any("start.lua: 1: " in z for z in zeilen_get) and not any("tief" in z or "zurueck" in z for z in zeilen_doc)
+          and len(set(zeilen_doc)) == len(zeilen_doc),
+          "Nr. 160 (6): «alpe doctor» nennt unter Hyprland bei «DMS erkannt» genau die Startzeilen von «get.sh --check» "
+          "(gleiche Reihenfolge; Ordner-Verweis eine Ebene, kein tieferer, Verweis zurück nach hypr nur einmal, auch «alpe "
+          "start», keine Sicherung, keine auskommentierte Zeile)", [rc_s, zeilen_get, zeilen_doc, doc.stdout[-600:]])
+
     abweichend = []
     for name, wert in (("aussen", aussen), ("innen", "{h}/.eigen"), ("relativ", "rel/x"), ("HOME/../x", "{h}/../x")):
         for var in ("XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"):

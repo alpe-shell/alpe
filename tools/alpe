@@ -174,20 +174,20 @@ doctor_dienst() {
             # Plan 0.8 Nr. 158 (6): auch eine nur eingeschaltete Unit – beim nächsten Anmelden wollten beide Shells starten
             warn "dms.service ist eingeschaltet (startet beim nächsten Anmelden) – nicht beide Shells zugleich; ausschalten: systemctl --user disable dms.service"
         fi
-        # Plan 0.8 Nr. 158 (6): unter Hyprland die Startzeilen von DMS nennen wie get.sh (dieselbe Form «dms … run»;
-        # auskommentierte Zeilen und Sicherungen zählen nicht)
+        # Plan 0.8 Nr. 158 (6): unter Hyprland die Startzeilen nennen wie get.sh – seit Nr. 160 (6) mit derselben Regel
+        # (tools/hypr-startzeilen.sh, den get.sh Zeichen für Zeichen gleich trägt): Ordner-Verweise unter ~/.config/hypr
+        # eine Ebene tief, jede Datei einmal (realpath), auskommentierte Zeilen und Sicherungen zählen nicht
         if [ "${XDG_CURRENT_DESKTOP:-}" = Hyprland ] || [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
-            local hypr="${XDG_CONFIG_HOME:-$HOME/.config}/hypr" z
-            if [ -d "$hypr" ]; then
+            local CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}" z
+            if [ -f "$ALPE_DIR/tools/hypr-startzeilen.sh" ]; then
+                # shellcheck source=hypr-startzeilen.sh
+                . "$ALPE_DIR/tools/hypr-startzeilen.sh"
                 while IFS= read -r z; do
                     [ -n "$z" ] || continue
                     warn "Startzeile von DMS: ${z/#"$HOME"/\~} – startet DMS neben Alpe (get.sh kommentiert sie nach Rückfrage aus)"
-                # K8 der Gruppenprüfung: -R folgt auch Verweisen unter ~/.config/hypr (etwa von stow), wie get.sh sie mitnimmt;
-                # sortiert nach Datei und Zeilennummer als Zahl
-                done < <(grep -RnIE --include='*.conf' --include='*.lua' --exclude-dir=.dms-backups --exclude-dir=.alpe-backups \
-                             '(^|[^a-zA-Z0-9_-])dms( +-[a-z-]+)* +run([^a-zA-Z0-9_-]|$)' "$hypr" 2>/dev/null \
-                         | grep -vE '\.vor-[^:]*:|^[^:]*:[0-9]+:[[:space:]]*(#|--)' | sort -t: -k1,1 -k2,2n \
-                         | sed -E 's/^([^:]*):([0-9]+):/\1: \2: /')
+                done < <(startzeilen_zeilen)
+            else
+                warn "Startzeilen unter ~/.config/hypr nicht geprüft: $ALPE_DIR/tools/hypr-startzeilen.sh fehlt"
             fi
         fi
     else

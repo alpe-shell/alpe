@@ -260,6 +260,10 @@ install_pkgs() {
 # noch nicht gibt – die Marke allein erlaubt den Rückweg), geschrieben über eine Temp-Datei und Umbenennen, nur wenn die
 # Datei seit dem Lesen unverändert ist. Rückweg: get.sh --zurueck-start setzt genau die Zeilen mit der Marke wieder ein.
 # Sicherungen (*.vor-*, .dms-backups, .alpe-backups) und Kommentarzeilen bleiben unberührt.
+# Plan 0.8 Nr. 160 (6): Der Teil zwischen den zwei Marken ist die eine Regel für get.sh und «alpe doctor» – «alpe doctor»
+# liest tools/hypr-startzeilen.sh, get.sh (auch als «curl … | bash» ohne Checkout) trägt ihn Zeichen für Zeichen gleich;
+# tests/test_hypr_startzeilen.py prüft die Gleichheit, tests/test_get.py vergleicht die Ausgaben von doctor und get.sh.
+# == hypr-startzeilen: Anfang (gleich in get.sh und tools/hypr-startzeilen.sh, Plan 0.8 Nr. 160 (6)) ==
 MARKE="alpe-get: "
 # Startzeile der Shell: «dms … run» (1.0), «alpe start», «alpe-dienst … run» (Deployer, hyprland_lua.go)
 START_RE='(^|[^a-zA-Z0-9_-])(dms( +-[a-z-]+)* +run|alpe +start|alpe-dienst( +-[^ ]+)*( +[^ -][^ ]*)? +run)([^a-zA-Z0-9_-]|$)'
@@ -310,6 +314,14 @@ startzeilen_dateien() {   # startzeilen_dateien aus|ein
             done
           done; } || true
 }
+startzeilen_zeilen() {   # Plan 0.8 Nr. 160 (6): je aktive Startzeile «DATEI: NR: ZEILE» aus «startzeilen_dateien aus»
+    local f
+    while IFS= read -r f; do
+        [ -n "$f" ] || continue
+        DATEI="$f" awk -v re="$START_RE" '$0 !~ /^[[:space:]]*(#|--)/ && $0 ~ re { print ENVIRON["DATEI"] ": " FNR ": " $0 }' "$f"
+    done < <(startzeilen_dateien aus)
+}
+# == hypr-startzeilen: Ende ==
 unter_hypr() {   # unter_hypr DATEI – liegt die Datei selbst (realpath) unter realpath ~/.config/hypr?
     local basis real
     basis="$(realpath -e -- "$CONFIG/hypr" 2>/dev/null)" || return 1
@@ -753,15 +765,15 @@ dms_absatz() {
         esac
     fi
     if [ "$session" = hyprland ]; then
-        while IFS= read -r f; do
-            [ -n "$f" ] || continue
+        # Plan 0.8 Nr. 160 (6): dieselben Zeilen, die «alpe doctor» nennt (startzeilen_zeilen im gemeinsamen Teil)
+        while IFS= read -r z; do
+            [ -n "$z" ] || continue
             [ "$n" = 0 ] && say "Startzeilen von DMS unter ~/.config/hypr (Schritt 4 kommentiert sie nach Rückfrage aus, wenn"
             [ "$n" = 0 ] && say "«alpe einrichten» durch ist;"
             [ "$n" = 0 ] && say "zurück: get.sh --zurueck-start):"
             n=1
-            while IFS= read -r z; do say "   ${f/#"$HOME"/\~}: $z"; done \
-                < <(awk -v re="$START_RE" '$0 !~ /^[[:space:]]*(#|--)/ && $0 ~ re { print FNR ": " $0 }' "$f")
-        done < <(startzeilen_dateien aus)
+            say "   ${z/#"$HOME"/\~}"
+        done < <(startzeilen_zeilen)
     elif [ "$session" = kde ]; then
         # Plan 0.8 Nr. 159 (5): festgehalten ist für dms.service nur ja oder nein; wiederhergestellt wird der Zustand «nach
         # [Install] der Unit» (systemctl --user enable), nicht mehr versprochen

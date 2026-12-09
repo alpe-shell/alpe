@@ -44,7 +44,7 @@ SHARE := $(DESTDIR)$(PREFIX)/share/alpe
 # Entwicklungsskripte (test.sh, test-commit.sh, node-tests.py, namen-*, werte-*, neue-dateien-pruefen.sh,
 # release-pruefen.sh, standbild.py, build-basemap.py, radar-probe.py, backend.sh) kommen nicht ins Paket.
 TOOLS := alpe activate-plugins.py design.py einrichten.sh entfernen.sh fastfetch.py hyprlock2qml.py kde-sitzung.sh \
-	kopfleiste.py kuerzel.py lockscreen.sh maclock.sh titelleisten.py umzug.py hypr_einrichten.py
+	kopfleiste.py kuerzel.py lockscreen.sh maclock.sh titelleisten.py umzug.py hypr_einrichten.py hypr-startzeilen.sh
 # Plan 7.12 (D4.1, Frage H2 (a) bis zum Entscheid): die Vorlagen des Deployers für Hyprland, eine Quelle – unter
 # share/alpe/hypr liest sie tools/hypr_einrichten.py (../hypr), im Repository unter core/internal/config/embedded
 HYPR_VORLAGEN := hyprland.lua hypr-binds.lua hypr-binds-user.lua hypr-colors.lua hypr-cursor.lua hypr-input.lua \
