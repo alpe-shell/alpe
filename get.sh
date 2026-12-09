@@ -600,6 +600,48 @@ for name in XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_DATA_HOME; do
             esac ;;
     esac
 done
+# Plan 0.8 Nr. 160 (8): ein Basisordner, der – Verweise aufgelöst – in einer Sicherung liegt (etwa ~/.config als Verweis
+# auf ~/.config.vor-phase-a), hält wie im Umzug vor dem Paket an: dieselbe Regel wie basis_in_sicherung() und
+# ist_geschuetzt() mit SCHUTZ_NAMEN in tools/umzug.py; tests/test_get.py vergleicht mit «alpe umzug --auskunft xdg».
+# alpe-namen-ausnahme: umzug-ende
+in_sicherung() {   # in_sicherung PFAD – relativ zu HOME (oder absolut, wenn ausserhalb): in oder unter einer Sicherung?
+    local t
+    case "/$1/" in
+        /.local/bin/alpe.vorher/*|/.local/bin/dms.vor-alpe/*) return 0 ;;
+    esac
+    local IFS=/
+    for t in $1; do
+        case "$t" in
+            .dms-backups|.alpe-backups|*.vor-alpe|*.vor-alpe-*|*.vor-umzug|*.bak|*.dms-backup|*.alpe-backup) return 0 ;;
+            layout.vorher*.json|design-sicherung|umzug-1.1|plugins.beiseite|*.vor-phase-a|*.vor-d7|*.vor-undo) return 0 ;;
+        esac
+    done
+    return 1
+}
+# alpe-namen-ausnahme: umzug-ende
+relativ_zu_heim() {   # wie rel() in tools/umzug.py: relativ zu HOME, sonst unverändert
+    local r
+    r="$(realpath -ms --relative-to="$HOME" -- "$1" 2>/dev/null || printf '..')"
+    case "$r" in ..|../*) printf '%s' "$1" ;; *) printf '%s' "$r" ;; esac
+}
+basis_sicherung=()
+heim_real="$(realpath -m -- "$HOME")"
+gesehen_basis=" "
+for paar in XDG_CONFIG_HOME:.config -:.local XDG_DATA_HOME:.local/share XDG_STATE_HOME:.local/state XDG_CACHE_HOME:.cache; do
+    name="${paar%%:*}" b="$HOME/${paar#*:}"
+    if [ "$name" != - ]; then
+        case "${!name:-}" in /*) b="${!name}" ;; esac
+    fi
+    b="$(realpath -ms -- "$b")"
+    case "$gesehen_basis" in *" $b "*) continue ;; esac
+    gesehen_basis="$gesehen_basis$b "
+    [ -e "$b" ] || [ -L "$b" ] || continue
+    r="$(realpath -m -- "$b")"
+    case "$r/" in "$heim_real"/*) r_rel="${r#"$heim_real"/}" ;; *) r_rel="$r" ;; esac
+    if in_sicherung "$(relativ_zu_heim "$b")" || in_sicherung "$r_rel"; then
+        basis_sicherung+=("${b/#"$HOME"/\~} liegt in einer Sicherung (${r/#"$HOME"/\~})")
+    fi
+done
 # wie befund() in tools/umzug.py (K2 der Prüfung zu F2.2): Einstellungen (Datei), ein Verweis dms.service in jedem
 # Ordner *.wants (auch ein verwaister), Drop-ins dms.service.d/*.conf; dazu die Pakete von 1.0
 zeichen_10=()
@@ -729,6 +771,10 @@ halt_vor_paket() {   # halt_vor_paket ZEILE…: anhalten, im Probelauf mit 0, so
 if [ "${#xdg_aussen[@]}" -gt 0 ]; then
     halt_vor_paket "$(IFS=,; printf '%s' "${xdg_aussen[*]}" | sed 's/,/, /g') ausserhalb von HOME – diesen Aufbau bitte" \
         "von Hand umziehen bzw. einrichten (der Umzug und get.sh kennen nur Ordner unter HOME)."
+fi
+if [ "${#basis_sicherung[@]}" -gt 0 ]; then
+    halt_vor_paket "$(IFS=';'; printf '%s' "${basis_sicherung[*]}" | sed 's/;/; /g') – get.sh und der Umzug schreiben nie" \
+        "in eine Sicherung; zuerst den Verweis bzw. die XDG-Variable auf einen eigenen Ordner richten."
 fi
 pakete_zeile=()
 if [ "${#pakete_10_da[@]}" -gt 0 ]; then

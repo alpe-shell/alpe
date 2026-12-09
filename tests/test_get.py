@@ -745,6 +745,54 @@ try:
                 abweichend.append((name, var, rc_u, rc_g, haelt))
     check(abweichend == [], "K2 zu F2.2: XDG-Halt von get.sh gleich «alpe umzug --auskunft xdg» (vier Variablen; "
                             "aussen, innen, relativ, HOME/../x)", abweichend)
+    # Plan 0.8 Nr. 160 (8): «Basisordner in einer Sicherung» (A1/A1b im Umzug) auch in der Kopie von get.sh – get.sh hält
+    # vor dem Paket genau dann, wenn «alpe umzug --auskunft xdg» 0 liefert; dazu je ein Fall ohne Sicherung (rot vor Nr.
+    # 160 (8): get.sh hielt bei keinem der Fälle mit Sicherung an)
+    abweichend, gehalten = [], []
+
+    def basis_fall(name):
+        h = baeume.neues_heim(PRAEFIX + "heim-sich-")
+        heime.append(h)
+        x = {}
+        if name == "config-verweis-sicherung":
+            os.rename(os.path.join(h, ".config"), os.path.join(h, ".config.vor-phase-a"))
+            os.symlink(os.path.join(h, ".config.vor-phase-a"), os.path.join(h, ".config"))
+        elif name == "config-verweis-eigen":
+            os.rename(os.path.join(h, ".config"), os.path.join(h, "dotfiles-config"))
+            os.symlink(os.path.join(h, "dotfiles-config"), os.path.join(h, ".config"))
+        elif name == "data-in-dms-backups":
+            os.makedirs(os.path.join(h, ".dms-backups", "daten"))
+            x["XDG_DATA_HOME"] = os.path.join(h, ".dms-backups", "daten")
+        elif name == "state-bak":
+            os.makedirs(os.path.join(h, ".local", "state.bak"))
+            x["XDG_STATE_HOME"] = os.path.join(h, ".local", "state.bak")
+        elif name == "local-verweis-aussen-vor-alpe":
+            aussen_s = os.path.join(h + "-aussen", "lokal.vor-alpe")
+            os.makedirs(aussen_s)
+            heime.append(h + "-aussen")
+            shutil.rmtree(os.path.join(h, ".local"), ignore_errors=True)
+            os.symlink(aussen_s, os.path.join(h, ".local"))
+        elif name == "cache-eigen":
+            os.makedirs(os.path.join(h, ".cache-eigen"))
+            x["XDG_CACHE_HOME"] = os.path.join(h, ".cache-eigen")
+        return h, x
+
+    for name in ("config-verweis-sicherung", "data-in-dms-backups", "state-bak", "local-verweis-aussen-vor-alpe",
+                 "config-verweis-eigen", "cache-eigen"):
+        h, x = basis_fall(name)
+        rc_u = umzug_rc(h, w_paru, "--auskunft", "xdg", extra=x)
+        st = baeume.stand(h)
+        rc_g, aus_g = lauf(h, "KDE", w_paru, "--check", extra=x)
+        haelt = "liegt in einer Sicherung" in aus_g and "Probelauf: get.sh hielte hier an" in aus_g
+        if haelt != (rc_u == 0) or rc_g != 0 or baeume.unterschiede(st, baeume.stand(h)):
+            abweichend.append((name, rc_u, rc_g, haelt, aus_g[-500:]))
+        if haelt:
+            gehalten.append(name)
+    check(abweichend == [] and sorted(gehalten) == sorted(["config-verweis-sicherung", "data-in-dms-backups", "state-bak",
+                                                           "local-verweis-aussen-vor-alpe"]),
+          "Nr. 160 (8): get.sh hält bei einem Basisordner in einer Sicherung vor dem Paket an, genau wie «alpe umzug "
+          "--auskunft xdg» (Verweis auf *.vor-phase-a, XDG in .dms-backups, *.bak, Verweis nach aussen in *.vor-alpe; "
+          "Gegenfälle Verweis/XDG auf eigene Ordner); Probelauf ändert nichts", [abweichend, gehalten])
 
     # ==== F2.3: empfohlene Pakete, Merkliste (Plan 6.4) ===============================================================
     def lies_text(pfad):
