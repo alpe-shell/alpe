@@ -11,9 +11,9 @@ braucht es dafür nicht mehr.
 - **Befehle:** `alpe` bleibt der Befehl für alles Tägliche; `alpe help` zeigt alle Befehle. Der Hintergrunddienst
   heisst jetzt `alpe-dienst` (bisher `dms`). Befehle, die `alpe` nicht selbst kennt, gibt es an ihn weiter, etwa
   `alpe ipc call …`.
-- **Dienst:** Die Shell läuft als Benutzerdienst `alpe.service` (bisher `dms.service`). Startet `alpe.service`, hält
-  es `dms.service` an – zwei Shells laufen nie gleichzeitig. Neu starten mit `alpe restart`, das Protokoll zeigt
-  `alpe log`.
+- **Start der Shell:** Die Shell startet über die systemd-Unit `alpe.service` (bisher `dms.service`). Startet
+  `alpe.service`, hält es `dms.service` an – die beiden laufen nie gleichzeitig. Neu starten mit `alpe restart`, das
+  Protokoll zeigt `alpe log`.
 - **Paket:** Die Shell liegt unter `/usr/share/alpe`, die Befehle sind `/usr/bin/alpe` und `/usr/bin/alpe-dienst`.
   `alpe update` aktualisiert das Paket (Arch: `paru -S alpe-shell`, Fedora: `sudo dnf upgrade alpe-shell`) und ruft
   danach `alpe einrichten` auf. Die laufende Shell lädt die neue Fassung nicht von selbst: danach `alpe restart`.
@@ -29,9 +29,9 @@ Hyprland die Dateien unter `~/.config/hypr/dms` samt den Verweisen darauf. Dabei
 `dms.service` auf `alpe.service` um.
 
 - **Der kürzeste Weg** führt über das bisherige Update: `alpe update` von 1.0 holt die neue Fassung nach `~/alpe`,
-  installiert nach Rückfrage das Paket `alpe-shell` und startet den Umzug. Ohne `~/alpe` zuerst das Paket
-  installieren (siehe Installation), dann `alpe umzug`. Fehlt das Paket, hält der Umzug an und läuft nach der
-  Installation mit `alpe umzug` weiter.
+  installiert nach Rückfrage das Paket `alpe-shell` und startet den Umzug. Liegt 1.0 nicht als Repository unter
+  `~/alpe`, zuerst das Paket installieren (siehe Installation), dann `alpe umzug`. Fehlt das Paket, hält der Umzug
+  an und läuft nach der Installation mit `alpe umzug` weiter.
 - **Probelauf:** `alpe umzug --check` zeigt, was 1.0 hinterlassen hat und was der Umzug täte, und ändert nichts.
 - **Sicherung:** Der Umzug legt ein Archiv unter `~/.config/alpe/umzug-1.1/sicherung.tar.gz` an. Vorhandene
   Sicherungen (etwa `*.bak`, `.alpe-backups`, `*.vor-alpe`) verändert und löscht er nicht.
@@ -39,32 +39,39 @@ Hyprland die Dateien unter `~/.config/hypr/dms` samt den Verweisen darauf. Dabei
 - **Umschalten:** Alpe 1.1 startet nach dem nächsten Neustart des Rechners. Sofort umschalten geht an einem Terminal
   mit `alpe umzug --jetzt` (fragt vorher). Unter KDE greifen bis dahin die Tastenkürzel von 1.0 nicht mehr; Alpe 1.1
   setzt sie beim ersten Start.
-- **Aufräumen:** Wenn Alpe 1.1 läuft, entfernt `alpe umzug aufraeumen` den Dienst, den 1.0 selbst gebaut hatte
-  (`~/.local/bin/dms`), und die umgezogenen Dateien von 1.0; die Liste zeigt vorher `alpe umzug aufraeumen --check`.
-  Bis dahin bleiben die Dateien von 1.0 liegen. Die Pakete von 1.0 entfernt der Umzug nicht.
+- **Aufräumen:** Wenn Alpe 1.1 läuft, entfernt `alpe umzug aufraeumen` die umgezogenen Dateien von 1.0 und, falls
+  1.0 seinen Hintergrunddienst selbst gebaut hatte, diesen Bau (`~/.local/bin/dms`); die Liste zeigt vorher
+  `alpe umzug aufraeumen --check`. Bis dahin bleiben die Dateien von 1.0 liegen. Die Pakete von 1.0 entfernt der
+  Umzug nicht; er nennt am Schluss die Befehle dazu (zuerst anzeigen, dann entfernen).
 - **Rückweg:** `alpe umzug --zurueck` nimmt die Schritte des Umzugs in umgekehrter Folge zurück; `alpe umzug
   --zurueck --check` zeigt vorher, was zurückgesetzt wird und was nicht.
 
 ### Installation
 
-Ein Befehl installiert und richtet Alpe ein; mit `--check` (`… | bash -s -- --check`) zeigt er nur, was geschähe:
+Ein Befehl installiert und richtet Alpe ein:
 
     curl -fsSL https://raw.githubusercontent.com/alpe-shell/alpe/main/get.sh | bash
+
+Nur zeigen, was geschähe:
+
+    curl -fsSL https://raw.githubusercontent.com/alpe-shell/alpe/main/get.sh | bash -s -- --check
 
 - **Arch und CachyOS:** das Paket `alpe-shell` aus dem AUR, mit paru oder yay; ohne einen der beiden mit `makepkg`.
 - **Fedora und Asahi:** aus dem COPR `alpe-shell/alpe` (`sudo dnf copr enable alpe-shell/alpe`, dann `sudo dnf
   install alpe-shell`); quickshell, matugen und das Symbolthema kora kommen aus demselben COPR.
 - Paketbefehle führt `get.sh` nur nach Rückfrage an einem Terminal aus; ohne Terminal zeigt es sie nur. Nach dem
-  Paket folgen `alpe einrichten`, das Umschalten (KDE: `alpe kde ein`, Hyprland: `alpe-dienst systemd enable`) und
-  das Design.
+  Paket folgen `alpe einrichten`, das Umschalten auf Alpe und das Design. Umschalten heisst: Unter KDE ersetzt
+  `alpe kde ein` Plasmas Leiste und Desktop durch Alpe; unter Hyprland sorgt `alpe-dienst systemd enable` dafür, dass
+  Alpe mit Hyprland startet (ein Befehl des Hintergrunddienstes; `alpe` gibt ihn ebenso weiter).
 - **Alpe 1.0 eingerichtet:** `get.sh` hält an und nennt den Weg zum Umzug.
 - **DMS ohne Alpe 1.0:** `get.sh` meldet «DMS erkannt» und fragt, ob Alpe daneben installiert werden soll. DMS bleibt
   installiert, seine Einstellungen unter `~/.config/dms` bleiben, wie sie sind. Unter KDE schaltet `alpe kde ein`
   `dms.service` aus und hält fest, ob es eingeschaltet war; `alpe kde aus` und `alpe entfernen` schalten es wieder
-  ein, wenn es vorher eingeschaltet war. Unter Hyprland rät `get.sh`, ein eingeschaltetes `dms.service` auszuschalten,
-  und kommentiert die Startzeilen von DMS unter `~/.config/hypr` nach Rückfrage aus (mit Sicherung; zurück:
-  `get.sh --zurueck-start`). Die Einstellungen von DMS übernimmt auf Wunsch `alpe umzug --von-dms` (zuerst ansehen:
-  `alpe umzug --check --von-dms`); die Pakete und Ordner von DMS bleiben auch dann.
+  ein, wenn es vorher eingeschaltet war – so, wie es der Abschnitt `[Install]` der Unit vorsieht. Unter Hyprland rät
+  `get.sh`, ein eingeschaltetes `dms.service` auszuschalten, und kommentiert die Startzeilen von DMS unter
+  `~/.config/hypr` nach Rückfrage aus (mit Sicherung; zurück: `get.sh --zurueck-start`). Die Einstellungen von DMS
+  übernimmt auf Wunsch `alpe umzug --von-dms` (zuerst ansehen: `alpe umzug --check --von-dms`); die Pakete und Ordner
+  von DMS bleiben auch dann.
 
 ### Hyprland: `alpe einrichten`
 
@@ -102,9 +109,12 @@ Hyprland einmal starten – es legt eine an –, dann nochmals `alpe einrichten`
   `hyprland.conf`, legt es nichts an.
 - Fremde Plugins, die für DMS oder Alpe 1.0 geschrieben wurden, laden erst nach der Anpassung (siehe Plugins).
 - Liegt ein Ordner, in den der Umzug schreiben müsste, hinter einem symbolischen Verweis, hält der Umzug an und nennt
-  den Ordner; danach geht es mit `alpe umzug` weiter.
-- Eine Installation ohne Paket (`get.sh --aus-quelle`) aktualisiert `alpe update` nicht; der Befehl nennt die
-  Handgriffe dafür.
+  den Ordner und den Ausweg. Ist der Verweis aufgelöst, geht es mit `alpe umzug` weiter.
+- `alpe update` aktualisiert unter Arch nur mit paru. Wer mit yay oder `makepkg` installiert hat, aktualisiert das
+  Paket `alpe-shell` selbst und ruft danach `alpe einrichten` auf; ohne paru bricht `alpe update` ab und nennt
+  diesen Weg.
+- Eine Installation ohne Paket (`get.sh --aus-quelle`, der Weg für die Entwicklung) aktualisiert `alpe update` nicht;
+  der Befehl nennt die Handgriffe dafür.
 
 ## 1.0 (November 2026)
 
