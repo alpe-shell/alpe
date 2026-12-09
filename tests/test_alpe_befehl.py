@@ -690,6 +690,14 @@ try:
           and not git_ohne,
           "doctor: Repository über ALPE_GIT, im Klon wie im Worktree (-e .git); tools/alpe ruft git nie ohne \"$GIT\"",
           git_ohne)
+    # Nachtlauf Mac vom 11.12.2026, Teil 0 (Falle «systemctl is-enabled --quiet alpe-ladegrenze.service» in
+    # tests/test_umzug_aufraeumen_rueckweg.py, nur auf einem MacBook mit gesetzter Ladegrenze): kein systemctl-Aufruf ohne
+    # "$SYSTEMCTL" in tools/alpe – Texte, die den Befehl nur nennen (say, warn, ok), zählen nicht
+    systemctl_ohne = [z.strip() for z in text.splitlines()
+                      if re.search(r'(^\s*|[;&|]\s*|\$\(\s*|`\s*|\b(if|then|else|elif|do|while|until)\s+|!\s+)systemctl\s', z)
+                      and not z.lstrip().startswith("#")]
+    check(not systemctl_ohne, "tools/alpe ruft systemctl nie ohne \"$SYSTEMCTL\" (auch cmd_device, Ladegrenze)",
+          systemctl_ohne)
 
     # E4.14b (Plan 0.8 Nr. 91, 99, 105): «alpe doctor pakete» – kora und breeze da und woher, nur abgefragt
     aus, aufrufe = alpe("doctor", "pakete", ALPE_DIENST=doc_dienst)

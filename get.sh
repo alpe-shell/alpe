@@ -742,12 +742,16 @@ dms_absatz() {
     say "DMS erkannt, aber kein Merkmal von Alpe 1.0 ($(IFS=,; printf '%s' "${zeichen_10[*]}" | sed 's/,/, /g'))."
     say "Alpe wird neben DMS installiert: DMS bleibt installiert, seine Einstellungen (~/.config/dms) bleiben, wie sie"
     say "sind. Nicht beide Shells zugleich – alpe.service hält dms.service an (Conflicts=)."
-    case " ${zeichen_10[*]} " in
-        *"dms.service eingeschaltet"*)
-            say "dms.service ist eingeschaltet. Ausschalten (wirkt beim nächsten Anmelden; mit --now endete die laufende"
-            say "Oberfläche von DMS sofort):"
-            say "   systemctl --user disable dms.service" ;;
-    esac
+    # Plan 0.8 Nr. 159 (6): der Rat zum Ausschalten nur ausserhalb von KDE – unter KDE übernimmt es Schritt 4 («alpe kde
+    # ein», hält den Zustand vorher fest); wer es vorher von Hand tut, bekommt DMS über den Rückweg nicht zurück
+    if [ "$session" != kde ]; then
+        case " ${zeichen_10[*]} " in
+            *"dms.service eingeschaltet"*)
+                say "dms.service ist eingeschaltet. Ausschalten (wirkt beim nächsten Anmelden; mit --now endete die laufende"
+                say "Oberfläche von DMS sofort):"
+                say "   systemctl --user disable dms.service" ;;
+        esac
+    fi
     if [ "$session" = hyprland ]; then
         while IFS= read -r f; do
             [ -n "$f" ] || continue
@@ -759,9 +763,11 @@ dms_absatz() {
                 < <(awk -v re="$START_RE" '$0 !~ /^[[:space:]]*(#|--)/ && $0 ~ re { print FNR ": " $0 }' "$f")
         done < <(startzeilen_dateien aus)
     elif [ "$session" = kde ]; then
-        say "Unter KDE schaltet Schritt 4 («alpe kde ein») dms.service aus und hält den Zustand vorher fest"
-        say "(~/.config/alpe/kde-vorher); «alpe kde aus» und «alpe entfernen» schalten dms.service dann wieder ein, wenn es"
-        say "vorher eingeschaltet war, und lassen plasmashell maskiert, wenn es das vorher war."
+        # Plan 0.8 Nr. 159 (5): festgehalten ist für dms.service nur ja oder nein; wiederhergestellt wird der Zustand «nach
+        # [Install] der Unit» (systemctl --user enable), nicht mehr versprochen
+        say "Unter KDE schaltet Schritt 4 («alpe kde ein») dms.service aus und hält fest, ob es eingeschaltet war"
+        say "(~/.config/alpe/kde-vorher); «alpe kde aus» und «alpe entfernen» schalten dms.service dann wieder ein (nach"
+        say "[Install] der Unit), wenn es vorher eingeschaltet war, und lassen plasmashell maskiert, wenn es das vorher war."
     fi
     say "Die Einstellungen von DMS übernimmt auf Wunsch später «alpe umzug --von-dms» (zuerst ansehen: --check --von-dms)."
 }
@@ -1379,10 +1385,18 @@ case "$session" in
                 case "$b" in "$alpe_bin einrichten"|*", dann: $alpe_bin einrichten") ;; *) rest+=("$b") ;; esac
             done
             offene_befehle=("${rest[@]}")
+            # Plan 0.8 Nr. 159 (4): hat der Nutzer eigene Startzeilen der Shell unter ~/.config/hypr, bleibt der Wortlaut
+            # und der Hinweis kommt dazu, danach get.sh nochmals laufen zu lassen – es kommentiert sie dann aus; sonst
+            # starteten beim nächsten Anmelden zwei Shells. Bei «dms setup» nicht: «alpe umzug --von-dms» übernimmt die
+            # Startzeilen von DMS selbst (tools/umzug.py, Schritt Hyprland)
+            nochmals=""
+            if [ -n "$(startzeilen_dateien aus)" ]; then
+                nochmals="; danach get.sh nochmals laufen lassen – es kommentiert die Startzeilen deiner bisherigen Shell unter ~/.config/hypr aus (sonst starten beim nächsten Anmelden zwei Shells)"
+            fi
             case "$hypr_durch:$e_rc" in
                 dms:*) offene_befehle+=("zuerst $alpe_bin umzug --von-dms (übernimmt die Einrichtung von DMS), dann $dienst_bin systemd enable") ;;
-                nein:4) offene_befehle+=("Hyprland einmal starten (es legt ~/.config/hypr/hyprland.lua an), dann: zuerst $alpe_bin einrichten, dann $dienst_bin systemd enable") ;;
-                *) offene_befehle+=("zuerst $alpe_bin einrichten, dann $dienst_bin systemd enable") ;;
+                nein:4) offene_befehle+=("Hyprland einmal starten (es legt ~/.config/hypr/hyprland.lua an), dann: zuerst $alpe_bin einrichten, dann $dienst_bin systemd enable$nochmals") ;;
+                *) offene_befehle+=("zuerst $alpe_bin einrichten, dann $dienst_bin systemd enable$nochmals") ;;
             esac
         fi
         say "Hyprland startet Alpe über alpe.service (hyprland-session.target; zurück: alpe-dienst systemd disable)."

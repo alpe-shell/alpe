@@ -29,6 +29,7 @@ def check(cond, msg, detail=""):
 ERSATZ = """#!/usr/bin/env bash
 cd "$(dirname "$0")/.." || exit 2
 echo "HOME=$HOME"
+echo "TMPDIR=${TMPDIR:-}"
 if [ -f rot ]; then echo "1 Prüfung(en) fehlgeschlagen"; exit 1; fi
 echo "alles grün"
 """
@@ -92,6 +93,16 @@ try:
     heim = [z for z in zeilen if z.startswith("HOME=")]
     check(len(heim) == 1 and heim[0] != "HOME=" + os.environ.get("HOME", "") and heim[0].startswith("HOME=" + arbeit),
           "der Lauf hat ein eigenes HOME im Temp-Ordner")
+    # Plan 0.8 Nr. 159 (3): wie die CI – ein eigenes TMPDIR neben dem Temp-HOME, weder darüber (vorher: das TMPDIR des
+    # Aufrufers, in dem das Temp-HOME lag) noch darunter; sonst bestünde ein Test, der das HOME des Prozesses für ein
+    # Temp-HOME hält, lokal und bräche erst auf dem Runner ab (579828e)
+    tmpdir = [z[len("TMPDIR="):] for z in zeilen if z.startswith("TMPDIR=")]
+    h = heim[0][len("HOME="):] if len(heim) == 1 else ""
+    t = tmpdir[0] if len(tmpdir) == 1 else ""
+    check(bool(h) and bool(t) and t != h and not h.startswith(t.rstrip("/") + "/") and not t.startswith(h.rstrip("/") + "/")
+          and os.path.dirname(t.rstrip("/")) == os.path.dirname(h.rstrip("/")) and t.startswith(arbeit + "/"),
+          "Nr. 159 (3): eigenes TMPDIR neben dem Temp-HOME (gleicher Elternordner im Temp-Ordner, keiner im anderen)",
+          [h, t])
     check(os.listdir(arbeit) == [] and git("worktree", "list").count("\n") == 0, "Temp-Worktree und Temp-HOME sind danach weg")
     # Geprüft wird der Commit, nicht der Arbeitsbaum: Im Arbeitsbaum liegt «rot», der grüne Commit bleibt grün.
     check(os.path.exists(os.path.join(repo, "rot")), "geprüft wurde der Commit selbst (im Arbeitsbaum läge schon die Datei des roten Commits)")

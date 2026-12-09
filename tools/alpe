@@ -128,7 +128,9 @@ cmd_device() {
         limit="$(cat "$b/charge_control_end_threshold")"
         kept="$(cat /etc/alpe/ladegrenze 2>/dev/null || true)"
         if [ "$limit" -ge 100 ] 2>/dev/null; then ok "Ladegrenze aus ($(basename "$b"))"
-        elif [ "$kept" = "$limit" ] && systemctl is-enabled --quiet alpe-ladegrenze.service 2>/dev/null; then ok "Ladegrenze $limit %, bleibt nach Neustart"
+        # Nachtlauf Mac vom 11.12.2026, Teil 0: über "$SYSTEMCTL" wie jeder andere Aufruf (auf einem MacBook mit gesetzter
+        # Ladegrenze erreichte «alpe doctor» in den Tests sonst das echte systemctl – Falle in test_umzug_aufraeumen_rueckweg)
+        elif [ "$kept" = "$limit" ] && "$SYSTEMCTL" is-enabled --quiet alpe-ladegrenze.service 2>/dev/null; then ok "Ladegrenze $limit %, bleibt nach Neustart"
         else warn "Ladegrenze $limit %, gilt aber nur bis zum Neustart – in Einstellungen → Dieses Gerät neu setzen"; fi
     else
         say "  · Akku ohne einstellbare Ladegrenze ($(basename "$b"))"
