@@ -153,11 +153,13 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
     einmal starten, eine Einstellung ändern (DMS schreibt
     `~/.config/dms/settings.json` erst beim ersten Speichern), `systemctl --user is-enabled dms.service` und (für (f))
     `systemctl --user is-enabled plasma-plasmashell.service` notieren. Dann:
-    (a) `bash get.sh --check` – erwartet den Absatz «DMS erkannt, aber kein Merkmal von Alpe 1.0» mit
-    `systemctl --user disable dms.service` (ohne `--now`) und dem Satz zu «alpe kde ein» (seit Nr. 158 (3): schaltet es
-    aus und hält den Zustand vorher fest; «alpe kde aus» und «alpe entfernen» schalten es wieder ein), keinen Halt «Alpe 1.0 ist
+    (a) `bash get.sh --check` – erwartet den Absatz «DMS erkannt, aber kein Merkmal von Alpe 1.0» **ohne**
+    `systemctl --user disable dms.service` (seit Nr. 159 (6) nur noch unter Hyprland) und mit dem Satz zu «alpe kde ein»
+    (seit Nr. 158 (3), Wortlaut seit Nr. 159 (5): schaltet es aus und hält fest, ob es eingeschaltet war; «alpe kde aus»
+    und «alpe entfernen» schalten es wieder ein, nach [Install] der Unit), keinen Halt «Alpe 1.0 ist
     eingerichtet», keinen Rat zum Entfernen der Pakete; die Zeile «Merkmale von Alpe 1.0: keine». (b) `bash get.sh` an
-    einem Terminal, «Alpe neben DMS installieren?» mit «j», Paket installieren, dann je auf einer eigenen Zeile
+    einem Terminal, «Alpe neben DMS installieren?» mit «j», Paket installieren (vor G1 aus dem lokalen Bau, Punkt 29,
+    mit `sudo pacman -U …`; 0.8 Nr. 159 (2)), dann je auf einer eigenen Zeile
     `alpe umzug --offen` und `echo $status` – erwartet 1. Dazu `bash get.sh --aus-quelle --check` – seit D3.7 (Merkmale 3
     und 6 entschieden, (c)) kein Halt mehr: erwartet den Absatz «DMS erkannt, aber kein Merkmal von Alpe 1.0» und
     «Probelauf: get.sh fragte hier «Alpe neben DMS installieren?»». Wer den Weg ohne Paket wirklich geht (in einem eigenen
