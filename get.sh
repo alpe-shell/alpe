@@ -763,9 +763,11 @@ dms_absatz() {
                 < <(awk -v re="$START_RE" '$0 !~ /^[[:space:]]*(#|--)/ && $0 ~ re { print FNR ": " $0 }' "$f")
         done < <(startzeilen_dateien aus)
     elif [ "$session" = kde ]; then
-        say "Unter KDE schaltet Schritt 4 («alpe kde ein») dms.service aus und hält den Zustand vorher fest"
-        say "(~/.config/alpe/kde-vorher); «alpe kde aus» und «alpe entfernen» schalten dms.service dann wieder ein, wenn es"
-        say "vorher eingeschaltet war, und lassen plasmashell maskiert, wenn es das vorher war."
+        # Plan 0.8 Nr. 159 (5): festgehalten ist für dms.service nur ja oder nein; wiederhergestellt wird der Zustand «nach
+        # [Install] der Unit» (systemctl --user enable), nicht mehr versprochen
+        say "Unter KDE schaltet Schritt 4 («alpe kde ein») dms.service aus und hält fest, ob es eingeschaltet war"
+        say "(~/.config/alpe/kde-vorher); «alpe kde aus» und «alpe entfernen» schalten dms.service dann wieder ein (nach"
+        say "[Install] der Unit), wenn es vorher eingeschaltet war, und lassen plasmashell maskiert, wenn es das vorher war."
     fi
     say "Die Einstellungen von DMS übernimmt auf Wunsch später «alpe umzug --von-dms» (zuerst ansehen: --check --von-dms)."
 }

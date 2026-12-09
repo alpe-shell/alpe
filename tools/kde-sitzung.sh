@@ -264,7 +264,9 @@ aus)
             if sc is-enabled --quiet dms.service 2>/dev/null; then
                 say "dms.service ist eingeschaltet"
             elif sc enable dms.service >/dev/null 2>&1; then
-                say "dms.service wieder eingeschaltet (wie vor «alpe kde ein»)"
+                # Plan 0.8 Nr. 159 (5): festgehalten ist nur ja oder nein – «enable» legt die Verweise nach [Install] der
+                # Unit an, nicht unbedingt dieselben wie vorher; der Satz verspricht nicht mehr
+                say "dms.service wieder eingeschaltet (nach [Install] der Unit)"
             else
                 say "dms.service liess sich nicht wieder einschalten – von Hand: systemctl --user enable dms.service"
                 say "(der Zustand vorher bleibt in ${VORHER/#"$HOME"/\~})"

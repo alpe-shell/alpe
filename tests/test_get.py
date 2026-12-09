@@ -657,10 +657,14 @@ try:
             fehler_d.append(("KDE-Satz", aus_c[-800:]))
         # Plan 0.8 Nr. 158 (3): ohne Einschränkung, wie dms.service zurückkommt – nicht mehr «wieder einschalten:
         # systemctl --user enable dms.service» von Hand
-        if sitzung == "kde" and ("«alpe kde aus» und «alpe entfernen» schalten dms.service dann wieder ein, wenn es vorher "
-                                 "eingeschaltet war" not in flach_c
+        # Plan 0.8 Nr. 159 (5): festgehalten ist nur ja oder nein – der Satz sagt «nach [Install] der Unit» und verspricht
+        # nicht mehr, den «Zustand vorher» festzuhalten (rot vor Nr. 159: «hält den Zustand vorher fest», ohne [Install])
+        if sitzung == "kde" and ("«alpe kde aus» und «alpe entfernen» schalten dms.service dann wieder ein (nach [Install] "
+                                 "der Unit), wenn es vorher eingeschaltet war" not in flach_c
+                                 or "hält fest, ob es eingeschaltet war" not in flach_c
+                                 or "hält den Zustand vorher fest" in flach_c
                                  or "wieder einschalten: systemctl --user enable dms.service" in flach_c):
-            fehler_d.append(("KDE-Satz Nr. 158 (3)", aus_c[-800:]))
+            fehler_d.append(("KDE-Satz Nr. 158 (3), Nr. 159 (5)", aus_c[-800:]))
         if sitzung == "hyprland" and "autostart.conf: 1: exec-once = dms run" not in aus_c:
             fehler_d.append(("Startzeile", aus_c[-800:]))
         if not (rc_o == 1 and "Kein Terminal – get.sh fragt hier, ob Alpe neben DMS" in aus_o and "2. Paket" not in aus_o):
