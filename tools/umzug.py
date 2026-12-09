@@ -43,7 +43,8 @@ Einträge daraus zurück, nie über eine Sicherung. Rechte (Nr. 153 (6)): Archiv
 Ordner, die der Umzug unter umzug-1.1 anlegt (auch umzug-1.1 selbst), 0700 – unabhängig von der Umask. Ordner als
 Verweis (Nr. 153 (5)): Schritt 1 nennt sie; ein Schritt, der durch einen Verweis auf einen Ordner schreiben müsste,
 hält fortsetzbar an (Status «wartet», die Meldung nennt den Ordner und den Ausweg); liegt umzug-1.1 selbst hinter
-einem solchen Verweis, schreibt der Umzug gar nichts und endet mit 4. Basisordner in einer Sicherung (Nachtlauf vom
+einem solchen Verweis, schreibt der Umzug gar nichts und endet mit 4 – ebenso, wenn unter Hyprland ~/.config/hypr ein
+Verweis ist und Schritt 7 dort schreiben müsste (0.8 Nr. 160 (7); hypr_verweis_vorab). Basisordner in einer Sicherung (Nachtlauf vom
 11.12.2026, Teil 3, A1): liegt ein Basisordner – Verweise aufgelöst – in einer Sicherung der Schutzliste (etwa ~/.config als
 Verweis auf ~/.config.vor-phase-a), halten Umzug, Rückweg, «aufraeumen» und «--nur-dateien» vor der ersten Änderung an
 (Rückgabewert 1; basis_in_sicherung), und «--auskunft xdg» nennt es, damit der Übergang vor dem Paket anhält (A1b).
@@ -3015,6 +3016,25 @@ def _hypr_wartet(bf):
                    + [verweis_auf_weg(os.path.join(HOME, o)) for o in bf["ordner_ziele"]] if v})
 
 
+def hypr_verweis_vorab(system):
+    """Nur lesend (0.8 Nr. 160 (7), Nachtlauf vom 12.12.2026, Teil 3.1; ersetzt Nr. 153 (5) für diesen Fall): Ist unter
+    Hyprland ~/.config/hypr ein Verweis und müsste Schritt 7 dort schreiben (er wartete an ihm), hält der Umzug schon in
+    Schritt 1 vor jeder Änderung an, wie bei ~/.config/alpe als Verweis – sonst liefen die Schritte 1–6 und erst
+    Schritt 7 wartete (Leiste von 1.1, Tasten von 1.0). Der Verweis oder None. Kein Halt, wenn Schritt 7 der jüngsten
+    Generation schon fertig ist oder seinen Plan hat (er schriebe dort nicht mehr neu bzw. setzt fort wie bisher)."""
+    if system != "hyprland":
+        return None
+    v = verweis_auf_weg(HYPR)
+    if not v:
+        return None
+    _ordner, prot = aktuelle_generation()
+    if prot is not None and prot.get("status") != "zurueckgenommen":
+        e = (prot.get("schritte") or {}).get("hyprland") or {}
+        if e.get("status") == "fertig" or e.get("plan"):
+            return None
+    return v if v in _hypr_wartet(hypr_befund()) else None
+
+
 def hyprland_probe(ctx):
     if _system(ctx) != "hyprland":
         return ["kein Hyprland – nichts zu tun"]
@@ -5433,6 +5453,9 @@ def pruefen_probe(ctx):
     sich = basis_in_sicherung()
     if sich:                                      # Teil 3 vom 11.12.2026 (A1): derselbe Halt wie beim Umzug
         zeilen.append("hält an (Rückgabewert 1): " + sicherung_meldung(sich))
+    v = hypr_verweis_vorab(b["system"])
+    if v:                                         # 0.8 Nr. 160 (7): derselbe Halt wie beim Umzug
+        zeilen.append("hält an (Rückgabewert 4): " + verweis_meldung(v) + " (Schritt 7 «Hyprland» müsste dort schreiben)")
     return zeilen
 
 
@@ -5747,6 +5770,13 @@ def umziehen(handgriffe=True, von_dms_gewuenscht=False):
     if v:
         # Nr. 153 (5): auch Protokoll, Sperre und Archiv entstünden hinter dem Verweis – nichts schreiben, fortsetzbar
         print("Umzug angehalten, nichts geschrieben: " + verweis_meldung(v))
+        return 4
+    v = hypr_verweis_vorab(ctx["befund"]["system"])
+    if v:
+        # 0.8 Nr. 160 (7): Schritt 7 müsste durch ~/.config/hypr als Verweis schreiben – vor Sperre, Protokoll und Archiv
+        # anhalten (wie oben bei umzug-1.1), nicht erst nach den Schritten 1–6
+        print("Schritt 1 – Prüfen: angehalten, nichts geschrieben – " + verweis_meldung(v)
+              + " (Schritt 7 «Hyprland» müsste dort schreiben)")
         return 4
     sperre = sperre_nehmen()
     if sperre is None:

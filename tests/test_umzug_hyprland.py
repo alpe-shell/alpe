@@ -344,6 +344,57 @@ try:
           "F1.8a, N6: ein Zielordner in hypr/alpe/ als Verweis – der Schritt wartet, schreibt nicht hindurch", r.stdout[-800:])
     shutil.rmtree(heim, ignore_errors=True)
 
+    # Nachtlauf vom 12.12.2026, Teil 3.1 (0.8 Nr. 160 (7), ersetzt Nr. 153 (5) für diesen Fall): unter Hyprland ist
+    # ~/.config/hypr ein Verweis, Schritt 7 müsste dort schreiben – der Umzug hält schon in Schritt 1 vor jeder Änderung an
+    # (wie bei ~/.config/alpe als Verweis, Rückgabewert 4), der Probelauf nennt es; nach dem Auflösen des Verweises läuft
+    # er ganz durch; unter KDE hält ein solcher Verweis nichts an. Punkt 2.2: ganzer Baum und alle Sicherungen unverändert
+    # (sha256, Inode, Änderungszeit) nach Probelauf und Halt; kein Rückweg nötig, weil nichts geschrieben wird.
+    heim, sich = hypr_baum()
+    hypr, ziel = os.path.join(heim, ".config/hypr"), os.path.join(heim, "dotfiles-hypr")
+    os.rename(hypr, ziel)
+    os.symlink(ziel, hypr)
+    st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+    p = lauf(heim, "Hyprland", "--check")
+    st_p = baeume.stand(heim)
+    r = lauf(heim, "Hyprland")
+    st_r = baeume.stand(heim)
+    check(p.returncode == 0 and "hält an (Rückgabewert 4): ~/.config/hypr ist ein Verweis" in p.stdout
+          and "Schritt 7 «Hyprland» müsste dort schreiben" in p.stdout and baeume.unterschiede(st0, st_p) == [],
+          "Nr. 160 (7): Probelauf nennt den Halt in Schritt 1 (~/.config/hypr als Verweis) und ändert nichts (ganzer Baum "
+          "samt Zeiten)", [p.returncode, p.stdout[-1200:], baeume.unterschiede(st0, st_p)])
+    check(r.returncode == 4 and "Schritt 1 – Prüfen: angehalten, nichts geschrieben – ~/.config/hypr ist ein Verweis"
+          in r.stdout and "Schritt 2" not in r.stdout and baeume.unterschiede(st0, st_r) == []
+          and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == []
+          and not os.path.lexists(os.path.join(heim, ".config/alpe/umzug-1.1/sperre"))
+          and not (juengstes(heim) or {}).get("schritte"),
+          "Nr. 160 (7): ~/.config/hypr als Verweis unter Hyprland – Halt in Schritt 1 vor jeder Änderung (Rückgabewert 4, "
+          "kein Schritt 2, keine Generation, ganzer Baum und alle Sicherungen unverändert)",
+          [r.returncode, r.stdout[-1200:], baeume.unterschiede(st0, st_r)])
+    os.unlink(hypr)                                   # Ausweg aus der Meldung: den Verweis auflösen
+    os.rename(ziel, hypr)
+    r2 = lauf(heim, "Hyprland")
+    prot2 = juengstes(heim) or {}
+    check(r2.returncode == 0 and prot2.get("status") == "fertig"
+          and (prot2.get("schritte", {}).get("hyprland") or {}).get("status") == "fertig"
+          and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+          "Nr. 160 (7): nach dem Auflösen des Verweises läuft der Umzug ganz durch (Schritt 7 fertig), Sicherungen "
+          "unverändert", [r2.returncode, r2.stdout[-1200:], prot2.get("status")])
+    os.rename(hypr, ziel)                             # nach dem fertigen Umzug wird ~/.config/hypr ein Verweis
+    os.symlink(ziel, hypr)
+    r3 = lauf(heim, "Hyprland", "--check")
+    check(r3.returncode != 4 and "müsste dort schreiben" not in r3.stdout,
+          "Nr. 160 (7): ist Schritt 7 schon fertig, hält ~/.config/hypr als Verweis nichts an (dort wird nicht mehr "
+          "geschrieben)", [r3.returncode, r3.stdout[-800:]])
+    shutil.rmtree(heim, ignore_errors=True)
+    heim, sich = baum("kde")
+    baeume.datei(heim, "dotfiles-hypr/hyprland.conf", "exec-once = waybar\n")
+    shutil.rmtree(os.path.join(heim, ".config/hypr"), ignore_errors=True)
+    os.symlink(os.path.join(heim, "dotfiles-hypr"), os.path.join(heim, ".config/hypr"))
+    r = lauf(heim, "KDE")
+    check(r.returncode == 0 and "müsste dort schreiben" not in r.stdout,
+          "Nr. 160 (7): unter KDE hält ~/.config/hypr als Verweis den Umzug nicht an", [r.returncode, r.stdout[-800:]])
+    shutil.rmtree(heim, ignore_errors=True)
+
     # M1: alpe.service war schon eingeschaltet (kein dms.service) – die Startzeile von 1.0 wird auskommentiert
     heim, sich = hypr_baum()
     sd = os.path.join(heim, ".config/systemd/user")
