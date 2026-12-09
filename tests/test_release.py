@@ -139,6 +139,16 @@ for name, text, zeilen in (("eine Zeile direkt unter der Überschrift, am Ende d
     code, out, _err = run(repo(brand="1.1", changelog=text), "v1.1")
     expect((code, "ok    CHANGELOG.md: unter dem obersten Eintrag stehen %d Zeilen" % zeilen in out), (0, True),
            "G1: Abschnitt mit Inhalt (%s) – Rückgabewert 0, %d Zeilen gezählt" % (name, zeilen))
+# Plan 0.8 Nr. 160 (3) (P3 (c)): die erste Überschrift «## » muss eine Nummer tragen – sonst bestünde «## Unveröffentlicht»
+# mit Text über einer leeren «## 1.1» (rot vor Nr. 160 (3): Rückgabewert 0)
+OHNE_NUMMER = "FEHLER: die erste Überschrift in CHANGELOG.md («## Unveröffentlicht») trägt keine Nummer"
+for name, text in (("Text darüber, «## 1.1» darunter leer", "# Ä\n\n## Unveröffentlicht\n\n- neu\n\n## 1.1\n\n## 1.0\n- alt\n"),
+                   ("«## 1.1» darunter mit Inhalt", "## Unveröffentlicht\n- a\n\n## 1.1\n- b\n")):
+    code, out, _err = run(repo(brand="1.1", changelog=text), "v1.1")
+    expect((code, any(z.startswith(OHNE_NUMMER) for z in fehler_zeilen(out))), (1, True),
+           "Nr. 160 (3): erste Überschrift ohne Nummer (%s) – Rückgabewert 1 mit eigener Meldung" % name)
+code, out, _err = run(repo(brand="1.1", changelog="# Änderungen\n\n## 1.1 (Dezember 2026)\n\n- neu\n"), "v1.1")
+expect((code, "keine Nummer" in out), (0, False), "Nr. 160 (3): erste Überschrift mit Nummer – keine Meldung dazu")
 code, out, err = run(repo(brand="1.1", changelog=None), "v1.1")
 expect((code, len(fehler_zeilen(out)), "Traceback" in err), (1, 2, False),
        "ohne CHANGELOG.md: Rückgabewert 1, zwei Meldungen (Eintrag und Inhalt), kein Absturz")
@@ -160,7 +170,7 @@ if code == 1 and leer_gemeldet and fehler_zeilen(out):
           "«## %s» im CHANGELOG etwas steht." % (fassung, fassung, fassung))
 
 # --- prüft nur: nichts geschrieben, kein Tag, nichts hochgeladen (alle Läufe, auch der auf das Repository) -----------------
-expect((veraendert, len(laeufe)), ([], 18),
+expect((veraendert, len(laeufe)), ([], 21),
        "prüft nur: weder ein Testbaum noch HOME, TMPDIR oder XDG_* des Skripts haben sich in einem der %d Läufe verändert "
        "(Inhalt, Inode, Zeit, Rechte)" % len(laeufe))
 expect(open(FALLEN_PROTOKOLL).read() if os.path.exists(FALLEN_PROTOKOLL) else "", "",
