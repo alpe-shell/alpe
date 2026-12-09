@@ -386,6 +386,79 @@ try:
           "Nr. 160 (7): ist Schritt 7 schon fertig, hält ~/.config/hypr als Verweis nichts an (dort wird nicht mehr "
           "geschrieben)", [r3.returncode, r3.stdout[-800:]])
     shutil.rmtree(heim, ignore_errors=True)
+
+    # 3.1K (Code-Auflagen K1–K3 der Prüfung zu 3.1): angefangene Generationen. (K3) Schritte 1–6 fertig, Schritt 7 wartet
+    # ohne Plan (hier an einem Zielordner-Verweis in hypr/alpe/), danach wird ~/.config/hypr ein Verweis: Halt mit 4 ohne
+    # «Schritt 1», Protokoll, Baum und Sicherungen unverändert. (K1) Schritt 7 mit Plan für Hyprland, nicht fertig
+    # (erzwungener Abbruch mitten im Schritt), dann ~/.config/hypr als Verweis: der Plan schriebe hindurch – Halt mit 4.
+    # (K2) Eine unter KDE begonnene Generation, unter Hyprland fortgesetzt: Schritt 7 gilt dort KDE – kein Halt.
+    def hypr_zum_verweis(heim):
+        h, z = os.path.join(heim, ".config/hypr"), os.path.join(heim, "dotfiles-hypr")
+        os.rename(h, z)
+        os.symlink(z, h)
+
+    def halt_angefangen(heim, sich, name):
+        st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+        prot0 = juengstes(heim)
+        r = lauf(heim, "Hyprland")
+        check(r.returncode == 4 and "Umzug angehalten, nichts geschrieben: ~/.config/hypr ist ein Verweis" in r.stdout
+              and "Schritt 7 «Hyprland» müsste dort schreiben" in r.stdout and "Schritt 1 – Prüfen" not in r.stdout
+              and baeume.unterschiede(st0, baeume.stand(heim)) == [] and juengstes(heim) == prot0
+              and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+              "3.1K, %s: ~/.config/hypr wird ein Verweis – Halt mit 4 ohne «Schritt 1», Protokoll, Baum und Sicherungen "
+              "unverändert" % name, [r.returncode, r.stdout[-1000:], baeume.unterschiede(st0, baeume.stand(heim))])
+
+    heim, sich = hypr_baum()
+    os.makedirs(os.path.join(heim, "anderswo"))
+    os.makedirs(os.path.join(heim, ".config/hypr/alpe"))
+    os.symlink(os.path.join(heim, "anderswo"), os.path.join(heim, ".config/hypr/alpe/profiles"))
+    r = lauf(heim, "Hyprland")
+    s7 = (juengstes(heim).get("schritte") or {}).get("hyprland") or {}
+    check(r.returncode == 4 and s7.get("status") == "wartet" and not s7.get("plan"),
+          "3.1K, K3 (Vorbereitung): Schritte 1–6 fertig, Schritt 7 wartet ohne Plan", [r.returncode, s7])
+    os.unlink(os.path.join(heim, ".config/hypr/alpe/profiles"))
+    hypr_zum_verweis(heim)
+    halt_angefangen(heim, sich, "K3 (Schritt 7 wartet ohne Plan)")
+    shutil.rmtree(heim, ignore_errors=True)
+    k1 = None
+    for n in range(1, 500):
+        heim, sich = hypr_baum()
+        ab = lauf(heim, "Hyprland", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        s7 = (juengstes(heim).get("schritte") or {}).get("hyprland") or {}
+        if ab.returncode == 0:
+            shutil.rmtree(heim, ignore_errors=True)
+            break
+        if (s7.get("plan") or {}).get("system") == "hyprland" and s7.get("status") != "fertig":
+            k1 = n
+            hypr_zum_verweis(heim)
+            halt_angefangen(heim, sich, "K1 (Plan für Hyprland, Abbruch an Stelle %d)" % n)
+            shutil.rmtree(heim, ignore_errors=True)
+            break
+        shutil.rmtree(heim, ignore_errors=True)
+    check(k1 is not None, "3.1K, K1: es gibt eine Abbruchstelle mit Plan von Schritt 7 (sonst prüfte der Fall nichts)", k1)
+    k2 = None
+    for n in range(1, 200):
+        heim, sich = hypr_baum()
+        ab = lauf(heim, "KDE", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        pr = juengstes(heim)
+        sysk = (((pr.get("schritte") or {}).get("pruefen") or {}).get("daten") or {}).get("system")
+        if ab.returncode == 0:
+            shutil.rmtree(heim, ignore_errors=True)
+            break
+        if sysk == "kde" and pr.get("status") not in ("fertig", "zurueckgenommen"):
+            k2 = n
+            hypr_zum_verweis(heim)
+            r = lauf(heim, "Hyprland", "--check")
+            r2 = lauf(heim, "Hyprland")
+            check("müsste dort schreiben" not in r.stdout + r2.stdout,
+                  "3.1K, K2: eine unter KDE begonnene Generation (Abbruch an Stelle %d), unter Hyprland fortgesetzt – "
+                  "Schritt 7 gilt KDE, ~/.config/hypr als Verweis hält nichts an" % n,
+                  [r.returncode, r2.returncode, r2.stdout[-800:]])
+            shutil.rmtree(heim, ignore_errors=True)
+            break
+        shutil.rmtree(heim, ignore_errors=True)
+    check(k2 is not None, "3.1K, K2: es gibt eine Abbruchstelle nach Schritt 1 unter KDE", k2)
+
     heim, sich = baum("kde")
     baeume.datei(heim, "dotfiles-hypr/hyprland.conf", "exec-once = waybar\n")
     shutil.rmtree(os.path.join(heim, ".config/hypr"), ignore_errors=True)

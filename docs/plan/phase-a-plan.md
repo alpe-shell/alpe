@@ -2173,7 +2173,9 @@ bricht vor jeder Datei ab, wenn `PREFIX/bin/alpe` nicht der Verweis `../share/al
    `--check` zeigt dasselbe. `--nur-dateien` bleibt, wie es ist (umgesetzt mit 0.2 des Nachtlaufs vom 07.12.2026, `23a00cd`) – ausser bei einem
    Basisordner in einer Sicherung (Nachtrag an Nr. 154 (1) und 155 (7); A1 `bf93063`, A1b `3179268`). Seit A1b meldet
    `alpe umzug --auskunft xdg` auch diesen Fall, sodass `alpe update` (auch über `install.sh`) vor dem Paket anhält und
-   `alpe doctor` den Halt statt «alpe umzug» nennt – wie seit K1 zu 0.2 für XDG-Ordner ausserhalb von HOME.
+   `alpe doctor` den Halt statt «alpe umzug» nennt – wie seit K1 zu 0.2 für XDG-Ordner ausserhalb von HOME. Unter
+   Hyprland hält Schritt 1 auch an, wenn `~/.config/hypr` ein Verweis ist und Schritt 7 dort schreiben müsste (0.8 Nr. 160
+   (7), 7.4).
 2. **Sichern** nach `~/.config/alpe/umzug-1.1/sicherung.tar.gz`: `~/.config/dms`,
    `~/.local/state/dms` (+ Symlink), `~/.cache/dms/{clipboard,notification_history.json}`,
    `~/.config/alpe`, `~/.config/systemd/user/dms.service.d`, `kglobalshortcutsrc`,
@@ -2531,6 +2533,12 @@ DMS-eigene Dateien ohne Bedeutung für Alpe (`releases.json`, `launcher_cache.js
 `imagecache/`, `lyrics/`, `video-wallpaper/`) – bauen sich neu.
 
 ### 7.4 Hyprland (Mac)
+
+**`~/.config/hypr` als Verweis** (0.8 Nr. 160 (7), Nachtlauf vom 12.12.2026, Teil 3.1 `22f6d3f` und 3.1K): müsste Schritt 7
+dort schreiben, hält der Umzug schon in Schritt 1 an (vor Sperre, Protokoll und Archiv, Rückgabewert 4; bei einer
+angefangenen Generation ebenso, ohne «Schritt 1»); der Probelauf nennt es. Für `hypr/alpe`, Zielordner darunter und
+`environment.d` gilt weiter Nr. 153 (5): Schritt 7 wartet. Das System nimmt der Halt wie Schritt 7 aus Schritt 1 der
+Generation.
 
 Heute (Mac-Test nach C5, 0.6): `dms.service` ist eingeschaltet und wird von
 `hyprland-session.target` gestartet; Hyprland 0.57 liefert und startet das Target selbst.

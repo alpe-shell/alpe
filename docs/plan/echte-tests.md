@@ -48,7 +48,7 @@ mit «n»), 28a (nach 28) und 30 (Weg aus der Quelle).
    zurückspielen** – `git pull` bringt `~/alpe` auf den Stand von 1.1, und `~/.local/bin/alpe` von 1.0 zeigt auf
    `~/alpe/tools/alpe`; Punkt 7 braucht `~/alpe` auf dem Stand von 1.0. «`git pull` bringt `~/alpe` auf den Stand von
    1.1» gilt nur, wenn `~/alpe` auf `phase-a` steht – `get.sh` von 1.0 klont `main` (P2, entschieden (a), Nr. 160 (2):
-   `~/alpe` ausdrücklich auf `phase-a`). `get.sh` von 1.0 klont mit `--depth 1` (damit nur einen Zweig); zuerst
+   `~/alpe` ausdrücklich auf `phase-a`). `get.sh` von 1.0 klont mit `--depth 1` (und damit nur einen Zweig); zuerst
    `git -C ~/alpe config --get remote.origin.fetch` notieren, dann – **ungeprüft** – je auf einer eigenen Zeile
    `git -C ~/alpe remote set-branches --add origin phase-a`, `git -C ~/alpe fetch --depth 1 origin phase-a`,
    `git -C ~/alpe switch phase-a`.
@@ -213,7 +213,9 @@ mit «n»), 28a (nach 28) und 30 (Weg aus der Quelle).
 1. Erkennung (F1.1, F1.2): `alpe umzug --check` lesen – Verweise unter `~/.config/hypr`, Startzeile von 1.0,
    `.dms-backups`.
 2. Verweise aus Dotfiles (F1.8a): `ls -la ~/.config/hypr ~/.config/environment.d`, dann `alpe umzug --check` – Verweise
-   auf `~/.config/hypr`, `hypr/dms`, `hyprland.lua` oder `environment.d` werden genannt, der Schritt wartet.
+   auf `~/.config/hypr`, `hypr/dms`, `hyprland.lua` oder `environment.d` werden genannt. Ist `~/.config/hypr` selbst ein
+   Verweis, hält der Umzug seit 0.8 Nr. 160 (7) schon in Schritt 1 an (Rückgabewert 4, nichts geschrieben); bei
+   `hypr/alpe`, einem Zielordner darunter oder `environment.d` mit Umzuschreibendem wartet weiter Schritt 7.
 3. Sicherungen `*.vor-phase-a` und `*.vor-d7` (Nr. 148 (5)): je Ordner `find ~/.config/dms.vor-d7 -type f -exec sha256sum
    {} +` und `ls -laR --time-style=full-iso ~/.config/dms.vor-d7` festhalten (ebenso jeder `*.vor-phase-a`); nach Umzug,
    `aufraeumen` und Rückweg vergleichen.

@@ -3017,22 +3017,35 @@ def _hypr_wartet(bf):
 
 
 def hypr_verweis_vorab(system):
-    """Nur lesend (0.8 Nr. 160 (7), Nachtlauf vom 12.12.2026, Teil 3.1; ersetzt Nr. 153 (5) für diesen Fall): Ist unter
-    Hyprland ~/.config/hypr ein Verweis und müsste Schritt 7 dort schreiben (er wartete an ihm), hält der Umzug schon in
-    Schritt 1 vor jeder Änderung an, wie bei ~/.config/alpe als Verweis – sonst liefen die Schritte 1–6 und erst
-    Schritt 7 wartete (Leiste von 1.1, Tasten von 1.0). Der Verweis oder None. Kein Halt, wenn Schritt 7 der jüngsten
-    Generation schon fertig ist oder seinen Plan hat (er schriebe dort nicht mehr neu bzw. setzt fort wie bisher)."""
-    if system != "hyprland":
-        return None
+    """Nur lesend, liest nur Protokoll und Verweise (0.8 Nr. 160 (7), Nachtlauf vom 12.12.2026, Teil 3.1 und 3.1K; ersetzt
+    Nr. 153 (5) für diesen Fall): Ist ~/.config/hypr ein Verweis und müsste Schritt 7 dort schreiben, hält der Umzug vor
+    jeder Änderung an, wie bei ~/.config/alpe als Verweis – sonst liefen die Schritte 1–6 und erst Schritt 7 wartete
+    (Leiste von 1.1, Tasten von 1.0; das Archiv aus Schritt 2 enthielte hypr/ hinter dem Verweis nicht). Schritt 7 wartete an
+    ~/.config/hypr als Verweis immer (es steht stets in _hypr_wartet). Das System wie _system(): bei einer laufenden,
+    nicht zurückgenommenen Generation das aus Schritt 1, sonst SYSTEM (die Sitzung). Kein Halt, wenn Schritt 7 dieser
+    Generation fertig ist oder sein Plan einem anderen System gilt; ein Plan für Hyprland, der nicht fertig ist, schriebe
+    weiter – dann hält es an (K1 der Prüfung zu 3.1). Ergebnis: (Verweis, angefangen) oder None; «angefangen» heisst, es
+    gibt eine laufende Generation (dann nicht «Schritt 1»)."""
     v = verweis_auf_weg(HYPR)
     if not v:
         return None
     _ordner, prot = aktuelle_generation()
-    if prot is not None and prot.get("status") != "zurueckgenommen":
-        e = (prot.get("schritte") or {}).get("hyprland") or {}
-        if e.get("status") == "fertig" or e.get("plan"):
-            return None
-    return v if v in _hypr_wartet(hypr_befund()) else None
+    laufend = prot is not None and prot.get("status") != "zurueckgenommen"
+    schritte = (prot.get("schritte") or {}) if laufend else {}
+    daten = (schritte.get("pruefen") or {}).get("daten") or {}
+    if (daten.get("system") or system) != "hyprland":
+        return None
+    e = schritte.get("hyprland") or {}
+    if e.get("status") == "fertig" or (e.get("plan") and e["plan"].get("system") != "hyprland"):
+        return None
+    return v, laufend
+
+
+def hypr_verweis_meldung(v):
+    """Meldung zu hypr_verweis_vorab (T6 der Prüfung zu 3.1: der Grund vor dem Ausweg)."""
+    return ("%s ist ein Verweis auf einen Ordner (→ %s) – Schritt 7 «Hyprland» müsste dort schreiben, der Umzug schreibt "
+            "nicht durch Verweise. Ausweg: den Verweis auflösen (durch einen echten Ordner mit dem Inhalt ersetzen), dann "
+            "nochmals «alpe umzug»" % (zeige(v), os.readlink(v)))
 
 
 def hyprland_probe(ctx):
@@ -5453,9 +5466,9 @@ def pruefen_probe(ctx):
     sich = basis_in_sicherung()
     if sich:                                      # Teil 3 vom 11.12.2026 (A1): derselbe Halt wie beim Umzug
         zeilen.append("hält an (Rückgabewert 1): " + sicherung_meldung(sich))
-    v = hypr_verweis_vorab(b["system"])
-    if v:                                         # 0.8 Nr. 160 (7): derselbe Halt wie beim Umzug
-        zeilen.append("hält an (Rückgabewert 4): " + verweis_meldung(v) + " (Schritt 7 «Hyprland» müsste dort schreiben)")
+    hv = hypr_verweis_vorab(b["system"])
+    if hv:                                        # 0.8 Nr. 160 (7): derselbe Halt wie beim Umzug
+        zeilen.append("hält an (Rückgabewert 4): " + hypr_verweis_meldung(hv[0]))
     return zeilen
 
 
@@ -5771,12 +5784,13 @@ def umziehen(handgriffe=True, von_dms_gewuenscht=False):
         # Nr. 153 (5): auch Protokoll, Sperre und Archiv entstünden hinter dem Verweis – nichts schreiben, fortsetzbar
         print("Umzug angehalten, nichts geschrieben: " + verweis_meldung(v))
         return 4
-    v = hypr_verweis_vorab(ctx["befund"]["system"])
-    if v:
+    hv = hypr_verweis_vorab(ctx["befund"]["system"])
+    if hv:
         # 0.8 Nr. 160 (7): Schritt 7 müsste durch ~/.config/hypr als Verweis schreiben – vor Sperre, Protokoll und Archiv
-        # anhalten (wie oben bei umzug-1.1), nicht erst nach den Schritten 1–6
-        print("Schritt 1 – Prüfen: angehalten, nichts geschrieben – " + verweis_meldung(v)
-              + " (Schritt 7 «Hyprland» müsste dort schreiben)")
+        # anhalten (wie oben bei umzug-1.1), nicht erst nach den Schritten 1–6; bei einer angefangenen Generation ohne
+        # «Schritt 1» (T6 der Prüfung zu 3.1)
+        print(("Umzug angehalten, nichts geschrieben: " if hv[1] else "Schritt 1 – Prüfen: angehalten, nichts geschrieben – ")
+              + hypr_verweis_meldung(hv[0]))
         return 4
     sperre = sperre_nehmen()
     if sperre is None:
