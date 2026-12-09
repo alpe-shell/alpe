@@ -333,18 +333,31 @@ def umzug_generation():
     return None
 
 
+_SCHUTZ = None                                             # umzug.py als Modul, einmal je Prozess (in_sicherung)
+
+
 def in_sicherung():
     """Nachtlauf vom 11.12.2026, Teil 3 (A2), nur lesend: liegt ~/.config/hypr, hypr/alpe, hyprland.lua oder der Ordner des
     Protokolls (~/.config/alpe) – Verweise aufgelöst – in einer Sicherung? Etwa ~/.config als Verweis auf
     ~/.config.vor-phase-a, ~/.config/alpe als Verweis in .alpe-backups/ oder XDG_CONFIG_HOME auf eine Sicherung. Die
     Schutzliste ist die eine aus tools/umzug.py (SCHUTZ_NAMEN, ist_geschuetzt; Punkt 2.2 vom 04.12.2026: an einer Stelle),
-    als Modul geladen; lässt sie sich nicht laden, gilt das als Halt. Text des Grunds oder None."""
-    try:
-        spec = importlib.util.spec_from_file_location("alpe_umzug_schutzliste", os.path.join(HIER, "umzug.py"))
-        schutz = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(schutz)
-    except Exception as fehler:                            # ohne Schutzliste nichts schreiben
-        return "die Schutzliste (tools/umzug.py) ist nicht lesbar (%s)" % fehler
+    als Modul geladen; lässt sie sich nicht laden, gilt das als Halt. Text des Grunds oder None.
+    Auflage C2 der Prüfung zu A2: je Prozess einmal geladen (_SCHUTZ), ohne Bytecode neben das Werkzeug zu schreiben
+    (sys.dont_write_bytecode während des Ladens) – sonst entstünde etwa bei «get.sh --aus-quelle» tools/__pycache__."""
+    global _SCHUTZ
+    if _SCHUTZ is None:
+        vorher = sys.dont_write_bytecode
+        sys.dont_write_bytecode = True
+        try:
+            spec = importlib.util.spec_from_file_location("alpe_umzug_schutzliste", os.path.join(HIER, "umzug.py"))
+            modul = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(modul)
+            _SCHUTZ = modul
+        except Exception as fehler:                        # ohne Schutzliste nichts schreiben
+            return "die Schutzliste (tools/umzug.py) ist nicht lesbar (%s)" % fehler
+        finally:
+            sys.dont_write_bytecode = vorher
+    schutz = _SCHUTZ
     heim = os.path.realpath(HOME)
     for p in (HYPR, ZIEL, LUA, os.path.dirname(PROTOKOLL)):
         r = os.path.realpath(p)

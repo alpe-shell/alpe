@@ -736,6 +736,21 @@ try:
           "~/.config/hypr; der Ordner gleichen Namens im Arbeitsordner bleibt unverändert",
           (pr3.returncode, rc3, z3.returncode, pr3.stdout[-400:], aus3[-400:],
            baeume.unterschiede(st_lock, baeume.stand(h, ["konf-relativ"]))[:6]))
+
+    # --- Auflage C2 der Prüfung zu A2: das Laden von tools/umzug.py (Schutzliste) schreibt keinen Bytecode ----------------
+    # Ohne -I und mit PYTHONPYCACHEPREFIX schriebe Python den Bytecode eines geladenen Moduls unter dieses Präfix; mit
+    # sys.dont_write_bytecode während des Ladens entsteht dort keine umzug*.pyc (sonst läge im Paket aus der Quelle
+    # tools/__pycache__ neben dem Werkzeug)
+    h = baum("c2-bytecode")
+    praefix = os.path.join(tmp, "pyc-praefix")
+    os.makedirs(praefix)
+    env_c2 = umgebung(h, {"PYTHONPYCACHEPREFIX": praefix})
+    p_c2 = subprocess.run([sys.executable, WERKZEUG, "--check"], capture_output=True, text=True, timeout=120, env=env_c2,
+                          stdin=subprocess.DEVNULL, cwd=h)
+    pyc_c2 = [os.path.join(o, n) for o, _d, ns in os.walk(praefix) for n in ns if n.startswith("umzug")]
+    check(p_c2.returncode == 0 and "Probelauf" in p_c2.stdout and pyc_c2 == [],
+          "C2: «hypr_einrichten.py --check» lädt die Schutzliste aus tools/umzug.py, ohne Bytecode zu schreiben (unter "
+          "PYTHONPYCACHEPREFIX keine umzug*.pyc)", (p_c2.returncode, pyc_c2, p_c2.stdout[-400:] + p_c2.stderr[-400:]))
     check(not os.path.exists(protokoll_fallen), "keine Falle aufgerufen",
           open(protokoll_fallen).read() if os.path.exists(protokoll_fallen) else "")
 finally:

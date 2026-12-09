@@ -42,7 +42,7 @@ liegt, nicht.
 
 Die Befehle unten sind für fish geschrieben, ein Befehl pro Zeile. In fish sucht `**.qml` auch in allen Unterordnern;
 in bash und zsh trifft dieselbe Zeile nur die Dateien im obersten Ordner – dort die Zeilen darum in fish ausführen (etwa
-nach `fish` im Terminal).
+nach `fish` im Terminal; falls nicht installiert: Paket `fish`).
 
 **Drei Regeln, damit kein Befehl am falschen Ort läuft:**
 

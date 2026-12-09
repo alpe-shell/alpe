@@ -486,9 +486,11 @@ try:
     # schreiben würde, vor der ersten Änderung an (Rückgabewert 1), der Probelauf nennt es; der ganze Baum samt Sicherungen
     # bleibt gleich (Inhalt, Inode, Zeit, Rechte – Punkt 2.2)
     SICH_A1 = ".dms-backups/2026-01-01_00-00-00"
-    for fall_a1 in ("config-verweis", "xdg-config", "state-verweis", "rueckweg"):
+    for fall_a1 in ("config-verweis", "xdg-config", "state-verweis", "rueckweg", "config-aussen"):
         heim, sich = baum("kde")
         extra_a1 = None
+        # Auflage C1 der Prüfung zu A1: die Sicherung liegt ausserhalb von HOME (Ordner neben dem Temp-HOME, im Temp-Ordner)
+        aussen_a1 = heim + "-aussen" if fall_a1 == "config-aussen" else None
         if fall_a1 == "rueckweg":                            # erst ein ganzer Umzug, dann ~/.config in die Sicherung
             vor_a1 = lauf(heim, "KDE")
             if vor_a1.returncode != 0:
@@ -502,11 +504,19 @@ try:
             os.rename(os.path.join(heim, ".config"), os.path.join(heim, ".konf.vor-phase-a"))
             extra_a1 = {"XDG_CONFIG_HOME": os.path.join(heim, ".konf.vor-phase-a")}
             erwartet_a1 = "~/.konf.vor-phase-a liegt in einer Sicherung (~/.konf.vor-phase-a)"
+        elif fall_a1 == "config-aussen":
+            heime.append(aussen_a1)
+            ziel_a1 = os.path.join(aussen_a1, ".alpe-backups", "2026-01-01_00-00-00", "config")
+            os.makedirs(os.path.dirname(ziel_a1))
+            os.rename(os.path.join(heim, ".config"), ziel_a1)
+            baeume.verweis(heim, ".config", ziel_a1)
+            erwartet_a1 = "~/.config liegt in einer Sicherung (%s)" % os.path.realpath(ziel_a1)
         else:
             os.rename(os.path.join(heim, ".local/state"), os.path.join(heim, ".local/state.bak"))
             baeume.verweis(heim, ".local/state", "state.bak")
             erwartet_a1 = "~/.local/state liegt in einer Sicherung (~/.local/state.bak)"
         st0 = baeume.stand(heim)
+        st0_aussen = baeume.stand(aussen_a1) if aussen_a1 else {}
         # nach einem fertigen Umzug: Rückweg (auch --check), aufraeumen --check und ein erneuter Umzug; davor zusätzlich
         # Probelauf und --nur-dateien (nach dem Umzug ist settings.json da, --nur-dateien hätte dann nichts zu tun)
         laeufe_a1 = ([(), ("--zurueck", "--check"), ("--zurueck",), ("aufraeumen", "--check")] if fall_a1 == "rueckweg"
@@ -514,7 +524,10 @@ try:
                            ("aufraeumen", "--check")])
         ergebnis_a1 = [(a, lauf(heim, "KDE", *a, extra=extra_a1)) for a in laeufe_a1]
         st1 = baeume.stand(heim)
+        st1_aussen = baeume.stand(aussen_a1) if aussen_a1 else {}
         falsch_a1 = []
+        if st1_aussen != st0_aussen:
+            falsch_a1.append("Sicherung ausserhalb von HOME geändert: %s" % baeume.unterschiede(st0_aussen, st1_aussen)[:8])
         for a, r in ergebnis_a1:
             soll = 0 if a == ("--check",) else 1
             if r.returncode != soll or erwartet_a1 not in r.stdout or "Traceback" in r.stdout + r.stderr:
@@ -530,6 +543,8 @@ try:
                                            "--nur-dateien, --zurueck (auch --check) und aufraeumen --check"),
               "\n".join(falsch_a1) + "\n" + "\n".join(baeume.unterschiede(st0, st1)[:20]))
         shutil.rmtree(heim, ignore_errors=True)
+        if aussen_a1:
+            shutil.rmtree(aussen_a1, ignore_errors=True)
     # Gegenstück: ~/.config als Verweis auf einen Ordner, der keine Sicherung ist, hält nichts an (K5 zu 0.2 (b) bleibt)
     heim, sich = baum("kde")
     os.rename(os.path.join(heim, ".config"), os.path.join(heim, "dotfiles-config"))

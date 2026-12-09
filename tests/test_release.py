@@ -155,7 +155,7 @@ leer_gemeldet = fehler_zeilen(out) == [z for z in fehler_zeilen(out) if z.starts
 expect((ok_versionen, (code == 0 and not fehler_zeilen(out)) or (code == 1 and len(fehler_zeilen(out)) == 1 and leer_gemeldet)),
        (True, True), "dieses Repository: Brand.qml und CHANGELOG.md gleich (%s); Rückgabewert 0, oder 1 nur wegen des "
        "leeren Abschnitts\n%s" % (fassung, out))
-if code == 1:
+if code == 1 and leer_gemeldet and fehler_zeilen(out):
     print("       Hinweis: «bash tools/release-pruefen.sh v%s» endet heute mit 1 – ein Tag v%s schlüge fehl, bis unter "
           "«## %s» im CHANGELOG etwas steht." % (fassung, fassung, fassung))
 
