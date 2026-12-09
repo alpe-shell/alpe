@@ -117,8 +117,12 @@ sieht grün aus (so blieb am 23.11.2026 ein roter Plan-Commit unbemerkt). Bevorz
 den Rückgabewert des Prüfbefehls selbst auswerten und erst danach den Schluss der Datei lesen.
 
 **Haltprüfung am Mac** (Plan 0.8 Nr. 160 (10), Mac B4): Die Mac-Form der Haltprüfung bleibt ohne Ladeprüfung (am Mac
-gibt es kein `kwin_wayland`); die echten Tests am Mac (`docs/plan/echte-tests.md`) ersetzen sie. Was folgt, gilt für den PC.
-Am Mac wie am PC (Nr. 160 (11)): kein `make -n` und kein `make -p`; Werte aus dem Makefile nur lesend aus der Datei.
+gibt es kein `kwin_wayland`); die echten Tests am Mac (`docs/plan/echte-tests.md`) ersetzen sie. Ladeprüfung, Haltbilder
+und die Gegenprobe mit stummem Systembus (unten) gelten nur für den PC; qmllint, `go vet` und die Zeile zur CI gelten an
+beiden Rechnern.
+
+**Makefile** (an beiden Rechnern, Plan 0.8 Nr. 160 (11)): kein `make -n` und kein `make -p`; Werte aus dem Makefile nur
+lesend aus der Datei.
 
 Ladeprüfung (`entwicklung/ladepruefung/ladepruefung.py`) einmal pro Halt auf dem Endstand unter
 KWin und Hyprland, **in zwei Varianten**: «gesperrt» (ohne Option; das Design sperrt beim Start)
