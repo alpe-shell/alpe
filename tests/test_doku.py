@@ -3,7 +3,7 @@
 
     python3 tests/test_doku.py
 
-Für README.md, docs/plugins-anpassen.md und docs/nach-qt-update.md:
+Für README.md, docs/plugins-anpassen.md, docs/nach-qt-update.md und (Plan 0.8 Nr. 160 (5)) docs/technik.md:
 1. Verweise: jedes [Text](Ziel) ohne Schema (http:, https:, mailto:) und ohne reinen Anker zeigt auf eine Datei oder
    einen Ordner im Repository (relativ zur Datei, ein Anker «#…» wird abgeschnitten).
 2. Befehle: in Code (`…` und Blöcke mit ```) nennt jedes «alpe WORT» – «alpe» als eigenes Wort, nicht alpe-dienst,
@@ -19,7 +19,9 @@ import re
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATEIEN = ("README.md", os.path.join("docs", "plugins-anpassen.md"), os.path.join("docs", "nach-qt-update.md"))
+# Plan 0.8 Nr. 160 (5) (P6 (b)): dazu docs/technik.md
+DATEIEN = ("README.md", os.path.join("docs", "plugins-anpassen.md"), os.path.join("docs", "nach-qt-update.md"),
+           os.path.join("docs", "technik.md"))
 failures = 0
 
 

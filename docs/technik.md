@@ -15,7 +15,7 @@ an (es ist nur noch der Übergang von 1.0, siehe «Umzug von 1.0 auf 1.1»). Eig
 `alpe doctor`, `alpe ram`, `alpe fastfetch`, `alpe kopfleiste [schlank|weg|aus|status]`, `alpe titelleisten
 [status|aus|an]`, `alpe kde [status|ein|aus]`, `alpe design [status|export|apply]`, `alpe update`, `alpe umzug`,
 `alpe backup`, `alpe restore ARCHIV`, `alpe restart`, `alpe lock`, `alpe log`, `alpe test`. Alles andere geht
-unverändert an den Hintergrunddienst (`alpe ipc call …`, `alpe run` …).
+unverändert an den Hintergrunddienst (etwa `alpe-dienst ipc call …`, `alpe-dienst run` …).
 
 ## Umzug von 1.0 auf 1.1
 
@@ -92,7 +92,7 @@ Werkzeuge in `tools/`.
 ## Sport
 
 Plugin `alpeSport`: ein Tab «Sport» und eine Übersichtskarte «Sport heute» im Dashboard
-(`alpe ipc call dash open plugin_alpeSport`). Aufbau wie FotMob:
+(`alpe-dienst ipc call dash open plugin_alpeSport`). Aufbau wie FotMob:
 
 - **Links** die Wettbewerbe, darüber «Alle Spiele», «Live» und «Favoriten». Die Zahl neben einem Eintrag
   zählt die laufenden Spiele.
@@ -282,28 +282,10 @@ installierte Version älter, lädt Go die passende selbst nach (`GOTOOLCHAIN=aut
 
 ## Neue Version des Ursprungsprojekts
 
-`tools/upstream.sh` legt die Schichten auf einen neuen Stand und prüft, alles in einem eigenen
-Arbeitsordner (`~/.cache/alpe/upstream/<stand>`); die laufende Shell bleibt bis zur Übernahme
-unberührt.
-
-    bash ~/alpe/tools/upstream.sh check            # neuere Versionen anzeigen
-    bash ~/alpe/tools/upstream.sh try v2.2.0       # Schichten auflegen, Prüfungen laufen lassen
-    bash ~/alpe/tools/upstream.sh resume v2.2.0    # nach einem von Hand gelösten Konflikt
-    bash ~/alpe/tools/upstream.sh adopt v2.2.0     # übernehmen: Zweig alpe, schichten/*.patch, BASE
-    bash ~/alpe/tools/upstream.sh back             # zurück auf den Stand vor der Übernahme
-    bash ~/alpe/tools/upstream.sh abandon v2.2.0   # Versuch verwerfen
-
-Geprüft werden das KWin-Skript, Headset- und Helligkeitsskript, alle von Alpe berührten
-QML-Dateien auf Syntaxfehler (wenn `qmllint` da ist) und das Übersetzen des Dienstes (wenn `go`
-da ist). Gelöste Konflikte merkt sich Git (`rerere`); `upstream.sh` legt die Lösungen in
-`rerere/` ab, damit derselbe Konflikt beim nächsten Mal von selbst aufgeht. Mitgeliefert sind
-die Lösungen für den Entwicklungsstand `master` vom November 2026 (fünf Schichten mit
-Konflikten: KWin, Wartung, Einstellungen, Griffleisten, Geräteerkennung). Was so gelöst wurde,
-meldet das Skript als «gelöst … bitte ansehen».
-
-Ein Entwicklungsstand wie `master` lässt sich nur mit `adopt master --dev` übernehmen und nur
-auf diesem Rechner; `shell/` und `BASE` bleiben dann beim veröffentlichten Stand, damit
-`bootstrap.sh` auf anderen Rechnern weiter funktioniert.
+Bis Alpe 1.0 legte ein Skript `upstream.sh` die Schichten (`schichten/*.patch`, `BASE`, `rerere/`) auf einen neuen
+Stand des Ursprungs. Seit 1.1 liegt der ganze Quellbaum im Repository, und Schichten, `BASE`, `rerere/` und dieses Skript
+gibt es nicht mehr (entfernt mit «Schichten aufgelöst», `4a9a1c2`). Wie neue Stände des Ursprungs übernommen werden, ist
+noch nicht beschrieben; das folgt mit der Doku zu 1.1.
 
 ## Griffleisten
 
