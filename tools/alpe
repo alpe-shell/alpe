@@ -168,11 +168,19 @@ doctor_dienst() {
     fi
     if [ "$art" = dms ]; then
         ok "DMS erkannt (kein Alpe 1.0) – Alpe läuft daneben, kein Umzug nötig"
+        # Plan 0.8 Nr. 160 (10), Mac B3: wie get.sh (Nr. 159 (6)) – unter KDE kein Rat zum Ausschalten von Hand: «alpe kde
+        # ein» schaltet dms.service aus und hält fest, ob es eingeschaltet war; wer es vorher von Hand tut, bekommt DMS über
+        # «alpe kde aus»/«alpe entfernen» nicht zurück. Unter Hyprland (und ohne erkannte Sitzung) bleibt der Rat.
+        local rat="ausschalten: systemctl --user disable dms.service"
+        case "${XDG_CURRENT_DESKTOP:-}" in
+            *KDE*|*kde*) rat="unter KDE schaltet «alpe kde ein» es aus und hält fest, ob es eingeschaltet war («alpe kde aus» und «alpe entfernen» schalten es dann wieder ein) – nicht von Hand ausschalten" ;;
+        esac
         if "$SYSTEMCTL" --user is-active --quiet dms.service 2>/dev/null; then
-            warn "DMS läuft (dms.service) – nicht beide Shells zugleich; ausschalten: systemctl --user disable dms.service (beim nächsten Anmelden)"
+            case "$rat" in ausschalten:*) rat="$rat (beim nächsten Anmelden)" ;; esac
+            warn "DMS läuft (dms.service) – nicht beide Shells zugleich; $rat"
         elif "$SYSTEMCTL" --user is-enabled --quiet dms.service 2>/dev/null; then
             # Plan 0.8 Nr. 158 (6): auch eine nur eingeschaltete Unit – beim nächsten Anmelden wollten beide Shells starten
-            warn "dms.service ist eingeschaltet (startet beim nächsten Anmelden) – nicht beide Shells zugleich; ausschalten: systemctl --user disable dms.service"
+            warn "dms.service ist eingeschaltet (startet beim nächsten Anmelden) – nicht beide Shells zugleich; $rat"
         fi
         # Plan 0.8 Nr. 158 (6): unter Hyprland die Startzeilen nennen wie get.sh – seit Nr. 160 (6) mit derselben Regel
         # (tools/hypr-startzeilen.sh, den get.sh Zeichen für Zeichen gleich trägt): Ordner-Verweise unter ~/.config/hypr

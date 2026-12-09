@@ -731,6 +731,24 @@ try:
           "Nr. 160 (6): «alpe doctor» nennt unter Hyprland bei «DMS erkannt» genau die Startzeilen von «get.sh --check» "
           "(gleiche Reihenfolge; Ordner-Verweis eine Ebene, kein tieferer, Verweis zurück nach hypr nur einmal, auch «alpe "
           "start», keine Sicherung, keine auskommentierte Zeile)", [rc_s, zeilen_get, zeilen_doc, doc.stdout[-600:]])
+    # K1 der Prüfung zu 3.2: nicht nur gleich, sondern genau die erwarteten Zeilen (direkte Pfade zuerst, dann der Weg durch
+    # den Ordner-Verweis; Zeilennummer 3 in extra/start.conf)
+    erwartet_z = ["~/.config/hypr/autostart.conf: 1: exec-once = dms run",
+                  '~/.config/hypr/start.lua: 1: hl.exec_cmd("alpe start")',
+                  "~/.config/hypr/extra/start.conf: 3: exec-once = dms run"]
+    check(zeilen_get == erwartet_z, "K1 zu 3.2: «get.sh --check» nennt genau die erwarteten Startzeilen in dieser "
+          "Reihenfolge", [zeilen_get, erwartet_z])
+    # K2 der Prüfung zu 3.2: fehlt tools/hypr-startzeilen.sh neben tools/alpe, warnt doctor statt abzubrechen (Kopie von
+    # tools/alpe und tools/umzug.py in einem eigenen Baum des Tests, ohne den Helfer)
+    ohne = os.path.join(tmp, "baum-ohne-helfer")
+    os.makedirs(os.path.join(ohne, "tools"), exist_ok=True)
+    for name_t in ("alpe", "umzug.py"):
+        shutil.copy2(os.path.join(REPO, "tools", name_t), os.path.join(ohne, "tools", name_t))
+    doc2 = subprocess.run(["bash", os.path.join(ohne, "tools", "alpe"), "doctor", "dienst"], capture_output=True,
+                          text=True, timeout=120, env=env_d, stdin=subprocess.DEVNULL, cwd=h)
+    check("DMS erkannt (kein Alpe 1.0)" in doc2.stdout and "Startzeilen unter ~/.config/hypr nicht geprüft" in doc2.stdout
+          and "Startzeile von DMS: " not in doc2.stdout,
+          "K2 zu 3.2: ohne tools/hypr-startzeilen.sh warnt doctor «nicht geprüft» und nennt keine Zeilen", doc2.stdout[-600:])
 
     abweichend = []
     for name, wert in (("aussen", aussen), ("innen", "{h}/.eigen"), ("relativ", "rel/x"), ("HOME/../x", "{h}/../x")):

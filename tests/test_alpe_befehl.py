@@ -500,6 +500,16 @@ try:
     aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", XDG_CURRENT_DESKTOP="KDE")
     check("Startzeile von DMS" not in aus.stdout and "dms.service ist eingeschaltet" not in aus.stdout,
           "Nr. 158 (6): Gegenfall – unter KDE und mit ausgeschalteter Unit keine solche Warnung", aus.stdout[-800:])
+    # Plan 0.8 Nr. 160 (10), Mac B3: unter KDE kein Rat «systemctl --user disable dms.service» (wie get.sh, Nr. 159 (6)) –
+    # weder bei laufender noch bei nur eingeschalteter Unit; dafür der Satz zu «alpe kde ein» (rot vor Nr. 160)
+    b3 = []
+    for name, extra in (("eingeschaltet", {"ATTRAPPE_ALT_AN": "0"}), ("läuft", {"ATTRAPPE_ALT": "0"})):
+        aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", XDG_CURRENT_DESKTOP="KDE", **extra)
+        if not ("DMS erkannt (kein Alpe 1.0)" in aus.stdout and "systemctl --user disable dms.service" not in aus.stdout
+                and "unter KDE schaltet «alpe kde ein» es aus" in aus.stdout):
+            b3.append((name, aus.stdout[-800:]))
+    check(b3 == [], "Nr. 160 (10), Mac B3: doctor bei «DMS erkannt» unter KDE – kein Rat zum Ausschalten von Hand, der Satz "
+          "zu «alpe kde ein» (Unit eingeschaltet bzw. laufend)", b3)
     shutil.rmtree(hypr_d)
     # K9 der Prüfung zu D3.3: dieselben Spuren mit installierten Paketen – Arch (pacman -Q) und Fedora (rpm -q): «Pakete
     # von DMS installiert» als ok-Zeile, kein Rat zum Entfernen (rot auf dem Stand vor D3.3: dort «Pakete von Alpe 1.0»)
