@@ -1383,10 +1383,18 @@ case "$session" in
                 case "$b" in "$alpe_bin einrichten"|*", dann: $alpe_bin einrichten") ;; *) rest+=("$b") ;; esac
             done
             offene_befehle=("${rest[@]}")
+            # Plan 0.8 Nr. 159 (4): hat der Nutzer eigene Startzeilen der Shell unter ~/.config/hypr, bleibt der Wortlaut
+            # und der Hinweis kommt dazu, danach get.sh nochmals laufen zu lassen – es kommentiert sie dann aus; sonst
+            # starteten beim nächsten Anmelden zwei Shells. Bei «dms setup» nicht: «alpe umzug --von-dms» übernimmt die
+            # Startzeilen von DMS selbst (tools/umzug.py, Schritt Hyprland)
+            nochmals=""
+            if [ -n "$(startzeilen_dateien aus)" ]; then
+                nochmals="; danach get.sh nochmals laufen lassen – es kommentiert die Startzeilen deiner bisherigen Shell unter ~/.config/hypr aus (sonst starten beim nächsten Anmelden zwei Shells)"
+            fi
             case "$hypr_durch:$e_rc" in
                 dms:*) offene_befehle+=("zuerst $alpe_bin umzug --von-dms (übernimmt die Einrichtung von DMS), dann $dienst_bin systemd enable") ;;
-                nein:4) offene_befehle+=("Hyprland einmal starten (es legt ~/.config/hypr/hyprland.lua an), dann: zuerst $alpe_bin einrichten, dann $dienst_bin systemd enable") ;;
-                *) offene_befehle+=("zuerst $alpe_bin einrichten, dann $dienst_bin systemd enable") ;;
+                nein:4) offene_befehle+=("Hyprland einmal starten (es legt ~/.config/hypr/hyprland.lua an), dann: zuerst $alpe_bin einrichten, dann $dienst_bin systemd enable$nochmals") ;;
+                *) offene_befehle+=("zuerst $alpe_bin einrichten, dann $dienst_bin systemd enable$nochmals") ;;
             esac
         fi
         say "Hyprland startet Alpe über alpe.service (hyprland-session.target; zurück: alpe-dienst systemd disable)."

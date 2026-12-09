@@ -1108,6 +1108,25 @@ try:
           and not [a for a in aufrufe(a0) if a.startswith("alpe-dienst")],
           "K1 (Nr. 158 (1) «sonst»): Hyprland ohne Terminal – nicht eingeschaltet, der Schluss nennt «zuerst alpe einrichten, "
           "dann alpe-dienst systemd enable», Rückgabewert 1", aus[-1200:])
+    # Plan 0.8 Nr. 159 (4): mit eigenen Startzeilen der Shell unter ~/.config/hypr behält der Schluss den Wortlaut der Folge
+    # und hängt den Hinweis an, danach get.sh nochmals laufen zu lassen (rot vor Nr. 159: nur die Folge); die Startzeile
+    # bleibt dabei unverändert. Ohne Startzeilen (oben, D4.5) steht die Folge allein in der Zeile.
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    baeume.datei(h, ".config/hypr/autostart.conf", "exec-once = dms run\n")
+    vorher_s = lies_text(os.path.join(h, ".config/hypr/autostart.conf"))
+    nochmals = ("; danach get.sh nochmals laufen lassen – es kommentiert die Startzeilen deiner bisherigen Shell unter "
+                "~/.config/hypr aus (sonst starten beim nächsten Anmelden zwei Shells)")
+    e4 = []
+    for rc_einr, vor in (("3", ""), ("4", "Hyprland einmal starten (es legt ~/.config/hypr/hyprland.lua an), dann: ")):
+        rc, aus = lauf(h, "Hyprland", w4, tty="n\nn", extra={"ATTRAPPE_ALPE_RC_SONST": rc_einr})
+        schluss_s = aus.split("Noch nicht getan (später von Hand):")[-1] if "Noch nicht getan" in aus else ""
+        if not (rc == 0 and (vor + folge + nochmals) in [z.strip() for z in schluss_s.splitlines()]
+                and lies_text(os.path.join(h, ".config/hypr/autostart.conf")) == vorher_s):
+            e4.append((rc_einr, rc, schluss_s[-700:]))
+    check(e4 == [], "Nr. 159 (4): Hyprland mit eigener Startzeile, «alpe einrichten» nicht durch (3, 4) – der Schluss nennt "
+                    "die Folge im bisherigen Wortlaut und den Hinweis, get.sh danach nochmals laufen zu lassen; die "
+                    "Startzeile bleibt", e4)
     # Auflage K2 der Gruppenprüfung: die Regel «dms setup» in get.sh (DMS_SETUP_RE) ist dieselbe wie requires() in
     # tools/hypr_einrichten.py – Vergleich an Beispielzeilen (die Datei legt der Test selbst an)
     import importlib.util  # noqa: E402
