@@ -103,7 +103,9 @@ eigenes `HOME`/`XDG_*`, Go-Caches übernommen, Protokoll `test-<voller Hash>.log
 `test-<voller Hash>.<Zeit>.log`, und `--gruen` wertet das jüngste aus – Plan 0.8 Nr. 156 (9)).
 **Es nimmt nur volle Hashes (40 Hex-Zeichen); `HEAD`, Branch-Namen und gekürzte Hashes lehnt es ab** – am
 24.11.2026 prüfte ein Sammellauf mit `HEAD` den falschen Commit.
-Ausgabe und Protokoll nennen den geprüften Hash.
+Ausgabe und Protokoll nennen den geprüften Hash. Läuft `tools/test-commit.sh` in einem systemd-Scope, dann in **einem**
+Scope um den ganzen Testlauf mit `TasksMax=1024`; Gegenproben einzelner Tests weiter mit 64 (mit Go-Bau 256).
+`tools/test.sh` selbst ruft kein `systemd-run` auf (Plan 0.8 Nr. 160 (10), Mac B1).
 **Die Haltprüfung startet nur, wenn für die Spitze ein grünes Protokoll von `tools/test.sh` mit vollem
 Hash vorliegt:** `bash tools/test-commit.sh --gruen <voller Hash der Spitze>` muss 0 liefern, bevor die
 erste Ladeprüfung, qmllint oder `go vet` des Halts läuft. Neue Funktion → neuer Test. Shell-Skripte: `bash -n`, QML-Seiten laden
@@ -113,6 +115,10 @@ in den Harnessen unter `entwicklung/`.
 `pipefail` zu setzen – sonst gilt der Rückgabewert des letzten Befehls der Pipe, und ein roter Lauf
 sieht grün aus (so blieb am 23.11.2026 ein roter Plan-Commit unbemerkt). Bevorzugt: die Ausgabe in eine Datei schreiben,
 den Rückgabewert des Prüfbefehls selbst auswerten und erst danach den Schluss der Datei lesen.
+
+**Haltprüfung am Mac** (Plan 0.8 Nr. 160 (10), Mac B4): Die Mac-Form der Haltprüfung bleibt ohne Ladeprüfung (am Mac
+gibt es kein `kwin_wayland`); die echten Tests am Mac (`docs/plan/echte-tests.md`) ersetzen sie. Was folgt, gilt für den PC.
+Am Mac wie am PC (Nr. 160 (11)): kein `make -n` und kein `make -p`; Werte aus dem Makefile nur lesend aus der Datei.
 
 Ladeprüfung (`entwicklung/ladepruefung/ladepruefung.py`) einmal pro Halt auf dem Endstand unter
 KWin und Hyprland, **in zwei Varianten**: «gesperrt» (ohne Option; das Design sperrt beim Start)

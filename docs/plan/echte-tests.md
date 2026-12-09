@@ -11,6 +11,19 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
 
 ## KDE-VM (CachyOS mit KDE, Snapshot «frisch» bzw. mit 1.0)
 
+**Vorbereitung** (Berichtigung aus dem Nachtlauf vom 11.12.2026, Teil 1; P1 und P2 entschieden in 0.8 Nr. 160 (1), (2))
+
+Vor Punkt 1: zwei Snapshots – «frisch» (CachyOS mit KDE, aktualisiert, ohne Alpe und DMS; ohne `kora-icon-theme`) und
+«mit 1.0» (vom Snapshot «frisch» aus Alpe 1.0 wie am PC: `dux-shell` und `dux-gop` aus den Paketquellen von CachyOS –
+`cachyos-extra-v3` verlangt eine CPU mit x86-64-v3 in der VM, sonst die Quelle vorher nachsehen –, Repository `~/alpe` auf
+dem Stand von 1.0, einmal angemeldet, Einstellungen geändert, eine Taste für Punkt 4, das Video der Sperre aus dem Design
+und `ffmpeg` für Punkt 16). `kora-icon-theme`, `paru` und `yay` liegen in keinem der beiden Snapshots fest: `command -v
+paru yay` notieren; kora erst im Durchgang selbst unmittelbar vor `pacman -U` (Punkt 6) bzw. vor Punkt 29 installieren.
+Das Paket 1.1 kommt vor G1 aus `make dist` und `makepkg` am PC (Archiv, PKGBUILD und Paket in die VM, sha256 vergleichen).
+In der VM steht `~/alpe` für die Punkte, die den Stand von 1.1 aus dem Repository brauchen (5, 7, 23, 28, 28a),
+ausdrücklich auf `phase-a` (Nr. 160 (2)). **Eigene Durchgänge:** zu 12.1, 13, 18 und 20 kommen 27 (zweiter Durchgang
+mit «n»), 28a (nach 28) und 30 (Weg aus der Quelle).
+
 **Vor dem Umzug**
 
 1. Erkennung einer echten Einrichtung von 1.0 (F1.1, F1.2). `alpe umzug --check` lesen – Schritt 1: erkannte Orte,
@@ -33,16 +46,21 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
    1.0 (Drop-in; den eigenen Dienst über `tools/backend.sh` nur, wenn `~/.local/lib/alpe/alpe` da ist) und 0, nichts
    geändert. **Danach den Snapshot vor Punkt 5
    zurückspielen** – `git pull` bringt `~/alpe` auf den Stand von 1.1, und `~/.local/bin/alpe` von 1.0 zeigt auf
-   `~/alpe/tools/alpe`; Punkt 7 braucht `~/alpe` auf dem Stand von 1.0.
+   `~/alpe/tools/alpe`; Punkt 7 braucht `~/alpe` auf dem Stand von 1.0. «`git pull` bringt `~/alpe` auf den Stand von
+   1.1» gilt nur, wenn `~/alpe` auf `phase-a` steht – `get.sh` von 1.0 klont `main` (P2, entschieden (a), Nr. 160 (2):
+   vorher `git -C ~/alpe switch phase-a`).
 
 **Paket und Umzug**
 
 6. Paketerkennung über die echte Paketwurzel (F1.2b). Vor und nach `paru -S alpe-shell` je `alpe umzug --check`,
-   Schritt 3. Vor G1 (0.8 Nr. 159 (2)): statt `paru -S` das lokal gebaute Paket aus Punkt 29 mit `sudo pacman -U …`.
+   Schritt 3. Vor G1 (0.8 Nr. 159 (2), Nr. 160 (1)): statt `paru -S alpe-shell` `sudo pacman -U <Paket aus make dist und
+   makepkg>` (nach `kora` aus dem AUR) – das lokal gebaute Paket aus Punkt 29.
 7. Der Weg über `alpe update` von 1.0 (F1.12): `~/alpe` von 1.0 auf diesen Stand bringen, `alpe update` (von 1.0), bei
    der Frage nach dem Paket «j», sudo-Passwort; bis «Umzug fertig». Dabei die Dauer messen (`time`) und
    `ls -l ~/.config/alpe/umzug-1.1/` (F1.2: Grösse des Archivs). Vor G1 (0.8 Nr. 159 (2)) bietet die Frage nach dem
-   Paket kein `alpe-shell` 1.1 aus dem AUR; das Paket kommt aus dem lokalen Bau (Punkt 29, `sudo pacman -U …`).
+   Paket kein `alpe-shell` 1.1 aus dem AUR; das Paket kommt aus dem lokalen Bau (Punkt 29, `sudo pacman -U …`). `alpe
+   update` von 1.0 fragt nach einem Paket, das es vor G1 nicht im AUR gibt (Nachtlauf vom 11.12.2026, Teil 1; nach Nr. 160
+   (1) vorher das Paket aus Punkt 29 mit `sudo pacman -U` installieren, dann `alpe update`).
 8. Reihenfolge der Ausgabe mit echten `kwriteconfig6`/`busctl` (F1.13a): steht etwas von stderr über einer Schrittzeile?
    Beim Umzug `alpe umzug 2>&1 | less` lesen (bzw. die Ausgabe aus Punkt 7).
 9. Probe des Sperrbildschirms mit `kscreenlocker_greet --testing` und `lockscreen.sh install` (F1.5): Ausgabe von
@@ -102,14 +120,18 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
     Merge der Stand von 1.0): `bash get.sh --check`, dann `bash get.sh` an einem Terminal, «j» – erwartet kora mit
     `makepkg -si --asdeps` vor `alpe-shell`, danach `pacman -Qi kora-icon-theme` («Installiert als: Abhängigkeit»), kein
     Ordner `tmp.*` aus dem Lauf unter `$TMPDIR`; das PKGBUILD führt noch `sha256sums=('SKIP')` (0.8 Nr. 126). Vor G1
-    (0.8 Nr. 159 (2)) gibt es kein Release, aus dem das PKGBUILD das Archiv laden könnte – `alpe-shell` 1.1 kommt dann
-    aus dem lokalen Bau (Punkt 29, `sudo pacman -U …`).
+    (0.8 Nr. 159 (2)) gibt es kein Release, aus dem das PKGBUILD das Archiv laden könnte. Nach Nr. 160 (1) läuft Punkt 24
+    trotzdem über `get.sh`: vorher `paru`/`yay` entfernen und `command -v paru yay` (leer) belegen; das PKGBUILD lädt
+    `…/releases/download/v1.1/alpe-shell-1.1.tar.gz`, das es vor G1 nicht gibt – `get.sh` mit `SRCDEST=<Ordner mit dem
+    Archiv aus make dist>` aufrufen (makepkg erbt die Umgebung; gefolgert, ungeprüft). Dazu die raw-URL von `get.sh` und
+    `packaging/arch/PKGBUILD` auf `phase-a`.
 25. Nach dem Paket (F2.2): `alpe umzug --offen` gibt auf dem frischen System 1 (`echo $status`), `get.sh` läuft weiter.
 26. Halt bei 1.0 (F2.2, Snapshot mit 1.0): `bash get.sh --check` – erwartet «Probelauf: get.sh hielte hier an» mit den
     Merkmalen von 1.0, `echo $status` 0; ohne `--check` 1, nichts installiert. Der Text (0.8 Nr. 156 (1)): mit `~/alpe`
     als Repository «alpe update» dort; nach `mv ~/alpe ~/alpe.weg` den Paketbefehl (mit paru bzw. yay ein Befehl, ohne
     AUR-Helfer zuerst kora aus dem AUR) und danach `alpe umzug --check`; danach `mv ~/alpe.weg ~/alpe`. Ist `alpe-shell`
     schon installiert und liegen von 1.0 nur noch Pakete (Nr. 156 (2)): kein Halt, ein Hinweis mit `pacman -Rs --print …`.
+    `kora` darf vorher nicht installiert sein, sonst fehlt die Zeile «zuerst kora aus dem AUR».
 27. Einrichten und Umschalten unter KDE (F2.4, Snapshot «frisch»): `bash get.sh` an einem Terminal, alle Fragen «j» –
     `get.sh` ruft nach dem Umschalten `alpe einrichten` nochmals (0.8 Nr. 156 (5), B-1 (a); nur in Attrappen geprüft,
     T7 der Prüfung zu Teil 3 vom 08.12.): danach sofort, ohne Neuanmeldung, die Tastenkürzel Meta+Q und Meta+M prüfen und
@@ -117,8 +139,11 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
     `alpe einrichten` sie nicht setzt, solange `alpe.service` erst startet, ist nur eine Vermutung (nicht gemessen; A4
     der Prüfung zum Plan-Commit vom 08.12.). In einem zweiten Durchgang «n» beim Einrichten, «j»
     beim Umschalten: kein `alpe einrichten`, der Schluss nennt es als offen. Vor G1 (0.8 Nr. 159 (2)): das Paket vorher
-    aus dem lokalen Bau (Punkt 29) mit `sudo pacman -U …` installieren.
-28. Aus der Quelle (F2.6, Snapshot «frisch», ohne Paket): `bash get.sh --aus-quelle --check`, dann `bash get.sh
+    aus dem lokalen Bau (Punkt 29) mit `sudo pacman -U …` installieren – `paru -S --needed alpe-shell` scheitert vor G1
+    (nicht im AUR); vorher `sudo pacman -U` mit dem Paket aus Punkt 6, dann `get.sh` (Nr. 160 (1)).
+28. Aus der Quelle (F2.6, Snapshot «frisch», ohne Paket; für 28 und 28a vorher `git clone --branch phase-a
+    https://github.com/alpe-shell/alpe.git ~/alpe` – `get.sh --aus-quelle` klont sonst `main`, den Stand 1.0; Nr. 160 (2)):
+    `bash get.sh --aus-quelle --check`, dann `bash get.sh
     --aus-quelle` an einem Terminal – erwartet den echten Bau (`go`, `make`), `~/.local/share/alpe/aus-quelle-dateien`,
     `~/.config/systemd/user/alpe.service` mit Kopfzeile, `alpe doctor` nennt die Kopie. Dann `systemctl --user
     daemon-reload`, `~/.local/bin/alpe einrichten` und `~/.local/bin/alpe kde ein`; `bash get.sh --aus-quelle
@@ -156,10 +181,11 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
     (a) `bash get.sh --check` – erwartet den Absatz «DMS erkannt, aber kein Merkmal von Alpe 1.0» **ohne**
     `systemctl --user disable dms.service` (seit Nr. 159 (6) nur noch unter Hyprland) und mit dem Satz zu «alpe kde ein»
     (seit Nr. 158 (3), Wortlaut seit Nr. 159 (5): schaltet es aus und hält fest, ob es eingeschaltet war; «alpe kde aus»
-    und «alpe entfernen» schalten es wieder ein, nach [Install] der Unit), keinen Halt «Alpe 1.0 ist
+    und «alpe entfernen» schalten es wieder ein, wenn es vorher eingeschaltet war, nach [Install] der Unit), keinen Halt «Alpe 1.0 ist
     eingerichtet», keinen Rat zum Entfernen der Pakete; die Zeile «Merkmale von Alpe 1.0: keine». (b) `bash get.sh` an
     einem Terminal, «Alpe neben DMS installieren?» mit «j», Paket installieren (vor G1 aus dem lokalen Bau, Punkt 29,
-    mit `sudo pacman -U …`; 0.8 Nr. 159 (2)), dann je auf einer eigenen Zeile
+    mit `sudo pacman -U …`; 0.8 Nr. 159 (2); `paru -S --needed alpe-shell` scheitert vor G1, vorher `sudo pacman -U` mit
+    dem Paket aus Punkt 6, dann `get.sh`, Nr. 160 (1)), dann je auf einer eigenen Zeile
     `alpe umzug --offen` und `echo $status` – erwartet 1. Dazu `bash get.sh --aus-quelle --check` – seit D3.7 (Merkmale 3
     und 6 entschieden, (c)) kein Halt mehr: erwartet den Absatz «DMS erkannt, aber kein Merkmal von Alpe 1.0» und
     «Probelauf: get.sh fragte hier «Alpe neben DMS installieren?»». Wer den Weg ohne Paket wirklich geht (in einem eigenen
