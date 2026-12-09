@@ -146,8 +146,9 @@ env -u DBUS_SESSION_BUS_ADDRESS -u WAYLAND_DISPLAY -u DISPLAY \
 %license %{lizenzdir}/core/
 # docs/plugins-anpassen.md: die Anleitung, die der Umzug für fremde Plugins nennt (Plan 0.8 Nr. 154 (3)). make install
 # legt sie unter /usr/share/doc/alpe-shell ab; die Zeile darunter (Dokumente mit relativem Pfad) kopiert sie aus dem
-# Quellbaum an denselben Ort. Kommentare ohne Makros: rpm expandiert sie auch hier (rpmlint macro-in-comment)
-%doc README.md CHANGELOG.md docs/plugins-anpassen.md
+# Quellbaum an denselben Ort. Kommentare ohne Makros: rpm expandiert sie auch hier (rpmlint macro-in-comment). Ebenso
+# docs/nach-qt-update.md (Plan 0.8 Nr. 160 (9))
+%doc README.md CHANGELOG.md docs/plugins-anpassen.md docs/nach-qt-update.md
 %{_bindir}/alpe-dienst
 %{_bindir}/alpe
 %{_datadir}/alpe/

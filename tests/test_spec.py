@@ -238,6 +238,16 @@ check(any("docs/plugins-anpassen.md" in z for z in doc_zeilen)
       and "install -Dm644 docs/plugins-anpassen.md $(DESTDIR)$(PREFIX)/share/doc/alpe-shell/plugins-anpassen.md"
       in open(os.path.join(REPO, "Makefile"), encoding="utf-8").read(),
       "Nr. 154 (3): docs/plugins-anpassen.md in %doc der Spec und in make install (share/doc/alpe-shell)")
+# Plan 0.8 Nr. 160 (9): docs/nach-qt-update.md wie plugins-anpassen.md – make install (damit auch im PKGBUILD, das nur
+# make install aufruft) und %doc der Spec
+pkgbuild = open(os.path.join(REPO, "packaging", "arch", "PKGBUILD"), encoding="utf-8").read()
+check(any("docs/nach-qt-update.md" in z for z in doc_zeilen)
+      and "install -Dm644 docs/nach-qt-update.md $(DESTDIR)$(PREFIX)/share/doc/alpe-shell/nach-qt-update.md"
+      in open(os.path.join(REPO, "Makefile"), encoding="utf-8").read()
+      and re.search(r"(?ms)^package\(\) \{.*?make install DESTDIR=\"\$pkgdir\" PREFIX=/usr\n\}", pkgbuild) is not None
+      and os.path.isfile(os.path.join(REPO, "docs", "nach-qt-update.md")),
+      "Nr. 160 (9): docs/nach-qt-update.md in %doc der Spec und in make install (share/doc/alpe-shell; das PKGBUILD "
+      "installiert über make install)")
 erwartet = ["%{_bindir}/alpe-dienst", "%{_bindir}/alpe", "%{_datadir}/alpe/", "%{_datadir}/plasma/shells/org.alpe.desktop/",
             "%{_userunitdir}/alpe.service", "%{_datadir}/applications/io.github.alpe_shell.Alpe.desktop",
             "%{_datadir}/applications/io.github.alpe_shell.Alpe.Notepad.desktop", "%{_datadir}/applications/alpe-open.desktop",

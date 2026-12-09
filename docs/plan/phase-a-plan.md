@@ -1404,6 +1404,7 @@ oder fälschlich Entferntes übrig bleibt, und führe danach die Ladeprüfung de
                                              08.12.2026, Teil 1.2, `7d43377`)
 /usr/share/doc/alpe-shell/plugins-anpassen.md   Anleitung für fremde Plugins (0.8 Nr. 154 (3)); Fedora legt dort
                                              zusätzlich README.md und CHANGELOG.md ab (%doc)
+/usr/share/doc/alpe-shell/nach-qt-update.md   Quickshell nach einem Update von Qt neu bauen (0.8 Nr. 160 (9))
 ```
 
 **Fedora-Zusatz (0.8 Nr. 148 (4)):** Das RPM legt zusätzlich `README.md` und `CHANGELOG.md` als `%doc` ab
