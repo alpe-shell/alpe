@@ -607,7 +607,8 @@ try:
                             "«DMS erkannt»", abweichend)
 
     # Plan 7.11 (D3.6): get.sh auf den Bäumen mit reinem DMS (Weg 1 der Erhebung 4.1; rot auf dem Stand vor D3.6: dort Halt
-    # «Alpe 1.0 ist eingerichtet»). Probelauf: Absatz «DMS erkannt» mit dem Befehl zum Ausschalten (ohne --now), unter KDE der
+    # «Alpe 1.0 ist eingerichtet»). Probelauf: Absatz «DMS erkannt», unter Hyprland mit dem Befehl zum Ausschalten (ohne --now;
+    # seit Nr. 159 (6) nicht mehr unter KDE), unter KDE der
     # Satz zu «alpe kde ein», unter Hyprland die Startzeile von DMS; kein Halt, kein Rat zum Entfernen der Pakete, weiter bis
     # «4. Einrichten»; nichts geändert. Ohne Terminal: Rückgabewert 1, nichts geändert; am Terminal «n»: 1, «j»: weiter zum
     # Paket. Mit installiertem alpe-shell: nur ein Hinweis, keine Frage.
@@ -640,10 +641,18 @@ try:
             fehler_d.append(("--aus-quelle", rc_qc, aufrufe(a_q), aus_qc[-800:]))
         flach_c = " ".join(aus_c.split())
         if not (rc_c == 0 and "DMS erkannt, aber kein Merkmal von Alpe 1.0" in aus_c and "hielte hier an" not in aus_c
-                and "Alpe 1.0 ist eingerichtet" not in aus_c and "systemctl --user disable dms.service" in aus_c
-                and "--now" in aus_c and "pacman -R" not in aus_c and "2. Paket alpe-shell" in aus_c
+                and "Alpe 1.0 ist eingerichtet" not in aus_c
+                and "pacman -R" not in aus_c and "2. Paket alpe-shell" in aus_c
                 and "4. Einrichten" in aus_c and "fragte hier «Alpe neben DMS installieren?»" in aus_c):
             fehler_d.append(("Probelauf", rc_c, aus_c[-1500:]))
+        # Plan 0.8 Nr. 159 (6): der Rat «systemctl --user disable dms.service» (mit dem Satz zu --now) nur unter Hyprland;
+        # unter KDE fehlt er – dort schaltet Schritt 4 dms.service aus und hält den Zustand vorher fest (rot vor Nr. 159:
+        # der Rat stand unter beiden Sitzungen)
+        rat = "systemctl --user disable dms.service" in aus_c
+        if sitzung == "hyprland" and not (rat and "--now" in aus_c):
+            fehler_d.append(("Rat zum Ausschalten unter Hyprland fehlt (Nr. 159 (6))", aus_c[-800:]))
+        if sitzung == "kde" and (rat or "mit --now endete" in aus_c):
+            fehler_d.append(("Rat zum Ausschalten unter KDE (Nr. 159 (6))", aus_c[-800:]))
         if sitzung == "kde" and "Unter KDE schaltet Schritt 4 («alpe kde ein») dms.service aus" not in flach_c:
             fehler_d.append(("KDE-Satz", aus_c[-800:]))
         # Plan 0.8 Nr. 158 (3): ohne Einschränkung, wie dms.service zurückkommt – nicht mehr «wieder einschalten:

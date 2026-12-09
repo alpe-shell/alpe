@@ -742,12 +742,16 @@ dms_absatz() {
     say "DMS erkannt, aber kein Merkmal von Alpe 1.0 ($(IFS=,; printf '%s' "${zeichen_10[*]}" | sed 's/,/, /g'))."
     say "Alpe wird neben DMS installiert: DMS bleibt installiert, seine Einstellungen (~/.config/dms) bleiben, wie sie"
     say "sind. Nicht beide Shells zugleich – alpe.service hält dms.service an (Conflicts=)."
-    case " ${zeichen_10[*]} " in
-        *"dms.service eingeschaltet"*)
-            say "dms.service ist eingeschaltet. Ausschalten (wirkt beim nächsten Anmelden; mit --now endete die laufende"
-            say "Oberfläche von DMS sofort):"
-            say "   systemctl --user disable dms.service" ;;
-    esac
+    # Plan 0.8 Nr. 159 (6): der Rat zum Ausschalten nur ausserhalb von KDE – unter KDE übernimmt es Schritt 4 («alpe kde
+    # ein», hält den Zustand vorher fest); wer es vorher von Hand tut, bekommt DMS über den Rückweg nicht zurück
+    if [ "$session" != kde ]; then
+        case " ${zeichen_10[*]} " in
+            *"dms.service eingeschaltet"*)
+                say "dms.service ist eingeschaltet. Ausschalten (wirkt beim nächsten Anmelden; mit --now endete die laufende"
+                say "Oberfläche von DMS sofort):"
+                say "   systemctl --user disable dms.service" ;;
+        esac
+    fi
     if [ "$session" = hyprland ]; then
         while IFS= read -r f; do
             [ -n "$f" ] || continue
