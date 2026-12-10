@@ -522,6 +522,12 @@ try:
                       "Archiv mit vendorten Go-Modulen und Datei COMMIT, ohne .git")
                 check(namen and all(n == dist_name or n.startswith(dist_name + "/") for n in namen),
                       "alles im Archiv liegt im Ordner %s/" % dist_name)
+                # Plan 0.8 Nr. 161 (8), Nachtlauf vom 13.12.2026, Teil 2.3: CLAUDE.md und docs/plan nicht im Archiv
+                # (export-ignore in .gitattributes); die Doku für Nutzer unter docs/ schon.
+                regeln_plan = [n for n in namen if n == "%s/CLAUDE.md" % dist_name or n.startswith("%s/docs/plan" % dist_name)]
+                check(regeln_plan == [] and "%s/docs/plugins-anpassen.md" % dist_name in namen
+                      and "%s/docs/nach-qt-update.md" % dist_name in namen and "%s/.gitattributes" % dist_name in namen,
+                      "Archiv ohne CLAUDE.md und docs/plan, mit der Doku für Nutzer: %s" % regeln_plan[:5])
                 ftl_name = "%s/core/vendor/github.com/golang/freetype/licenses/ftl.txt" % dist_name
                 check(ftl_name in namen and handle.extractfile(ftl_name).read() == ftl_original,
                       "Archiv enthält licenses/ftl.txt von golang/freetype unverändert (go mod vendor legt sie nicht ab)")

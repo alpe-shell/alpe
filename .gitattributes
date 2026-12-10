@@ -1,0 +1,4 @@
+# Nicht ins Quellarchiv von «make dist» (git archive): die Arbeitsregeln und die Planung des Repositorys bedeuten für
+# Paketbauer nichts (Plan 0.8 Nr. 161 (8); tests/test_makefile.py prüft die Dateiliste des Archivs).
+/CLAUDE.md export-ignore
+/docs/plan export-ignore
