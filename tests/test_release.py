@@ -149,6 +149,10 @@ for name, text in (("Text darüber, «## 1.1» darunter leer", "# Ä\n\n## Unver
            "Nr. 160 (3): erste Überschrift ohne Nummer (%s) – Rückgabewert 1 mit eigener Meldung" % name)
 code, out, _err = run(repo(brand="1.1", changelog="# Änderungen\n\n## 1.1 (Dezember 2026)\n\n- neu\n"), "v1.1")
 expect((code, "keine Nummer" in out), (0, False), "Nr. 160 (3): erste Überschrift mit Nummer – keine Meldung dazu")
+# K3-1 der Prüfung zu 380503c: eine leere erste Überschrift «## » (mit Text darunter) über «## 1.1» umging die Prüfung
+code, out, _err = run(repo(brand="1.1", changelog="## \n- neu\n\n## 1.1\n- b\n"), "v1.1")
+expect((code, any("trägt keine Nummer" in z for z in fehler_zeilen(out))), (1, True),
+       "K3-1: leere erste Überschrift «## » – Rückgabewert 1 mit der Meldung «trägt keine Nummer»")
 code, out, err = run(repo(brand="1.1", changelog=None), "v1.1")
 expect((code, len(fehler_zeilen(out)), "Traceback" in err), (1, 2, False),
        "ohne CHANGELOG.md: Rückgabewert 1, zwei Meldungen (Eintrag und Inhalt), kein Absturz")
@@ -170,7 +174,7 @@ if code == 1 and leer_gemeldet and fehler_zeilen(out):
           "«## %s» im CHANGELOG etwas steht." % (fassung, fassung, fassung))
 
 # --- prüft nur: nichts geschrieben, kein Tag, nichts hochgeladen (alle Läufe, auch der auf das Repository) -----------------
-expect((veraendert, len(laeufe)), ([], 21),
+expect((veraendert, len(laeufe)), ([], 22),
        "prüft nur: weder ein Testbaum noch HOME, TMPDIR oder XDG_* des Skripts haben sich in einem der %d Läufe verändert "
        "(Inhalt, Inode, Zeit, Rechte)" % len(laeufe))
 expect(open(FALLEN_PROTOKOLL).read() if os.path.exists(FALLEN_PROTOKOLL) else "", "",

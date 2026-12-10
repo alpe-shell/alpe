@@ -2,7 +2,8 @@
 # Alpe: Passt ein Versions-Tag zum Stand im Repository? Vor jedem Release (GitHub Actions) und lokal.
 #
 #   bash tools/release-pruefen.sh v1.1     prüft Tag gegen shell/Common/Brand.qml und den obersten
-#                                         Eintrag in CHANGELOG.md, und dass unter diesem Eintrag etwas steht
+#                                         Eintrag in CHANGELOG.md, dass unter diesem Eintrag etwas steht und dass
+#                                         die erste Überschrift «## » eine Nummer trägt (Plan 0.8 Nr. 160 (3))
 #
 # Das Skript prüft nur: Es liest Brand.qml und CHANGELOG.md, schreibt nichts, setzt keinen Tag und lädt nichts hoch
 # (tests/test_release.py prüft das mit Fallen für git, gh, curl und wget und dem Stand des Testbaums sowie von HOME,
@@ -45,9 +46,12 @@ else printf 'FEHLER: unter dem obersten Eintrag in CHANGELOG.md («## %s») steh
 # Plan 0.8 Nr. 160 (3), Frage P3 (c): Versionsvergleich, Inhalt und Release-Notizen (release.yml) gelten demselben
 # Abschnitt – die erste Überschrift «## » muss darum eine Nummer tragen (sonst bestünde etwa «## Unveröffentlicht» mit Text
 # über einer leeren «## 1.1»)
-erste="$(sed -n 's/^## //p' "$ALPE_DIR/CHANGELOG.md" 2>/dev/null | head -1)"
-case "$erste" in
-    ''|[0-9]*) ;;
-    *) printf 'FEHLER: die erste Überschrift in CHANGELOG.md («## %s») trägt keine Nummer – sie muss die Fassung des Tags sein\n' "$erste"; fails=1 ;;
-esac
+# K3-1 der Prüfung: eine leere Überschrift «## » zählt mit (awk oben und release.yml nehmen sie als ersten Abschnitt)
+if grep -q '^## ' "$ALPE_DIR/CHANGELOG.md" 2>/dev/null; then
+    erste="$(sed -n 's/^## //p' "$ALPE_DIR/CHANGELOG.md" 2>/dev/null | head -1)"
+    case "$erste" in
+        [0-9]*) ;;
+        *) printf 'FEHLER: die erste Überschrift in CHANGELOG.md («## %s») trägt keine Nummer – sie muss die Fassung des Tags sein\n' "$erste"; fails=1 ;;
+    esac
+fi
 exit "$fails"
