@@ -493,7 +493,13 @@ def reste_entfernen(ordner, nur_zeigen=False):
             plan.append((pfad, []))
         elif (ordner == UMZUG and name.startswith(GEN_TEMP) and name.endswith(".neu") and os.path.isdir(pfad)
               and not os.path.islink(pfad)):
-            innen = os.listdir(pfad)
+            try:
+                innen = os.listdir(pfad)
+            except OSError as fehler:
+                # Hinweis (1) der Prüfung zu H-b (Nachtlauf vom 12.12.2026, Teil 3): eine Generation im Aufbau ohne Leserecht
+                # (nur nach einem Eingriff von Hand) – nennen wie fehlende Schreibrechte, statt abzustürzen
+                raise ResteFehler(fehler.errno, "Inhalt nicht lesbar – eigene Temp-Reste %s nicht entfernt"
+                                  % (name + "/"), pfad)
             if all(n in EIGENE_DATEIEN or _eigene_temp(n) for n in innen):
                 weg.append(name + "/")
                 plan.append((pfad, innen))

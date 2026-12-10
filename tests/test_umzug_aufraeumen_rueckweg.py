@@ -1509,6 +1509,39 @@ try:
         check(hb == [],
               "H-b (%s): umzug-1.1 schreibgeschützt mit eigenen Resten – Rückgabewert %d mit «keine Schreibrechte», kein "
               "Absturz; unter umzug-1.1 nichts entfernt" % (fall_b, soll_b), hb)
+    # Hinweis (1) der Prüfung zu H-b (Nachtlauf vom 12.12.2026, Teil 3): eine Generation im Aufbau ohne Leserecht (0o000) –
+    # vorher stürzte reste_entfernen bei os.listdir ab (Umzug, Rückweg mit Protokoll, aufraeumen: Traceback); jetzt 3 mit
+    # «nicht lesbar», nichts entfernt
+    for fall_l in ("umzug", "zurueck-mit-protokoll", "aufraeumen"):
+        hl = []
+        heim_l, _s = baum("kde", mit_umzug_ordner=False)
+        w_l = wurzel if fall_l != "umzug" else w_arch
+        if fall_l != "umzug":
+            vor_l = lauf12(heim_l, UMZUG12, w_l)
+            if vor_l[0] != 0:
+                check(False, "H-b (1) (%s): der Umzug vorher endete mit 0" % fall_l, vor_l[1][-400:])
+                continue
+        else:
+            baeume.datei(heim_l, ".config/alpe/umzug-1.1/sperre", "")
+        gen_l = os.path.join(heim_l, ".config/alpe/umzug-1.1/.generation-20261201-120000.4242.neu")
+        baeume.datei(heim_l, os.path.relpath(os.path.join(gen_l, "protokoll.json.4243.neu"), heim_l), "{\n")
+        st_l = {k: v for k, v in baeume.stand(heim_l, [".config/alpe/umzug-1.1"]).items() if k != ".config/alpe/umzug-1.1"}
+        befehl_l = {"zurueck-mit-protokoll": ["--zurueck"], "umzug": [], "aufraeumen": ["aufraeumen"]}[fall_l]
+        rechte_l = os.stat(gen_l).st_mode & 0o7777
+        os.chmod(gen_l, 0o000)
+        try:
+            if fall_l == "aufraeumen":
+                r_l = lauf12(heim_l, UMZUG12 + befehl_l, w_l, antwort="j",
+                             extra={"ALPE_UMZUG_BOOT_ID": "boot-nach-neustart"})
+            else:
+                r_l = lauf12(heim_l, UMZUG12 + befehl_l, w_l)
+        finally:
+            os.chmod(gen_l, rechte_l)
+        st_l2 = {k: v for k, v in baeume.stand(heim_l, [".config/alpe/umzug-1.1"]).items() if k != ".config/alpe/umzug-1.1"}
+        if not (r_l[0] == 3 and "Traceback" not in r_l[1] and "nicht lesbar" in r_l[1] and st_l2 == st_l):
+            hl.append((r_l[0], baeume.unterschiede(st_l, st_l2)[:6], r_l[1][-500:]))
+        check(hl == [], "H-b (1) (%s): eine Generation im Aufbau ohne Leserecht – Rückgabewert 3 mit «nicht lesbar», kein "
+              "Absturz; unter umzug-1.1 nichts entfernt" % fall_l, hl)
     # Auflage K-c (K6 der Gruppenprüfung): tief verschachteltes JSON – «--offen» 3 mit «zu tief verschachtelt», die Auskunft
     # nennt es ebenso (die Datei legt der Test selbst an)
     heim_t, _s = baum("kde", mit_umzug_ordner=False)
