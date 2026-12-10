@@ -186,7 +186,8 @@ try:
           and [a for a in auf if "enable dms.service" in a and "is-enabled" not in a] == ["systemctl --user enable dms.service"]
           and "dms.service wieder eingeschaltet (nach [Install] der Unit)" in aus and "wie vor «alpe kde ein»" not in aus
           and not fallen_von(auf),
-          "A: «aus» stellt den Zustand wieder her (dms.service genau einmal eingeschaltet, plasmashell zugelassen) und "
+          "A: «aus» schaltet dms.service wieder ein, weil es eingeschaltet war (genau einmal, nach [Install] der Unit – Nr. "
+          "159 (5)), plasmashell bleibt zugelassen, und "
           "entfernt die Datei erst danach (rot vor Nr. 158 (3)); die Meldung sagt «nach [Install] der Unit», nicht «wie "
           "vor «alpe kde ein»» (Nr. 159 (5), rot vorher)", [rc, zustand_von(z), vorher_text(h), auf, aus[-800:]])
     check(baeume.unterschiede(s0, baeume.stand(h, sich)) == [],

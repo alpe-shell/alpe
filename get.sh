@@ -794,19 +794,21 @@ fi
 # alpe-namen-ausnahme: umzug-ende – «DMS erkannt» (Plan 7.11)
 # Plan 7.11 (D3.6, 0.8 Nr. 157 (6)): Spuren oder Pakete von DMS, aber kein Merkmal von Alpe 1.0 – «DMS erkannt», wie
 # _art() in tools/umzug.py: kein Halt als 1.0, sondern ein Absatz (Alpe kommt neben DMS, DMS bleibt installiert, nicht
-# beide Shells zugleich, die Befehle zum Ausschalten), dann nach Rückfrage weiter; mit installiertem alpe-shell nur ein
-# Hinweis, kein Rat zum Entfernen der Pakete. Unter KDE sagt der Absatz, dass Schritt 4 dms.service ausschaltet und wie
-# es zurückkommt (Plan 0.8 Nr. 158 (3): «alpe kde ein» hält den Zustand vorher fest, «alpe kde aus» und «alpe entfernen»
-# stellen ihn wieder her), unter Hyprland, dass er die Startzeilen von DMS nach Rückfrage auskommentiert.
+# beide Shells zugleich, unter Hyprland der Befehl zum Ausschalten – Nr. 159 (6)), dann nach Rückfrage weiter; mit
+# installiertem alpe-shell nur ein Hinweis, kein Rat zum Entfernen der Pakete. Unter KDE sagt der Absatz, dass Schritt 4
+# dms.service ausschaltet und wie es zurückkommt (Plan 0.8 Nr. 158 (3), seit Nr. 159 (5): «alpe kde ein» hält nur fest,
+# ob dms.service eingeschaltet war; «alpe kde aus» und «alpe entfernen» schalten es dann wieder ein, nach [Install] der
+# Unit – mehr verspricht der Absatz nicht), unter Hyprland, dass er die Startzeilen von DMS nach Rückfrage auskommentiert.
 dms_erkannt=0
 [ "${#zeichen_10[@]}" -gt 0 ] && [ "${#merkmale_10_da[@]}" -eq 0 ] && dms_erkannt=1
 dms_absatz() {
-    local z f n=0
+    local z n=0
     say "DMS erkannt, aber kein Merkmal von Alpe 1.0 ($(IFS=,; printf '%s' "${zeichen_10[*]}" | sed 's/,/, /g'))."
     say "Alpe wird neben DMS installiert: DMS bleibt installiert, seine Einstellungen (~/.config/dms) bleiben, wie sie"
     say "sind. Nicht beide Shells zugleich – alpe.service hält dms.service an (Conflicts=)."
     # Plan 0.8 Nr. 159 (6): der Rat zum Ausschalten nur ausserhalb von KDE – unter KDE übernimmt es Schritt 4 («alpe kde
-    # ein», hält den Zustand vorher fest); wer es vorher von Hand tut, bekommt DMS über den Rückweg nicht zurück
+    # ein», hält fest, ob dms.service eingeschaltet war – Nr. 159 (5)); wer es vorher von Hand tut, bekommt DMS über den
+    # Rückweg nicht zurück
     if [ "$session" != kde ]; then
         case " ${zeichen_10[*]} " in
             *"dms.service eingeschaltet"*)

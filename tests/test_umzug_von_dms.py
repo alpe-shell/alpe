@@ -203,7 +203,7 @@ try:
           (rc_d, zr_d.returncode, mit_10_d[:10], pr_d.stdout[-800:]))
 
     # --- Auflage K-g der Prüfung zu adf9c6c: nur die eigenen Wendungen werden zu «DMS» – ein Pfad bzw. eine Zeile des
-    # Nutzers mit «1.0» in einem Hinweis des Schritts «Hyprland» bleibt unverändert (rot vor K-g: «farben-DMS»)
+    # Nutzers mit «1.0» in einem Hinweis des Schritts «Hyprland» bleibt unverändert (rot vor K-g: «…scale DMS»)
     # direkt am Werkzeug (g.werkzeug, im Gerüst geladen): ein solcher Hinweis entsteht in den Testbäumen nur auf Umwegen
     nutzer_g = ("Pfad zu «dms» in einer Lua-Verkettung – Befehl bleibt, von Hand anpassen: "
                 'hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/dms ipc call scale 1.0")')

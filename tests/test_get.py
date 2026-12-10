@@ -655,8 +655,8 @@ try:
             fehler_d.append(("Rat zum Ausschalten unter KDE (Nr. 159 (6))", aus_c[-800:]))
         if sitzung == "kde" and "Unter KDE schaltet Schritt 4 («alpe kde ein») dms.service aus" not in flach_c:
             fehler_d.append(("KDE-Satz", aus_c[-800:]))
-        # Plan 0.8 Nr. 158 (3): ohne Einschränkung, wie dms.service zurückkommt – nicht mehr «wieder einschalten:
-        # systemctl --user enable dms.service» von Hand
+        # Plan 0.8 Nr. 158 (3), eingeschränkt durch Nr. 159 (5): wie dms.service zurückkommt – nicht mehr «wieder
+        # einschalten: systemctl --user enable dms.service» von Hand
         # Plan 0.8 Nr. 159 (5): festgehalten ist nur ja oder nein – der Satz sagt «nach [Install] der Unit» und verspricht
         # nicht mehr, den «Zustand vorher» festzuhalten (rot vor Nr. 159: «hält den Zustand vorher fest», ohne [Install])
         if sitzung == "kde" and ("«alpe kde aus» und «alpe entfernen» schalten dms.service dann wieder ein (nach [Install] "
@@ -1296,6 +1296,24 @@ try:
     check(e4 == [], "Nr. 159 (4): Hyprland mit eigener Startzeile, «alpe einrichten» nicht durch (3, 4) – der Schluss nennt "
                     "die Folge im bisherigen Wortlaut und den Hinweis, get.sh danach nochmals laufen zu lassen; die "
                     "Startzeile bleibt", e4)
+    # Testlücken zu Nr. 159 (4) (Mac-Lauf vom 11.12., Nachtlauf vom 12.12.2026, Teil 3): (a) ohne Terminal mit eigener
+    # Startzeile nennt der Schluss die Folge samt Hinweis (Rückgabewert 1); (b) bei «dms setup» mit Startzeile kein Hinweis –
+    # dort übernimmt «alpe umzug --von-dms» die Startzeilen von DMS
+    rc_o4, aus_o4 = lauf(h, "Hyprland", w4)
+    schluss_o4 = aus_o4.split("Noch nicht getan (später von Hand):")[-1] if "Noch nicht getan" in aus_o4 else ""
+    check(rc_o4 == 1 and (folge + nochmals) in [z.strip() for z in schluss_o4.splitlines()]
+          and lies_text(os.path.join(h, ".config/hypr/autostart.conf")) == vorher_s,
+          "Nr. 159 (4), Lücke 1: ohne Terminal mit eigener Startzeile – der Schluss nennt die Folge und den Hinweis "
+          "«danach get.sh nochmals» (Rückgabewert 1), die Startzeile bleibt", [rc_o4, schluss_o4[-700:]])
+    h = baeume.neues_heim(PRAEFIX + "heim-")
+    heime.append(h)
+    baeume.baue_dms(h, "hyprland")
+    baeume.datei(h, ".config/hypr/autostart.conf", "exec-once = dms run\n")
+    rc_d4, aus_d4 = lauf(h, "Hyprland", w4, tty="n\nn", extra={"ATTRAPPE_ALPE_RC_SONST": "0"})
+    schluss_d4 = aus_d4.split("Noch nicht getan (später von Hand):")[-1] if "Noch nicht getan" in aus_d4 else ""
+    check(rc_d4 == 0 and "zuerst /usr/bin/alpe umzug --von-dms" in schluss_d4 and "danach get.sh nochmals" not in aus_d4,
+          "Nr. 159 (4), Lücke 2: «dms setup» mit eigener Startzeile – der Schluss nennt «alpe umzug --von-dms», kein Hinweis "
+          "«danach get.sh nochmals»", [rc_d4, schluss_d4[-700:]])
     # Auflage K2 der Gruppenprüfung: die Regel «dms setup» in get.sh (DMS_SETUP_RE) ist dieselbe wie requires() in
     # tools/hypr_einrichten.py – Vergleich an Beispielzeilen (die Datei legt der Test selbst an)
     import importlib.util  # noqa: E402
