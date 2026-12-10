@@ -1861,7 +1861,9 @@ Punkte, die nur dort messbar sind:
   Ursprungsprojekts»). Beides gibt es seit B3 nicht mehr (`4a9a1c2` «Schichten aufgelöst»). Im
   selben Zug prüfen: Der Abschnitt «Tests» nennt noch `~/dux-shell` als Ort der KWin-Brücke und
   des Dienstes, «Unterbau» den Dienst `dms` und `tools/backend.sh` mit dem Quellbaum des
-  Ursprungs. Mit der Doku in G1 (Plan 8.) neu schreiben.
+  Ursprungs. Mit der Doku in G1 (Plan 8.) neu schreiben. **Vorgezogen nach Plan 0.8 Nr. 161 (7) (Q6 (b), «jetzt»):**
+  `docs/technik.md` und der Abschnitt «Aufbau» im README beschreiben 1.1, Geschichte in «Bis 1.0» – im Nachtlauf vom
+  13.12.2026, Teil 5.
 
 ## Vermerke vom 28.11.2026 (Entscheide des Maintainers, Plan 0.8 Nr. 141)
 

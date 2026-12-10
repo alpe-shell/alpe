@@ -9,6 +9,12 @@ Herkunft (Stück, Nummer in 0.8, Auflage).
 Vor jedem echten Umzug: Snapshot bzw. `alpe backup`; zuerst immer `alpe umzug --check`. Befehle für fish: ein Befehl
 pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befehl ab), Rückgabewert mit `echo $status`.
 
+**Zählung je Rechner** (Stand Nachtlauf vom 13.12.2026, nach 0.8 Nr. 161 (16), (17)): **KDE-VM 40 Punkte** (1–30 mit 28a,
+dazu 31–39 «Frisches Hyprland», bis zum 13.12. Mac 27–35); **Mac 29 Punkte** (1–26 mit 5a–5f; davon 5e, 5f und 17 «für 1.1
+nicht gemessen», sie zählen nicht; Punkt 24 zuletzt); **PC 18 Punkte** (1–17 mit 5a). Reihenfolge KDE-VM, dann Mac, dann
+PC (Nr. 159 (1)); startet Hyprland in der VM nicht, laufen KDE-VM 31–39 ganz am Schluss in einem zweiten Konto am PC
+(Nr. 161 (17)).
+
 ## KDE-VM (CachyOS mit KDE, Snapshot «frisch» bzw. mit 1.0)
 
 **Vorbereitung** (Berichtigung aus dem Nachtlauf vom 11.12.2026, Teil 1; P1 und P2 entschieden in 0.8 Nr. 160 (1), (2))
@@ -23,6 +29,17 @@ Das Paket 1.1 kommt vor G1 aus `make dist` und `makepkg` am PC (Archiv, PKGBUILD
 In der VM steht `~/alpe` für die Punkte, die den Stand von 1.1 aus dem Repository brauchen (5, 7, 23, 28, 28a),
 ausdrücklich auf `phase-a` (Nr. 160 (2)). **Eigene Durchgänge:** zu 12.1, 13, 18 und 20 kommen 27 (zweiter Durchgang
 mit «n»), 28a (nach 28) und 30 (Weg aus der Quelle).
+
+**Für 31–39 (frisches Hyprland, 0.8 Nr. 161 (17))** ein dritter Snapshot «frisch mit Hyprland»: vom Snapshot «frisch» aus
+nur das Paket `hyprland` installieren (`sudo pacman -S hyprland`), `pacman -Q hyprland` notieren (Alpe braucht 0.55 oder
+neuer mit Lua) und **Hyprland für das Konto nie starten**, bevor der Snapshot entsteht – sonst liegt
+`~/.config/hypr/hyprland.lua` schon da und Punkt 31 misst den ersten Start nicht mehr. Die Snapshots «frisch» und «mit 1.0»
+bleiben ohne Hyprland (ob «frisch» selbst erweitert wird, ist geparkt; Nachtlauf vom 13.12.2026, «Geparkt»). Am
+Anmeldebildschirm die Sitzung «Hyprland» wählen (nicht «Hyprland (uwsm)»); der Anmeldebildschirm merkt sich die zuletzt
+gewählte Sitzung (gefolgert) – nach jedem Anmelden `echo $XDG_CURRENT_DESKTOP` notieren. 31–39 und die KDE-Punkte nie im
+selben Durchgang mischen; danach immer auf den Snapshot zurück. Startet Hyprland in der VM nicht (etwa ohne 3D-Beschleunigung),
+31–39 ganz am Schluss in einem zweiten Konto am PC (`sudo useradd -m alpetest`, dort am Anmeldebildschirm Hyprland
+wählen; Aufräumen in Punkt 39).
 
 **Vor dem Umzug**
 
@@ -206,13 +223,96 @@ mit «n»), 28a (nach 28) und 30 (Weg aus der Quelle).
     (a), `~/.config/alpe/kde-vorher` weg; nach dem Abmelden und Anmelden startet die Oberfläche wie vor Alpe (Plasma bzw.
     DMS).
 
+**Frisches Hyprland: «alpe einrichten» legt `~/.config/hypr/alpe` an (Plan 7.12, Teil 4, D4.1–D4.5; bis zum 13.12.2026
+Mac 27–35, verschoben nach 0.8 Nr. 161 (17))**
+
+Was nur ein laufendes Hyprland zeigt; in den Tests nur mit Attrappen geprüft. Warum nicht am Mac: Der Mac meldet den
+Maintainer beim Start automatisch in Hyprland an und zeigt Hyprlock als Sperre; ein zweites Konto lässt sich dort nicht
+wählen, und einen Anmeldebildschirm mit Kontowahl richtet der Maintainer nicht ein. Der Fedora-Teil (Pfad der Beispieldatei
+mit `rpm -ql`, der Fedora-Zweig von `get.sh` in Punkt 36) wird damit für 1.1 nicht gemessen.
+- Wo: Snapshot «frisch mit Hyprland» (Vorbereitung oben), Sitzung «Hyprland» am Anmeldebildschirm; ersatzweise ein zweites
+  Konto am PC (Vorbereitung oben). Beim ersten Anmelden legt Hyprland seine Beispieldatei an.
+- Zuerst festhalten:
+  - `hyprctl version` (H1: Alpe braucht 0.55 oder neuer mit Lua);
+  - welche Datei Hyprland beim ersten Start angelegt hat (`hyprland.lua` oder `hyprland.conf`);
+  - `ls -la ~/.config/hypr` und `sha256sum ~/.config/hypr/hyprland.lua`.
+
+31. Probelauf: `alpe einrichten --check` – die Dateien unter `~/.config/hypr/alpe/` und die Zeilen in `hyprland.lua` mit
+    Platz lesen; danach `sha256sum` wie vorher.
+    - D4.6 (H4 (b)): Zuerst `pacman -Ql hyprland` und darin den Pfad der Beispieldatei suchen (erwartet
+      `/usr/share/hypr/hyprland.lua`, in 0.57.2 so belegt). Dann `cmp ~/.config/hypr/hyprland.lua` gegen diesen Pfad:
+      Legt Hyprland beim ersten Start genau diese Datei an?
+    - Wenn ja, nennt der Probelauf «Beispieldatei von Hyprland unverändert …» und jede Bindungszeile «würde
+      auskommentieren», und keine Taste gilt als belegt.
+    - Wenn nicht (anderer Pfad oder andere Bytes), nennt er die belegten Tasten (SUPER+Q, SUPER+M usw.) und «nicht
+      geprüft: …» für die Schleife. Dann Pfad bzw. Unterschied notieren.
+32. Anlegen am Terminal: `alpe einrichten`, «j».
+    - Danach `hyprctl configerrors` (erwartet leer – bei gleicher Beispieldatei zugleich der Beleg, dass das Auskommentieren
+      gültiges Lua liess, K32), `cat ~/.config/hypr/hyprland.lua` (die Zeilen mit `-- alpe-einrichten` und, bei gleicher
+      Beispieldatei, die mit `-- alpe-einrichten-aus:`) und `ls -l ~/.config/hypr/alpe ~/.config/hypr/hyprland.lua*`
+      (Rechte wie vorher bzw. 0644).
+    - Lädt Hyprland nach dem Schreiben sofort neu, auch die geladenen Module? `hyprctl binds -j | grep -c alpe-dienst`
+      vor und nach dem Anlegen.
+33. Start über das Target: abmelden, anmelden (Sitzung «Hyprland»); `systemctl --user status hyprland-session.target
+    alpe.service` und `pgrep -u $USER -a qs` (genau eine Shell dieses Kontos, gestartet über `alpe.service`).
+34. Tasten:
+    - Eine Taste von Alpe, die die Beispieldatei nicht belegt, drücken (etwa `SUPER + ALT + L`): Welche Sperre zeigt sie
+      – die der Shell oder hyprlock (T32)?
+    - Ergab Punkt 31 «gleich» (D4.6): `SUPER + Q` usw. lösen nur die Aktion von Alpe aus; in `~/.config/hypr/alpe/binds.lua`
+      steht nichts «belegt in». Ergab Punkt 31 «nicht gleich»: Eine Taste der Beispieldatei, die in `alpe/binds.lua`
+      auskommentiert ist, löst nur die Aktion des Nutzers aus (T63 der Prüfung zu `49b18ae`).
+    - Doppelte Tasten (T24): in `~/.config/hypr/alpe/binds-user.lua` eine Taste des Nutzers ein zweites Mal binden,
+      `hyprctl reload` – laufen beide Aktionen?
+35. Namen der Modifikatoren (H10, K22): in einer Probedatei `hl.bind("MOD4 + F12", …)`, `hl.bind("WIN + F11", …)`,
+    `hl.bind("CONTROL + F10", …)` und `hl.bind("MOD1 + F9", …)` einbinden, `hyprctl configerrors` und `hyprctl binds -j`
+    – nimmt Hyprland die Namen an, und welche Taste ergibt sich?
+36. `get.sh` Schritt 4 am Terminal (P7, T33): `bash get.sh` in der Hyprland-Sitzung – erwartet die Frage von «alpe
+    einrichten» (auch mit `--ja`); nach «n» fragt get.sh seit Nr. 158 (1) nicht «Jetzt einschalten?», und der Schluss nennt
+    «zuerst alpe einrichten, dann alpe-dienst systemd enable», Rückgabewert 0. Ohne Terminal (`setsid -w bash get.sh
+    </dev/null` – eine Umleitung von stdin allein nimmt das Terminal nicht weg, get.sh liest `/dev/tty`): nur gezeigt,
+    kein Einschalten, dieselbe Folge im Schluss, Rückgabewert 1. Vor dem ersten Start von Hyprland (keine `hyprland.lua`):
+    der Schluss nennt «Hyprland einmal starten, dann: zuerst alpe einrichten, dann …». Nach «j» bei «alpe einrichten»
+    fragt get.sh «Jetzt einschalten?». Das Paket vor G1 vorher aus dem lokalen Bau (Punkt 29) mit `sudo pacman -U …`
+    (Nr. 160 (1)). Später `alpe update` (sobald es ein neueres Paket gibt): fragt nicht nach Hyprland, zeigt nur den
+    Probelauf und nennt «alpe einrichten» (Nr. 158 (2)).
+37. Rückweg: `alpe entfernen --check` (nennt Zeilen und Dateien), dann `alpe entfernen` – danach
+    `sha256sum ~/.config/hypr/hyprland.lua` gleich wie vor Punkt 32, `hyprland.lua.vor-alpe-einrichten-*` liegt;
+    `~/.config/hypr/alpe` ist weg bis auf die Teile, die die Shell seit Punkt 33 geändert hat (etwa `colors.lua` über
+    matugen, `outputs.lua`) – der Rückweg nennt sie «bleibt (seit dem Anlegen geändert)», `alpe entfernen --alles` nähme
+    sie mit; `hyprctl configerrors` (erwartet leer, kein fehlendes Modul); bei gleicher Beispieldatei sind ihre Bindungen
+    wieder aktiv: `grep -c "alpe-einrichten-aus" ~/.config/hypr/hyprland.lua` – erwartet 0.
+38. Abbruch: Punkt 32 wiederholen und `alpe einrichten` während der Frage mit Ctrl+C beenden – nichts geschrieben,
+    Rückgabewert 3; danach `alpe einrichten` und «j» – eingerichtet.
+39. Aufräumen: in der VM den Snapshot zurückspielen. Im Ersatzkonto am PC (am Schluss, nach den PC-Punkten, wenn
+    `alpe-shell` dort installiert ist; vom Maintainer selbst): abmelden, dann `sudo userdel -r alpetest`.
+
 ## Mac (Fedora Asahi Remix, Hyprland)
+
+**Vorbereitung** (0.8 Nr. 161 (16))
+
+- Erst den Schnappschuss des Mac (wie der Maintainer ihn macht; hier nicht festgelegt), dann lokale Änderungen in `~/alpe`
+  beiseitelegen: `git -C ~/alpe stash push -u -m vor-echten-tests` und `git -C ~/alpe stash list` notieren (F2; wann der
+  Stash zurückkommt, ist geparkt, Nachtlauf vom 13.12.2026).
+- `~/alpe` steht für die Punkte 1, 2, 5, «8 vorher», 5b, 5d und 6 auf `phase-a`, wie in der KDE-VM (F6, Nr. 160 (2)); vor
+  Punkt 9 zurück auf den Stand von 1.0 (wie Punkt 6 es verlangt). Folge (gefolgert, `tools/umzug.py`, `baum_wie_10`):
+  Steht `~/alpe` auf `phase-a`, zählen `~/alpe` und `~/.local/bin/alpe` nicht mehr als Merkmal von 1.0; der Mac gilt dann
+  über `hypr/alpe.conf`, `~/dux-shell` auf dem Zweig `alpe`, die Plugins und Drop-ins als Alpe 1.0.
+- Punkte 1, 2, 5 und «8 vorher» laufen als Block **vor dem Paket und vor Punkt 6** mit `python3 ~/alpe/tools/umzug.py
+  --check` aus dem Klon (F8): Mit `~/alpe` auf 1.0 ginge `alpe umzug` an den Hintergrunddienst von 1.0, und `python3 …`
+  macht den Aufruf unabhängig von Verweis und PATH. Nach dem Paket `/usr/bin/alpe umzug --check` (ein `~/.local/bin/alpe`
+  kann das Paket im PATH verdecken; gefolgert).
+- Das SRPM für Punkt 7 kommt aus der zusammengeführten Spitze von `phase-a` (F3; Befehle im lokalen Bericht des
+  Nachtlaufs, «Für den Maintainer»).
+- Nicht am Mac (F5, F9): 5e, 5f und 17 – «für 1.1 nicht gemessen». F7 entfällt. Frisches Hyprland (früher 27–35): KDE-VM
+  31–39.
 
 **Vor dem Umzug**
 
-1. Erkennung (F1.1, F1.2): `alpe umzug --check` lesen – Verweise unter `~/.config/hypr`, Startzeile von 1.0,
-   `.dms-backups`.
-2. Verweise aus Dotfiles (F1.8a): `ls -la ~/.config/hypr ~/.config/environment.d`, dann `alpe umzug --check` – Verweise
+1. Erkennung (F1.1, F1.2): `python3 ~/alpe/tools/umzug.py --check` (Vorbereitung, F8) lesen – Verweise unter
+   `~/.config/hypr`, Startzeile von 1.0, `.dms-backups`; als Merkmale von 1.0 erwartet `hypr/alpe.conf`, `~/dux-shell`
+   (Zweig `alpe`), Plugins und Drop-ins, nicht `~/alpe` (steht auf `phase-a`).
+2. Verweise aus Dotfiles (F1.8a): `ls -la ~/.config/hypr ~/.config/environment.d`, dann `python3 ~/alpe/tools/umzug.py
+   --check` – Verweise
    auf `~/.config/hypr`, `hypr/dms`, `hyprland.lua` oder `environment.d` werden genannt. Ist `~/.config/hypr` selbst ein
    Verweis, hält der Umzug seit 0.8 Nr. 160 (7) schon in Schritt 1 an (Rückgabewert 4, nichts geschrieben; `alpe umzug
    --check` nennt den Halt und endet mit 0); bei
@@ -222,8 +322,9 @@ mit «n»), 28a (nach 28) und 30 (Weg aus der Quelle).
    `aufraeumen` und Rückweg vergleichen.
 4. Startzeile ohne systemd-Start (Nr. 154 (8)): `grep -n "dms run" ~/.config/hypr/hyprland.lua` (und ebenso
    `hyprland.conf`, falls es sie gibt); nach dem Umzug dieselben Dateien nach `alpe start` durchsuchen.
-5. COPR-Dateien (F1.10a, gefolgert): `ls /etc/yum.repos.d`, `dnf repolist`, dann `alpe umzug --check` und den genannten
-   Befehl `dnf repoquery --repo=…` ausführen.
+5. COPR-Dateien (F1.10a, gefolgert): `ls /etc/yum.repos.d`, `dnf repolist`, dann `python3 ~/alpe/tools/umzug.py --check`
+   und den genannten Befehl `dnf repoquery --repo=…` ausführen. Gleich danach, im selben Block vor Punkt 6, «8 vorher»
+   (Punkt 8).
 5a. `get.sh` bei 1.0 (F2.2): `bash get.sh --check` – erwartet den Halt mit «Paket dms» bzw. den übrigen Merkmalen;
    `echo $status` 0.
 5b. `get.sh` unter Hyprland mit Lua (F2.4, nach dem Umzug bzw. auf einem frischen Fedora Asahi): `bash get.sh --check` –
@@ -233,7 +334,9 @@ mit «n»), 28a (nach 28) und 30 (Weg aus der Quelle).
    Checkout mit `bash get.sh --zurueck-start` (`curl …/main/get.sh` holt bis dahin das alte get.sh ohne diese Option),
    nach dem Merge mit `curl … | bash -s -- --zurueck-start`; dann `alpe-dienst systemd disable`. Vorher
    `ls -ld ~/.config/hypr`: ist es ein Verweis (Dotfiles), liegen Marke und `.vor-alpe-get` im Verweisziel (get.sh nennt
-   es).
+   es). Dazu (Vorschlag vom 12.12., 0.8 Nr. 161 (18)): `alpe doctor dienst` lesen und die dort genannten Startzeilen mit
+   denen aus `bash get.sh --check` vergleichen – beide lesen seit `d284ed6` denselben Helfer `tools/hypr-startzeilen.sh`
+   (`find -H`, `realpath`, `awk`), am Mac bisher ungeprüft.
 5c. Ob `dnf remove --assumeno` ohne root läuft (K-b zu F2.4): `dnf remove --assumeno <Paket>` als Nutzer, Ausgabe und
    `echo $status`. Der Halt von `get.sh` nennt darum nur `sudo dnf remove`; `tools/alpe` und `tools/umzug.py` nennen
    noch `dnf remove --assumeno` – nach der Messung alle drei Stellen einheitlich nachführen.
@@ -242,10 +345,12 @@ mit «n»), 28a (nach 28) und 30 (Weg aus der Quelle).
    `hyprland.conf` nur den Drop-in bzw. «nichts zu tun», in der Welt von 1.0 «würde: …» und «Probelauf – verändert wurde
    nichts.»; steht die `source`-Zeile in einer `hyprland.conf`, die ein Verweis ist, die Meldung «ein Verweis … bitte von
    Hand» und Rückgabewert 1, nichts geändert.
-5e. `get.sh --aus-quelle --check` auf einem frischen Fedora Asahi (F2.6): erwartet die fehlenden Pakete für den Bau samt
+5e. **Am Mac für 1.1 nicht gemessen** (0.8 Nr. 161 (16), F5/F9; zählt nicht). `get.sh --aus-quelle --check` auf einem
+   frischen Fedora Asahi (F2.6): erwartet die fehlenden Pakete für den Bau samt
    `sudo dnf copr enable alpe-shell/alpe` (quickshell und kora kommen aus dem COPR); prüfen, ob `rpm -q quickshell` danach
    0.3.2 oder neuer nennt (Fedora liefert 0.2.1, Frage B-5).
-5f. `dnf install` ohne `-y` (0.8 Nr. 156 (4), Nachtlauf vom 08.12.2026, Teil 3; nur in Attrappen geprüft): `get.sh` auf
+5f. **Am Mac für 1.1 nicht gemessen** (0.8 Nr. 161 (16), F5/F9; zählt nicht). `dnf install` ohne `-y` (0.8 Nr. 156 (4),
+   Nachtlauf vom 08.12.2026, Teil 3; nur in Attrappen geprüft): `get.sh` auf
    einem Fedora Asahi ohne die empfohlenen Pakete an einem Terminal, «j» – erwartet die Transaktion von dnf mit dessen
    eigener Rückfrage über das Terminal (sudo fragt vorher nach dem Passwort); mit «n» bei dnf nichts installiert, die
    Merkliste `~/.config/alpe/pakete` ohne diese Pakete. Der Schluss von `get.sh --aus-quelle` nennt die `Requires:` der
@@ -253,12 +358,15 @@ mit «n»), 28a (nach 28) und 30 (Weg aus der Quelle).
    ausserdem …» mit `grep '^Requires:' packaging/fedora/alpe-shell.spec` vergleichen (das Muster in Anführungszeichen).
 6. `bootstrap.sh` nach `git pull` (H/CD1, Nr. 155 (2)): wie KDE-VM Punkt 5; danach `~/alpe` wieder auf den Stand von
    1.0 (`git -C ~/alpe checkout <Stand von 1.0>`), denn Punkt 9 braucht ihn.
-7. Neubau in mock mit `%doc … docs/plugins-anpassen.md` (Nr. 154 (3)): nach `packaging/fedora/LIESMICH.md`, dann
+7. Neubau in mock mit `%doc … docs/plugins-anpassen.md` (Nr. 154 (3)), das SRPM aus der zusammengeführten Spitze von
+   `phase-a` (Nr. 161 (16), F3): nach `packaging/fedora/LIESMICH.md`, dann
    `rpmlint -r packaging/fedora/alpe-shell.rpmlintrc` über Spec, SRPM und RPM; erwartet 0 Fehler.
 
 **Paket und Umzug**
 
-8. Paketerkennung (F1.2b): vor und nach `sudo dnf install alpe-shell` je `alpe umzug --check`, Schritt 3.
+8. Paketerkennung (F1.2b): vor und nach `sudo dnf install alpe-shell` je den Probelauf des Umzugs, Schritt 3 – «vorher»
+   mit `python3 ~/alpe/tools/umzug.py --check` im Block mit 1, 2 und 5 vor Punkt 6 (F8), «nachher» mit
+   `/usr/bin/alpe umzug --check`.
 9. `alpe update` von 1.0 (F1.12): gibt es `dnf copr enable` (dnf5-Plugin), erreichen die Rückfragen von `dnf` das
    Terminal? In `~/alpe` von 1.0 `alpe update`, «j».
 10. Neuladen von Hyprland während des Umzugs (F1.8a/b): `hyprctl configerrors` während und nach Schritt 7; `hypr/alpe/`
@@ -277,7 +385,8 @@ mit «n»), 28a (nach 28) und 30 (Weg aus der Quelle).
 15. Fensterregeln mit `ALPE-RULE`, Dock bei Verschieben per Taste (`alpe:geometry`, P1 zu F1.8b): eine Fensterregel und
     das Dock ausprobieren.
 16. Einbindungen (F1.9): Farbwechsel, kitty, eine GTK-Anwendung und Ghostty neu öffnen.
-17. Standbild ohne `ffmpeg` (F1.5, Nr. 106): `command -v ffmpeg`, sperren, ansehen.
+17. **Am Mac für 1.1 nicht gemessen** (0.8 Nr. 161 (16), F5/F9; zählt nicht). Standbild ohne `ffmpeg` (F1.5, Nr. 106):
+    `command -v ffmpeg`, sperren, ansehen.
 18. Sperre der Shell (Plan 10, Zeile F1): Breite des Passwortfelds (2560 × 1664) und Streifen im Sperrbild beurteilen;
     Bild an den Bericht.
 19. `alpe doctor` (F1.13b): Erinnerung an `aufraeumen` («jetzt»).
@@ -291,71 +400,19 @@ mit «n»), 28a (nach 28) und 30 (Weg aus der Quelle).
 22. Restverweise (F1.10b): `alpe umzug aufraeumen --check` gegen die echte `hyprland.lua` mit Modulen (`require`, `dofile`,
     `package.path`); nach dem Aufräumen `hyprctl reload` und `hyprctl configerrors`.
 23. `alpe umzug aufraeumen` (F1.10b): «j», die Shell bedienen, `alpe restart`, Journal ansehen.
-24. Pakete von 1.0 (F1.10a, Nr. 155): `dnf remove --assumeno dms dms-cli dgop`, auch wenn eines fehlt – Rückgabewert und
-    Meldung; dann selbst `sudo dnf remove …`.
 
 **Rückweg**
 
 25. Ganzer Rückweg (F1.11): wie KDE-VM Punkt 22 (unter Hyprland), danach die Sicherungen aus Punkt 3 vergleichen.
 26. Erneuter Umzug nach dem Rückweg (Nr. 155 (1)): wie KDE-VM Punkt 23.
 
-**Frisches Hyprland: «alpe einrichten» legt `~/.config/hypr/alpe` an (Plan 7.12, Teil 4, D4.1–D4.5)**
+**Zuletzt** (0.8 Nr. 161 (16), F4: Rückweg und erneuter Umzug brauchen die Pakete von 1.0)
 
-Was nur ein laufendes Hyprland zeigt; in den Tests nur mit Attrappen geprüft.
-- Wo: in einem eigenen, frischen Benutzerkonto am Mac (ohne Alpe 1.0, ohne Umzug), damit die eigene Konfiguration
-  unberührt bleibt, z. B. `sudo useradd -m alpetest`, dort einmal Hyprland starten (es legt die Beispieldatei an), dann
-  abmelden.
-- Zuerst festhalten:
-  - `hyprctl version` (H1: Alpe braucht 0.55 oder neuer mit Lua);
-  - welche Datei Hyprland beim ersten Start angelegt hat (`hyprland.lua` oder `hyprland.conf`);
-  - `ls -la ~/.config/hypr` und `sha256sum ~/.config/hypr/hyprland.lua`.
+24. Pakete von 1.0 (F1.10a, Nr. 155): `dnf remove --assumeno dms dms-cli dgop`, auch wenn eines fehlt – Rückgabewert und
+    Meldung; dann selbst `sudo dnf remove …`.
 
-27. Probelauf: `alpe einrichten --check` – die Dateien unter `~/.config/hypr/alpe/` und die Zeilen in `hyprland.lua` mit
-    Platz lesen; danach `sha256sum` wie vorher.
-    - D4.6 (H4 (b)): Zuerst `rpm -ql hyprland` und darin den Pfad der Beispieldatei suchen (erwartet
-      `/usr/share/hypr/hyprland.lua`, unter Arch so belegt). Dann `cmp ~/.config/hypr/hyprland.lua` gegen diesen Pfad:
-      Legt Hyprland beim ersten Start genau diese Datei an?
-    - Wenn ja, nennt der Probelauf «Beispieldatei von Hyprland unverändert …» und jede Bindungszeile «würde
-      auskommentieren», und keine Taste gilt als belegt.
-    - Wenn nicht (anderer Pfad oder andere Bytes), nennt er die belegten Tasten (SUPER+Q, SUPER+M usw.) und «nicht
-      geprüft: …» für die Schleife. Dann Pfad bzw. Unterschied notieren.
-28. Anlegen am Terminal: `alpe einrichten`, «j».
-    - Danach `hyprctl configerrors` (erwartet leer – bei gleicher Beispieldatei zugleich der Beleg, dass das Auskommentieren
-      gültiges Lua liess, K32), `cat ~/.config/hypr/hyprland.lua` (die Zeilen mit `-- alpe-einrichten` und, bei gleicher
-      Beispieldatei, die mit `-- alpe-einrichten-aus:`) und `ls -l ~/.config/hypr/alpe ~/.config/hypr/hyprland.lua*`
-      (Rechte wie vorher bzw. 0644).
-    - Lädt Hyprland nach dem Schreiben sofort neu, auch die geladenen Module? `hyprctl binds -j | grep -c alpe-dienst`
-      vor und nach dem Anlegen.
-29. Start über das Target: abmelden, anmelden; `systemctl --user status hyprland-session.target alpe.service` und
-    `pgrep -u alpetest -a qs` (genau eine Shell dieses Kontos, gestartet über `alpe.service`).
-30. Tasten:
-    - Eine Taste von Alpe, die die Beispieldatei nicht belegt, drücken (etwa `SUPER + ALT + L`): Welche Sperre zeigt sie
-      – die der Shell oder hyprlock (T32)?
-    - Ergab Punkt 27 «gleich» (D4.6): `SUPER + Q` usw. lösen nur die Aktion von Alpe aus; in `~/.config/hypr/alpe/binds.lua`
-      steht nichts «belegt in». Ergab Punkt 27 «nicht gleich»: Eine Taste der Beispieldatei, die in `alpe/binds.lua`
-      auskommentiert ist, löst nur die Aktion des Nutzers aus (T63 der Prüfung zu `49b18ae`).
-    - Doppelte Tasten (T24): in `~/.config/hypr/alpe/binds-user.lua` eine Taste des Nutzers ein zweites Mal binden,
-      `hyprctl reload` – laufen beide Aktionen?
-31. Namen der Modifikatoren (H10, K22): in einer Probedatei `hl.bind("MOD4 + F12", …)`, `hl.bind("WIN + F11", …)`,
-    `hl.bind("CONTROL + F10", …)` und `hl.bind("MOD1 + F9", …)` einbinden, `hyprctl configerrors` und `hyprctl binds -j`
-    – nimmt Hyprland die Namen an, und welche Taste ergibt sich?
-32. `get.sh` Schritt 4 am Terminal (P7, T33): `bash get.sh` in dem Konto – erwartet die Frage von «alpe einrichten» (auch
-    mit `--ja`); nach «n» fragt get.sh seit Nr. 158 (1) nicht «Jetzt einschalten?», und der Schluss nennt «zuerst alpe
-    einrichten, dann alpe-dienst systemd enable», Rückgabewert 0. Ohne Terminal (`setsid -w bash get.sh </dev/null` – eine
-    Umleitung von stdin allein nimmt das Terminal nicht weg, get.sh liest `/dev/tty`): nur gezeigt,
-    kein Einschalten, dieselbe Folge im Schluss, Rückgabewert 1. Vor dem ersten Start von Hyprland (keine `hyprland.lua`):
-    der Schluss nennt «Hyprland einmal starten, dann: zuerst alpe einrichten, dann …». Nach «j» bei «alpe einrichten»
-    fragt get.sh «Jetzt einschalten?». Später `alpe update` (sobald es ein neueres Paket gibt): fragt nicht nach Hyprland,
-    zeigt nur den Probelauf und nennt «alpe einrichten» (Nr. 158 (2)).
-33. Rückweg: `alpe entfernen --check` (nennt Zeilen und Dateien), dann `alpe entfernen` – danach
-    `sha256sum ~/.config/hypr/hyprland.lua` gleich wie vor Punkt 28, `hyprland.lua.vor-alpe-einrichten-*` liegt;
-    `~/.config/hypr/alpe` ist weg bis auf die Teile, die die Shell seit Punkt 29 geändert hat (etwa `colors.lua` über
-    matugen, `outputs.lua`) – der Rückweg nennt sie «bleibt (seit dem Anlegen geändert)», `alpe entfernen --alles` nähme
-    sie mit; `hyprctl configerrors` (erwartet leer, kein fehlendes Modul); bei gleicher Beispieldatei sind ihre Bindungen
-    wieder aktiv: `grep -c "alpe-einrichten-aus" ~/.config/hypr/hyprland.lua` – erwartet 0.
-34. Abbruch: Punkt 28 wiederholen und `alpe einrichten` während der Frage mit Ctrl+C beenden – nichts geschrieben,
-    Rückgabewert 3; danach `alpe einrichten` und «j» – eingerichtet.
-35. Aufräumen (vom Maintainer selbst): abmelden, dann `sudo userdel -r alpetest`.
+**Frisches Hyprland** – bis zum 13.12.2026 hier als Punkte 27–35; nach 0.8 Nr. 161 (17) in der KDE-VM als Punkte 31–39
+(Grund dort).
 
 ## PC (CachyOS, KWin, Alpe 1.0 in Gebrauch)
 
