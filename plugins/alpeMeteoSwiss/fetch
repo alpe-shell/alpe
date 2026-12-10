@@ -587,7 +587,7 @@ def main(argv):
         try:
             latitude, longitude = float(argv[2]), float(argv[3])
         except (IndexError, ValueError):
-            print("Aufruf: fetch --check <Breite> <Laenge>   z.B. fetch --check 46.99 8.60", file=sys.stderr)
+            print("Aufruf: fetch --check <Breite> <Laenge>   z.B. fetch --check 46.50 7.50", file=sys.stderr)
             return 2
         check(latitude, longitude)
         return 0

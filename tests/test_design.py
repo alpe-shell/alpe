@@ -84,9 +84,9 @@ write(os.path.join(a, ".local", "state", "alpe", "session.json"), {
     "wallpaperPath": os.path.join(pics, "berg.jpg"),
     "wallpaperPathLight": os.path.join(pics, "alt-hell.png"),
     "perModeWallpaper": False,
-    "weatherLocation": "Brunnen",
-    "weatherCoordinates": "46.99,8.60",
-    "latitude": 46.99,
+    "weatherLocation": "Beispielhausen",
+    "weatherCoordinates": "46.50,7.50",
+    "latitude": 46.50,
     "deviceMaxVolumes": {"HyperX": 100},
     "vpnLastConnected": "ProtonVPN CH",
     "launcherQueryHistory": ["kontoauszug"],
@@ -104,9 +104,9 @@ write(os.path.join(a, ".local", "state", "alpe", "session.json"), {
     "unbekannterSchluessel": 1,
 })
 write(os.path.join(a, ".config", "alpe", "plugin_settings.json"), {
-    "alpeSport": {"favorites": ["hockey:101144"], "favoriteNames": {"hockey:101144": {"name": "EV Zug"}},
+    "alpeSport": {"favorites": ["hockey:900001"], "favoriteNames": {"hockey:900001": {"name": "EHC Beispiel"}},
                   "streams": {"nl": {"name": "MySports", "url": "https://x"}}, "order": ["nl", "nba"], "growDetail": True, "notifyGoals": False},
-    "alpeMeteoSwiss": {"pointName": "Brunnen", "units": "metric", "showRain": True},
+    "alpeMeteoSwiss": {"pointName": "Beispielhausen", "units": "metric", "showRain": True},
     "fremdesPlugin": {"x": 1},
 })
 cfg = os.path.join(a, ".config")
@@ -163,7 +163,7 @@ check("fallback" not in lay["background"] and "profile" not in lay.get("referenc
 check([w.get("path") for w in lay["widgets"] if w["type"] == "image"] == ["@DESIGN@/bilder/berg.jpg"], "Sperrbildschirm: fremdes Bild entfernt, eigenes umgeschrieben")
 check(lay["background"]["image"] == "@DESIGN@/bilder/berg.jpg" and not os.path.exists(os.path.join(d, "bilder", "fremd.png")), "fremdes Foto nicht im Repository")
 everything = "".join(open(os.path.join(d, f)).read() for f in os.listdir(d) if f.endswith(".json"))
-check(a not in everything and "Brunnen" not in everything and "EV Zug" not in everything and "Bewerbung" not in everything, "kein Pfad, Ort, Favorit oder Dateiname im Design")
+check(a not in everything and "Beispielhausen" not in everything and "EHC Beispiel" not in everything and "Bewerbung" not in everything, "kein Pfad, Ort, Favorit oder Dateiname im Design")
 m = json.load(open(os.path.join(d, "manifest.json")))
 check("AlfaSlabOne" in m["schriften"] and "Inter Variable" in m["schriften"] and m["bilder"] == ["berg.jpg"], "Manifest: Schriften und Bilder")
 

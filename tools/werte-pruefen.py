@@ -75,7 +75,18 @@ MUSTER = [
     ("Gerätekennung", re.compile(r"(?<![0-9A-Fa-f:\w])[0-9a-f]{4}:[0-9a-f]{4}(?![0-9A-Fa-f:\w])")),
 ]
 RECHNERABHAENGIG = ("Benutzername", "Rechnername")   # der gesuchte Wert kommt vom Rechner, auf dem die Prüfung läuft
-ARTEN = [HOME, *RECHNERABHAENGIG] + [art for art, _muster in MUSTER]
+# Ein Wetterort mit Koordinaten (Plan 0.8 Nr. 161 (12), Nachtlauf vom 13.12.2026, Teil 2.2): ein Paar Breite/Länge im Raum
+# der Schweiz und der Nachbarn (Breite 45–47.x, Länge 5–10.x, je mit mindestens zwei Nachkommastellen, getrennt durch
+# Komma, Strichpunkt, Schrägstrich oder Leerzeichen) oder eine Breite in einem Feld «lat»/«latitude». Gilt in jeder
+# Textdatei, auch in Testdaten; erfundene Orte (etwa «Beispielhausen», Breite 46.50 und Länge 7.50) und Tabellen grosser Städte
+# stehen mit Grund in der Ausnahmeliste. Nicht in Binärdateien (dort stünden solche Ziffernfolgen zufällig) und nicht in
+# den Pfaddaten einer SVG-Datei.
+KOORDINATEN = "Koordinaten"
+KOORDINATEN_MUSTER = [
+    re.compile(r"(?<![\w.])4[5-7]\.\d{2,}\s*[,;/ ]\s*(?:[5-9]|10)\.\d{2,}(?![\w.])"),
+    re.compile(r"(?i)(?<![a-z])lat(?:itude)?[\"']?\s*[:=]\s*4[5-7]\.\d{2,}(?![\d.])"),
+]
+ARTEN = [HOME, *RECHNERABHAENGIG] + [art for art, _muster in MUSTER] + [KOORDINATEN]
 # Textendungen: Eine Datei mit einer dieser Endungen (oder ohne Endung), die doch ein NUL-Byte enthält oder kein UTF-8
 # ist, wird roh und zusätzlich zeilenweise durchsucht. Jede andere Textdatei wird seit dem 25.11.2026 ebenfalls
 # zeilenweise durchsucht (vorher nur gezählt: 52 Dateien, .svg, .frag, .colors …; Plan 0.8 Nr. 110).
@@ -138,6 +149,8 @@ def funde(pfad, text, benutzer="", rechner="", ausnahmen=()):
         werte = [(HOME, m.group(0)) for m in HOME_PFAD.finditer(zeile) if m.group(1) not in PLATZHALTER]
         werte += [(art, m.group(0)) for art, muster in MUSTER for m in muster.finditer(zeile)
                   if not (art == "IP-Adresse" and any(a <= anfang + m.start() < e for a, e in bereiche))]
+        werte += [(KOORDINATEN, m.group(0)) for muster in KOORDINATEN_MUSTER for m in muster.finditer(zeile)
+                  if not any(a <= anfang + m.start() < e for a, e in bereiche)]
         anfang += len(teil)
         if namen:
             zeile_klein = zeile.lower()
@@ -211,7 +224,7 @@ def roh_funde(pfad, roh, benutzer="", rechner="", ausnahmen=()):
     gesehen, ergebnis = set(), []
     for fassung in fassungen:
         for _pfad, _zeile, art, wert in funde(pfad, fassung, benutzer, rechner):
-            if (art, wert) in gesehen or (art == "IP-Adresse" and not IP_STRENG.fullmatch(wert)):
+            if (art, wert) in gesehen or (art == "IP-Adresse" and not IP_STRENG.fullmatch(wert)) or art == KOORDINATEN:
                 continue
             gesehen.add((art, wert))
             erlaubt = [a for a in ausnahmen if a["art"] == art and fnmatch.fnmatch(pfad, a["glob"]) and a["muster"].fullmatch(wert)]

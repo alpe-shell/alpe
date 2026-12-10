@@ -40,7 +40,7 @@ def t_render():
     assert (width, height, depth, colour) == (520, 370, 8, 6)
     stride = width * 4 + 1
     def pixel(x, y): return tuple(rows[y * stride + 1 + x * 4: y * stride + 5 + x * 4])
-    assert pixel(288, 165) == (0, 0, 0, 0)                 # Brunnen war um 19:30 UTC trocken
+    assert pixel(288, 165) == (0, 0, 0, 0)                 # an dieser Stelle war es um 19:30 UTC trocken
     assert pixel(100, 100)[3] > 0                          # Jura: Niederschlag
     colours = {c[1] for c in mod.SCALE}
     assert {pixel(x, y) for x in range(0, 520, 7) for y in range(0, 370, 7)} <= colours | {(0, 0, 0, 0)}

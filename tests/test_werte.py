@@ -521,5 +521,27 @@ check(notice_urheber != [] and notice_falsch == [],
 benutzer_ausnahmen = [a["glob"] for a in ausnahmen if a["art"] == "Benutzername"]
 check(benutzer_ausnahmen == [], "tools/werte-ausnahmen.txt ohne Ausnahme der Art «Benutzername»: %r" % benutzer_ausnahmen)
 
+# Nachtlauf vom 13.12.2026, Teil 2.2 (Plan 0.8 Nr. 161 (12)): ein Wetterort mit Koordinaten zählt im ganzen Repo, auch in
+# Testdaten; erfundene Orte nur über die Ausnahmeliste. Rot vorher: die Werteprüfung kannte die Art nicht. Die Proben
+# sind zusammengesetzt, damit sie hier nicht selbst als Fund stehen.
+k_art = getattr(wp, "KOORDINATEN", None)
+k_breite, k_laenge = "46." + "93", "8." + "61"
+k_probe = ("mod.build(%s, %s)\n\"latitude\": %s,\nPLZ 6440; Höhe 435.0; Version 47.1\nnur %s allein\n"
+           "Punkte %s;%s und %s/%s\n") % (k_breite, k_laenge, k_breite, k_breite, k_breite, k_laenge, k_breite, k_laenge)
+k_funde = [(f[1], f[2]) for f in wp.funde("tests/test_beispiel.py", k_probe)]
+check(k_art == "Koordinaten" and k_funde == [(1, k_art), (2, k_art), (5, k_art), (5, k_art)],
+      "Teil 2.2: Koordinaten in Testdaten werden gemeldet (Paar mit Komma, Strichpunkt oder Schrägstrich, Feld latitude), "
+      "eine einzelne Zahl, Versionen und Höhen nicht: %r" % k_funde)
+k_svg = '<svg><path d="M %s,%s l1,1" /><desc>%s, %s</desc></svg>\n' % (k_breite, k_laenge, k_breite, k_laenge)
+check(k_art is not None and [(f[1], f[2]) for f in wp.funde("x/karte.svg", k_svg)] == [(1, k_art)]
+      and len([f for f in wp.funde("x/karte.txt", k_svg) if f[2] == k_art]) == 2,
+      "Teil 2.2: in den Pfaddaten einer SVG-Datei zählen Koordinaten nicht, im Text daneben schon")
+check(k_art is not None and wp.roh_funde("x/video.mp4", ("%s, %s" % (k_breite, k_laenge)).encode() + b"\0") == [],
+      "Teil 2.2: in Binärdateien werden keine Koordinaten gesucht (zufällige Ziffernfolgen)")
+k_ausnahme = [a for a in ausnahmen if a["art"] == "Koordinaten" and a["glob"] == "tests/test_fetch.py"]
+check(k_ausnahme != [] and [f for f in wp.funde("tests/test_fetch.py", "build(%s, %s)\n" % ("46." + "50", "7." + "50"), ausnahmen=k_ausnahme)] == []
+      and len(wp.funde("tests/test_fetch.py", "build(%s, %s)\n" % (k_breite, k_laenge), ausnahmen=k_ausnahme)) == 1,
+      "Teil 2.2: der erfundene Ort in test_fetch.py ist ausgenommen, ein anderer Ort in derselben Datei nicht")
+
 print("\nalle Prüfungen bestanden" if failures == 0 else f"\n{failures} FEHLER")
 sys.exit(1 if failures else 0)

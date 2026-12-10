@@ -29,7 +29,7 @@ def om(model):
         return [round(base + i * 0.1, 1) if (upto is None or i < upto) else None for i in range(len(HOURS))]
     limit = n_icon if model else None
     shift = 0 if model else 100          # best match ist klar unterscheidbar
-    data = {"latitude": 47.0, "longitude": 8.6, "timezone": "Europe/Zurich", "utc_offset_seconds": 3600,
+    data = {"latitude": 46.5, "longitude": 7.5, "timezone": "Europe/Zurich", "utc_offset_seconds": 3600,
             "current": {"time": HOURS[10], "interval": 900, "temperature_2m": 5.5 + shift, "apparent_temperature": 3.0 + shift,
                         "relative_humidity_2m": 80, "is_day": 1, "weather_code": 3, "surface_pressure": 955.0,
                         "wind_speed_10m": 7.0, "wind_direction_10m": 200},
@@ -52,10 +52,11 @@ def om(model):
 
 POINTS = ("point_id;point_type_id;station_abbr;postal_code;point_name;point_type_en;point_height_masl;"
           "point_coordinates_lv95_east;point_coordinates_lv95_north;point_coordinates_wgs84_lat;point_coordinates_wgs84_lon\n"
-          "644000;2;;6440;Brunnen;Postal code;435.0;2688000;1205000;46.9936;8.6050\n"
-          "644000;3;;;Fronalpstock;Mountain;1921.0;2690000;1203000;46.9930;8.6060\n"
-          "77;1;ALT;;Altdorf;Station;438.0;2690000;1193000;46.887;8.622\n"
-          "800100;2;;8001;Z\xfcrich;Postal code;408.0;2683000;1247000;47.3717;8.5423\n").encode("latin-1")
+          # Erfundene Punkte (Plan 0.8 Nr. 161 (12)): Beispielhausen bei Breite 46.50 und Länge 7.50; kein realer Ort als Vorbild
+          "644000;2;;6440;Beispielhausen;Postal code;435.0;2688000;1205000;46.5036;7.5050\n"
+          "644000;3;;;Musterhorn;Mountain;1921.0;2690000;1203000;46.5030;7.5060\n"
+          "77;1;MUS;;Musterdorf;Station;438.0;2690000;1193000;46.397;7.522\n"
+          "800100;2;;8001;M\xfcsterstadt;Postal code;408.0;2683000;1247000;46.8817;7.4423\n").encode("latin-1")
 
 def stamp(day):   # lokaler Tagesbeginn als UTC, wie in den Dateien
     at = datetime.fromisoformat(day).replace(tzinfo=ZH).astimezone(timezone.utc)
@@ -127,8 +128,8 @@ def shape(f):
     assert set(f["current"]) == allowed_c, set(f["current"]) ^ allowed_c
 
 def t_full():
-    mod = fresh(); f, info = mod.build(46.99, 8.60); shape(f)
-    assert info["point"]["name"] == "Brunnen" and info["point"]["point_type_id"] == "2", info["point"]
+    mod = fresh(); f, info = mod.build(46.50, 7.50); shape(f)
+    assert info["point"]["name"] == "Beispielhausen" and info["point"]["point_type_id"] == "2", info["point"]
     assert info["run"] == RUN_NEW and info["official_days"] == 9, info
     d = f["daily"]
     assert d["weather_code"] == [0, 2, 63, 75, 3, 61, 3, 95, 1], d["weather_code"]
@@ -141,43 +142,43 @@ def t_full():
     assert f["current"]["temperature_2m"] == 5.5 and f["timezone"] == "Europe/Zurich" and f["utc_offset_seconds"] == 3600
     assert not mod.notes, mod.notes
     extras = json.load(open(os.path.join(os.path.dirname(mod.cache_dir()), "weather-extras.json"), encoding="utf-8"))
-    assert extras["provider"] == "alpeMeteoSwiss" and extras["name"] == "MeteoSchweiz" and extras["point"]["name"] == "Brunnen"
+    assert extras["provider"] == "alpeMeteoSwiss" and extras["name"] == "MeteoSchweiz" and extras["point"]["name"] == "Beispielhausen"
     assert abs(extras["updated"] - __import__("time").time()) < 60 and extras["run"] == RUN_NEW and len(extras["days"]) == 9
     assert extras["days"][DAYS[2]] == {"precip_min": 2.2, "precip_max": 8.4, "text": "stark bewölkt, zeitweise Regen", "pictogram": 17}
     assert extras["days"][DAYS[7]]["text"] == "Aufhellungen, leicht gewitterhaft" and extras["days"][DAYS[0]]["precip_max"] == 0.0
 
 def t_cache():
-    mod = fresh(); mod.build(46.99, 8.60); first = len(mod.http_get.calls)
-    mod.notes.clear(); mod.http_get.calls.clear(); f, info = mod.build(46.99, 8.60)
+    mod = fresh(); mod.build(46.50, 7.50); first = len(mod.http_get.calls)
+    mod.notes.clear(); mod.http_get.calls.clear(); f, info = mod.build(46.50, 7.50)
     assert all("open-meteo" in u for u in mod.http_get.calls), mod.http_get.calls     # nichts von geo.admin.ch
     assert info["official_days"] == 9 and first == 9, first
 
 def t_stale_then_down():
-    mod = fresh(); mod.build(46.99, 8.60)
+    mod = fresh(); mod.build(46.50, 7.50)
     path = [p for p in os.listdir(mod.cache_dir()) if p.startswith("daily-")]; assert path == ["daily-2-644000.json"], path
     full = os.path.join(mod.cache_dir(), path[0]); c = json.load(open(full)); c["fetched"] -= 3600; json.dump(c, open(full, "w"))
-    mod.http_get.fail = {"stac"}; mod.notes.clear(); f, info = mod.build(46.99, 8.60)
+    mod.http_get.fail = {"stac"}; mod.notes.clear(); f, info = mod.build(46.50, 7.50)
     assert info["official_days"] == 9 and any("nicht aktualisiert" in n for n in mod.notes), mod.notes
-    c["fetched"] -= 13 * 3600; json.dump(c, open(full, "w")); mod.notes.clear(); f, info = mod.build(46.99, 8.60)
+    c["fetched"] -= 13 * 3600; json.dump(c, open(full, "w")); mod.notes.clear(); f, info = mod.build(46.50, 7.50)
     assert info["official_days"] == 0 and f["daily"]["weather_code"][0] == 61; shape(f)
 
 def t_no_icon():
-    mod = fresh({"icon"}); f, info = mod.build(46.99, 8.60); shape(f)
+    mod = fresh({"icon"}); f, info = mod.build(46.50, 7.50); shape(f)
     assert f["hourly"]["temperature_2m"][0] > 100 and info["official_days"] == 9 and f["current"]["temperature_2m"] == 105.5
     assert f["daily"]["precipitation_probability_max"] == [40]*9      # ohne ICON-CH bleibt das Standardmodell
 
 def t_no_best():
-    mod = fresh({"best"}); f, info = mod.build(46.99, 8.60); shape(f)
+    mod = fresh({"best"}); f, info = mod.build(46.50, 7.50); shape(f)
     assert f["hourly"]["temperature_2m"][130] is None and "visibility" not in f["hourly"] and "sunrise" not in f["daily"]
     assert f["daily"]["weather_code"][8] == 1 and f["daily"]["precipitation_probability_max"][8] is None
 
 def t_no_ogd():
     for fail in ({"points"}, {"stac"}, {"csv"}):
-        mod = fresh(fail); f, info = mod.build(46.99, 8.60); shape(f)
+        mod = fresh(fail); f, info = mod.build(46.50, 7.50); shape(f)
         assert info["official_days"] == 0 and f["daily"]["weather_code"][:5] == [61]*5 and mod.notes, (fail, mod.notes)
 
 def t_yesterday_item():
-    mod = fresh({"today404"}); f, info = mod.build(46.99, 8.60); assert info["official_days"] == 9
+    mod = fresh({"today404"}); f, info = mod.build(46.50, 7.50); assert info["official_days"] == 9
 
 def t_abroad():
     mod = fresh(); f, info = mod.build(48.85, 2.35); shape(f)
@@ -185,21 +186,21 @@ def t_abroad():
     assert not os.path.exists(os.path.join(os.path.dirname(mod.cache_dir()), "weather-extras.json"))
 
 def t_old_cache_ignored():
-    mod = fresh(); mod.build(46.99, 8.60)
+    mod = fresh(); mod.build(46.50, 7.50)
     full = os.path.join(mod.cache_dir(), "daily-2-644000.json"); c = json.load(open(full)); del c["v"]; json.dump(c, open(full, "w"))
-    mod.http_get.calls.clear(); mod.build(46.99, 8.60)
+    mod.http_get.calls.clear(); mod.build(46.50, 7.50)
     assert any("/items/" in u for u in mod.http_get.calls) and json.load(open(full))["v"] == 2
 
 def t_extras_removed():
-    mod = fresh(); mod.build(46.99, 8.60)
+    mod = fresh(); mod.build(46.50, 7.50)
     path = os.path.join(os.path.dirname(mod.cache_dir()), "weather-extras.json"); assert os.path.exists(path)
     cached = [p for p in os.listdir(mod.cache_dir()) if p.startswith("daily-")][0]
-    os.unlink(os.path.join(mod.cache_dir(), cached)); mod.http_get.fail = {"stac"}; mod.build(46.99, 8.60)
+    os.unlink(os.path.join(mod.cache_dir(), cached)); mod.http_get.fail = {"stac"}; mod.build(46.50, 7.50)
     assert not os.path.exists(path)                 # ohne amtliche Daten keine alten Mengen
 
 def t_all_down():
     mod = fresh({"icon", "best"})
-    try: mod.build(46.99, 8.60); raise SystemExit("haette scheitern muessen")
+    try: mod.build(46.50, 7.50); raise SystemExit("haette scheitern muessen")
     except RuntimeError as e: assert "Open-Meteo" in str(e)
 
 def t_dates():

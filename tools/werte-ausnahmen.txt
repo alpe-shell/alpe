@@ -26,4 +26,9 @@ tests/test_werte.py	Gerätekennung	1234:abcd	dauerhaft	Probe für die Muster die
 tests/test_werte.py	IP-Adresse	192\.168\.1\.20|10\.0\.0\.[23]	dauerhaft	Proben für die Muster dieser Prüfung
 tests/test_werte.py	MAC-Adresse	aa:bb:cc:dd:ee:ff	dauerhaft	Probe für die Muster dieser Prüfung
 tests/test_werte.py	Pfad in ein Home-Verzeichnis	/home/erika	dauerhaft	Probe für die Muster dieser Prüfung (erfundener Name)
+tests/test_werte.py	Koordinaten	47\.123, 8\.456	dauerhaft	Probe für das Muster der Designs (erfundene Zahlen)
+tests/test_fetch.py	Koordinaten	46\.50, 7\.50|46\.50(36;7\.5050|30;7\.5060)|46\.397;7\.522|46\.8817;7\.4423	dauerhaft	Testdaten: erfundene Orte um «Beispielhausen» (Plan 0.8 Nr. 161 (12))
+tests/test_design.py	Koordinaten	46\.50,7\.50|latitude": 46\.50	dauerhaft	Testdaten: erfundener Wetterort «Beispielhausen», den der Export entfernen muss
+plugins/alpeMeteoSwiss/fetch	Koordinaten	46\.50 7\.50	dauerhaft	Hilfetext: erfundener Ort als Beispiel für «fetch --check»
+plugins/alpeRadar/RadarTab.qml	Koordinaten	4[67]\.\d+, [6-9]\.\d+	dauerhaft	Tabelle der zehn grössten Schweizer Städte als Sprungziele des Radars, kein persönlicher Ort (Plan 0.8 Nr. 161 (12))
 entwicklung/umbenennen/d7-8a-fundstellen.tsv	Pfad in ein Home-Verzeichnis	/home/brandon	G1	Protokoll von D7.8a: nennt den dort entfernten fremden Pfad aus dem Ursprung; fällt weg, wenn die D7-Tabellen vor G1 aufgeräumt werden
