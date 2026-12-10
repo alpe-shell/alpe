@@ -543,5 +543,24 @@ check(k_ausnahme != [] and [f for f in wp.funde("tests/test_fetch.py", "build(%s
       and len(wp.funde("tests/test_fetch.py", "build(%s, %s)\n" % (k_breite, k_laenge), ausnahmen=k_ausnahme)) == 1,
       "Teil 2.2: der erfundene Ort in test_fetch.py ist ausgenommen, ein anderer Ort in derselben Datei nicht")
 
+# Nachtlauf vom 13.12.2026, Teil 2.2b (Plan 0.8 Nr. 161 (12)): ein einzeln gewählter Favorit (die Mannschaft und der
+# Fussballklub der früheren Favoriten) steht in ausgelieferten Dateien, in der Doku und im Harness der Seiten nur noch in
+# den Tabellen des Sport-Plugins, die alle Mannschaften der Liga aufzählen. Rot vorher: Testmitteilung im Sport-Tab,
+# Logo-Proben des Plugins, Beispiel in docs/technik.md, Favoriten im Harness.
+FAVORIT = re.compile(r"EV Zug|(?<!\d)101144(?!\d)|soccer:132(?!\d)|/soccer/500/132\.png")
+TABELLENZEILE = re.compile(r"^\s+(?:\d{6}: \S+, )*101144: ")
+favorit_funde = []
+for rel in wp.dateien(REPO):
+    if not rel.startswith(("shell/", "plugins/", "docs/", "entwicklung/pageharness/")) or rel.startswith("docs/plan/"):
+        continue
+    try:
+        inhalt = read(REPO, rel)
+    except (UnicodeDecodeError, IsADirectoryError, FileNotFoundError):
+        continue
+    for nummer, zeile in enumerate(inhalt.splitlines(), 1):
+        if FAVORIT.search(zeile) and not (rel == "plugins/alpeSport/sport" and TABELLENZEILE.match(zeile)):
+            favorit_funde.append("%s:%d" % (rel, nummer))
+check(favorit_funde == [], "Teil 2.2b: kein einzeln gewählter Favorit ausserhalb der Mannschaftstabellen des Sport-Plugins: %s" % favorit_funde)
+
 print("\nalle Prüfungen bestanden" if failures == 0 else f"\n{failures} FEHLER")
 sys.exit(1 if failures else 0)

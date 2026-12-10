@@ -114,7 +114,7 @@ Fehlersuche: `~/.config/dms/plugins/alpeSport/sport selftest --text` prüft jede
 (auch in `alpe doctor`); langsame und fehlgeschlagene Abrufe stehen in `~/.cache/alpe/sport/log.txt`.
 
 Favoriten: Stern beim Team im Spieldetail oder Rechtsklick auf eine Tabellenzeile. Gespeichert in den
-Plugin-Daten (`favorites`, z. B. `hockey:101144` für den EVZ).
+Plugin-Daten (`favorites`, je `Sportart:Team-ID`, etwa `hockey:<ID>` für eine Mannschaft der National League).
 
 Quellen, ohne Schlüssel und nicht offiziell dokumentiert: ESPN (`site.api.espn.com`) für Fussball und NBA,
 die Statistik-Schnittstelle des Verbands (`data.sihf.ch`) für die National League. Das Hilfsprogramm

@@ -321,7 +321,7 @@ Item {
                     text: "Senden"
                     variant: "tonal"
                     onClicked: {
-                        Proc.runCommand("alpe-sport-test", ["notify-send", "--app-name=Sport", "--icon=trophy", "Tor für EV Zug", "EV Zug 2:1 HC Lugano  ·  34'"], (output, code) => {
+                        Proc.runCommand("alpe-sport-test", ["notify-send", "--app-name=Sport", "--icon=trophy", "Tor für EHC Beispiel", "EHC Beispiel 2:1 HC Muster  ·  34'"], (output, code) => {
                             root.testState = code === 0 ? "Gesendet." : "notify-send fehlt (Paket libnotify). Die Mitteilungen laufen dann über gdbus.";
                         }, 0, 10000);
                     }
