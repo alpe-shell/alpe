@@ -237,7 +237,13 @@ def durchsuche(wurzel, ausnahmen=(), benutzer=None, rechner=None, zaehler=None):
     (roh_funde). zaehler (ein dict) bekommt die Listen «roh» (roh durchsuchte Binärdateien) und «andere_endung»
     (Textdateien, deren Endung nicht in ENDUNGEN steht, etwa .svg oder .frag – durchsucht wie alle anderen).
     """
-    benutzer = eigener_name(pwd.getpwuid(os.getuid()).pw_name) if benutzer is None else benutzer
+    # Nachtlauf vom 12.12.2026, Teil 5.2: dazu der Name des Home-Ordners (oft der Vorname) – zur Laufzeit gelesen, nicht im
+    # Repository; nur gesucht, wenn er vom Kontonamen abweicht (sonst sucht ihn schon «benutzer»). Kein Klartext und keine
+    # Prüfsumme: Eine Prüfsumme eines kurzen Vornamens liesse sich mit einer Namensliste in Sekunden zurückrechnen.
+    konto = pwd.getpwuid(os.getuid()) if benutzer is None else None
+    heim = eigener_name(os.path.basename(konto.pw_dir.rstrip("/"))) if konto is not None else ""
+    benutzer = eigener_name(konto.pw_name) if konto is not None else benutzer
+    zweiter = heim if heim and heim.lower() != benutzer.lower() else ""
     rechner = eigener_name(socket.gethostname()) if rechner is None else rechner
     zaehler = {} if zaehler is None else zaehler
     zaehler.update(roh=[], andere_endung=[])
@@ -262,6 +268,8 @@ def durchsuche(wurzel, ausnahmen=(), benutzer=None, rechner=None, zaehler=None):
         if ist_binaer(roh):
             zaehler["roh"].append(pfad)
             ergebnis += roh_funde(pfad, roh, benutzer, rechner, ausnahmen)
+            if zweiter:
+                ergebnis += [f for f in roh_funde(pfad, roh, zweiter, "", ausnahmen) if f[2] == "Benutzername"]
             if gelistet:   # Textendung, aber NUL-Byte oder kein UTF-8: zusätzlich zeilenweise, so gut es geht
                 ergebnis += funde(pfad, roh.decode("utf-8", "replace"), benutzer, rechner, ausnahmen)
         else:
@@ -269,6 +277,8 @@ def durchsuche(wurzel, ausnahmen=(), benutzer=None, rechner=None, zaehler=None):
             if not gelistet:
                 zaehler["andere_endung"].append(pfad)
             ergebnis += funde(pfad, roh.decode("utf-8"), benutzer, rechner, ausnahmen)
+            if zweiter:
+                ergebnis += [f for f in funde(pfad, roh.decode("utf-8"), zweiter, "", ausnahmen) if f[2] == "Benutzername"]
     return gelesen, ergebnis
 
 

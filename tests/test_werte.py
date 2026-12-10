@@ -483,5 +483,24 @@ systembus_go = read(REPO, "core", "internal", "systembus", "systembus.go")
 check("dbus.ConnectSystemBus(dbus.WithContext(" in systembus_go and "time.AfterFunc(" in systembus_go and "context.WithTimeout" not in systembus_go.split("func Verbinden")[1].split("\nfunc ")[0].replace("Ein context.WithTimeout", ""),
       "systembus.Verbinden: Zeitgrenze über Timer und abbrechbaren Context, nicht über WithTimeout (das schlösse die Verbindung auch nach Erfolg)")
 
+# Nachtlauf vom 12.12.2026, Teil 5.2: der Name des Home-Ordners (oft der Vorname) zählt wie der Kontoname, auch wenn er
+# davon abweicht – zur Laufzeit gelesen, ohne Klartext im Repository (rot vorher: nur der Kontoname wurde gesucht). Die
+# erfundenen Namen sind zusammengesetzt; getpwuid wird nur für diesen Aufruf ersetzt.
+heim_name, konto_name = "Gun" + "dolfine", "konto" + "zwei"
+class _Konto:
+    pw_name, pw_dir = konto_name, "/" + "/".join(("home", heim_name))
+with tempfile.TemporaryDirectory(prefix="alpe-test-werte-heim-") as heim_ordner:
+    with open(os.path.join(heim_ordner, "liesmich.md"), "w", encoding="utf-8") as handle:
+        handle.write("Notiz von %s.\nUnd ein Wort mit %s darin: %sweg.\n" % (heim_name, heim_name.upper(), heim_name.lower()))
+    alt_getpwuid = wp.pwd.getpwuid
+    wp.pwd.getpwuid = lambda _uid: _Konto
+    try:
+        _g, heim_treffer = wp.durchsuche(heim_ordner, [], rechner="")
+    finally:
+        wp.pwd.getpwuid = alt_getpwuid
+check([(f[1], f[2], f[3]) for f in heim_treffer] == [(1, "Benutzername", heim_name), (2, "Benutzername", heim_name.upper())],
+      "Teil 5.2: der Name des Home-Ordners wird wie der Kontoname gesucht (ganzes Wort, ohne Rücksicht auf Gross/klein), "
+      "auch wenn er vom Kontonamen abweicht: %r" % [(f[1], f[3]) for f in heim_treffer])
+
 print("\nalle Prüfungen bestanden" if failures == 0 else f"\n{failures} FEHLER")
 sys.exit(1 if failures else 0)
