@@ -214,7 +214,8 @@ mit «n»), 28a (nach 28) und 30 (Weg aus der Quelle).
    `.dms-backups`.
 2. Verweise aus Dotfiles (F1.8a): `ls -la ~/.config/hypr ~/.config/environment.d`, dann `alpe umzug --check` – Verweise
    auf `~/.config/hypr`, `hypr/dms`, `hyprland.lua` oder `environment.d` werden genannt. Ist `~/.config/hypr` selbst ein
-   Verweis, hält der Umzug seit 0.8 Nr. 160 (7) schon in Schritt 1 an (Rückgabewert 4, nichts geschrieben); bei
+   Verweis, hält der Umzug seit 0.8 Nr. 160 (7) schon in Schritt 1 an (Rückgabewert 4, nichts geschrieben; `alpe umzug
+   --check` nennt den Halt und endet mit 0); bei
    `hypr/alpe`, einem Zielordner darunter oder `environment.d` mit Umzuschreibendem wartet weiter Schritt 7.
 3. Sicherungen `*.vor-phase-a` und `*.vor-d7` (Nr. 148 (5)): je Ordner `find ~/.config/dms.vor-d7 -type f -exec sha256sum
    {} +` und `ls -laR --time-style=full-iso ~/.config/dms.vor-d7` festhalten (ebenso jeder `*.vor-phase-a`); nach Umzug,
