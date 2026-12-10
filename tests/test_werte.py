@@ -502,5 +502,24 @@ check([(f[1], f[2], f[3]) for f in heim_treffer] == [(1, "Benutzername", heim_na
       "Teil 5.2: der Name des Home-Ordners wird wie der Kontoname gesucht (ganzes Wort, ohne Rücksicht auf Gross/klein), "
       "auch wenn er vom Kontonamen abweicht: %r" % [(f[1], f[3]) for f in heim_treffer])
 
+# Nachtlauf vom 13.12.2026, Teil 2.1 (Plan 0.8 Nr. 161 (11)): LICENSE und NOTICE nennen als Urheber nur das Pseudonym,
+# und die Ausnahmeliste kennt keinen Benutzernamen mehr – die Werteprüfung lehnt den Namen damit überall ab (am PC über
+# den Namen des Home-Ordners; in der CI heisst das Konto «runner», darum diese Prüfungen am Text, die überall greifen).
+# Rot vorher: LICENSE Z. 3 und NOTICE nannten zusätzlich einen Namen vor dem Pseudonym, zwei Ausnahmen «Benutzername».
+URHEBER = "Copyright (c) 2026 alpemessi"
+# Die Meldungen nennen nur Zeilennummern, nie den Inhalt: sonst stünde ein Name, den diese Prüfung findet, im
+# öffentlichen Protokoll der CI.
+lizenz_zeilen = read(REPO, "LICENSE").splitlines()
+check(len(lizenz_zeilen) > 2 and lizenz_zeilen[2] == URHEBER,
+      "LICENSE Z. 3 lautet genau «%s» (Inhalt hier nicht ausgegeben)" % URHEBER)
+notice_zeilen = read(REPO, "NOTICE").splitlines()
+notice_urheber = [n for n, z in enumerate(notice_zeilen, 1) if "alpemessi" in z]
+notice_falsch = [n for n in notice_urheber if ("%s," % URHEBER) not in notice_zeilen[n - 1]
+                 or re.search(r"\d{4} \S+ \(alpemessi\)", notice_zeilen[n - 1])]
+check(notice_urheber != [] and notice_falsch == [],
+      "NOTICE nennt als Urheber von Alpe nur «%s», ohne Namen davor (abweichende Zeilen: %s)" % (URHEBER, notice_falsch))
+benutzer_ausnahmen = [a["glob"] for a in ausnahmen if a["art"] == "Benutzername"]
+check(benutzer_ausnahmen == [], "tools/werte-ausnahmen.txt ohne Ausnahme der Art «Benutzername»: %r" % benutzer_ausnahmen)
+
 print("\nalle Prüfungen bestanden" if failures == 0 else f"\n{failures} FEHLER")
 sys.exit(1 if failures else 0)
