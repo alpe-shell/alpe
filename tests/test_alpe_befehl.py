@@ -503,8 +503,11 @@ try:
     # Plan 0.8 Nr. 160 (10), Mac B3: unter KDE kein Rat «systemctl --user disable dms.service» (wie get.sh, Nr. 159 (6)) –
     # weder bei laufender noch bei nur eingeschalteter Unit; dafür der Satz zu «alpe kde ein» (rot vor Nr. 160)
     b3 = []
-    for name, extra in (("eingeschaltet", {"ATTRAPPE_ALT_AN": "0"}), ("läuft", {"ATTRAPPE_ALT": "0"})):
-        aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", XDG_CURRENT_DESKTOP="KDE", **extra)
+    # K-a1 der Prüfung zu Gruppe 2: auch «KWin» gilt wie in get.sh als KDE
+    for name, extra in (("eingeschaltet", {"ATTRAPPE_ALT_AN": "0", "XDG_CURRENT_DESKTOP": "KDE"}),
+                        ("läuft", {"ATTRAPPE_ALT": "0", "XDG_CURRENT_DESKTOP": "KDE"}),
+                        ("eingeschaltet, Sitzung KWin", {"ATTRAPPE_ALT_AN": "0", "XDG_CURRENT_DESKTOP": "KWin"})):
+        aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", **extra)
         if not ("DMS erkannt (kein Alpe 1.0)" in aus.stdout and "systemctl --user disable dms.service" not in aus.stdout
                 and "unter KDE schaltet «alpe kde ein» es aus" in aus.stdout):
             b3.append((name, aus.stdout[-800:]))

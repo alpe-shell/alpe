@@ -646,7 +646,7 @@ try:
                 and "4. Einrichten" in aus_c and "fragte hier «Alpe neben DMS installieren?»" in aus_c):
             fehler_d.append(("Probelauf", rc_c, aus_c[-1500:]))
         # Plan 0.8 Nr. 159 (6): der Rat «systemctl --user disable dms.service» (mit dem Satz zu --now) nur unter Hyprland;
-        # unter KDE fehlt er – dort schaltet Schritt 4 dms.service aus und hält den Zustand vorher fest (rot vor Nr. 159:
+        # unter KDE fehlt er – dort schaltet Schritt 4 dms.service aus und hält fest, ob es eingeschaltet war (Nr. 159 (5); rot vor Nr. 159:
         # der Rat stand unter beiden Sitzungen)
         rat = "systemctl --user disable dms.service" in aus_c
         if sitzung == "hyprland" and not (rat and "--now" in aus_c):

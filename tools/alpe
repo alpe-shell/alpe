@@ -172,8 +172,9 @@ doctor_dienst() {
         # ein» schaltet dms.service aus und hält fest, ob es eingeschaltet war; wer es vorher von Hand tut, bekommt DMS über
         # «alpe kde aus»/«alpe entfernen» nicht zurück. Unter Hyprland (und ohne erkannte Sitzung) bleibt der Rat.
         local rat="ausschalten: systemctl --user disable dms.service"
-        case "${XDG_CURRENT_DESKTOP:-}" in
-            *KDE*|*kde*) rat="unter KDE schaltet «alpe kde ein» es aus und hält fest, ob es eingeschaltet war («alpe kde aus» und «alpe entfernen» schalten es dann wieder ein) – nicht von Hand ausschalten" ;;
+        # K-a1 der Prüfung zu Gruppe 2: Sitzung erkannt wie get.sh (klein geschrieben, «kde» oder «kwin»)
+        case "$(printf '%s' "${XDG_CURRENT_DESKTOP:-}" | tr '[:upper:]' '[:lower:]')" in
+            *kde*|*kwin*) rat="unter KDE schaltet «alpe kde ein» es aus und hält fest, ob es eingeschaltet war («alpe kde aus» und «alpe entfernen» schalten es wieder ein, wenn es eingeschaltet war – nach [Install] der Unit) – nicht von Hand ausschalten" ;;
         esac
         if "$SYSTEMCTL" --user is-active --quiet dms.service 2>/dev/null; then
             case "$rat" in ausschalten:*) rat="$rat (beim nächsten Anmelden)" ;; esac
