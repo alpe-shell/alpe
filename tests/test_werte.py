@@ -337,7 +337,8 @@ for lage, b, r in (("CI: Allerweltsname, Rechnername aus einem Zeichen – beide
     _gelesen, lage_treffer = wp.durchsuche(REPO, lage_ausnahmen, benutzer=b, rechner=r)
     check(lage_treffer == [] and wp.ueberholte(lage_ausnahmen, lage_treffer, b, r) == []
           and (not namens_ausnahmen or any(a["treffer"] == 0 for a in lage_ausnahmen if a["art"] in wp.RECHNERABHAENGIG)),
-          "überholte Ausnahmen – %s: keine Ausnahme gilt als überholt, obwohl die Namens-Ausnahmen keinen Treffer haben" % lage)
+          "überholte Ausnahmen – %s: keine Ausnahme gilt als überholt, auch keine Namens-Ausnahme ohne Treffer (seit dem "
+          "13.12.2026 enthält die Liste keine; den Fall prüfen die erfundenen Ausnahmen weiter unten)" % lage)
 
 
 # Drucker-Testseite: Die eingebettete PDF-Datei nannte den Ursprung im Titel und auf der Seite; die Namensprüfung
@@ -561,6 +562,19 @@ for rel in wp.dateien(REPO):
         if FAVORIT.search(zeile) and not (rel == "plugins/alpeSport/sport" and TABELLENZEILE.match(zeile)):
             favorit_funde.append("%s:%d" % (rel, nummer))
 check(favorit_funde == [], "Teil 2.2b: kein einzeln gewählter Favorit ausserhalb der Mannschaftstabellen des Sport-Plugins: %s" % favorit_funde)
+
+# Nachtlauf vom 13.12.2026, Teil 2.4: die Doku der Prüfung (Docstring von tools/werte-pruefen.py und der Abschnitt in
+# docs/technik.md) nennt den Namen des Home-Ordners, die Koordinaten und dass es für Namen keine Ausnahme mehr gibt.
+# Rot vorher: beide nannten nur Konto- und Rechnernamen.
+def _abschnitt(text, titel):
+    teil = text.split(titel, 1)[1] if titel in text else ""
+    return re.split(r"\n#{1,3} ", teil, 1)[0]
+doku_werte = {"Docstring": wp.__doc__ or "",
+              "docs/technik.md": _abschnitt(read(REPO, "docs", "technik.md"), "### Prüfung auf persönliche Werte")}
+for wo, text in doku_werte.items():
+    einzeilig = " ".join(text.split())
+    fehlt = [w for w in ("Home-Ordners", "Koordinaten", "keine Ausnahme", "alpemessi") if w not in einzeilig]
+    check(fehlt == [], "Teil 2.4: %s nennt Namen des Home-Ordners, Koordinaten und «keine Ausnahme» für Namen (fehlt: %s)" % (wo, fehlt))
 
 print("\nalle Prüfungen bestanden" if failures == 0 else f"\n{failures} FEHLER")
 sys.exit(1 if failures else 0)

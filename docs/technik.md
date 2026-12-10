@@ -388,10 +388,24 @@ Das sind:
 ### Prüfung auf persönliche Werte
 
 `tests/test_werte.py` durchsucht über `tools/werte-pruefen.py` alle versionierten Textdateien nach
-Pfaden in ein Home-Verzeichnis, Benutzer- und Rechnernamen, IP- und MAC-Adressen und
-Gerätekennungen. Von Hand, auch gegen einen anderen Ordner:
+Pfaden in ein Home-Verzeichnis, Benutzer- und Rechnernamen, IP- und MAC-Adressen, Gerätekennungen und
+Koordinaten eines Wetterorts. Von Hand, auch gegen einen anderen Ordner:
 
     python3 tools/werte-pruefen.py [ORDNER] [--ausnahmen] [--ohne-ausnahmen]
+
+- **Benutzername** heisst zweierlei, beides zur Laufzeit vom Rechner gelesen und nie im Repository
+  abgelegt: der Name des Kontos und der Name des Home-Ordners, wenn er davon abweicht (oft der Vorname).
+  Gesucht wird als ganzes Wort, ohne Rücksicht auf Gross- und Kleinschreibung. Für Namen gibt es keine
+  Ausnahme mehr: `LICENSE` und `NOTICE` nennen als Urheber nur das Pseudonym «alpemessi»
+  (Plan 0.8 Nr. 161 (11)); der Test prüft den Wortlaut beider Vermerke auch in der CI, wo das Konto
+  `runner` heisst und kein Name gesucht wird.
+- **Koordinaten** (Plan 0.8 Nr. 161 (12)): ein Paar Breite/Länge im Raum der Schweiz (Breite 45–47.x,
+  Länge 5–10.x, je mit mindestens zwei Nachkommastellen, getrennt durch Komma, Strichpunkt,
+  Schrägstrich oder Leerzeichen) oder eine Breite im Feld `lat`/`latitude` – in jeder Textdatei, auch
+  in Testdaten. Erfundene Orte («Beispielhausen» bei Breite 46.50 und Länge 7.50) und Tabellen grosser
+  Städte stehen mit Grund in der Ausnahmeliste. Nicht gesucht wird in Binärdateien und in den
+  Pfaddaten einer SVG-Datei. Daneben prüft der Test, dass die früheren Favoriten des Sport-Plugins nur
+  noch in dessen Mannschaftstabellen stehen.
 
 - **Binärdateien** (Schriften, Bilder, Klänge, Video, PDF, Shader – was ein NUL-Byte enthält oder
   kein UTF-8 ist) werden roh nach denselben Werten durchsucht: als Bytefolge und noch einmal ohne

@@ -7,12 +7,15 @@
               --ausnahmen        Ausnahmeliste mit Frist, Grund und Zahl der Treffer zeigen
 
 Durchsucht alle versionierten Textdateien (git ls-files; ohne Git alle Dateien ausser .git), gleich welcher
-Endung, nach Pfaden in ein Home-Verzeichnis, Benutzer- und Rechnernamen, IP- und MAC-Adressen und
-Gerätekennungen. In SVG-Dateien zählt eine «IP-Adresse» innerhalb von Pfaddaten (Attribut d) nicht: Dort stehen
+Endung, nach Pfaden in ein Home-Verzeichnis, Benutzer- und Rechnernamen, IP- und MAC-Adressen,
+Gerätekennungen und Koordinaten eines Wetterorts (KOORDINATEN). In SVG-Dateien zählen eine «IP-Adresse» und
+Koordinaten innerhalb von Pfaddaten (Attribut d) nicht: Dort stehen
 Zahlenfolgen wie «.39.22.78.44» (pfaddaten). Binärdateien (Schriften, Bilder, Klänge, Video, PDF, Shader) werden roh nach denselben Werten durchsucht:
-als Bytefolge und ohne NUL-Bytes (UTF-16); kurze Namen und ungültige Adressen dort nicht (siehe roh_funde).
+als Bytefolge und ohne NUL-Bytes (UTF-16); kurze Namen, ungültige Adressen und Koordinaten dort nicht (siehe roh_funde).
 Benutzer- und Rechnername stehen nicht hier (sie wären selbst ein persönlicher Wert), sondern kommen
-vom Rechner, auf dem das Skript läuft; Allerweltsnamen und Namen aus einem Zeichen werden nicht gesucht.
+vom Rechner, auf dem das Skript läuft; Allerweltsnamen und Namen aus einem Zeichen werden nicht gesucht. Als
+Benutzername zählen der Name des Kontos und der Name des Home-Ordners, wenn er davon abweicht (oft der Vorname;
+durchsuche); für Namen gibt es keine Ausnahme (LICENSE und NOTICE nennen nur das Pseudonym «alpemessi», Plan 0.8 Nr. 161 (11)).
 Heisst der Rechner wie eine Distribution oder ein Produkt (MEHRDEUTIGE_NAMEN, etwa «Asahi») oder ist der Name
 kürzer als vier Zeichen (als blosses Wort träfe er überall), wird er nur in eindeutigem Zusammenhang gemeldet:
 nutzer@name, Hostname-Feld oder -Befehl, Pfad in ein Home, Rechnerfeld einer Journal-Zeile im Syslog-Format
