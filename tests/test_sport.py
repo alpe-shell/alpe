@@ -38,12 +38,12 @@ SIHF_RESULTS = {"header": HEADER, "data": [
      {"homeTeam": ["1", "0", "2"], "awayTeam": ["1", "4", "0"], "type": "periods"}, "",
      {"id": 12, "startDateTime": "2026-11-15T15:45:00+01:00", "percent": 100, "name": "Ende", "canceled": False},
      {"gameId": "20271105000137", "type": "linkToGameDetail"}, {"entries": ["MYSPORTS"], "type": "broadcasts"}],
-    ["Mi", "18.11.2026", "19:45", team(101144, "EV Zug", "EVZ"), team(103144, "HC Ajoie", "HCA"),
+    ["Mi", "18.11.2026", "19:45", team(900001, "EHC Beispiel", "EHCB"), team(103144, "HC Ajoie", "HCA"),
      {"homeTeam": "-", "awayTeam": "-", "type": "result"},
      {"homeTeam": ["-", "-", "-"], "awayTeam": ["-", "-", "-"], "type": "periods"}, "",
      {"id": 0, "startDateTime": "2026-11-18T19:45:00+01:00", "percent": 0, "name": "Wie geplant", "canceled": False},
      {"gameId": "20271105000098", "type": "linkToGameDetail"}, {"entries": ["MYSPORTS"], "type": "broadcasts"}],
-    ["Mi", "18.11.2026", "19:45", team(101151, "HC Davos", "HCD"), team(102126, "SC Bern", "SCB"),
+    ["Mi", "18.11.2026", "19:45", team(900002, "HC Muster", "HCM"), team(102126, "SC Bern", "SCB"),
      {"homeTeam": "2", "awayTeam": "1", "type": "result"},
      {"homeTeam": ["1", "1", "-"], "awayTeam": ["0", "1", "-"], "type": "periods"}, "",
      {"id": 5, "startDateTime": "2026-11-18T19:45:00+01:00", "percent": 50, "name": "2. Drittel", "canceled": False},
@@ -61,7 +61,7 @@ STANDING_HEADER = [{"alias": a} for a in ("rank", "team", "gamesPlayed", "points
                                           "goalsDifference", "streak")]
 SIHF_STANDING = {"header": STANDING_HEADER, "data": [
     ["2", team(103140, "Genève-Servette HC", "GSHC"), "19", "36", "1.89", "10", "2", "0", "1", "1", "5", "60", "45", "15", "W+W+"],
-    ["1", team(101144, "EV Zug", "EVZ"), "19", "40", "2.1", "12", "1", "0", "0", "1", "5", "66", "40", "26", "W+"],
+    ["1", team(900001, "EHC Beispiel", "EHCB"), "19", "40", "2.1", "12", "1", "0", "0", "1", "5", "66", "40", "26", "W+"],
     ["7", team(101149, "EHC Kloten", "EHCK"), "19", "28", "1.4", "8", "0", "1", "1", "0", "9", "50", "55", "-5", "L-"],
     ["", {"name": "Durchschnitt"}, "19", "28", "", "", "", "", "", "", "", "", "", "", ""],
 ]}
@@ -257,10 +257,12 @@ def t_hockey_day():
     assert "filterQuery=2027%2F17.11.2026-19.11.2026" in calls[0], calls[0]
     nl = out["leagues"][0]
     assert [m["id"] for m in nl["matches"]] == ["20271105000098", "20271105000099"], nl["matches"]
-    zug, davos = nl["matches"]
-    assert zug["status"] == "pre" and zug["start"] == "2026-11-18T18:45:00Z" and zug["home"]["abbr"] == "EVZ"
-    assert zug["home"]["color"] and zug["home"]["score"] == "" and zug["tv"] == ["MYSPORTS"]
-    assert davos["status"] == "live" and davos["label"] == "2. Drittel" and davos["home"]["score"] == "2"
+    # Erfundene Mannschaften für die zwei Spiele der Favoriten (Plan 0.8 Nr. 161 (12)); die Farbe aus der Tabelle des
+    # Plugins prüft der Gast HC Ajoie, eine erfundene Mannschaft hat keine
+    beispiel, muster = nl["matches"]
+    assert beispiel["status"] == "pre" and beispiel["start"] == "2026-11-18T18:45:00Z" and beispiel["home"]["abbr"] == "EHCB"
+    assert beispiel["away"]["color"] and beispiel["home"]["color"] == "" and beispiel["home"]["score"] == "" and beispiel["tv"] == ["MYSPORTS"]
+    assert muster["status"] == "live" and muster["label"] == "2. Drittel" and muster["home"]["score"] == "2"
     assert out["live"] == 1
 
 
@@ -280,7 +282,7 @@ def t_hockey_league():
     mod.http_get = router([("alias=standing", SIHF_STANDING), ("alias=results", SIHF_RESULTS)], calls)
     out = mod.command_league("nl")
     rows = out["table"]["groups"][0]["rows"]
-    assert [r["team"]["abbr"] for r in rows] == ["EVZ", "GSHC", "EHCK"]           # Durchschnitt faellt weg
+    assert [r["team"]["abbr"] for r in rows] == ["EHCB", "GSHC", "EHCK"]          # Durchschnitt faellt weg
     zug = rows[0]
     assert zug["cells"] == {"gp": "19", "w": "12", "otw": "1", "otl": "1", "l": "5", "goals": "66:40", "gd": "+26", "pts": "40"}
     assert zug["zone"]["kind"] == "up" and rows[2]["zone"]["kind"] == "playin"
@@ -570,8 +572,8 @@ def t_output_utf8():
 def t_hockey_logos_and_ipv4():
     mod = load()
     import socket
-    zug = mod.hockey_team({"id": 101144, "name": "EV Zug", "acronym": "EVZ"})
-    assert zug["logoUrl"] == "https://r2.thesportsdb.com/images/media/team/badge/sxn04y1647290534.png/small"
+    zsc = mod.hockey_team({"id": 101139, "name": "ZSC Lions", "acronym": "ZSC"})      # Logo aus der Tabelle des Plugins
+    assert zsc["logoUrl"] == "https://r2.thesportsdb.com/images/media/team/badge/6bp0ty1647290541.png/small"
     assert mod.hockey_team({"id": 101060, "name": "SC Rapperswil-Jona Lakers"})["logoUrl"] == ""   # kein Logo: Abzeichen
     fake = [(socket.AF_INET6, 1, 6, "", ("::1", 443, 0, 0)), (socket.AF_INET, 1, 6, "", ("127.0.0.1", 443))]
     mod._getaddrinfo = lambda *a, **k: list(fake)
@@ -609,26 +611,26 @@ def t_watch_events():
     log = os.path.join(tempfile.mkdtemp(), "notify.jsonl")
     os.environ["ALPE_SPORT_NOTIFY_LOG"] = log
     mod.HOT_AGE = 0
-    favorites, leagues = ["hockey:101144", "hockey:101151"], ["nl", "nba", "eng.1"]
+    favorites, leagues = ["hockey:900001", "hockey:900002"], ["nl", "nba", "eng.1"]     # erfundene Mannschaften
     mod.http_get = router([("alias=results", SIHF_RESULTS)], calls)
     first = mod.command_watch(favorites, leagues, ["goal", "start", "end"])
     assert [m["id"] for m in first["matches"]] == ["20271105000099", "20271105000098"]   # live zuerst
     assert first["events"] == [] and first["hot"] is True
     assert not any("nba" in c or "eng.1" in c for c in calls), calls                   # nur Sportarten der Favoriten
-    # Zug beginnt und trifft, Davos trifft
+    # Beispiel beginnt und trifft, Muster trifft
     mod.http_get = router([("alias=results", results_with({1: (2, "1. Drittel", "1", "0"), 2: (5, "2. Drittel", "3", "1")}))], calls)
     second = mod.command_watch(favorites, leagues, ["goal", "start", "end"])
     kinds = sorted((e["match"].split("/")[1], e["kind"], e["side"]) for e in second["events"])
     assert kinds == [("20271105000098", "goal", "home"), ("20271105000098", "start", ""),
                      ("20271105000099", "goal", "home")], kinds
     sent = [json.loads(line) for line in open(log, encoding="utf-8")]
-    assert len(sent) == 3 and any(s["title"] == "Tor für EV Zug" and s["body"].startswith("EV Zug 1:0 HC Ajoie") for s in sent), sent
-    # Davos fertig; nur Schluss melden lassen
+    assert len(sent) == 3 and any(s["title"] == "Tor für EHC Beispiel" and s["body"].startswith("EHC Beispiel 1:0 HC Ajoie") for s in sent), sent
+    # Muster fertig; nur Schluss melden lassen
     mod.http_get = router([("alias=results", results_with({1: (2, "1. Drittel", "1", "0"), 2: (12, "Ende", "3", "1")}))], calls)
     third = mod.command_watch(favorites, leagues, ["end"])
     assert [(e["kind"]) for e in third["events"]] == ["end"]
     sent = [json.loads(line) for line in open(log, encoding="utf-8")]
-    assert len(sent) == 4 and sent[-1]["title"] == "Schluss · NL" and sent[-1]["body"] == "HC Davos 3:1 SC Bern", sent[-1]
+    assert len(sent) == 4 and sent[-1]["title"] == "Schluss · NL" and sent[-1]["body"] == "HC Muster 3:1 SC Bern", sent[-1]
     # ohne Favoriten: keine Abfrage
     calls.clear()
     assert mod.command_watch([], leagues, ["goal"])["matches"] == [] and calls == []
@@ -664,7 +666,7 @@ SIHF_PLAYERS = {"header": [{"name": n} for n in ("R", "Spieler", "Team", "Pos", 
                 "data": [["1", "Tanus Kristian", team(103144, "HC Ajoie", "HCA"), "Stürmer", "20", "6", "22", "28", "1.40", "6", "-1"],
                          ["2", "Järventie Roby", team(101152, "HC Ambri-Piotta", "HCAP"), "Stürmer", "20", "12", "15", "27", "1.35", "8", "7"]]}
 SIHF_GOALIES = {"header": [{"name": n} for n in ("R", "Spieler", "Team", "GP", "GPI", "GA", "GAA", "SA", "SVS", "SVS%", "MIP", "PIM", "G", "A")],
-                "data": [["1", "Genoni Leonardo", team(101144, "EV Zug", "EVZ"), "12", "12", "22", "1.84", "295", "273", "92.54", "718:03", "0", "0", "0"],
+                "data": [["1", "Genoni Leonardo", team(900001, "EHC Beispiel", "EHCB"), "12", "12", "22", "1.84", "295", "273", "92.54", "718:03", "0", "0", "0"],
                          ["2", "Von Burg Christof", team(102126, "SC Bern", "SCB"), "11", "10", "20", "1.95", "284", "264", "92.96", "615:33", "0", "0", "0"],
                          ["3", "Ersatz Hans", team(102126, "SC Bern", "SCB"), "2", "1", "5", "5.00", "20", "15", "75.00", "60:00", "0", "0", "0"]]}
 

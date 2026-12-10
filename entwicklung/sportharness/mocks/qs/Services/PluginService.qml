@@ -3,7 +3,7 @@ import QtQuick
 // Attrappe: globale Variablen und Plugin-Daten wie Services/PluginService.qml
 QtObject {
     property var globalVars: ({})
-    property var store: ({ "alpeSport": { "favorites": ["hockey:101144", "soccer:132"] } })
+    property var store: ({ "alpeSport": { "favorites": ["hockey:900001", "soccer:900002"] } })
     signal globalVarChanged(string pluginId, string varName)
     signal pluginDataChanged(string pluginId)
     function getGlobalVar(pluginId, name, def) { return globalVars[pluginId] && name in globalVars[pluginId] ? globalVars[pluginId][name] : def }

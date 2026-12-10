@@ -85,9 +85,14 @@ RECHNERABHAENGIG = ("Benutzername", "Rechnername")   # der gesuchte Wert kommt v
 # stehen mit Grund in der Ausnahmeliste. Nicht in Binärdateien (dort stünden solche Ziffernfolgen zufällig) und nicht in
 # den Pfaddaten einer SVG-Datei.
 KOORDINATEN = "Koordinaten"
+# Dazu (Prüfung zu Teil 2, Befunde 1 und 6): Länge vor Breite (wie in GeoJSON) und Landeskoordinaten LV95 als Paar
+# (Ost 24xxxxx–28xxxxx, Nord 10xxxxx–13xxxxx). Grenzen: LV03 (sechsstellig), eine einzige Nachkommastelle, ein Feld
+# lon/lng allein und Postleitzahlen werden nicht erkannt.
 KOORDINATEN_MUSTER = [
     re.compile(r"(?<![\w.])4[5-7]\.\d{2,}\s*[,;/ ]\s*(?:[5-9]|10)\.\d{2,}(?![\w.])"),
     re.compile(r"(?i)(?<![a-z])lat(?:itude)?[\"']?\s*[:=]\s*4[5-7]\.\d{2,}(?![\d.])"),
+    re.compile(r"(?<![\w.])(?:[5-9]|10)\.\d{2,}\s*[,;/ ]\s*4[5-7]\.\d{2,}(?![\w.])"),
+    re.compile(r"(?<![\w.])2[4-8]\d{5}(?:\.\d+)?\s*[,;/ ]\s*1[0-3]\d{5}(?:\.\d+)?(?![\w.])"),
 ]
 ARTEN = [HOME, *RECHNERABHAENGIG] + [art for art, _muster in MUSTER] + [KOORDINATEN]
 # Textendungen: Eine Datei mit einer dieser Endungen (oder ohne Endung), die doch ein NUL-Byte enthält oder kein UTF-8
@@ -132,7 +137,8 @@ def pfaddaten(pfad, text):
     """Bereiche (Anfang, Ende) der Pfaddaten (Attribut d) im ganzen Text, nur für eine Datei mit Endung .svg.
 
     Pfaddaten sind Folgen von Koordinaten («…,6.19.39.22.78.44,…»); was darin wie eine IP-Adresse aussieht,
-    ist keine. Ausgenommen wird dort nur die Art «IP-Adresse», jede andere Art zählt auch in Pfaddaten.
+    ist keine. Ausgenommen werden dort nur die Arten «IP-Adresse» und «Koordinaten», jede andere Art zählt auch in
+    Pfaddaten.
     """
     if not pfad.lower().endswith(".svg"):
         return []

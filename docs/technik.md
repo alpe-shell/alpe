@@ -401,11 +401,15 @@ Koordinaten eines Wetterorts. Von Hand, auch gegen einen anderen Ordner:
   `runner` heisst und kein Name gesucht wird.
 - **Koordinaten** (Plan 0.8 Nr. 161 (12)): ein Paar Breite/Länge im Raum der Schweiz (Breite 45–47.x,
   Länge 5–10.x, je mit mindestens zwei Nachkommastellen, getrennt durch Komma, Strichpunkt,
-  Schrägstrich oder Leerzeichen) oder eine Breite im Feld `lat`/`latitude` – in jeder Textdatei, auch
-  in Testdaten. Erfundene Orte («Beispielhausen» bei Breite 46.50 und Länge 7.50) und Tabellen grosser
-  Städte stehen mit Grund in der Ausnahmeliste. Nicht gesucht wird in Binärdateien und in den
-  Pfaddaten einer SVG-Datei. Daneben prüft der Test, dass die früheren Favoriten des Sport-Plugins nur
-  noch in dessen Mannschaftstabellen stehen.
+  Schrägstrich oder Leerzeichen), dasselbe Paar mit der Länge zuerst (wie in GeoJSON), eine Breite im
+  Feld `lat`/`latitude` oder ein Paar Landeskoordinaten LV95 (Ost 24xxxxx–28xxxxx, Nord
+  10xxxxx–13xxxxx) – in jeder Textdatei, auch in Testdaten. Erfundene Orte («Beispielhausen» bei
+  Breite 46.50 und Länge 7.50, mit erfundenen Postleitzahlen und Landeskoordinaten) und die zehn Städte,
+  die der Radar als Sprungziele anbietet, stehen je Wert mit Grund in der Ausnahmeliste. Nicht gesucht
+  wird in Binärdateien und in den Pfaddaten einer SVG-Datei. **Grenzen:** Landeskoordinaten LV03
+  (sechsstellig), Werte mit nur einer Nachkommastelle, ein Feld `lon`/`lng` allein und Postleitzahlen
+  erkennt die Prüfung nicht. Daneben prüft der Test die Favoriten des Sport-Plugins: In Einstellungen,
+  Harness und Tests stehen nur erfundene Kennungen.
 
 - **Binärdateien** (Schriften, Bilder, Klänge, Video, PDF, Shader – was ein NUL-Byte enthält oder
   kein UTF-8 ist) werden roh nach denselben Werten durchsucht: als Bytefolge und noch einmal ohne
@@ -420,8 +424,8 @@ Koordinaten eines Wetterorts. Von Hand, auch gegen einen anderen Ordner:
 - **Jede Textdatei wird durchsucht, gleich welcher Endung** (seit dem 25.11.2026; vorher blieben die
   52 Dateien mit einer Endung ausserhalb von `ENDUNGEN` – `.svg`, `.frag`, `.colors` … – undurchsucht).
   Der Lauf nennt ihre Zahl. **In SVG-Dateien zählt eine «IP-Adresse» innerhalb von Pfaddaten (Attribut
-  `d`) nicht:** Koordinatenfolgen wie in `topography.svg` sehen aus wie Adressen. Ausgenommen ist dort
-  nur diese Art; ein Pfad in ein Home oder eine MAC-Adresse zählt auch in Pfaddaten. Erkannt wird das
+  `d`) nicht:** Koordinatenfolgen wie in `topography.svg` sehen aus wie Adressen. Ausgenommen sind dort
+  nur diese Art und die Koordinaten; ein Pfad in ein Home oder eine MAC-Adresse zählt auch in Pfaddaten. Erkannt wird das
   Attribut am Muster `d="…"` bzw. `d='…'` ohne XML-Parser: Steht dieses Muster in einem Kommentar, im
   Text oder in einem anderen Attributwert, gilt es dort ebenfalls als Pfaddaten.
 - **Ausnahmen** stehen in `tools/werte-ausnahmen.txt`: je Datei, Art und erwartetem Wert, mit Frist

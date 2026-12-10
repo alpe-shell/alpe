@@ -52,11 +52,12 @@ def om(model):
 
 POINTS = ("point_id;point_type_id;station_abbr;postal_code;point_name;point_type_en;point_height_masl;"
           "point_coordinates_lv95_east;point_coordinates_lv95_north;point_coordinates_wgs84_lat;point_coordinates_wgs84_lon\n"
-          # Erfundene Punkte (Plan 0.8 Nr. 161 (12)): Beispielhausen bei Breite 46.50 und Länge 7.50; kein realer Ort als Vorbild
-          "644000;2;;6440;Beispielhausen;Postal code;435.0;2688000;1205000;46.5036;7.5050\n"
-          "644000;3;;;Musterhorn;Mountain;1921.0;2690000;1203000;46.5030;7.5060\n"
-          "77;1;MUS;;Musterdorf;Station;438.0;2690000;1193000;46.397;7.522\n"
-          "800100;2;;8001;M\xfcsterstadt;Postal code;408.0;2683000;1247000;46.8817;7.4423\n").encode("latin-1")
+          # Erfundene Punkte (Plan 0.8 Nr. 161 (12)): Beispielhausen bei Breite 46.50 und Länge 7.50; Postleitzahlen (9997,
+          # 9996), Punkt-IDs, Höhen und Landeskoordinaten (LV95, ungefähr passend zu Breite und Länge) sind ebenso erfunden
+          "999700;2;;9997;Beispielhausen;Postal code;612.0;2605100;1150300;46.5036;7.5050\n"
+          "999700;3;;;Musterhorn;Mountain;2140.0;2605180;1150230;46.5030;7.5060\n"
+          "99;1;MUS;;Musterdorf;Station;705.0;2606800;1138700;46.397;7.522\n"
+          "999600;2;;9996;M\xfcsterstadt;Postal code;540.0;2600700;1192700;46.8817;7.4423\n").encode("latin-1")
 
 def stamp(day):   # lokaler Tagesbeginn als UTC, wie in den Dateien
     at = datetime.fromisoformat(day).replace(tzinfo=ZH).astimezone(timezone.utc)
@@ -65,10 +66,10 @@ def stamp(day):   # lokaler Tagesbeginn als UTC, wie in den Dateien
 def param_csv(param, values, wrong):
     rows = ['"point_id";"point_type_id";"Date";"%s"' % param]
     for i, d in enumerate(DAYS):
-        rows.append("644000;3;%s;%s" % (stamp(d), wrong))          # gleiche id, anderer Typ
-        rows.append("800100;2;%s;%s" % (stamp(d), wrong))
-        rows.append("644000.0;2;%s;%s" % (stamp(d), values[i]))
-    rows.append("644000;2;kaputt;1")
+        rows.append("999700;3;%s;%s" % (stamp(d), wrong))          # gleiche id, anderer Typ
+        rows.append("999600;2;%s;%s" % (stamp(d), wrong))
+        rows.append("999700.0;2;%s;%s" % (stamp(d), values[i]))
+    rows.append("999700;2;kaputt;1")
     rows.append("")
     return "\n".join(rows).encode("latin-1")
 
@@ -155,7 +156,7 @@ def t_cache():
 
 def t_stale_then_down():
     mod = fresh(); mod.build(46.50, 7.50)
-    path = [p for p in os.listdir(mod.cache_dir()) if p.startswith("daily-")]; assert path == ["daily-2-644000.json"], path
+    path = [p for p in os.listdir(mod.cache_dir()) if p.startswith("daily-")]; assert path == ["daily-2-999700.json"], path
     full = os.path.join(mod.cache_dir(), path[0]); c = json.load(open(full)); c["fetched"] -= 3600; json.dump(c, open(full, "w"))
     mod.http_get.fail = {"stac"}; mod.notes.clear(); f, info = mod.build(46.50, 7.50)
     assert info["official_days"] == 9 and any("nicht aktualisiert" in n for n in mod.notes), mod.notes
@@ -187,7 +188,7 @@ def t_abroad():
 
 def t_old_cache_ignored():
     mod = fresh(); mod.build(46.50, 7.50)
-    full = os.path.join(mod.cache_dir(), "daily-2-644000.json"); c = json.load(open(full)); del c["v"]; json.dump(c, open(full, "w"))
+    full = os.path.join(mod.cache_dir(), "daily-2-999700.json"); c = json.load(open(full)); del c["v"]; json.dump(c, open(full, "w"))
     mod.http_get.calls.clear(); mod.build(46.50, 7.50)
     assert any("/items/" in u for u in mod.http_get.calls) and json.load(open(full))["v"] == 2
 

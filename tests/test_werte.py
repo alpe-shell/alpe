@@ -222,7 +222,8 @@ check(PERSOENLICHE_SCHLUESSEL.search('"weatherLocation": "Ort"') and not PERSOEN
 # Rechnernamen, IP- und MAC-Adressen und Gerätekennungen durchsucht. Benutzer- und Rechnername stehen nicht hier
 # im Test (sie wären selbst ein persönlicher Wert), sondern kommen vom Rechner, auf dem er läuft; Allerweltsnamen
 # und Namen aus einem Zeichen werden dabei nicht gesucht, mehrdeutige und kurze Namen nur im Zusammenhang. Die strengeren Muster oben (Bildschirmnamen,
-# Koordinaten, E-Mail-Adressen, Schlüssel mit Wert) gelten weiterhin nur für design/.
+# E-Mail-Adressen, Schlüssel mit Wert) gelten weiterhin nur für design/; Koordinaten sucht seit dem 13.12.2026 auch
+# tools/werte-pruefen.py im ganzen Repo (Art «Koordinaten», weiter unten).
 # Suche und Muster stehen in tools/werte-pruefen.py (läuft auch gegen andere Ordner), die Ausnahmen in
 # tools/werte-ausnahmen.txt: je Datei, Art und erwartetem Wert, mit Frist und Grund.
 import importlib.util
@@ -527,12 +528,14 @@ check(benutzer_ausnahmen == [], "tools/werte-ausnahmen.txt ohne Ausnahme der Art
 # sind zusammengesetzt, damit sie hier nicht selbst als Fund stehen.
 k_art = getattr(wp, "KOORDINATEN", None)
 k_breite, k_laenge = "46." + "93", "8." + "61"
-k_probe = ("mod.build(%s, %s)\n\"latitude\": %s,\nPLZ 6440; Höhe 435.0; Version 47.1\nnur %s allein\n"
-           "Punkte %s;%s und %s/%s\n") % (k_breite, k_laenge, k_breite, k_breite, k_breite, k_laenge, k_breite, k_laenge)
+k_ost, k_nord = "2701" + "000", "1180" + "000"
+k_probe = ("mod.build(%s, %s)\n\"latitude\": %s,\nPLZ 9997; Höhe 612.0; Version 47.1; Nummer 2701000\nnur %s allein\n"
+           "Punkte %s;%s und %s/%s\nLV95 %s;%s\nGeoJSON [%s, %s]\n") % (
+    k_breite, k_laenge, k_breite, k_breite, k_breite, k_laenge, k_breite, k_laenge, k_ost, k_nord, k_laenge, k_breite)
 k_funde = [(f[1], f[2]) for f in wp.funde("tests/test_beispiel.py", k_probe)]
-check(k_art == "Koordinaten" and k_funde == [(1, k_art), (2, k_art), (5, k_art), (5, k_art)],
-      "Teil 2.2: Koordinaten in Testdaten werden gemeldet (Paar mit Komma, Strichpunkt oder Schrägstrich, Feld latitude), "
-      "eine einzelne Zahl, Versionen und Höhen nicht: %r" % k_funde)
+check(k_art == "Koordinaten" and k_funde == [(1, k_art), (2, k_art), (5, k_art), (5, k_art), (6, k_art), (7, k_art)],
+      "Teil 2.2: Koordinaten in Testdaten werden gemeldet (Paar mit Komma, Strichpunkt oder Schrägstrich, Feld latitude, "
+      "Landeskoordinaten LV95, Länge vor Breite), eine einzelne Zahl, Versionen, Höhen und Postleitzahlen nicht: %r" % k_funde)
 k_svg = '<svg><path d="M %s,%s l1,1" /><desc>%s, %s</desc></svg>\n' % (k_breite, k_laenge, k_breite, k_laenge)
 check(k_art is not None and [(f[1], f[2]) for f in wp.funde("x/karte.svg", k_svg)] == [(1, k_art)]
       and len([f for f in wp.funde("x/karte.txt", k_svg) if f[2] == k_art]) == 2,
@@ -544,24 +547,33 @@ check(k_ausnahme != [] and [f for f in wp.funde("tests/test_fetch.py", "build(%s
       and len(wp.funde("tests/test_fetch.py", "build(%s, %s)\n" % (k_breite, k_laenge), ausnahmen=k_ausnahme)) == 1,
       "Teil 2.2: der erfundene Ort in test_fetch.py ist ausgenommen, ein anderer Ort in derselben Datei nicht")
 
-# Nachtlauf vom 13.12.2026, Teil 2.2b (Plan 0.8 Nr. 161 (12)): ein einzeln gewählter Favorit (die Mannschaft und der
-# Fussballklub der früheren Favoriten) steht in ausgelieferten Dateien, in der Doku und im Harness der Seiten nur noch in
-# den Tabellen des Sport-Plugins, die alle Mannschaften der Liga aufzählen. Rot vorher: Testmitteilung im Sport-Tab,
-# Logo-Proben des Plugins, Beispiel in docs/technik.md, Favoriten im Harness.
-FAVORIT = re.compile(r"EV Zug|(?<!\d)101144(?!\d)|soccer:132(?!\d)|/soccer/500/132\.png")
-TABELLENZEILE = re.compile(r"^\s+(?:\d{6}: \S+, )*101144: ")
-favorit_funde = []
+# Nachtlauf vom 13.12.2026, Teil 2.2b (Plan 0.8 Nr. 161 (12)), als allgemeine Regel ohne Namen (Prüfung zu Teil 2,
+# Befund 4): (1) Favoriten des Sport-Plugins («Sportart:Kennung» in Einstellungen, Harness, Attrappen und Tests) tragen
+# nur erfundene Kennungen ab 900000; (2) ausgelieferte Oberfläche und Doku nennen keine Mannschaft aus der Tabelle
+# HOCKEY_TEAMS des Plugins (etwa in der Testmitteilung des Sport-Tabs). Die Tabellen selbst zählen alle Mannschaften
+# der Liga auf und bleiben. Rot vorher: Testmitteilung, Beispiel in docs/technik.md, Favoriten im Harness, in den
+# Attrappen und in tests/test_sport.py. Ausgenommen bis zum Entscheid R4 (lokaler Bericht): der Fixture-Generator, dessen
+# Ausgabe nur er selbst erzeugen darf.
+FAVORIT_KENNUNG = re.compile(r"(?<![\w-])(?:hockey|soccer|basketball|football):(\d+)(?!\d)")
+FAVORIT_OFFEN = {"entwicklung/sportharness/make_fixtures.py"}
+sport_quelle = read(REPO, "plugins", "alpeSport", "sport")
+sport_namen = sorted(set(re.findall(r'^\s+\d{6}: \("[^"]+", "([^"]+)"', sport_quelle, re.M)))
+favorit_funde, name_funde = [], []
 for rel in wp.dateien(REPO):
-    if not rel.startswith(("shell/", "plugins/", "docs/", "entwicklung/pageharness/")) or rel.startswith("docs/plan/"):
+    if rel.startswith("docs/plan/") or rel in FAVORIT_OFFEN:
         continue
     try:
         inhalt = read(REPO, rel)
     except (UnicodeDecodeError, IsADirectoryError, FileNotFoundError):
         continue
     for nummer, zeile in enumerate(inhalt.splitlines(), 1):
-        if FAVORIT.search(zeile) and not (rel == "plugins/alpeSport/sport" and TABELLENZEILE.match(zeile)):
+        if any(int(k) < 900000 for k in FAVORIT_KENNUNG.findall(zeile)):
             favorit_funde.append("%s:%d" % (rel, nummer))
-check(favorit_funde == [], "Teil 2.2b: kein einzeln gewählter Favorit ausserhalb der Mannschaftstabellen des Sport-Plugins: %s" % favorit_funde)
+        if rel.startswith(("shell/", "docs/")) and any(n in zeile for n in sport_namen):
+            name_funde.append("%s:%d" % (rel, nummer))
+check(len(sport_namen) >= 10, "Teil 2.2b: Tabelle HOCKEY_TEAMS des Sport-Plugins gelesen (%d Namen)" % len(sport_namen))
+check(favorit_funde == [], "Teil 2.2b: Favoriten nur mit erfundenen Kennungen ab 900000: %s" % favorit_funde)
+check(name_funde == [], "Teil 2.2b: Oberfläche und Doku nennen keine Mannschaft der Tabelle des Sport-Plugins: %s" % name_funde)
 
 # Nachtlauf vom 13.12.2026, Teil 2.4: die Doku der Prüfung (Docstring von tools/werte-pruefen.py und der Abschnitt in
 # docs/technik.md) nennt den Namen des Home-Ordners, die Koordinaten und dass es für Namen keine Ausnahme mehr gibt.

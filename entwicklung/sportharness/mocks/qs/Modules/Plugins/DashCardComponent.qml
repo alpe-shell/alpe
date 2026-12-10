@@ -6,7 +6,7 @@ Rectangle {
     property bool live: true
     property bool clickable: true
     property real pad: 12
-    property var pluginData: ({ "favorites": ["hockey:101144", "soccer:132"] })
+    property var pluginData: ({ "favorites": ["hockey:900001", "soccer:900002"] })
     property var options: ({})
     property color accentColor: Theme.primary
     property color contentColor: Theme.surfaceText

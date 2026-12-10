@@ -4,7 +4,7 @@ Item {
     id: root
     property string pluginId: "alpeSport"
     property var pluginService: null
-    property var pluginData: ({ "favorites": ["hockey:101144", "soccer:132"] })
+    property var pluginData: ({ "favorites": ["hockey:900001", "soccer:900002"] })
     property real widgetThickness: 30
     property real barThickness: 40
     property int iconSize: 18

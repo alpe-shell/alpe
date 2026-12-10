@@ -1,4 +1,6 @@
 # Nicht ins Quellarchiv von «make dist» (git archive): die Arbeitsregeln und die Planung des Repositorys bedeuten für
-# Paketbauer nichts (Plan 0.8 Nr. 161 (8); tests/test_makefile.py prüft die Dateiliste des Archivs).
+# Paketbauer nichts (Plan 0.8 Nr. 161 (8); tests/test_makefile.py prüft die Dateiliste des Archivs). Einige Python-Tests
+# lesen CLAUDE.md oder docs/plan; sie laufen darum nur im Git-Stand, nicht aus dem Quellarchiv (check() im PKGBUILD und
+# %check der Spec führen nur go test in core/ aus).
 /CLAUDE.md export-ignore
 /docs/plan export-ignore

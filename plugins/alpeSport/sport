@@ -2011,7 +2011,8 @@ def command_selftest():
             "alias": "results", "searchQuery": "1//1", "filterBy": "Season,Date", "language": "de",
             "filterQuery": "%d/%s-%s" % (season_for(today()), today().strftime("%d.%m.%Y"), today().strftime("%d.%m.%Y"))})),
         ("sihf.ch Nati Eishockey", SIHF_NATI_PAGE),
-        # Proben ohne einzeln gewählten Favoriten (Plan 0.8 Nr. 161 (12)): das Logo der Nati und das erste der Tabelle
+        # Proben ohne einzeln gewählten Favoriten (Plan 0.8 Nr. 161 (12)): das Logo der Nati und das der kleinsten Kennung
+        # der Tabelle
         ("ESPN Logo", "https://a.espncdn.com/i/teamlogos/soccer/500/475.png"),
         ("Logo National League", TSDB % HOCKEY_LOGOS[min(HOCKEY_LOGOS)]),
         ("ESPN Spieldetail", ESPN + "soccer/ger.1/summary?event=401884740"),
