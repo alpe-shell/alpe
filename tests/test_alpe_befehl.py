@@ -499,6 +499,29 @@ try:
           "Nr. 158 (6), K8: doctor bei DMS erkannt – nur eingeschaltetes dms.service gewarnt, unter Hyprland genau die aktiven "
           "Startzeilen von DMS genannt (auch hinter einem Verweis; nicht die auskommentierte, nicht die Sicherung)",
           aus.stdout[-1200:])
+    # Plan 0.8 Nr. 161 (4) (Q4 (b)): «alpe start» bzw. «alpe-dienst … run» heissen «Startzeile von Alpe» – mit
+    # eingeschaltetem alpe.service eine Warnung «startet Alpe ein zweites Mal», sonst nur ein Hinweis; die Zeilen von DMS
+    # bleiben, wie sie sind (rot vor Nr. 161 (4): alle als «Startzeile von DMS»)
+    with open(os.path.join(hypr_d, "start.lua"), "w", encoding="utf-8") as handle:
+        handle.write('hl.exec_cmd("alpe start")\n')
+    with open(os.path.join(hypr_d, "dienst.conf"), "w", encoding="utf-8") as handle:
+        handle.write("exec-once = alpe-dienst -c /usr/share/alpe/shell run\n")
+    q4 = []
+    for an, soll in (("0", "– startet Alpe ein zweites Mal (alpe.service ist eingeschaltet"),
+                     ("1", "– Alpe startet über diese Zeile (wie nach «alpe umzug --von-dms»)")):
+        aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", ATTRAPPE_ALT_AN="0", ATTRAPPE_AN=an, XDG_CURRENT_DESKTOP="Hyprland")
+        z_dms = [z for z in aus.stdout.splitlines() if "Startzeile von DMS" in z]
+        z_alpe = [z for z in aus.stdout.splitlines() if "Startzeile von Alpe" in z]
+        if not (len(z_dms) == 2 and len(z_alpe) == 2 and all(soll in z for z in z_alpe)
+                and any('start.lua: 1: hl.exec_cmd("alpe start")' in z for z in z_alpe)
+                and any("dienst.conf: 1: exec-once = alpe-dienst -c /usr/share/alpe/shell run" in z for z in z_alpe)
+                and all(("\033[33m!" in z) == (an == "0") for z in z_alpe)):
+            q4.append((an, aus.stdout[-1500:]))
+    os.remove(os.path.join(hypr_d, "start.lua"))
+    os.remove(os.path.join(hypr_d, "dienst.conf"))
+    check(q4 == [], "Nr. 161 (4): doctor nennt «alpe start»/«alpe-dienst … run» als «Startzeile von Alpe» – Warnung «ein "
+          "zweites Mal» mit eingeschaltetem alpe.service, sonst Hinweis «Alpe startet über diese Zeile»; DMS-Zeilen wie "
+          "bisher", q4)
     aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", XDG_CURRENT_DESKTOP="KDE")
     check("Startzeile von DMS" not in aus.stdout and "dms.service ist eingeschaltet" not in aus.stdout,
           "Nr. 158 (6): Gegenfall – unter KDE und mit ausgeschalteter Unit keine solche Warnung", aus.stdout[-800:])

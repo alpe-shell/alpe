@@ -723,8 +723,14 @@ try:
     env_d = baeume.umgebung(h, "Hyprland", pfad_vorne=[fallen], extra=zusatz)
     doc = subprocess.run(["bash", os.path.join(REPO, "tools", "alpe"), "doctor", "dienst"], capture_output=True, text=True,
                          timeout=120, env=env_d, stdin=subprocess.DEVNULL, cwd=h)
-    zeilen_doc = [z.split("Startzeile von DMS: ", 1)[1].rsplit(" – startet DMS neben Alpe", 1)[0]
-                  for z in doc.stdout.splitlines() if "Startzeile von DMS: " in z]
+    # Nr. 161 (4) (Q4 (b)): doctor nennt «alpe start» als «Startzeile von Alpe» – verglichen werden beide Arten
+    zeilen_doc = [re.split(r"Startzeile von (?:DMS|Alpe): ", z, maxsplit=1)[1].rsplit(" – ", 1)[0]
+                  for z in doc.stdout.splitlines() if re.search(r"Startzeile von (?:DMS|Alpe): ", z)]
+    check("Startzeilen von DMS und Alpe unter ~/.config/hypr" in aus_s
+          and any('Startzeile von Alpe: ~/.config/hypr/start.lua: 1: hl.exec_cmd("alpe start")' in z
+                  for z in doc.stdout.splitlines()),
+          "Nr. 161 (4): get.sh nennt in der Überschrift, wen die Zeilen starten («von DMS und Alpe»), doctor die Zeile «alpe "
+          "start» als «Startzeile von Alpe»", [aus_s[-900:], doc.stdout[-900:]])
     check(rc_s == 0 and "DMS erkannt (kein Alpe 1.0)" in doc.stdout and zeilen_get and zeilen_doc == zeilen_get
           and any("start.lua: 1: " in z for z in zeilen_get) and not any("tief" in z or "zurueck" in z for z in zeilen_doc)
           and len(set(zeilen_doc)) == len(zeilen_doc),

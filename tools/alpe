@@ -201,9 +201,20 @@ doctor_dienst() {
             if [ -f "$ALPE_DIR/tools/hypr-startzeilen.sh" ]; then
                 # shellcheck source=hypr-startzeilen.sh
                 . "$ALPE_DIR/tools/hypr-startzeilen.sh"
+                # Plan 0.8 Nr. 161 (4) (Q4 (b)): Wortlaut je Art – «dms … run» startet DMS neben Alpe; «alpe start» bzw.
+                # «alpe-dienst … run» startet Alpe, mit eingeschaltetem alpe.service ein zweites Mal, sonst ist es die
+                # Startzeile von Alpe (wie nach «alpe umzug --von-dms» ohne systemd) – nur ein Hinweis
+                local dms_re='(^|[^a-zA-Z0-9_-])dms( +-[a-z-]+)* +run([^a-zA-Z0-9_-]|$)' alpe_an=0
+                "$SYSTEMCTL" --user is-enabled --quiet alpe.service 2>/dev/null && alpe_an=1
                 while IFS= read -r z; do
                     [ -n "$z" ] || continue
-                    warn "Startzeile von DMS: ${z/#"$HOME"/\~} – startet DMS neben Alpe (get.sh kommentiert sie nach Rückfrage aus)"
+                    if [[ "${z#*: *: }" =~ $dms_re ]]; then
+                        warn "Startzeile von DMS: ${z/#"$HOME"/\~} – startet DMS neben Alpe (get.sh kommentiert sie nach Rückfrage aus)"
+                    elif [ "$alpe_an" = 1 ]; then
+                        warn "Startzeile von Alpe: ${z/#"$HOME"/\~} – startet Alpe ein zweites Mal (alpe.service ist eingeschaltet; get.sh kommentiert sie nach Rückfrage aus)"
+                    else
+                        say "  · Startzeile von Alpe: ${z/#"$HOME"/\~} – Alpe startet über diese Zeile (wie nach «alpe umzug --von-dms»)"
+                    fi
                 done < <(startzeilen_zeilen)
             else
                 warn "Startzeilen unter ~/.config/hypr nicht geprüft: $ALPE_DIR/tools/hypr-startzeilen.sh fehlt"

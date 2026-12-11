@@ -854,15 +854,23 @@ dms_absatz() {
         esac
     fi
     if [ "$session" = hyprland ]; then
-        # Plan 0.8 Nr. 160 (6): dieselben Zeilen, die «alpe doctor» nennt (startzeilen_zeilen im gemeinsamen Teil)
+        # Plan 0.8 Nr. 160 (6): dieselben Zeilen, die «alpe doctor» nennt (startzeilen_zeilen im gemeinsamen Teil). Nr. 161
+        # (4) (Q4 (b)): die Überschrift nennt, wen die Zeilen starten – «alpe start» bzw. «alpe-dienst … run» starten Alpe
+        # (etwa nach «alpe umzug --von-dms»), doctor nennt sie als «Startzeile von Alpe»
+        local zeilen=() wer dms_re='(^|[^a-zA-Z0-9_-])dms( +-[a-z-]+)* +run([^a-zA-Z0-9_-]|$)' d=0 a=0
         while IFS= read -r z; do
             [ -n "$z" ] || continue
-            [ "$n" = 0 ] && say "Startzeilen von DMS unter ~/.config/hypr (Schritt 4 kommentiert sie nach Rückfrage aus, wenn"
+            zeilen+=("$z")
+            if [[ "${z#*: *: }" =~ $dms_re ]]; then d=1; else a=1; fi
+        done < <(startzeilen_zeilen)
+        case "$d$a" in 10) wer="von DMS" ;; 01) wer="von Alpe" ;; *) wer="von DMS und Alpe" ;; esac
+        for z in ${zeilen[@]+"${zeilen[@]}"}; do
+            [ "$n" = 0 ] && say "Startzeilen $wer unter ~/.config/hypr (Schritt 4 kommentiert sie nach Rückfrage aus, wenn"
             [ "$n" = 0 ] && say "«alpe einrichten» durch ist;"
             [ "$n" = 0 ] && say "zurück: get.sh --zurueck-start):"
             n=1
             say "   ${z/#"$HOME"/\~}"
-        done < <(startzeilen_zeilen)
+        done
     elif [ "$session" = kde ]; then
         # Plan 0.8 Nr. 159 (5): festgehalten ist für dms.service nur ja oder nein; wiederhergestellt wird der Zustand «nach
         # [Install] der Unit» (systemctl --user enable), nicht mehr versprochen
