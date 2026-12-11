@@ -1129,6 +1129,18 @@ try:
           "N3: update im Paketweg nennt zuletzt «alpe restart» (Hot Reload in alpe.service aus)", aus.stdout[-400:])
     aus, aufrufe = alpe("update", skript_pfad=paket_alpe, ATTRAPPE_PARU_FEHLER="1", **upd)
     check(aus.returncode == 1 and aufrufe == ["paru -S alpe-shell"], "E4.10: paru scheitert: kein einrichten, Rückgabewert 1", aufrufe)
+    # Nachtlauf vom 13.12.2026, Teil 3.4 (0.8 Nr. 161 (15)): wie get.sh – ohne paru mit yay; ohne beide der Weg von Hand,
+    # Rückgabewert 1, nichts aufgerufen
+    skript(os.path.join(stubs, "yay"), 'echo "yay $*" >> "%s"\nexit 0\n' % liste)
+    ohne_paru = dict(upd, ALPE_PARU=os.path.join(stubs, "fehlt-paru"), ALPE_YAY=os.path.join(stubs, "yay"))
+    aus, aufrufe = alpe("update", skript_pfad=paket_alpe, **ohne_paru)
+    check(aus.returncode == 0 and aufrufe == ["yay -S alpe-shell", "einrichten --hypr-zeigen"] and "== yay -S alpe-shell" in aus.stdout,
+          "Teil 3.4, Nr. 161 (15): ohne paru aktualisiert alpe update mit yay, danach alpe einrichten", [aus.stdout[-400:], aufrufe])
+    ohne_beide = dict(upd, ALPE_PARU=os.path.join(stubs, "fehlt-paru"), ALPE_YAY=os.path.join(stubs, "fehlt-yay"))
+    aus, aufrufe = alpe("update", skript_pfad=paket_alpe, **ohne_beide)
+    check(aus.returncode == 1 and aufrufe == [] and "weder paru noch yay" in aus.stdout and "makepkg" in aus.stdout,
+          "Teil 3.4: ohne paru und yay nennt alpe update den Weg von Hand, Rückgabewert 1, nichts aufgerufen",
+          [aus.stdout[-400:], aufrufe])
     aus, aufrufe = alpe("update", skript_pfad=paket_alpe, ATTRAPPE_EINRICHTEN="1", **upd)
     check(aus.returncode == 1 and "meldete einen Fehler" in aus.stdout,
           "E4.10: einrichten endet mit 1 (etwa Nutzer von 1.0): update meldet das", aus.stdout)

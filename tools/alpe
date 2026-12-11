@@ -12,7 +12,7 @@
 #   alpe titelleisten [M]   KDE: Titelleisten aller Fenster status|aus|an (KWin-Regel)
 #   alpe kde [ein|aus]      KDE: Plasmas Oberfläche durch Alpe ersetzen bzw. zurück (status)
 #   alpe kuerzel [M]        KDE: Alpe-Kürzel status|vorgaben|zurueck (Meta+Q schliesst, Meta+M Systemmonitor)
-#   alpe update             neue Fassung: Paket (paru bzw. dnf), danach alpe einrichten; im Entwicklungsmodus
+#   alpe update             neue Fassung: Paket (paru oder yay bzw. dnf), danach alpe einrichten; im Entwicklungsmodus
 #                           git pull und Neubau (Alpe wird dafür angehalten und wieder gestartet); im Repository von
 #                           Alpe 1.0: git pull, das Paket nach Rückfrage, dann alpe umzug
 #   alpe design [BEFEHL]    Aussehen festhalten oder einspielen: status|export|apply (tools/design.py)
@@ -50,6 +50,7 @@ DNF="${ALPE_DNF:-dnf}"
 MAKE="${ALPE_MAKE:-make}"
 GIT="${ALPE_GIT:-git}"
 PARU="${ALPE_PARU:-paru}"
+YAY="${ALPE_YAY:-yay}"                    # 0.8 Nr. 161 (15): wie get.sh – paru, sonst yay
 SUDO="${ALPE_SUDO:-sudo}"
 TIMEOUT="${ALPE_TIMEOUT:-timeout}"
 
@@ -527,9 +528,12 @@ update_entwicklung() {
 
 update_paket() {
     if have "$PACMAN"; then
-        have "$PARU" || { say "paru fehlt – von Hand: paru -S alpe-shell (oder ein anderer AUR-Helfer), dann alpe einrichten"; exit 1; }
-        say "== paru -S alpe-shell"
-        "$PARU" -S alpe-shell || { say "Paket nicht aktualisiert – nichts weiter getan"; exit 1; }
+        # 0.8 Nr. 161 (15): wie get.sh – paru, sonst yay; ohne beide von Hand (etwa mit makepkg aus dem AUR)
+        local aur="" aur_name=""
+        if have "$PARU"; then aur="$PARU"; aur_name=paru; elif have "$YAY"; then aur="$YAY"; aur_name=yay; fi
+        [ -n "$aur" ] || { say "weder paru noch yay gefunden – von Hand: das Paket alpe-shell aus dem AUR aktualisieren (etwa mit makepkg), dann alpe einrichten"; exit 1; }
+        say "== $aur_name -S alpe-shell"
+        "$aur" -S alpe-shell || { say "Paket nicht aktualisiert – nichts weiter getan"; exit 1; }
     elif have "$DNF"; then
         say "== sudo dnf upgrade alpe-shell"
         "$SUDO" "$DNF" upgrade alpe-shell || { say "Paket nicht aktualisiert – nichts weiter getan"; exit 1; }
@@ -554,7 +558,7 @@ update_paket() {
 }
 
 # F1.12 (Plan 7.1; 0.8 Nr. 152 (11)): die Befehle aus «alpe umzug --paket», je Zeile, über die Attrappen-Variablen
-# ausführen. Nur paru und «sudo dnf»; alles andere nennt es zum Ausführen von Hand.
+# ausführen. Nur paru (ohne paru: yay, 0.8 Nr. 161 (15)) und «sudo dnf»; alles andere nennt es zum Ausführen von Hand.
 paket_installieren() {
     local z w=()
     while IFS= read -r z; do
@@ -562,9 +566,16 @@ paket_installieren() {
         read -ra w <<<"$z"
         case "${w[0]} ${w[1]:-}" in
             "paru "*)
-                have "$PARU" || { say "paru fehlt – von Hand: $z (oder ein anderer AUR-Helfer)"; return 1; }
-                say "== $z"
-                "$PARU" "${w[@]:1}" || return 1 ;;
+                # 0.8 Nr. 161 (15): ohne paru mit yay (dieselben Argumente), wie get.sh
+                if have "$PARU"; then
+                    say "== $z"
+                    "$PARU" "${w[@]:1}" || return 1
+                elif have "$YAY"; then
+                    say "== yay ${w[*]:1}"
+                    "$YAY" "${w[@]:1}" || return 1
+                else
+                    say "weder paru noch yay gefunden – von Hand: $z (oder ein anderer AUR-Helfer, etwa makepkg)"; return 1
+                fi ;;
             "sudo dnf")
                 say "== $z"
                 "$SUDO" "$DNF" "${w[@]:2}" || return 1 ;;
@@ -595,11 +606,14 @@ update_von_10() {
         exit 1
     fi
     # 0.8 Nr. 161 (3) (Q3 (b)): ebenso, wenn der Umzug an einem Verweis vor jeder Änderung anhielte (umzug-1.1 als
-    # Verweis, unter Hyprland ein Verweis, an dem Schritt 7 schreiben müsste) – Rückgabewert 4 wie beim Umzug selbst;
-    # install.sh hält damit ebenso (es übergibt an «alpe update --ohne-pull»)
+    # Verweis, unter Hyprland ein Verweis, an dem Schritt 7 schreiben müsste) – Rückgabewert 4 wie der Umzug an einem
+    # Verweis; auch bei einem Lesefehler davor, bei dem der Umzug selbst mit 1 endet (Frage B-3 der Prüfung zu 3.3 vom
+    # 13.12.2026, bis zum Entscheid so); install.sh hält damit ebenso (es übergibt an «alpe update --ohne-pull»). Der
+    # Ausweg führt zurück in den Übergang, nicht zu «alpe umzug» ohne Paket (Prüfung zu 3.3, Befund 1)
     if verw="$(python3 -W ignore "$ALPE_DIR/tools/umzug.py" --auskunft verweise 2>/dev/null)"; then
         say "$grund – aber: $verw."
         say "Nichts geändert (kein Paket, kein Umzug)."
+        say "Danach nochmals: alpe update (bzw. bash $ALPE_DIR/install.sh) – erst damit kommt das Paket, dann der Umzug."
         exit 4
     fi
     # Nr. 155 (1): nach einem Rückweg (jüngste Generation zurückgenommen, 1.0 wieder eingerichtet) nicht ohne Frage erneut

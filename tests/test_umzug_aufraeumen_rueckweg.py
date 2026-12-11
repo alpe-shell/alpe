@@ -1216,6 +1216,24 @@ try:
           "Umzug mehr an; Sicherungen (auch ~/.local/bin/alpe.vorher) unverändert",
           "%s\n---\n%s\n---\n%s\nAufrufe: %s" % (r1[1][-500:], r2[1][-300:], r3[1][-600:], aufrufe12(a12)))
     shutil.rmtree(heim, ignore_errors=True)
+    # Nachtlauf vom 13.12.2026, Teil 3.4 (0.8 Nr. 161 (15)): ohne paru installiert der Übergang mit yay (dieselben
+    # Argumente), wie get.sh; der Umzug läuft danach zu Ende
+    yay_inst = os.path.join(tmp, "attrappen-f112", "attrappe-yay-installiert")
+    with open(yay_inst, "w", encoding="utf-8") as handle:
+        handle.write('#!/bin/bash\necho "yay $*" >>"%s"\ncp -R "%s/usr" "$ALPE_UMZUG_WURZEL/"\n' % (attr12_protokoll, wurzel))
+    os.chmod(yay_inst, 0o755)
+    heim, sich = baum("kde")
+    w_yay = os.path.join(tmp, "wurzel-lauf-arch-yay")
+    shutil.copytree(w_arch, w_yay)
+    vor_yay = open(attr12_protokoll, encoding="utf-8").read() if os.path.exists(attr12_protokoll) else ""
+    r_y = lauf12(heim, INSTALL, w_yay, antwort="j",
+                 extra={"ALPE_PARU": os.path.join(tmp, "fehlt-paru"), "ALPE_YAY": yay_inst})
+    neu_yay = (open(attr12_protokoll, encoding="utf-8").read() if os.path.exists(attr12_protokoll) else "")[len(vor_yay):]
+    check(r_y[0] == 0 and "== yay -S alpe-shell" in r_y[1] and "yay -S alpe-shell" in neu_yay.splitlines()
+          and not any(z.startswith("paru ") for z in neu_yay.splitlines()) and juengstes(heim).get("status") == "fertig",
+          "Teil 3.4, Nr. 161 (15): ohne paru installiert der Übergang (install.sh → alpe update) das Paket mit yay, der Umzug "
+          "wird fertig", r_y[1][-600:] + "\nAufrufe: " + neu_yay)
+    shutil.rmtree(heim, ignore_errors=True)
 
     # «alpe update» von 1.1 im Repository von 1.0 (Nr. 152 (11)): git pull (Attrappe), dann install.sh des neuen Stands,
     # dann das Paket nach Rückfrage – unter Fedora «sudo dnf copr enable …» und «sudo dnf install …» über die Attrappen
@@ -1627,6 +1645,7 @@ try:
         d_umzug = [z for z in d[1].splitlines() if "umgezogen" in z or "Verweis" in z]
         check(x[0] == 0 and satz in x[1] and i[0] == 4 and ("– aber: " in i[1] and satz in i[1])
               and "Nichts geändert (kein Paket, kein Umzug)." in i[1] and "[j/N]" not in i[1] and a == []
+              and "Danach nochmals: alpe update" in i[1]          # Prüfung zu 3.3, Befund 1 (mit Teil 3.4)
               and any("– aber: " in z and satz in z for z in d_umzug)
               and not any(z.rstrip().endswith("– alpe umzug") for z in d_umzug)
               and "Traceback" not in x[1] + i[1] + d[1] and baeume.unterschiede(st_h, baeume.stand(heim)) == [],
