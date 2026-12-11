@@ -552,15 +552,16 @@ check(k_ausnahme != [] and [f for f in wp.funde("tests/test_fetch.py", "build(%s
 # nur erfundene Kennungen ab 900000; (2) ausgelieferte Oberfläche und Doku nennen keine Mannschaft aus der Tabelle
 # HOCKEY_TEAMS des Plugins (etwa in der Testmitteilung des Sport-Tabs). Die Tabellen selbst zählen alle Mannschaften
 # der Liga auf und bleiben. Rot vorher: Testmitteilung, Beispiel in docs/technik.md, Favoriten im Harness, in den
-# Attrappen und in tests/test_sport.py. Ausgenommen bis zum Entscheid R4 (lokaler Bericht): der Fixture-Generator, dessen
-# Ausgabe nur er selbst erzeugen darf.
+# Attrappen und in tests/test_sport.py. Ausgenommen bis zum Entscheid über die Musterdaten des Generators: der
+# Fixture-Generator, dessen Ausgabe nur er selbst erzeugen darf. Regel (2) gilt für alles Ausgelieferte und die Doku:
+# shell/, plugins/ (ohne die Tabellen im Plugin selbst), design/, docs/, README.md und CHANGELOG.md.
 FAVORIT_KENNUNG = re.compile(r"(?<![\w-])(?:hockey|soccer|basketball|football):(\d+)(?!\d)")
 FAVORIT_OFFEN = {"entwicklung/sportharness/make_fixtures.py"}
 sport_quelle = read(REPO, "plugins", "alpeSport", "sport")
 sport_namen = sorted(set(re.findall(r'^\s+\d{6}: \("[^"]+", "([^"]+)"', sport_quelle, re.M)))
 favorit_funde, name_funde = [], []
 for rel in wp.dateien(REPO):
-    if rel.startswith("docs/plan/") or rel in FAVORIT_OFFEN:
+    if rel in FAVORIT_OFFEN:
         continue
     try:
         inhalt = read(REPO, rel)
@@ -569,18 +570,19 @@ for rel in wp.dateien(REPO):
     for nummer, zeile in enumerate(inhalt.splitlines(), 1):
         if any(int(k) < 900000 for k in FAVORIT_KENNUNG.findall(zeile)):
             favorit_funde.append("%s:%d" % (rel, nummer))
-        if rel.startswith(("shell/", "docs/")) and any(n in zeile for n in sport_namen):
+        if ((rel.startswith(("shell/", "plugins/", "design/", "docs/")) or rel in ("README.md", "CHANGELOG.md"))
+                and rel != "plugins/alpeSport/sport" and any(n in zeile for n in sport_namen)):
             name_funde.append("%s:%d" % (rel, nummer))
 check(len(sport_namen) >= 10, "Teil 2.2b: Tabelle HOCKEY_TEAMS des Sport-Plugins gelesen (%d Namen)" % len(sport_namen))
 check(favorit_funde == [], "Teil 2.2b: Favoriten nur mit erfundenen Kennungen ab 900000: %s" % favorit_funde)
-check(name_funde == [], "Teil 2.2b: Oberfläche und Doku nennen keine Mannschaft der Tabelle des Sport-Plugins: %s" % name_funde)
+check(name_funde == [], "Teil 2.2b: Ausgeliefertes und Doku nennen keine Mannschaft der Tabelle des Sport-Plugins: %s" % name_funde)
 
 # Nachtlauf vom 13.12.2026, Teil 2.4: die Doku der Prüfung (Docstring von tools/werte-pruefen.py und der Abschnitt in
 # docs/technik.md) nennt den Namen des Home-Ordners, die Koordinaten und dass es für Namen keine Ausnahme mehr gibt.
 # Rot vorher: beide nannten nur Konto- und Rechnernamen.
 def _abschnitt(text, titel):
     teil = text.split(titel, 1)[1] if titel in text else ""
-    return re.split(r"\n#{1,3} ", teil, 1)[0]
+    return re.split(r"\n#{1,3} ", teil, maxsplit=1)[0]
 doku_werte = {"Docstring": wp.__doc__ or "",
               "docs/technik.md": _abschnitt(read(REPO, "docs", "technik.md"), "### Prüfung auf persönliche Werte")}
 for wo, text in doku_werte.items():

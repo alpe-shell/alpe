@@ -8,7 +8,8 @@
 
 Durchsucht alle versionierten Textdateien (git ls-files; ohne Git alle Dateien ausser .git), gleich welcher
 Endung, nach Pfaden in ein Home-Verzeichnis, Benutzer- und Rechnernamen, IP- und MAC-Adressen,
-Gerätekennungen und Koordinaten eines Wetterorts (KOORDINATEN). In SVG-Dateien zählen eine «IP-Adresse» und
+Gerätekennungen und Koordinaten eines Wetterorts (KOORDINATEN; Muster und Grenzen im Kommentar dort). In SVG-Dateien
+zählen eine «IP-Adresse» und
 Koordinaten innerhalb von Pfaddaten (Attribut d) nicht: Dort stehen
 Zahlenfolgen wie «.39.22.78.44» (pfaddaten). Binärdateien (Schriften, Bilder, Klänge, Video, PDF, Shader) werden roh nach denselben Werten durchsucht:
 als Bytefolge und ohne NUL-Bytes (UTF-16); kurze Namen, ungültige Adressen und Koordinaten dort nicht (siehe roh_funde).
@@ -81,13 +82,15 @@ RECHNERABHAENGIG = ("Benutzername", "Rechnername")   # der gesuchte Wert kommt v
 # Ein Wetterort mit Koordinaten (Plan 0.8 Nr. 161 (12), Nachtlauf vom 13.12.2026, Teil 2.2): ein Paar Breite/Länge im Raum
 # der Schweiz und der Nachbarn (Breite 45–47.x, Länge 5–10.x, je mit mindestens zwei Nachkommastellen, getrennt durch
 # Komma, Strichpunkt, Schrägstrich oder Leerzeichen) oder eine Breite in einem Feld «lat»/«latitude». Gilt in jeder
-# Textdatei, auch in Testdaten; erfundene Orte (etwa «Beispielhausen», Breite 46.50 und Länge 7.50) und Tabellen grosser Städte
+# Textdatei, auch in Testdaten; erfundene Orte (etwa «Beispielhausen», Breite 46.50 und Länge 7.50) und die zehn Städte als Sprungziele des Radars
 # stehen mit Grund in der Ausnahmeliste. Nicht in Binärdateien (dort stünden solche Ziffernfolgen zufällig) und nicht in
 # den Pfaddaten einer SVG-Datei.
 KOORDINATEN = "Koordinaten"
 # Dazu (Prüfung zu Teil 2, Befunde 1 und 6): Länge vor Breite (wie in GeoJSON) und Landeskoordinaten LV95 als Paar
-# (Ost 24xxxxx–28xxxxx, Nord 10xxxxx–13xxxxx). Grenzen: LV03 (sechsstellig), eine einzige Nachkommastelle, ein Feld
-# lon/lng allein und Postleitzahlen werden nicht erkannt.
+# (Ost 24xxxxx–28xxxxx, Nord 10xxxxx–13xxxxx). Grenzen: LV03 (sechsstellig), LV95 mit Tausendertrennern («2'600'000»)
+# oder Leerzeichen in der Zahl, Nord vor Ost, Ost und Nord in getrennten Feldern oder Zeilen, Grad und Minuten, eine
+# einzige Nachkommastelle, ein Feld lon/lng allein und Postleitzahlen werden nicht erkannt; jedes Paar siebenstelliger
+# Zahlen im Bereich trifft (etwa zwei Bytegrössen) – dann eine Ausnahme mit Grund.
 KOORDINATEN_MUSTER = [
     re.compile(r"(?<![\w.])4[5-7]\.\d{2,}\s*[,;/ ]\s*(?:[5-9]|10)\.\d{2,}(?![\w.])"),
     re.compile(r"(?i)(?<![a-z])lat(?:itude)?[\"']?\s*[:=]\s*4[5-7]\.\d{2,}(?![\d.])"),

@@ -404,12 +404,20 @@ Koordinaten eines Wetterorts. Von Hand, auch gegen einen anderen Ordner:
   Schrägstrich oder Leerzeichen), dasselbe Paar mit der Länge zuerst (wie in GeoJSON), eine Breite im
   Feld `lat`/`latitude` oder ein Paar Landeskoordinaten LV95 (Ost 24xxxxx–28xxxxx, Nord
   10xxxxx–13xxxxx) – in jeder Textdatei, auch in Testdaten. Erfundene Orte («Beispielhausen» bei
-  Breite 46.50 und Länge 7.50, mit erfundenen Postleitzahlen und Landeskoordinaten) und die zehn Städte,
-  die der Radar als Sprungziele anbietet, stehen je Wert mit Grund in der Ausnahmeliste. Nicht gesucht
-  wird in Binärdateien und in den Pfaddaten einer SVG-Datei. **Grenzen:** Landeskoordinaten LV03
-  (sechsstellig), Werte mit nur einer Nachkommastelle, ein Feld `lon`/`lng` allein und Postleitzahlen
-  erkennt die Prüfung nicht. Daneben prüft der Test die Favoriten des Sport-Plugins: In Einstellungen,
-  Harness und Tests stehen nur erfundene Kennungen.
+  Breite 46.50 und Länge 7.50, mit erfundenen Postleitzahlen und Landeskoordinaten), die zehn Städte,
+  die der Radar als Sprungziele anbietet, und die Ecke des Radargitters (in LV95 Ost 2400000 und Nord
+  1000000, kein Ort) stehen je Wert mit Grund in der Ausnahmeliste. Nicht gesucht wird in Binärdateien und in den
+  Pfaddaten einer SVG-Datei. **Grenzen:** Landeskoordinaten LV03 (sechsstellig), LV95 mit
+  Tausendertrennern («2'600'000») oder Leerzeichen in der Zahl, Nord vor Ost, Ost und Nord in getrennten
+  Feldern oder Zeilen, Grad und Minuten, Werte mit nur einer Nachkommastelle, ein Feld `lon`/`lng` allein
+  und Postleitzahlen erkennt die Prüfung nicht; umgekehrt träfe jedes Paar siebenstelliger Zahlen im
+  Bereich von LV95 (etwa zwei Bytegrössen) – dann eine Ausnahme mit Grund.
+- **Favoriten des Sport-Plugins** (Plan 0.8 Nr. 161 (12)): (1) jede Kennung der Form `Sportart:Zahl`
+  im Repository ist erfunden (ab 900000) – ausgenommen bis zum Entscheid über seine Musterdaten der
+  Generator `entwicklung/sportharness/make_fixtures.py`; (2) Ausgeliefertes und Doku (`shell/`,
+  `plugins/` ohne die Tabellen des Sport-Plugins, `design/`, `docs/`, `README.md`, `CHANGELOG.md`) nennen
+  keine Mannschaft aus dessen Tabelle `HOCKEY_TEAMS`. Die Tabellen selbst zählen alle Mannschaften der
+  Liga auf und bleiben.
 
 - **Binärdateien** (Schriften, Bilder, Klänge, Video, PDF, Shader – was ein NUL-Byte enthält oder
   kein UTF-8 ist) werden roh nach denselben Werten durchsucht: als Bytefolge und noch einmal ohne
