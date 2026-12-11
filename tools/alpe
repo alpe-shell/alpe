@@ -481,7 +481,7 @@ for key, e in s.get("effects", {}).items():
 # Archiv-Weg von 1.0 entfällt. Entwicklungsmodus (eigener Drop-in von «alpe entwicklung»): alpe.service anhalten (nie in
 # den laufenden Baum schreiben), git pull im Repository aus dem Drop-in, Neubau über «alpe entwicklung ein <Repo>», wieder
 # starten, wenn es lief – aus einem Terminal in alpe.service heraus Abbruch (wie «alpe design apply», E4.12d). Paket:
-# paru -S alpe-shell bzw. sudo dnf upgrade alpe-shell, dann «alpe einrichten»; neu gestartet wird nichts («alpe
+# paru oder yay -S alpe-shell bzw. sudo dnf upgrade alpe-shell, dann «alpe einrichten»; neu gestartet wird nichts («alpe
 # restart», Plan 6.8). Weg ohne Paket (unter ~, angelegt von «get.sh --aus-quelle»): Abbruch mit den Handgriffen –
 # «alpe update» für diesen Weg kommt erst nach Alpe 1.1 (Plan 0.8 Nr. 156 (8), Nr. 157 (3)).
 in_alpe_service() {
@@ -609,11 +609,13 @@ update_von_10() {
     # Verweis, unter Hyprland ein Verweis, an dem Schritt 7 schreiben müsste) – Rückgabewert 4 wie der Umzug an einem
     # Verweis; auch bei einem Lesefehler davor, bei dem der Umzug selbst mit 1 endet (Frage B-3 der Prüfung zu 3.3 vom
     # 13.12.2026, bis zum Entscheid so); install.sh hält damit ebenso (es übergibt an «alpe update --ohne-pull»). Der
-    # Ausweg führt zurück in den Übergang, nicht zu «alpe umzug» ohne Paket (Prüfung zu 3.3, Befund 1)
+    # Ausweg führt zurück in den Übergang, nicht zu «alpe umzug» ohne Paket (Prüfung zu 3.3, Befund 1; zu 3.4, N1): der
+    # Satz der Auskunft endet mit «dann nochmals «alpe umzug»» – hier ersetzt durch den Weg über «alpe update»
     if verw="$(python3 -W ignore "$ALPE_DIR/tools/umzug.py" --auskunft verweise 2>/dev/null)"; then
+        verw="${verw//, dann nochmals «alpe umzug»/}"
         say "$grund – aber: $verw."
         say "Nichts geändert (kein Paket, kein Umzug)."
-        say "Danach nochmals: alpe update (bzw. bash $ALPE_DIR/install.sh) – erst damit kommt das Paket, dann der Umzug."
+        say "Danach nicht «alpe umzug», sondern nochmals: alpe update (bzw. bash ${ALPE_DIR/#"$HOME"/\~}/install.sh) – erst damit kommt das Paket, dann der Umzug."
         exit 4
     fi
     # Nr. 155 (1): nach einem Rückweg (jüngste Generation zurückgenommen, 1.0 wieder eingerichtet) nicht ohne Frage erneut
@@ -636,7 +638,12 @@ update_von_10() {
     rc=$?
     if [ "$rc" = 1 ]; then
         say "== Paket alpe-shell fehlt"
-        while IFS= read -r antwort; do [ -n "$antwort" ] && say "   $antwort"; done <<<"$befehle"
+        # Prüfung zu 3.4, Befund 4: angezeigt wird der Helfer, den paket_installieren wirklich nimmt (ohne paru: yay)
+        while IFS= read -r antwort; do
+            [ -n "$antwort" ] || continue
+            case "$antwort" in "paru "*) have "$PARU" || { have "$YAY" && antwort="yay ${antwort#paru }"; } ;; esac
+            say "   $antwort"
+        done <<<"$befehle"
         if [ -t 0 ]; then
             read -r -p "Jetzt installieren (sudo fragt nach dem Passwort)? [j/N] " antwort || antwort=""
             case "$antwort" in

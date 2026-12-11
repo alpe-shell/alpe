@@ -106,8 +106,10 @@ try:
                   "dnf": antwort_dnf}.get(name, "")
                + "exit 0\n")
     # alpe-namen-ausnahme: umzug-ende – Falle unter dem Namen des Dienstes von 1.0
+    # paru und yay (Prüfung zu 3.4 vom 13.12.2026, N2): «alpe update» nimmt seit Nr. 161 (15) auch yay – ohne ALPE_PARU bzw.
+    # ALPE_YAY erreichte ein Aufruf sonst das echte Programm des Rechners
     for name in ("systemctl", "journalctl", "loginctl", "qdbus6", "pacman", "dnf", "sudo", "alpe-dienst", "dms", "pgrep", "rpm",
-                 "git"):
+                 "git", "paru", "yay"):
         skript(os.path.join(fallen, name), 'echo "FALLE %s $*" >> "%s"\nexit 1\n' % (name, liste))
     # alpe-namen-ausnahme: umzug-ende
 

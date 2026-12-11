@@ -1225,14 +1225,33 @@ try:
     heim, sich = baum("kde")
     w_yay = os.path.join(tmp, "wurzel-lauf-arch-yay")
     shutil.copytree(w_arch, w_yay)
+    st_sich_y = baeume.stand(heim, sich)
     vor_yay = open(attr12_protokoll, encoding="utf-8").read() if os.path.exists(attr12_protokoll) else ""
     r_y = lauf12(heim, INSTALL, w_yay, antwort="j",
                  extra={"ALPE_PARU": os.path.join(tmp, "fehlt-paru"), "ALPE_YAY": yay_inst})
     neu_yay = (open(attr12_protokoll, encoding="utf-8").read() if os.path.exists(attr12_protokoll) else "")[len(vor_yay):]
     check(r_y[0] == 0 and "== yay -S alpe-shell" in r_y[1] and "yay -S alpe-shell" in neu_yay.splitlines()
-          and not any(z.startswith("paru ") for z in neu_yay.splitlines()) and juengstes(heim).get("status") == "fertig",
-          "Teil 3.4, Nr. 161 (15): ohne paru installiert der Übergang (install.sh → alpe update) das Paket mit yay, der Umzug "
-          "wird fertig", r_y[1][-600:] + "\nAufrufe: " + neu_yay)
+          and "   yay -S alpe-shell" in r_y[1] and "   paru -S alpe-shell" not in r_y[1]       # Prüfung zu 3.4, Befund 4
+          and not any(z.startswith("paru ") for z in neu_yay.splitlines()) and juengstes(heim).get("status") == "fertig"
+          and baeume.unterschiede(st_sich_y, baeume.stand(heim, sich)) == [],
+          "Teil 3.4, Nr. 161 (15): ohne paru zeigt der Übergang (install.sh → alpe update) yay an und installiert das Paket "
+          "damit, der Umzug wird fertig, Sicherungen unverändert", r_y[1][-600:] + "\nAufrufe: " + neu_yay)
+    shutil.rmtree(heim, ignore_errors=True)
+    # Prüfung zu 3.4, N3: ohne paru und ohne yay – der Übergang nennt den Weg von Hand, Rückgabewert 1, kein Paketbefehl,
+    # kein Umzug angefangen, Baum samt Zeiten unverändert
+    heim, sich = baum("kde")
+    w_ohne = os.path.join(tmp, "wurzel-lauf-arch-ohne")
+    shutil.copytree(w_arch, w_ohne)
+    st_o = baeume.stand(heim)
+    vor_o = open(attr12_protokoll, encoding="utf-8").read() if os.path.exists(attr12_protokoll) else ""
+    r_o = lauf12(heim, INSTALL, w_ohne, antwort="j",
+                 extra={"ALPE_PARU": os.path.join(tmp, "fehlt-paru"), "ALPE_YAY": os.path.join(tmp, "fehlt-yay")})
+    neu_o = (open(attr12_protokoll, encoding="utf-8").read() if os.path.exists(attr12_protokoll) else "")[len(vor_o):]
+    check(r_o[0] == 1 and "weder paru noch yay gefunden" in r_o[1] and "Paket nicht installiert" in r_o[1]
+          and not [z for z in neu_o.splitlines() if z.split(" ", 1)[0] in ("paru", "yay", "sudo", "pacman")]
+          and not juengstes(heim).get("schritte") and baeume.unterschiede(st_o, baeume.stand(heim)) == [],
+          "Prüfung zu 3.4, N3: Übergang ohne paru und yay – Weg von Hand, rc 1, kein Paketbefehl, kein Umzug, Baum gleich",
+          [r_o[0], r_o[1][-600:], neu_o])
     shutil.rmtree(heim, ignore_errors=True)
 
     # «alpe update» von 1.1 im Repository von 1.0 (Nr. 152 (11)): git pull (Attrappe), dann install.sh des neuen Stands,
@@ -1645,7 +1664,9 @@ try:
         d_umzug = [z for z in d[1].splitlines() if "umgezogen" in z or "Verweis" in z]
         check(x[0] == 0 and satz in x[1] and i[0] == 4 and ("– aber: " in i[1] and satz in i[1])
               and "Nichts geändert (kein Paket, kein Umzug)." in i[1] and "[j/N]" not in i[1] and a == []
-              and "Danach nochmals: alpe update" in i[1]          # Prüfung zu 3.3, Befund 1 (mit Teil 3.4)
+              # Prüfung zu 3.3, Befund 1, und zu 3.4, N1: eine eindeutige Anweisung – über «alpe update», nicht «alpe umzug»
+              and "Danach nicht «alpe umzug», sondern nochmals: alpe update" in i[1]
+              and "dann nochmals «alpe umzug»" not in i[1]
               and any("– aber: " in z and satz in z for z in d_umzug)
               and not any(z.rstrip().endswith("– alpe umzug") for z in d_umzug)
               and "Traceback" not in x[1] + i[1] + d[1] and baeume.unterschiede(st_h, baeume.stand(heim)) == [],
