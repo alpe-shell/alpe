@@ -97,19 +97,23 @@ Grösse an den Rändern und unteren Ecken; Rechtsklick auf den oberen Rand öffn
 Das Wetter folgt dem Standort; einen festen Ort und die Sport-Favoriten stellt man in den Einstellungen
 ein (Zeit & Wetter, Sport).
 
-`alpe entfernen` schaltet Alpe aus (`alpe.service` startet nicht mehr mit der Sitzung), stellt unter KDE Plasmas
-Oberfläche, Titelleisten und Sperrbildschirm wieder her und spielt die Einstellungen von vor dem Design zurück; unter
-Hyprland nimmt es zuerst zurück, was `alpe einrichten` angelegt hat (die Zeilen in `hyprland.lua` und die
-unveränderten Dateien unter `~/.config/hypr/alpe`). DMS und seine Einstellungen bleiben, ebenso `~/.config/alpe`.
+`alpe entfernen` schaltet Alpe aus (`alpe.service` startet nicht mehr mit der Sitzung), stellt unter KDE den Zustand
+von vor `alpe kde ein` wieder her (in der Regel Plasmas Oberfläche; war Plasmas Oberfläche schon vorher abgeschaltet,
+startet die Shell von vorher), dazu Titelleisten und Sperrbildschirm, und spielt die Einstellungen von vor dem Design
+zurück. Unter Hyprland nimmt es zuerst zurück, was `alpe einrichten` angelegt hat (die Zeilen in `hyprland.lua` und die
+unveränderten Dateien unter `~/.config/hypr/alpe`); Startzeilen, die `get.sh` auskommentiert hat, nennt es nur, samt
+dem Weg zurück (`get.sh --zurueck-start`). DMS und seine Einstellungen bleiben, ebenso `~/.config/alpe`.
 `alpe entfernen --alles` nimmt dazu `~/.config/alpe`, `~/.local/state/alpe` und `~/.cache/alpe`, die Einstellungen
 von kitty und fastfetch (soweit sie erst mit Alpe kamen) und die Einstellungen von DMS nur, wenn sie zu Alpe 1.0
-gehörten; das Repository `~/alpe` nur, wenn Alpe aus ihm läuft (Entwicklung). Sicherungen bleiben liegen. Pakete
-entfernt es nie: Das Paket `alpe-shell` (mit der Shell selbst) und die Pakete, die der Installer selbst installiert
-hat, zeigt es nur an und nennt den Befehl dazu. Mit `--check` nur schauen.
+gehörten; ein Repository von Alpe nur, wenn man `alpe entfernen --alles` aus ihm selbst aufruft (sonst bleibt
+`~/alpe`). Sicherungen bleiben liegen. Pakete entfernt es nie: Das Paket `alpe-shell` (mit der Shell selbst) und die
+Pakete, die der Installer selbst installiert hat, zeigt es nur an und nennt den Befehl dazu. Mit `--check` nur
+schauen.
 
 ## Das Design
 
-`design/` enthält das Aussehen, mit dem Alpe ausgeliefert wird – je eines für KDE und für Hyprland.
+`design/` enthält das Aussehen, mit dem Alpe ausgeliefert wird – eines, unter KDE aufgenommen, das auch unter
+Hyprland gilt.
 Wer sein eigenes Aussehen weitergeben will, nimmt es mit `alpe design export` auf: Übernommen wird,
 was man sieht; Wetterort, Favoriten, Bildschirmnamen, eigene Befehle und Pfade bleiben draussen, und
 Bilder kommen nur mit, wenn man sie als eigene bestätigt. Einzelheiten in [design/README.md](design/README.md).
@@ -117,14 +121,16 @@ Bilder kommen nur mit, wenn man sie als eigene bestätigt. Einzelheiten in [desi
 ## Aufbau
 
 Alpe ist aus der Dux Modular Shell (DMS) hervorgegangen; Herkunft und Lizenz des Ursprungs stehen in
-[NOTICE](NOTICE). Seit 1.1 enthält das Repository die ganze Shell, und das Paket `alpe-shell` bringt alles mit:
+[NOTICE](NOTICE). Seit 1.1 enthält das Repository die ganze Shell; das Paket `alpe-shell` bringt Oberfläche, Dienst,
+Plugins, Design und Werkzeuge mit. Im Repository:
 
 - `shell/` – die Oberfläche (Quickshell/QML), darunter die KWin-Unterstützung,
 - `core/` – der Hintergrunddienst `alpe-dienst` (Go),
 - `plugins/` – Wetter (MeteoSchweiz), Radar, Sport und Claude Code Usage,
-- `design/`, `lockscreen/`, `assets/` – das ausgelieferte Aussehen für KDE und Hyprland, das Design für KDEs
-  Sperrbildschirm, Logos,
+- `design/`, `lockscreen/`, `assets/` – das ausgelieferte Aussehen, die Sperre (das Paket für KDEs Sperrbildschirm und
+  die Vorlage `hyprlock.conf`), Logos,
 - `tools/` – der Befehl `alpe` und seine Werkzeuge (Einrichten, Umzug von 1.0, Entfernen),
+- `Makefile` – Bau und Installation (so bauen auch PKGBUILD und Spec),
 - `get.sh` – die Installation; `bootstrap.sh` und `install.sh` – nur noch der Übergang von Alpe 1.0,
 - `packaging/` – die Paketdateien für Arch (PKGBUILD) und Fedora (Spec, dazu quickshell, matugen und kora für das
   COPR), die Unit und die Desktop-Dateien,
