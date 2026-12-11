@@ -97,12 +97,15 @@ Grösse an den Rändern und unteren Ecken; Rechtsklick auf den oberen Rand öffn
 Das Wetter folgt dem Standort; einen festen Ort und die Sport-Favoriten stellt man in den Einstellungen
 ein (Zeit & Wetter, Sport).
 
-`alpe entfernen` stellt Plasmas Oberfläche, Titelleisten und Sperrbildschirm wieder her, spielt die
-Einstellungen von vor dem Design zurück und löscht den Shell-Code; DMS und seine Einstellungen bleiben.
-`alpe entfernen --alles` nimmt dazu die Einstellungen von DMS, kitty und fastfetch (soweit sie erst
-mit Alpe kamen) und `~/alpe`; Sicherungen bleiben liegen. Pakete entfernt es nie: Das Paket `alpe-shell` und
-die Pakete, die der Installer selbst installiert hat, zeigt es nur an und nennt den Befehl dazu. Mit `--check`
-nur schauen.
+`alpe entfernen` schaltet Alpe aus (`alpe.service` startet nicht mehr mit der Sitzung), stellt unter KDE Plasmas
+Oberfläche, Titelleisten und Sperrbildschirm wieder her und spielt die Einstellungen von vor dem Design zurück; unter
+Hyprland nimmt es zuerst zurück, was `alpe einrichten` angelegt hat (die Zeilen in `hyprland.lua` und die
+unveränderten Dateien unter `~/.config/hypr/alpe`). DMS und seine Einstellungen bleiben, ebenso `~/.config/alpe`.
+`alpe entfernen --alles` nimmt dazu `~/.config/alpe`, `~/.local/state/alpe` und `~/.cache/alpe`, die Einstellungen
+von kitty und fastfetch (soweit sie erst mit Alpe kamen) und die Einstellungen von DMS nur, wenn sie zu Alpe 1.0
+gehörten; das Repository `~/alpe` nur, wenn Alpe aus ihm läuft (Entwicklung). Sicherungen bleiben liegen. Pakete
+entfernt es nie: Das Paket `alpe-shell` (mit der Shell selbst) und die Pakete, die der Installer selbst installiert
+hat, zeigt es nur an und nennt den Befehl dazu. Mit `--check` nur schauen.
 
 ## Das Design
 
@@ -113,14 +116,18 @@ Bilder kommen nur mit, wenn man sie als eigene bestätigt. Einzelheiten in [desi
 
 ## Aufbau
 
-Alpe ist ein loser Fork der Dux Modular Shell (Quickshell/QML und ein Go-Dienst). Das Repository enthält
-nur, was Alpe unterscheidet:
+Alpe ist aus der Dux Modular Shell (DMS) hervorgegangen; Herkunft und Lizenz des Ursprungs stehen in
+[NOTICE](NOTICE). Seit 1.1 enthält das Repository die ganze Shell, und das Paket `alpe-shell` bringt alles mit:
 
-- `shell/` – Änderungen am Shell-Code als Patch-Schichten auf einen festen Stand des Ursprungsprojekts
-  (`BASE`), darunter die KWin-Unterstützung,
-- `plugins/` – Wetter (MeteoSchweiz), Radar und Sport,
-- `lockscreen/` – das Design für KDEs Sperrbildschirm,
-- `tools/`, `get.sh`, `bootstrap.sh`, `install.sh` – Einrichtung und der Befehl `alpe`,
+- `shell/` – die Oberfläche (Quickshell/QML), darunter die KWin-Unterstützung,
+- `core/` – der Hintergrunddienst `alpe-dienst` (Go),
+- `plugins/` – Wetter (MeteoSchweiz), Radar, Sport und Claude Code Usage,
+- `design/`, `lockscreen/`, `assets/` – das ausgelieferte Aussehen für KDE und Hyprland, das Design für KDEs
+  Sperrbildschirm, Logos,
+- `tools/` – der Befehl `alpe` und seine Werkzeuge (Einrichten, Umzug von 1.0, Entfernen),
+- `get.sh` – die Installation; `bootstrap.sh` und `install.sh` – nur noch der Übergang von Alpe 1.0,
+- `packaging/` – die Paketdateien für Arch (PKGBUILD) und Fedora (Spec, dazu quickshell, matugen und kora für das
+  COPR), die Unit und die Desktop-Dateien,
 - `tests/`, `entwicklung/` – Prüfungen (auch auf GitHub bei jedem Push) und Testumgebungen.
 
 Wie die Teile arbeiten, steht in [docs/technik.md](docs/technik.md). Plugins von Alpe 1.0 für 1.1 anpassen:
