@@ -77,7 +77,12 @@ try:
                          % (name, fallen_protokoll, name))
         os.chmod(pfad, 0o755)
     vorher = sorted(n for n in os.listdir(baeume.TEMP) if n.startswith(PRAEFIX))
-    for fremd in (baeume.echtes_home(), "/var/empty"):
+    # Nachtlauf vom 13.12.2026, Teil 4 (Muster b6d6538): statt /var/empty (fehlt etwa auf ubuntu-latest) ein HOME
+    # ausserhalb des Temp-Ordners, das es überall gibt («/»), und eines, das es nirgends gibt
+    fehlt = "/alpe-test-bootstrap-heim-fehlt-%d" % os.getpid()
+    while os.path.lexists(fehlt):
+        fehlt += "-x"
+    for fremd in (baeume.echtes_home(), "/", fehlt):
         selbst = subprocess.run([sys.executable, "-I", os.path.abspath(__file__)], capture_output=True, text=True,
                                 timeout=30, env={"HOME": fremd, "PATH": fallen + os.pathsep + "/usr/bin:/bin",
                                                  "LANG": "C.UTF-8", "ALPE_BOOTSTRAP_SELBSTPROBE": "1",

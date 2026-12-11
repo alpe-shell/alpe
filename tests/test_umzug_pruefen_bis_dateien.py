@@ -538,11 +538,19 @@ try:
           and baeume.unterschiede(st0, baeume.stand(heim)) == [],
           "aufraeumen (F1.10b) ohne fertigen Umzug: Rückgabewert 1, auch mit --check; mit --zurueck: 2; --jetzt ohne "
           "Terminal: Rückgabewert 2 (F1.7); nichts geändert", af.stdout + afc.stdout + afz.stdout + jt.stdout)
-    nur_temp = subprocess.run([sys.executable, "-I", UMZUG, "--check"], capture_output=True, text=True, timeout=30,
-                              stdin=subprocess.DEVNULL, env={"HOME": "/var/empty", "ALPE_UMZUG_NUR_TEMP": "1",
-                                                             "PATH": fallen + os.pathsep + "/usr/bin:/bin"})
-    check(nur_temp.returncode == 2 and "ABBRUCH" in nur_temp.stdout,
-          "Werkzeug mit ALPE_UMZUG_NUR_TEMP und HOME ausserhalb des Temp-Ordners: Abbruch (Rückgabewert 2)", nur_temp.stdout)
+    # Nachtlauf vom 13.12.2026, Teil 4 (Muster b6d6538): statt /var/empty (fehlt etwa auf ubuntu-latest) «/» (gibt es
+    # überall) und ein Pfad, den es nirgends gibt; Arbeitsordner der eigene Temp-Ordner
+    fehlt = "/alpe-test-umzug-heim-fehlt-%d" % os.getpid()
+    while os.path.lexists(fehlt):
+        fehlt += "-x"
+    for fremd in ("/", fehlt):
+        nur_temp = subprocess.run([sys.executable, "-I", UMZUG, "--check"], capture_output=True, text=True, timeout=30,
+                                  stdin=subprocess.DEVNULL, cwd=tmp,
+                                  env={"HOME": fremd, "ALPE_UMZUG_NUR_TEMP": "1",
+                                       "PATH": fallen + os.pathsep + "/usr/bin:/bin"})
+        check(nur_temp.returncode == 2 and "ABBRUCH" in nur_temp.stdout,
+              "Werkzeug mit ALPE_UMZUG_NUR_TEMP und HOME ausserhalb des Temp-Ordners (%s): Abbruch (Rückgabewert 2)" % fremd,
+              nur_temp.stdout)
     # Teil 1 (Nachtlauf vom 07.12.2026): beide Läufe mit demselben freien Platz (ALPE_UMZUG_FREI, nur im Testbetrieb) –
     # die Ausgabe nennt ihn, und neben anderen Läufen auf derselben Platte änderte er sich zwischen den zwei Aufrufen
     frei = {"ALPE_UMZUG_FREI": str(10 ** 12)}

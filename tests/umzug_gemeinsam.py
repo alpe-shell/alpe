@@ -90,7 +90,12 @@ def aufbau(datei):
     # A1 des Prüfers zu Teil 1: das Kind bekommt denselben TMPDIR (baeume.TEMP) – sonst legte es seine Temp-Ordner unter
     # /tmp an, während hier unter dem eigenen TMPDIR des Teils gezählt wird
     vorher_temp = sorted(n for n in os.listdir(baeume.TEMP) if n.startswith("alpe-test-umzug-"))
-    for fremd in (echt, "/var/empty"):
+    # Nachtlauf vom 13.12.2026, Teil 4 (Muster b6d6538): statt /var/empty (fehlt etwa auf ubuntu-latest) ein HOME
+    # ausserhalb des Temp-Ordners, das es überall gibt («/»), und eines, das es nirgends gibt
+    fehlt = "/alpe-test-umzug-heim-fehlt-%d" % os.getpid()
+    while os.path.lexists(fehlt):
+        fehlt += "-x"
+    for fremd in (echt, "/", fehlt):
         selbst = subprocess.run([sys.executable, "-I", os.path.abspath(datei)], capture_output=True, text=True,
                                 timeout=30, env={"HOME": fremd, "PATH": fallen + os.pathsep + "/usr/bin:/bin",
                                                  "LANG": "C.UTF-8", "ALPE_UMZUG_SELBSTPROBE": "1",

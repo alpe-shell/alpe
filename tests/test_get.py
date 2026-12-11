@@ -74,7 +74,12 @@ try:
                          % (name, fallen_protokoll, name))
         os.chmod(pfad, 0o755)
     vorher = sorted(n for n in os.listdir(baeume.TEMP) if n.startswith(PRAEFIX))
-    for fremd in (baeume.echtes_home(), "/var/empty"):
+    # Nachtlauf vom 13.12.2026, Teil 4 (Muster b6d6538): statt /var/empty (fehlt etwa auf ubuntu-latest) ein HOME
+    # ausserhalb des Temp-Ordners, das es überall gibt («/»), und eines, das es nirgends gibt
+    fehlt = "/alpe-test-get-heim-fehlt-%d" % os.getpid()
+    while os.path.lexists(fehlt):
+        fehlt += "-x"
+    for fremd in (baeume.echtes_home(), "/", fehlt):
         selbst = subprocess.run([sys.executable, "-I", os.path.abspath(__file__)], capture_output=True, text=True,
                                 timeout=30, env={"HOME": fremd, "PATH": fallen + os.pathsep + "/usr/bin:/bin",
                                                  "LANG": "C.UTF-8", "ALPE_GET_SELBSTPROBE": "1", "TMPDIR": baeume.TEMP})
@@ -188,17 +193,21 @@ try:
           "F2.0: am (Pseudo-)Terminal über ALPE_TTY – Antwort «n» auf die erste Frage, nichts aufgerufen, nichts "
           "geändert, Rückgabewert 1", aus[-800:])
 
-    # --- Prüfung zu F2.0, K4: ein HOME ausserhalb des Temp-Ordners (/var/empty) – Abbruch mit 2, nichts aufgerufen --
-    a0 = stand_attrappen()
-    env_fremd = baeume.umgebung(heim, "KDE", pfad_vorne=[fallen], extra=dict(
-        attrappen, ALPE_GET_WURZEL=w_arch, ALPE_GET_NUR_TEMP="1", TMPDIR=baeume.TEMP,
-        ALPE_TTY=os.path.join(tmp, "kein-terminal")))
-    env_fremd.update({"HOME": "/var/empty", "XDG_CONFIG_HOME": "/var/empty/.config"})
-    p = subprocess.run(["bash", GET, "--check"], capture_output=True, text=True, timeout=60, env=env_fremd,
-                       stdin=subprocess.DEVNULL, cwd=tmp)
-    check(p.returncode == 2 and p.stdout.startswith("ABBRUCH: /var/empty") and aufrufe(a0) == []
-          and not os.path.exists(fallen_protokoll),
-          "K4 zu F2.0: mit ALPE_GET_NUR_TEMP und HOME=/var/empty bricht get.sh mit 2 ab, ruft nichts", p.stdout + p.stderr)
+    # --- Prüfung zu F2.0, K4: ein HOME ausserhalb des Temp-Ordners – Abbruch mit 2, nichts aufgerufen -----------------
+    # Nachtlauf vom 13.12.2026, Teil 4 (Muster b6d6538): statt /var/empty «/» (gibt es überall) und ein Pfad, den es
+    # nirgends gibt (oben als fehlt angelegt); Arbeitsordner der eigene Temp-Ordner
+    for fremd in ("/", fehlt):
+        a0 = stand_attrappen()
+        env_fremd = baeume.umgebung(heim, "KDE", pfad_vorne=[fallen], extra=dict(
+            attrappen, ALPE_GET_WURZEL=w_arch, ALPE_GET_NUR_TEMP="1", TMPDIR=baeume.TEMP,
+            ALPE_TTY=os.path.join(tmp, "kein-terminal")))
+        env_fremd.update({"HOME": fremd, "XDG_CONFIG_HOME": os.path.join(fremd, ".config")})
+        p = subprocess.run(["bash", GET, "--check"], capture_output=True, text=True, timeout=60, env=env_fremd,
+                           stdin=subprocess.DEVNULL, cwd=tmp)
+        check(p.returncode == 2 and p.stdout.startswith("ABBRUCH: %s liegt nicht unter" % fremd) and aufrufe(a0) == []
+              and not os.path.exists(fallen_protokoll),
+              "K4 zu F2.0: mit ALPE_GET_NUR_TEMP und HOME=%s bricht get.sh mit 2 ab, ruft nichts" % fremd,
+              p.stdout + p.stderr)
 
     # --- K3: eine Wurzel mit Werkzeugen – erkannt als vorhanden (Dateien unter usr/bin, h5py als Ordner, Pakete in der
     # Datenbank, auch über %PROVIDES% wie «pacman -Q» (K1), os-release nur unter usr/lib) -------------------------------
