@@ -45,8 +45,8 @@ Verweis (Nr. 153 (5)): Schritt 1 nennt sie; ein Schritt, der durch einen Verweis
 hält fortsetzbar an (Status «wartet», die Meldung nennt den Ordner und den Ausweg); liegt umzug-1.1 selbst hinter
 einem solchen Verweis, schreibt der Umzug gar nichts und endet mit 4 – ebenso, wenn unter Hyprland ~/.config/hypr ein
 Verweis ist und Schritt 7 dort schreiben müsste (0.8 Nr. 160 (7); hypr_verweis_vorab), und seit 0.8 Nr. 161 (2) bei
-jedem Verweis, an dem Schritt 7 sonst wartete (hypr/alpe, ein Zielordner darunter, environment.d mit Umzuschreibendem). Basisordner in einer Sicherung (Nachtlauf vom
-11.12.2026, Teil 3, A1): liegt ein Basisordner – Verweise aufgelöst – in einer Sicherung der Schutzliste (etwa ~/.config als
+jedem Verweis, an dem Schritt 7 sonst wartete (hypr/alpe, ein Zielordner darunter, environment.d mit
+Umzuschreibendem). Basisordner in einer Sicherung (Nachtlauf vom 11.12.2026, Teil 3, A1): liegt ein Basisordner – Verweise aufgelöst – in einer Sicherung der Schutzliste (etwa ~/.config als
 Verweis auf ~/.config.vor-phase-a), halten Umzug, Rückweg, «aufraeumen» und «--nur-dateien» vor der ersten Änderung an
 (Rückgabewert 1; basis_in_sicherung), und «--auskunft xdg» nennt es, damit der Übergang vor dem Paket anhält (A1b).
 
@@ -3024,14 +3024,16 @@ def _hypr_wartet(bf):
 
 
 def hypr_verweis_vorab(system):
-    """Nur lesend, liest nur Protokoll und Verweise (0.8 Nr. 160 (7), Nachtlauf vom 12.12.2026, Teil 3.1 und 3.1K; ersetzt
+    """Nur lesend: Protokoll, Verweise und seit 0.8 Nr. 161 (2) die Dateien wie hypr_befund() (0.8 Nr. 160 (7), Nachtlauf vom
+    12.12.2026, Teil 3.1 und 3.1K; ersetzt
     Nr. 153 (5) für diesen Fall): Ist ~/.config/hypr ein Verweis und müsste Schritt 7 dort schreiben, hält der Umzug vor
     jeder Änderung an, wie bei ~/.config/alpe als Verweis – sonst liefen die Schritte 1–6 und erst Schritt 7 wartete
     (Leiste von 1.1, Tasten von 1.0; das Archiv aus Schritt 2 enthielte hypr/ hinter dem Verweis nicht). Schritt 7 wartete an
     ~/.config/hypr als Verweis immer (es steht stets in _hypr_wartet). Das System wie _system(): bei einer laufenden,
     nicht zurückgenommenen Generation das aus Schritt 1, sonst SYSTEM (die Sitzung). Kein Halt, wenn Schritt 7 dieser
     Generation fertig ist oder sein Plan einem anderen System gilt; ein Plan für Hyprland, der nicht fertig ist, schriebe
-    weiter – dann hält es an (K1 der Prüfung zu 3.1). Ergebnis: (Verweis, angefangen) oder None; «angefangen» heisst, es
+    weiter – dann hält es an (K1 der Prüfung zu 3.1). Ergebnis (seit Nr. 161 (2), siehe unten): (Liste der Verweise,
+    angefangen) oder None; «angefangen» heisst, es
     gibt eine laufende Generation (dann nicht «Schritt 1»).
     0.8 Nr. 161 (2) (Q2 (b), Nachtlauf vom 13.12.2026, Teil 3.2): nicht nur ~/.config/hypr – die ganze Liste, an der Schritt 7
     wartet (_hypr_wartet: hypr/alpe, ein Zielordner darunter, environment.d mit Umzuschreibendem), hält vorab; kein Umzug
@@ -3052,6 +3054,17 @@ def hypr_verweis_vorab(system):
     return (liste, laufend) if liste else None
 
 
+def hypr_vorab_sicher(system):
+    """hypr_verweis_vorab ohne Absturz (Prüfung zu 3.2 vom 13.12.2026, Befund 1): Seit 0.8 Nr. 161 (2) liest der Halt unter
+    Hyprland vor der Sperre die Dateien unter ~/.config/hypr, environment.d und systemd/user (hypr_befund). Ein Lesefehler
+    dort wird zum Halt mit 1 statt zu einem Traceback. → (Ergebnis von hypr_verweis_vorab, Fehlertext oder None)."""
+    try:
+        return hypr_verweis_vorab(system), None
+    except OSError as fehler:
+        return None, "%s: %s – Ursache beheben, dann nochmals «alpe umzug»" % (
+            fehler.strerror or fehler.__class__.__name__, zeige(fehler.filename) if fehler.filename else "?")
+
+
 def hypr_verweis_meldung(liste):
     """Meldung zu hypr_verweis_vorab (T6 der Prüfung zu 3.1: der Grund vor dem Ausweg); nennt jeden Verweis der Liste
     (0.8 Nr. 161 (2))."""
@@ -3066,11 +3079,21 @@ def hypr_verweis_meldung(liste):
 def hyprland_probe(ctx):
     if _system(ctx) != "hyprland":
         return ["kein Hyprland – nichts zu tun"]
-    bf = hypr_befund()
+    # P3, Pb: dieselbe Liste wie im Lauf; seit 0.8 Nr. 161 (2) hält der Lauf an ihr vorab – genannt wird der Halt nur, wenn
+    # der Lauf wirklich hält (nicht bei fertigem Schritt 7), bei einer angefangenen Generation ohne «Schritt 1» (Prüfung zu
+    # 3.2 vom 13.12.2026, Befund 2); ein Lesefehler wird zum Halt mit 1 wie im Lauf (Befund 1)
+    hv, hfehler = hypr_vorab_sicher(ctx["befund"]["system"])
+    if hfehler:
+        return ["hält an (Rückgabewert 1): " + hfehler]
+    try:
+        bf = hypr_befund()
+    except OSError as fehler:
+        return ["hält an (Rückgabewert 1): %s: %s – Ursache beheben, dann nochmals «alpe umzug»"
+                % (fehler.strerror or fehler.__class__.__name__, zeige(fehler.filename) if fehler.filename else "?")]
     zeilen = []
-    for v in _hypr_wartet(bf):
-        # P3, Pb: dieselbe Liste wie im Lauf; seit 0.8 Nr. 161 (2) hält der Lauf an ihr schon in Schritt 1 an
-        zeilen.append("hält schon in Schritt 1 an (Rückgabewert 4) – " + verweis_meldung(v))
+    for v in (hv[0] if hv else []):
+        zeilen.append(("hält vor jeder Änderung an (Rückgabewert 4) – " if hv[1]
+                       else "hält schon in Schritt 1 an (Rückgabewert 4) – ") + verweis_meldung(v))
     for e in bf["kopien"]:
         zeilen.append({"neu": "~/%s → ~/%s", "gleich": "~/%s = ~/%s (schon gleich)",
                        "ersetzen": "~/%s → ~/%s (die Datei von 1.1 geht als *.vor-umzug daneben)",
@@ -5482,8 +5505,10 @@ def pruefen_probe(ctx):
     sich = basis_in_sicherung()
     if sich:                                      # Teil 3 vom 11.12.2026 (A1): derselbe Halt wie beim Umzug
         zeilen.append("hält an (Rückgabewert 1): " + sicherung_meldung(sich))
-    hv = hypr_verweis_vorab(b["system"])
-    if hv:                                        # 0.8 Nr. 160 (7): derselbe Halt wie beim Umzug
+    hv, hfehler = hypr_vorab_sicher(b["system"])
+    if hfehler:                                   # Prüfung zu 3.2 vom 13.12.2026, Befund 1: derselbe Halt wie beim Umzug
+        zeilen.append("hält an (Rückgabewert 1): " + hfehler)
+    if hv:                                        # 0.8 Nr. 160 (7), Nr. 161 (2): derselbe Halt wie beim Umzug
         zeilen.append("hält an (Rückgabewert 4): " + hypr_verweis_meldung(hv[0]))
     return zeilen
 
@@ -5800,11 +5825,17 @@ def umziehen(handgriffe=True, von_dms_gewuenscht=False):
         # Nr. 153 (5): auch Protokoll, Sperre und Archiv entstünden hinter dem Verweis – nichts schreiben, fortsetzbar
         print("Umzug angehalten, nichts geschrieben: " + verweis_meldung(v))
         return 4
-    hv = hypr_verweis_vorab(ctx["befund"]["system"])
+    hv, hfehler = hypr_vorab_sicher(ctx["befund"]["system"])
+    if hfehler:
+        # Prüfung zu 3.2 vom 13.12.2026, Befund 1: ein Lesefehler unter ~/.config/hypr, environment.d oder systemd/user –
+        # vor der Sperre anhalten, nichts geschrieben, kein Traceback
+        print("Schritt 1 – Prüfen: angehalten, nichts geschrieben – " + hfehler)
+        return 1
     if hv:
-        # 0.8 Nr. 160 (7): Schritt 7 müsste durch ~/.config/hypr als Verweis schreiben – vor Sperre, Protokoll und Archiv
-        # anhalten (wie oben bei umzug-1.1), nicht erst nach den Schritten 1–6; bei einer angefangenen Generation ohne
-        # «Schritt 1» (T6 der Prüfung zu 3.1)
+        # 0.8 Nr. 160 (7), Nr. 161 (2): Schritt 7 müsste durch einen Verweis schreiben (~/.config/hypr, hypr/alpe, ein
+        # Zielordner darunter, environment.d mit Umzuschreibendem) – vor Sperre, Protokoll und Archiv anhalten (wie oben
+        # bei umzug-1.1), nicht erst nach den Schritten 1–6; bei einer angefangenen Generation ohne «Schritt 1» (T6 der
+        # Prüfung zu 3.1)
         print(("Umzug angehalten, nichts geschrieben: " if hv[1] else "Schritt 1 – Prüfen: angehalten, nichts geschrieben – ")
               + hypr_verweis_meldung(hv[0]))
         return 4

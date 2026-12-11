@@ -325,7 +325,7 @@ try:
     shutil.rmtree(heim, ignore_errors=True)
 
     # N6: ein Unterordner in hypr/dms/ als Verweis wird genannt, nicht kopiert; ein Zielordner in hypr/alpe/ als Verweis
-    # lässt den Schritt «wartet» anhalten (Nr. 153 (5)), ohne etwas zu schreiben
+    # hält seit 0.8 Nr. 161 (2) schon in Schritt 1 an (vorher wartete Schritt 7, Nr. 153 (5)), ohne etwas zu schreiben
     heim, sich = hypr_baum()
     os.makedirs(os.path.join(heim, "fremd"))          # ein Ordner (ein gebrochener Verweis zählt als Datei-Verweis)
     os.symlink(os.path.join(heim, "fremd"), os.path.join(heim, ".config/hypr/dms/themen"))
@@ -342,13 +342,13 @@ try:
         pr = lauf(heim, "Hyprland", "--check")
         check(pr.returncode == 0 and "hält an (Rückgabewert 4)" in pr.stdout and verweis in pr.stdout
               and baeume.unterschiede(st0, baeume.stand(heim)) == [],
-              "3.2, %s: der Probelauf nennt den Halt in Schritt 1, ändert nichts" % wie, [pr.returncode, pr.stdout[-800:]])
+              "Nr. 161 (2), %s: der Probelauf nennt den Halt in Schritt 1, ändert nichts" % wie, [pr.returncode, pr.stdout[-800:]])
         r = lauf(heim, "Hyprland")
         check(r.returncode == 4 and "Schritt 1 – Prüfen: angehalten, nichts geschrieben" in r.stdout and verweis in r.stdout
               and "Schritt 7 «Hyprland» müsste dort schreiben" in r.stdout
               and baeume.unterschiede(st0, baeume.stand(heim)) == [] and not juengstes(heim).get("schritte")
               and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
-              "3.2, %s: Halt in Schritt 1 mit 4 – kein Protokoll, Baum und Sicherungen unverändert" % wie,
+              "Nr. 161 (2), %s: Halt in Schritt 1 mit 4 – kein Protokoll, Baum und Sicherungen unverändert" % wie,
               [r.returncode, r.stdout[-800:], baeume.unterschiede(st0, baeume.stand(heim))])
 
     heim, sich = hypr_baum()
@@ -363,11 +363,40 @@ try:
     os.makedirs(os.path.join(heim, "anderswo-alpe"))
     os.symlink(os.path.join(heim, "anderswo-alpe"), os.path.join(heim, ".config/hypr/alpe"))
     vorab_halt(heim, sich, "hypr/alpe selbst als Verweis", "~/.config/hypr/alpe")
-    check(os.listdir(os.path.join(heim, "anderswo-alpe")) == [], "3.2: durch hypr/alpe als Verweis nichts geschrieben")
+    check(os.listdir(os.path.join(heim, "anderswo-alpe")) == [], "Nr. 161 (2): durch hypr/alpe als Verweis nichts geschrieben")
     r = lauf(heim, "KDE", "--check")
     check(r.returncode == 0 and "hält an (Rückgabewert 4)" not in r.stdout,
-          "3.2: unter KDE (frisch, Schritt 7 gilt nicht Hyprland) hält hypr/alpe als Verweis nichts an", r.stdout[-600:])
+          "Nr. 161 (2): unter KDE (frisch, Schritt 7 gilt nicht Hyprland) hält hypr/alpe als Verweis nichts an", r.stdout[-600:])
     shutil.rmtree(heim, ignore_errors=True)
+    # Prüfung zu 3.2 vom 13.12.2026, Befund 1: seit Nr. 161 (2) liest der Halt die Dateien unter ~/.config/hypr vor der
+    # Sperre – eine unlesbare Datei hält in Schritt 1 mit 1 an (kein Traceback), der Probelauf nennt es, nichts geschrieben,
+    # Sicherungen gleich; nach dem Beheben läuft der Umzug durch. Als root greift «chmod 000» nicht – dann ausgelassen.
+    if os.geteuid() == 0:
+        print("übersprungen: Lesefehler unter ~/.config/hypr – als root greift chmod 000 nicht")
+    else:
+        heim, sich = hypr_baum()
+        gesperrt = os.path.join(heim, ".config/hypr/dms/zu.conf")
+        baeume.datei(heim, ".config/hypr/dms/zu.conf", "# unlesbar\n")
+        st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
+        os.chmod(gesperrt, 0)
+        try:
+            pr = lauf(heim, "Hyprland", "--check")
+            r = lauf(heim, "Hyprland")
+        finally:
+            os.chmod(gesperrt, 0o644)
+        check(pr.returncode == 0 and "hält an (Rückgabewert 1): " in pr.stdout and "zu.conf" in pr.stdout
+              and "Traceback" not in pr.stdout + pr.stderr
+              and r.returncode == 1 and "Schritt 1 – Prüfen: angehalten, nichts geschrieben – " in r.stdout
+              and "zu.conf" in r.stdout and "Ursache beheben" in r.stdout and "Traceback" not in r.stdout + r.stderr
+              and baeume.unterschiede(st0, baeume.stand(heim)) == []
+              and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+              "Prüfung zu 3.2, Befund 1: eine unlesbare Datei unter ~/.config/hypr – Probelauf nennt den Halt (0), der Lauf "
+              "hält in Schritt 1 mit 1 ohne Traceback, nichts geschrieben, Sicherungen gleich",
+              [pr.returncode, r.returncode, pr.stdout[-500:], r.stdout[-500:], r.stderr[-500:]])
+        r2 = lauf(heim, "Hyprland")
+        check(r2.returncode == 0 and juengstes(heim).get("status") == "fertig",
+              "Prüfung zu 3.2, Befund 1: nach dem Beheben läuft der Umzug durch", [r2.returncode, r2.stdout[-500:]])
+        shutil.rmtree(heim, ignore_errors=True)
 
     # Nachtlauf vom 12.12.2026, Teil 3.1 (0.8 Nr. 160 (7), ersetzt Nr. 153 (5) für diesen Fall): unter Hyprland ist
     # ~/.config/hypr ein Verweis, Schritt 7 müsste dort schreiben – der Umzug hält schon in Schritt 1 vor jeder Änderung an
@@ -407,13 +436,15 @@ try:
     os.rename(hypr, ziel)                             # nach dem fertigen Umzug wird ~/.config/hypr ein Verweis
     os.symlink(ziel, hypr)
     r3 = lauf(heim, "Hyprland", "--check")
-    check(r3.returncode != 4 and "müsste dort schreiben" not in r3.stdout,
+    check(r3.returncode != 4 and "müsste dort schreiben" not in r3.stdout and "Rückgabewert 4" not in r3.stdout,
           "Nr. 160 (7): ist Schritt 7 schon fertig, hält ~/.config/hypr als Verweis nichts an (dort wird nicht mehr "
-          "geschrieben)", [r3.returncode, r3.stdout[-800:]])
+          "geschrieben); auch die Probe von Schritt 7 kündigt keinen Halt an (Prüfung zu 3.2, Befund 2)",
+          [r3.returncode, r3.stdout[-800:]])
     shutil.rmtree(heim, ignore_errors=True)
 
-    # 3.1K (Code-Auflagen K1–K3 der Prüfung zu 3.1): angefangene Generationen. (K3) Schritte 1–6 fertig, Schritt 7 wartet
-    # ohne Plan (hier an einem Zielordner-Verweis in hypr/alpe/), danach wird ~/.config/hypr ein Verweis: Halt mit 4 ohne
+    # 3.1K (Code-Auflagen K1–K3 der Prüfung zu 3.1): angefangene Generationen. (K3) Schritte 1–6 fertig, Schritt 7 noch
+    # nicht begonnen (seit 0.8 Nr. 161 (2) über einen erzwungenen Abbruch vor Schritt 7; ein frischer Lauf mit einem
+    # Zielordner-Verweis hält ja schon in Schritt 1), danach wird ~/.config/hypr ein Verweis: Halt mit 4 ohne
     # «Schritt 1», Protokoll, Baum und Sicherungen unverändert. (K1) Schritt 7 mit Plan für Hyprland, nicht fertig
     # (erzwungener Abbruch mitten im Schritt), dann ~/.config/hypr als Verweis: der Plan schriebe hindurch – Halt mit 4.
     # (K2) Eine unter KDE begonnene Generation, unter Hyprland fortgesetzt: Schritt 7 gilt dort KDE – kein Halt.
@@ -423,7 +454,7 @@ try:
         os.symlink(z, h)
 
     def halt_angefangen(heim, sich, name, sitzung="Hyprland", verweis="~/.config/hypr"):
-        # name trägt die Vorsilbe selbst («3.1K, …», «A1 zu 3.1K …», «3.2 …»; Auflage c der Prüfung zu 3.1)
+        # name trägt die Vorsilbe selbst («3.1K, …», «A1 zu 3.1K …», «Nr. 161 (2), …»; Auflage c der Prüfung zu 3.1)
         st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
         prot0 = juengstes(heim)
         r = lauf(heim, sitzung)
@@ -435,8 +466,9 @@ try:
               % (name, verweis), [r.returncode, r.stdout[-1000:], baeume.unterschiede(st0, baeume.stand(heim))])
 
     def vor_schritt7(heim):
-        """Erzwungener Abbruch an der letzten Stelle, an der Schritt 6 fertig und Schritt 7 noch nicht begonnen ist
-        (0.8 Nr. 161 (2): «Schritt 7 wartet ohne Plan» entsteht durch einen frischen Lauf nicht mehr). → Stelle oder None."""
+        """Erzwungener Abbruch an der ersten Stelle, an der Schritt 6 fertig und Schritt 7 noch nicht begonnen ist (das ist
+        zugleich die letzte vor Schritt 7; 0.8 Nr. 161 (2): «Schritt 7 wartet ohne Plan» entsteht durch einen frischen Lauf
+        nicht mehr). → Stelle oder None."""
         for n in range(1, 500):
             h2, _s2 = hypr_baum()
             ab = lauf(h2, "Hyprland", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
@@ -459,22 +491,30 @@ try:
     hypr_zum_verweis(heim)
     halt_angefangen(heim, sich, "3.1K, K3 (Schritt 7 nicht begonnen)")
     shutil.rmtree(heim, ignore_errors=True)
-    # 3.2 (0.8 Nr. 161 (2)): dieselbe angefangene Generation, aber der Verweis ist ein Zielordner in hypr/alpe/ – auch er
-    # hält jetzt vorab mit 4 an (vorher wartete erst Schritt 7)
+    # Nr. 161 (2): dieselbe angefangene Generation, aber der Verweis ist ein Zielordner in hypr/alpe/ – auch er hält jetzt
+    # vorab mit 4 an (vorher wartete erst Schritt 7); die Probe von Schritt 7 sagt «hält vor jeder Änderung an», nicht
+    # «in Schritt 1» (Prüfung zu 3.2, Befund 2)
     heim, sich = hypr_baum()
     k3b = vor_schritt7(heim)
+    s7b = (juengstes(heim).get("schritte") or {}).get("hyprland")
     os.makedirs(os.path.join(heim, "anderswo"))
     os.makedirs(os.path.join(heim, ".config/hypr/alpe"), exist_ok=True)
     os.symlink(os.path.join(heim, "anderswo"), os.path.join(heim, ".config/hypr/alpe/profiles"))
-    check(k3b is not None, "3.2: angefangene Generation vor Schritt 7 (Abbruch an Stelle %s)" % k3b, k3b)
-    halt_angefangen(heim, sich, "3.2, angefangene Generation", verweis="~/.config/hypr/alpe/profiles")
-    check(os.listdir(os.path.join(heim, "anderswo")) == [], "3.2: durch den Zielordner-Verweis wurde nichts geschrieben")
+    check(k3b is not None and not s7b, "Nr. 161 (2): angefangene Generation vor Schritt 7 (Abbruch an Stelle %s, Schritt 7 "
+          "nicht begonnen)" % k3b, [k3b, s7b])
+    prb = lauf(heim, "Hyprland", "--check")
+    check(prb.returncode == 0 and "hält vor jeder Änderung an (Rückgabewert 4)" in prb.stdout
+          and "hält schon in Schritt 1 an" not in prb.stdout,
+          "Nr. 161 (2): bei einer angefangenen Generation sagt die Probe von Schritt 7 «hält vor jeder Änderung an»",
+          prb.stdout[-800:])
+    halt_angefangen(heim, sich, "Nr. 161 (2), angefangene Generation", verweis="~/.config/hypr/alpe/profiles")
+    check(os.listdir(os.path.join(heim, "anderswo")) == [], "Nr. 161 (2): durch den Zielordner-Verweis wurde nichts geschrieben")
     os.unlink(os.path.join(heim, ".config/hypr/alpe/profiles"))
     r = lauf(heim, "Hyprland")
     s7 = (juengstes(heim).get("schritte") or {}).get("hyprland") or {}
     check(r.returncode == 0 and s7.get("status") == "fertig" and juengstes(heim).get("status") == "fertig",
-          "3.2: nach dem Auflösen des Verweises setzt «alpe umzug» die Generation fort und wird fertig", [r.returncode, s7,
-          r.stdout[-600:]])
+          "Nr. 161 (2): nach dem Auflösen des Verweises setzt «alpe umzug» die Generation fort und wird fertig",
+          [r.returncode, s7, r.stdout[-600:]])
     shutil.rmtree(heim, ignore_errors=True)
     k1 = None
     for n in range(1, 500):
