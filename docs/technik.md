@@ -11,7 +11,7 @@ Repositorys `tools/…`. Wie Alpe bis 1.0 aufgebaut war, steht kurz am Schluss u
 
 Seit 1.1 bringt das Paket `alpe-shell` den Befehl als `/usr/bin/alpe`; `install.sh` legt kein `~/.local/bin/alpe` mehr
 an (es ist nur noch der Übergang von 1.0, siehe «Umzug von 1.0 auf 1.1»). Eigene Befehle: `alpe version [--short]`,
-`alpe doctor`, `alpe ram`, `alpe fastfetch`, `alpe kopfleiste [schlank|weg|aus|status]`, `alpe titelleisten
+`alpe doctor [dienst|pakete|sport]`, `alpe ram`, `alpe fastfetch`, `alpe kopfleiste [schlank|weg|aus|status]`, `alpe titelleisten
 [status|aus|an]`, `alpe kde [status|ein|aus]`, `alpe kuerzel [status|vorgaben|zurueck]`,
 `alpe design [status|export|apply]`, `alpe einrichten [--check]`, `alpe update`, `alpe umzug`, `alpe backup`,
 `alpe restore ARCHIV`, `alpe start`, `alpe restart`, `alpe lock`, `alpe log`, `alpe test`,
@@ -30,8 +30,7 @@ aufraeumen` (entfernt den Bau und die umgezogenen Dateien von 1.0; `alpe doctor`
 danach die Pakete von 1.0 mit dem Befehl des Systems entfernen, zurück mit `alpe umzug --zurueck` (am Ende steht, was
 zurückgesetzt wird und was nicht).
 
-Halte vor jeder Änderung (vor Sperre, Protokoll und Archiv – bei einem neuen Umzug als Schritt 1, bei einem
-angefangenen als «Umzug angehalten, nichts geschrieben»; der Probelauf nennt sie):
+Halte vor jeder Änderung (vor Sperre, Protokoll und Archiv; der Probelauf nennt sie):
 
 - **XDG-Ordner ausserhalb von HOME** (`XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME`, `XDG_DATA_HOME`):
   Rückgabewert 1; dieser Aufbau ist von Hand umzuziehen.
@@ -300,7 +299,9 @@ Gebaut wird mit `go` und `make` (`sudo pacman -S --needed go make`, Fedora: `sud
 mindestens die Fassung aus `core/go.mod` haben. Weder der Entwicklungsmodus noch `get.sh --aus-quelle` setzen
 `GOTOOLCHAIN`; unter Fedora gilt `GOTOOLCHAIN=local` (in `go.env` des Pakets `golang`), ein älteres Go lädt dort also
 nichts nach, der Bau bricht ab. Dann entweder ein `golang` in der verlangten Fassung oder den Bau von Hand mit
-`GOTOOLCHAIN=auto` (Go lädt die passende Toolchain aus dem Netz).
+`GOTOOLCHAIN=auto` (Go lädt die passende Toolchain aus dem Netz), etwa `GOTOOLCHAIN=auto alpe entwicklung ein`; unter
+Fedora 42 und älter setzt `go.env` zudem `GOSUMDB=off`, dann scheitert das Nachladen ohne Prüfsumme – dort zusätzlich
+`GOSUMDB=sum.golang.org`.
 
 ## Neue Version des Ursprungsprojekts
 
