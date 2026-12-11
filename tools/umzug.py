@@ -44,7 +44,8 @@ Ordner, die der Umzug unter umzug-1.1 anlegt (auch umzug-1.1 selbst), 0700 – u
 Verweis (Nr. 153 (5)): Schritt 1 nennt sie; ein Schritt, der durch einen Verweis auf einen Ordner schreiben müsste,
 hält fortsetzbar an (Status «wartet», die Meldung nennt den Ordner und den Ausweg); liegt umzug-1.1 selbst hinter
 einem solchen Verweis, schreibt der Umzug gar nichts und endet mit 4 – ebenso, wenn unter Hyprland ~/.config/hypr ein
-Verweis ist und Schritt 7 dort schreiben müsste (0.8 Nr. 160 (7); hypr_verweis_vorab). Basisordner in einer Sicherung (Nachtlauf vom
+Verweis ist und Schritt 7 dort schreiben müsste (0.8 Nr. 160 (7); hypr_verweis_vorab), und seit 0.8 Nr. 161 (2) bei
+jedem Verweis, an dem Schritt 7 sonst wartete (hypr/alpe, ein Zielordner darunter, environment.d mit Umzuschreibendem). Basisordner in einer Sicherung (Nachtlauf vom
 11.12.2026, Teil 3, A1): liegt ein Basisordner – Verweise aufgelöst – in einer Sicherung der Schutzliste (etwa ~/.config als
 Verweis auf ~/.config.vor-phase-a), halten Umzug, Rückweg, «aufraeumen» und «--nur-dateien» vor der ersten Änderung an
 (Rückgabewert 1; basis_in_sicherung), und «--auskunft xdg» nennt es, damit der Übergang vor dem Paket anhält (A1b).
@@ -3031,10 +3032,12 @@ def hypr_verweis_vorab(system):
     nicht zurückgenommenen Generation das aus Schritt 1, sonst SYSTEM (die Sitzung). Kein Halt, wenn Schritt 7 dieser
     Generation fertig ist oder sein Plan einem anderen System gilt; ein Plan für Hyprland, der nicht fertig ist, schriebe
     weiter – dann hält es an (K1 der Prüfung zu 3.1). Ergebnis: (Verweis, angefangen) oder None; «angefangen» heisst, es
-    gibt eine laufende Generation (dann nicht «Schritt 1»)."""
-    v = verweis_auf_weg(HYPR)
-    if not v:
-        return None
+    gibt eine laufende Generation (dann nicht «Schritt 1»).
+    0.8 Nr. 161 (2) (Q2 (b), Nachtlauf vom 13.12.2026, Teil 3.2): nicht nur ~/.config/hypr – die ganze Liste, an der Schritt 7
+    wartet (_hypr_wartet: hypr/alpe, ein Zielordner darunter, environment.d mit Umzuschreibendem), hält vorab; kein Umzug
+    wartet mehr erst nach den Schritten 1–6. Ist ~/.config/hypr selbst ein Verweis, genügt er (die Dateien dahinter werden
+    nicht gelesen); sonst liest der Halt die Dateien wie hypr_befund() (nur lesend, vor der Sperre). Ergebnis neu:
+    (Liste der Verweise, angefangen) oder None."""
     _ordner, prot = aktuelle_generation()
     laufend = prot is not None and prot.get("status") != "zurueckgenommen"
     schritte = (prot.get("schritte") or {}) if laufend else {}
@@ -3044,14 +3047,20 @@ def hypr_verweis_vorab(system):
     e = schritte.get("hyprland") or {}
     if e.get("status") == "fertig" or (e.get("plan") and e["plan"].get("system") != "hyprland"):
         return None
-    return v, laufend
+    v = verweis_auf_weg(HYPR)
+    liste = [v] if v else _hypr_wartet(hypr_befund())
+    return (liste, laufend) if liste else None
 
 
-def hypr_verweis_meldung(v):
-    """Meldung zu hypr_verweis_vorab (T6 der Prüfung zu 3.1: der Grund vor dem Ausweg)."""
-    return ("%s ist ein Verweis auf einen Ordner (→ %s) – Schritt 7 «Hyprland» müsste dort schreiben, der Umzug schreibt "
-            "nicht durch Verweise. Ausweg: den Verweis auflösen (durch einen echten Ordner mit dem Inhalt ersetzen), dann "
-            "nochmals «alpe umzug»" % (zeige(v), os.readlink(v)))
+def hypr_verweis_meldung(liste):
+    """Meldung zu hypr_verweis_vorab (T6 der Prüfung zu 3.1: der Grund vor dem Ausweg); nennt jeden Verweis der Liste
+    (0.8 Nr. 161 (2))."""
+    if isinstance(liste, str):
+        liste = [liste]
+    verweise = "; ".join("%s ist ein Verweis auf einen Ordner (→ %s)" % (zeige(v), os.readlink(v)) for v in liste)
+    return ("%s – Schritt 7 «Hyprland» müsste dort schreiben, der Umzug schreibt nicht durch Verweise. Ausweg: %s "
+            "auflösen (durch einen echten Ordner mit dem Inhalt ersetzen), dann nochmals «alpe umzug»"
+            % (verweise, "den Verweis" if len(liste) == 1 else "die Verweise"))
 
 
 def hyprland_probe(ctx):
@@ -3060,7 +3069,8 @@ def hyprland_probe(ctx):
     bf = hypr_befund()
     zeilen = []
     for v in _hypr_wartet(bf):
-        zeilen.append("wartet – " + verweis_meldung(v))                  # P3, Pb: dieselbe Liste wie im Lauf
+        # P3, Pb: dieselbe Liste wie im Lauf; seit 0.8 Nr. 161 (2) hält der Lauf an ihr schon in Schritt 1 an
+        zeilen.append("hält schon in Schritt 1 an (Rückgabewert 4) – " + verweis_meldung(v))
     for e in bf["kopien"]:
         zeilen.append({"neu": "~/%s → ~/%s", "gleich": "~/%s = ~/%s (schon gleich)",
                        "ersetzen": "~/%s → ~/%s (die Datei von 1.1 geht als *.vor-umzug daneben)",

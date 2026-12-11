@@ -296,14 +296,16 @@ try:
           r.stdout[-1000:])
     shutil.rmtree(heim, ignore_errors=True)
 
-    # Pb: der Probelauf nennt dasselbe Warten wie der Lauf (Zielordner in hypr/alpe/ als Verweis)
+    # Pb: der Probelauf nennt denselben Halt wie der Lauf (Zielordner in hypr/alpe/ als Verweis); seit 0.8 Nr. 161 (2)
+    # hält der Lauf schon in Schritt 1 an – der Probelauf sagt es in Schritt 1 und in Schritt 7, nicht mehr «wartet»
     heim, sich = hypr_baum()
     os.makedirs(os.path.join(heim, "anderswo"))
     os.makedirs(os.path.join(heim, ".config/hypr/alpe"))
     os.symlink(os.path.join(heim, "anderswo"), os.path.join(heim, ".config/hypr/alpe/profiles"))
     pr = lauf(heim, "Hyprland", "--check")
-    check(pr.returncode == 0 and "wartet – " in pr.stdout and "profiles" in pr.stdout,
-          "F1.8b, Pb: der Probelauf nennt das Warten an einem Zielordner in hypr/alpe/ wie der Lauf", pr.stdout[-800:])
+    check(pr.returncode == 0 and "hält an (Rückgabewert 4)" in pr.stdout and "hält schon in Schritt 1 an" in pr.stdout
+          and "profiles" in pr.stdout and "wartet – " not in pr.stdout,
+          "F1.8b, Pb: der Probelauf nennt den Halt an einem Zielordner in hypr/alpe/ wie der Lauf (Schritt 1)", pr.stdout[-800:])
     shutil.rmtree(heim, ignore_errors=True)
 
     # Qa: Abbruch vor dem Anlegen der Kopie, dann schreibt 1.1 die neue Datei selbst – das Fortsetzen übernimmt sie
