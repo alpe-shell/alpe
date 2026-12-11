@@ -5,10 +5,12 @@ bestehenden Einstellungen nur auf Nachfrage), später jederzeit mit `alpe design
 
 | Ordner | Aufgenommen auf | Inhalt |
 |---|---|---|
-| `kde/` | KDE-Plasma-PC | Einstellungen der Shell, KWin-Effekte und -Fensterregeln, Sperrbildschirm |
-| `hyprland/` | MacBook mit Hyprland | Einstellungen der Shell, hyprlock.conf |
+| `kde/` | KDE-Plasma-PC | Einstellungen der Shell, KWin-Effekte und -Fensterregeln, Sperrbildschirm (in `kwin.json`) |
 
-Jeder Ordner enthält `settings.json` (Farben, Schriften, Leiste, Dock, Dash), `session.json`
+Ein eigenes Design für Hyprland gibt es nicht: Unter Hyprland spielt `alpe design apply` das Design aus `kde/` ein
+(`tools/design.py`, «Kein Design für «hyprland», nehme «kde»»).
+
+Ein Design-Ordner enthält `settings.json` (Farben, Schriften, Leiste, Dock, Dash), `session.json`
 (nur Gestaltung: Hintergrund, Material-Vorlage, Hell/Dunkel, Nachtlicht – kein Zustand wie angeheftete
 Programme, Verläufe, Ort oder Bildschirme; Liste `SESSION_GESTALTUNG` in `tools/design.py`), `plugins.json` (Alpe-Plugins), `programme/`
 (Einstellungen von kitty und fastfetch; unter KDE wird kitty Standard-Terminal), bei KDE `kwin.json`,
