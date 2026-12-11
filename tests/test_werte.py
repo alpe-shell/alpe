@@ -612,10 +612,12 @@ check(_fehlt == [], "Nr. 161 (13): dgop, dcal, dfiles und fail/dankfiles stehen 
       + str(_fehlt))
 _fristen = {}
 for _glob, _pat, _frist in _regeln:
-    for _name in ("gop", "dcal", "fail/dankfiles"):
+    # «[Dd]gop»: die Einträge der eigenen Schnittstelle; seit Teil 6 nennt auch der Eintrag zu den Paketen von 1.0 in
+    # get.sh «dgop» (Frist Umzug-Ende) – der zählt hier nicht
+    for _name in ("[Dd]gop", "dcal", "fail/dankfiles"):
         if _pat is not None and _name in _pat.pattern:
             _fristen.setdefault(_name, set()).add(_frist)
-check(_fristen.get("gop") == {"Phase B"} and _fristen.get("fail/dankfiles") == {"Phase B"}
+check(_fristen.get("[Dd]gop") == {"Phase B"} and _fristen.get("fail/dankfiles") == {"Phase B"}
       and _fristen.get("dcal") == {"solange die Anbindung besteht"},
       "Nr. 161 (13): Fristen – dgop und fail/dankfiles «Phase B», dcal/dfiles «solange die Anbindung besteht»: "
       + str(_fristen))

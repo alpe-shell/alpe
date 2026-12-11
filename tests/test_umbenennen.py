@@ -50,7 +50,9 @@ shutil.copy(os.path.join(REPO, "tools", "namen-pruefen.py"), os.path.join(repo, 
 write("shell/Services/DMSService.qml", "Item { property bool dmsBin: true }\n")
 write("shell/Foo.qml", "DMSService.dmsBin\nDMSServiceX bleibt\nbackendBin schon da\n")
 write("shell/Neu.qml", "Item {}\n")
-write("tools/namen-ausnahmen.txt", "tools/*\t*\tdauerhaft\tWerkzeug\nshell/Foo.qml\tDMSServiceX\tE4\tTest\n")
+# die Zuordnungstabellen t1.tsv/t2.tsv liegen in der Wurzel, seit Nr. 161 (10) im Bereich der Namensprüfung
+write("tools/namen-ausnahmen.txt", "tools/*\t*\tdauerhaft\tWerkzeug\nshell/Foo.qml\tDMSServiceX\tE4\tTest\n"
+      "t[0-9].tsv\t*\tdauerhaft\tZuordnungstabellen dieses Tests\n")
 subprocess.run(["git", "init", "-q", "-b", "main", repo], env=env, check=True)
 subprocess.run(["git", "-C", repo, "add", "-A"], env=env, check=True)
 subprocess.run(["git", "-C", repo, "commit", "-q", "-m", "basis"], env=env, check=True)
@@ -100,6 +102,31 @@ os.remove(os.path.join(repo, "shell/" + alt_name + ".qml"))
 os.remove(os.path.join(repo, "shell/Rest.qml"))
 subprocess.run(["git", "-C", repo, "add", "-A"], env=env, check=True)
 check(run(np, "--streng").returncode == 0, "--streng: grün ohne Fund")
+
+# Plan 0.8 Nr. 161 (10) (Nachtlauf vom 13.12.2026, Teil 6): Bereich um die Wurzel, docs/ ohne docs/plan/ und .github;
+# fremde Programme dgop/dsearch (Schreibweise genau) und dcal/dfiles (ganze Wörter); die alten Typnamen ohne Rücksicht
+# auf die Schreibweise. Alle alten Namen zusammengesetzt, damit diese Datei selbst kein Fund ist (rot vor Teil 6).
+_m, _gop, _such, _cal = "d" + "ms", "D" + "gopService", "d" + "searchAvailable", "d" + "cal"
+write("README.md", "Start über %s.service\n" % _m)
+write("docs/anleitung.md", "Ordner ~/.config/%s\n" % _m)
+write("docs/plan/notiz.md", "Plan: %s bleibt hier unbeachtet\n" % _m)
+write(".github/workflows/ci.yml", "run: %s run\n" % _m)
+write("shell/Fremd.qml", "%s.addRef()\nkeybindSearchQuery\nFileSearchService.%s\nexecDetached([\"%s\", \"run\"])\n"
+      "readFileString()\n%s {}\n" % (_gop, _such, _cal, alt_name.lower()))
+write("tools/namen-verboten.txt", "# Kommentar\n" + alt_name + "\n")
+subprocess.run(["git", "-C", repo, "add", "-A"], env=env, check=True)
+ausgabe = run(np, "--liste").stdout
+erwartet_161 = ["README.md:1:", "docs/anleitung.md:1:", ".github/workflows/ci.yml:1:", "shell/Fremd.qml:1:",
+                "shell/Fremd.qml:3:", "shell/Fremd.qml:4:", "shell/Fremd.qml:6:"]
+nicht_161 = ["docs/plan/notiz.md", "shell/Fremd.qml:2:", "shell/Fremd.qml:5:"]
+abweichung_161 = [e for e in erwartet_161 if e not in ausgabe] + [n for n in nicht_161 if n in ausgabe]
+check(not abweichung_161,
+      "Nr. 161 (10): Wurzel, docs/ und .github durchsucht, docs/plan/ nicht; dgop/dsearch nach Schreibweise, dcal als "
+      "Wort, alter Typname auch klein geschrieben; keine Fehltreffer in zusammengesetzten Bezeichnern %s" % abweichung_161)
+for name in ("README.md", "docs/anleitung.md", "docs/plan/notiz.md", ".github/workflows/ci.yml", "shell/Fremd.qml"):
+    os.remove(os.path.join(repo, name))
+subprocess.run(["git", "-C", repo, "add", "-A"], env=env, check=True)
+check(run(np, "--streng").returncode == 0, "Nr. 161 (10): --streng wieder grün ohne Fund")
 
 # Marken im Code (Plan 0.8 Nr. 64): Bereich zwischen zwei Marken ist ausgenommen, alles davor und danach nicht.
 marke = "// alpe-namen-" + "ausnahme: umzug-ende"  # geteilt geschrieben, wie die alten Namen oben

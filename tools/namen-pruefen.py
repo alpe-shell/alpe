@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Alpe: Namensprüfung (Plan 9, 2.3.3). Sucht dms/dank/dux (Gross/klein) und Importe über das alte
-Modul qs.DCommon (0.8 Nr. 27) sowie die alten D*-Typnamen aus tools/namen-verboten.txt (ganze
-Bezeichner, 0.8 Nr. 34) in Inhalt und Pfaden der
+Modul qs.DCommon (0.8 Nr. 27), die alten D*-Typnamen aus tools/namen-verboten.txt (ganze
+Bezeichner ohne Rücksicht auf die Schreibweise, 0.8 Nr. 34, Nr. 161 (10)) sowie die Namen der
+fremden Programme dgop und dsearch (Schreibweisen dgop/Dgop/DGOP, dsearch/DSearch/DSEARCH – so trifft
+«keybindSearch» nicht) und dcal, dfiles (ganze Wörter; Nr. 161 (10)) in Inhalt und Pfaden der
 versionierten Dateien unter shell, core, plugins, tools, tests, entwicklung, design, lockscreen,
-packaging und meldet alles, was nicht auf der Ausnahmeliste tools/namen-ausnahmen.txt steht.
+packaging, dazu der Dateien in der Wurzel des Repositorys, unter docs (ohne docs/plan) und unter
+.github (Nr. 161 (10)), und meldet alles, was nicht auf der Ausnahmeliste tools/namen-ausnahmen.txt steht.
 
     bash tools/namen-pruefen.sh              meldet (Übersicht je Datei), Ergebnis immer 0
     bash tools/namen-pruefen.sh --liste      jede Fundstelle
@@ -30,6 +33,19 @@ import sys
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BEREICH = ["shell", "core", "plugins", "tools", "tests", "entwicklung", "design", "lockscreen", "packaging"]
 SUCHE = re.compile(r"dms|dank|dux|qs\.DCommon", re.IGNORECASE)
+# Nr. 161 (10) (Q10 (a)): fremde Programme, deren Namen in Alpe als Schnittstelle bzw. Programmliste vorkommen – die
+# Schreibweise genau, damit zusammengesetzte Bezeichner wie «keybindSearchQuery» nicht treffen; dcal und dfiles nur
+# als ganze Wörter (als Teil eines Worts träfen sie etwa «readFileString»)
+FREMD = re.compile(r"dgop|Dgop|DGOP|dsearch|DSearch|DSEARCH|(?<![A-Za-z0-9_])(?:dcal|dfiles)(?![A-Za-z0-9_])")
+
+
+def im_bereich(pfad):
+    """Nr. 161 (10): BEREICH, die Dateien in der Wurzel, docs/ ohne docs/plan/ und .github/."""
+    if "/" not in pfad:
+        return True
+    if pfad.startswith("docs/"):
+        return not pfad.startswith("docs/plan/")
+    return pfad.startswith(".github/") or pfad.split("/", 1)[0] in BEREICH
 AUSNAHMEN = os.path.join(REPO, "tools", "namen-ausnahmen.txt")
 VERBOTEN = os.path.join(REPO, "tools", "namen-verboten.txt")
 # Marke im Code: «alpe-namen-ausnahme: <frist>» in einer Kommentarzeile, paarweise (Anfang, Ende).
@@ -44,7 +60,9 @@ def verbotene_namen():
         namen = [z.strip() for z in handle if z.strip() and not z.startswith("#")]
     if not namen:
         return None
-    return re.compile(r"(?<![A-Za-z0-9_])(?:" + "|".join(map(re.escape, sorted(namen, key=len, reverse=True))) + r")(?![A-Za-z0-9_])")
+    # Nr. 161 (10): ohne Rücksicht auf die Schreibweise (vorher «Gross/klein genau»)
+    return re.compile(r"(?<![A-Za-z0-9_])(?:" + "|".join(map(re.escape, sorted(namen, key=len, reverse=True)))
+                      + r")(?![A-Za-z0-9_])", re.IGNORECASE)
 
 
 def ausnahmen():
@@ -103,8 +121,9 @@ def main():
     alt = verbotene_namen()
 
     def fund(text):
-        return SUCHE.search(text) or (alt is not None and alt.search(text))
-    namen = subprocess.run(["git", "-C", REPO, "ls-files", "-z", "--"] + BEREICH, capture_output=True, text=True, check=True).stdout.split("\0")
+        return SUCHE.search(text) or FREMD.search(text) or (alt is not None and alt.search(text))
+    namen = [p for p in subprocess.run(["git", "-C", REPO, "ls-files", "-z"], capture_output=True, text=True,
+                                       check=True).stdout.split("\0") if p and im_bereich(p)]
     funde = collections.Counter()
     zeilen = []
     markiert = []  # (Pfad, erste Zeile, letzte Zeile, Frist, ausgenommene Fundstellen)
