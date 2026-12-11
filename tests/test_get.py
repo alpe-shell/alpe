@@ -829,12 +829,18 @@ try:
             os.makedirs(os.path.join(h, "*", "c"))
             os.makedirs(os.path.join(h, "konto.bak"))
             x["XDG_CACHE_HOME"] = os.path.join(h, "*", "c")
+        # Prüfung zu 3.5, N3: ein Verweis, dessen Name auf einen Zeilenumbruch endet, zeigt auf einen Ordner *.bak – «$(…)»
+        # schnitt den Umbruch ab, get.sh prüfte «~/c» (gibt es nicht) und hielt nicht; Python hält
+        elif name == "cache-verweis-umbruch":
+            os.makedirs(os.path.join(h, "c.bak"))
+            os.symlink(os.path.join(h, "c.bak"), os.path.join(h, "c\n"))
+            x["XDG_CACHE_HOME"] = os.path.join(h, "c\n")
         return h, x
 
     basis_faelle = ("config-verweis-sicherung", "data-in-dms-backups", "state-bak", "local-verweis-aussen-vor-alpe",
                     "config-verweis-eigen", "cache-eigen", "state-fester-pfad", "cache-umzug-ordner", "cache-layout-vorher",
                     "data-vor-undo", "cache-gross-BAK", "config-gleich-home-unter-bak", "cache-schleife",
-                    "cache-umbruch-bak", "cache-stern")
+                    "cache-umbruch-bak", "cache-stern", "cache-verweis-umbruch")
     for name in basis_faelle:
         h, x = basis_fall(name)
         rc_u = umzug_rc(h, w_paru, "--auskunft", "xdg", extra=x)
@@ -848,7 +854,7 @@ try:
     check(abweichend == [] and sorted(gehalten) == sorted(["config-verweis-sicherung", "data-in-dms-backups", "state-bak",
                                                            "local-verweis-aussen-vor-alpe", "state-fester-pfad",
                                                            "cache-umzug-ordner", "cache-layout-vorher", "data-vor-undo",
-                                                           "cache-umbruch-bak"]),
+                                                           "cache-umbruch-bak", "cache-verweis-umbruch"]),
           "Nr. 160 (8): get.sh hält bei einem Basisordner in einer Sicherung vor dem Paket an, genau wie «alpe umzug "
           "--auskunft xdg» (Verweis auf *.vor-phase-a, XDG in .dms-backups, *.bak, Verweis nach aussen in *.vor-alpe; "
           "KK-1: Pfadteil mit Umbruch unter *.bak, Ordner «*»; Gegenfälle Verweis/XDG auf eigene Ordner); Probelauf "
@@ -858,6 +864,9 @@ try:
     # tun sie ihre Arbeit. Je Fall liegt etwas bereit, das sie ändern würden: eine Startzeile mit der Marke und eine
     # Temp-Datei *.alpe-get.neu unter $CONFIG/hypr (--zurueck-start), eine Datei mit Eintrag in der Dateiliste unter
     # ~/.local (--aus-quelle --zurueck). Rot vor Nr. 161 (5): die Rückwege prüften nicht und schrieben in die Sicherung.
+    # «Genau dann» gilt für diese Fälle, alle ohne XDG-Variable ausserhalb von HOME: bei einer solchen liefert «--auskunft
+    # xdg» auch 0, die Rückwege halten dort aber nicht – wie der Rückweg des Umzugs, der nur basis_in_sicherung prüft
+    # (Prüfung zu 3.5, Auflage 2).
     import hashlib  # noqa: E402
     liste_aq_rueck = os.path.join(".local", "share", "alpe", "aus-quelle-dateien")
 
@@ -883,6 +892,16 @@ try:
             f.write("%s\tbin/aq-probe\n" % hashlib.sha256(b"probe\n").hexdigest())
         rc_u = umzug_rc(h, w_paru, "--auskunft", "xdg", extra=x)
         orte = [h] + ([h + "-aussen"] if os.path.isdir(h + "-aussen") else [])
+        # Prüfung zu 3.5, N1/N4: zuerst beide Probeläufe – nie eine Änderung (Punkt 2.2, auch die Zeiten); im Haltfall
+        # rc 1 und der Satz des Probelaufs, sonst rc 0
+        st0 = [baeume.stand(o) for o in orte]
+        rc_sc, aus_sc = lauf(h, "Hyprland", w_paru, "--zurueck-start", "--check", extra=x)
+        rc_qc, aus_qc = lauf(h, "KDE", w_paru, "--aus-quelle", "--zurueck", "--check", extra=x)
+        nach_c = [baeume.unterschiede(s, baeume.stand(o)) for s, o in zip(st0, orte)]
+        probe_halt = [rc_sc == 1 and "Probelauf: der Rückweg hielte hier an, nichts geändert." in aus_sc,
+                      rc_qc == 1 and "Probelauf: der Rückweg hielte hier an, nichts geändert." in aus_qc]
+        if nach_c != [[]] * len(orte) or probe_halt != [rc_u == 0] * 2 or (rc_u != 0 and (rc_sc, rc_qc) != (0, 0)):
+            abweichend_r.append((name, "Probelauf", rc_u, rc_sc, rc_qc, nach_c, aus_sc[-300:], aus_qc[-300:]))
         st = [baeume.stand(o) for o in orte]
         rc_s, aus_s = lauf(h, "Hyprland", w_paru, "--zurueck-start", extra=x)
         nach_s = [baeume.unterschiede(s, baeume.stand(o)) for s, o in zip(st, orte)]
@@ -907,7 +926,27 @@ try:
     check(abweichend_r == [] and sorted(gehalten_r) == sorted(gehalten),
           "Nr. 161 (5): --zurueck-start und --aus-quelle --zurueck halten bei einem Basisordner in einer Sicherung vor jeder "
           "Änderung an (rc 1, nichts geändert), genau wie «alpe umzug --auskunft xdg» und der Halt vor dem Paket; sonst "
-          "setzen sie die Startzeile ein bzw. entfernen die Datei aus der Liste", [abweichend_r, gehalten_r, gehalten])
+          "setzen sie die Startzeile ein bzw. entfernen die Datei aus der Liste; je zuvor ein Probelauf ohne Änderung (rc 1 "
+          "mit eigenem Satz beim Halt)", [abweichend_r, gehalten_r, gehalten])
+    # Prüfung zu 3.5, N2: der Halt kommt vor dem Halt «noch eingerichtet» (rc 4) – ~/.config in einer Sicherung, darin
+    # alpe.service eingeschaltet, dazu die Dateiliste: rc 1 mit dem Satz zur Sicherung, kein «noch eingerichtet», nichts
+    # geändert
+    h, x = basis_fall("config-verweis-sicherung")
+    os.makedirs(os.path.join(h, ".config", "systemd", "user", "default.target.wants"), exist_ok=True)
+    os.symlink("/usr/lib/systemd/user/alpe.service",
+               os.path.join(h, ".config", "systemd", "user", "default.target.wants", "alpe.service"))
+    os.makedirs(os.path.join(h, ".local", "bin"), exist_ok=True)
+    os.makedirs(os.path.join(h, ".local", "share", "alpe"), exist_ok=True)
+    with open(os.path.join(h, ".local", "bin", "aq-probe"), "w", encoding="utf-8") as f:
+        f.write("probe\n")
+    with open(os.path.join(h, liste_aq_rueck), "w", encoding="utf-8") as f:
+        f.write("%s\tbin/aq-probe\n" % hashlib.sha256(b"probe\n").hexdigest())
+    st = baeume.stand(h)
+    rc_e, aus_e = lauf(h, "KDE", w_paru, "--aus-quelle", "--zurueck", extra=x)
+    check(rc_e == 1 and "liegt in einer Sicherung" in aus_e and "noch eingerichtet" not in aus_e
+          and baeume.unterschiede(st, baeume.stand(h)) == [],
+          "Prüfung zu 3.5, N2: --aus-quelle --zurueck hält bei einem Basisordner in einer Sicherung vor dem Halt «noch "
+          "eingerichtet» an (rc 1, nicht 4), nichts geändert", [rc_e, aus_e[-500:], baeume.unterschiede(st, baeume.stand(h))])
     # 3.8K, K8-1: die Muster von in_sicherung() in get.sh sind genau SCHUTZ_NAMEN aus tools/umzug.py (feste Pfade
     # «~/x» als «/x/*», Ordnernamen «x/» als «x») – kommt dort ein Name dazu, ist dieser Test rot
     import ast  # noqa: E402

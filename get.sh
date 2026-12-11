@@ -451,35 +451,54 @@ in_sicherung() {   # in_sicherung PFAD – relativ zu HOME (oder absolut, wenn a
     return 1
 }
 # alpe-namen-ausnahme: umzug-ende
-relativ_zu_heim() {   # wie rel() in tools/umzug.py: relativ zu HOME, sonst unverändert
-    local r
-    r="$(realpath -ms --relative-to="$HOME" -- "$1" 2>/dev/null || printf '..')"
-    case "$r" in ..|../*) printf '%s' "$1" ;; *) printf '%s' "$r" ;; esac
+# Prüfung zu 3.5 vom 13.12.2026, N3: «$(…)» schnitte Zeilenumbrüche am Ende eines Pfads ab (Python behält sie) – dann
+# prüfte «[ -e … ]» einen anderen Pfad und ein Halt bliebe aus. Darum schreiben realpfad und relativ_zu_heim in eine
+# Variable: realpath gibt genau einen Umbruch aus, die Endmarke «.» schützt die Umbrüche des Pfads davor.
+realpfad() {   # realpfad NAME OPTION… -- PFAD: realpath nach NAME; scheitert es, PFAD (K8-5: Rückfall statt Abbruch)
+    local _n="$1" _x
+    shift
+    if _x="$(realpath "$@" 2>/dev/null && printf .)"; then
+        _x="${_x%.}"
+        _x="${_x%$'\n'}"
+    else
+        _x="${!#}"
+    fi
+    printf -v "$_n" '%s' "$_x"
+}
+relativ_zu_heim() {   # relativ_zu_heim NAME PFAD – wie rel() in tools/umzug.py: relativ zu HOME, sonst PFAD (nach NAME)
+    local _r
+    realpfad _r -ms --relative-to="$HOME" -- "$2"
+    [ "$_r" != "$2" ] || _r=..   # Rückfall von realpfad: wie bisher als «ausserhalb» behandeln
+    case "$_r" in ..|../*) _r="$2" ;; esac
+    printf -v "$1" '%s' "$_r"
 }
 basis_sicherung=()
-heim_real="$(realpath -m -- "$HOME" 2>/dev/null || printf '%s' "$HOME")"   # K8-5: Rückfall statt Abbruch unter set -e
+realpfad heim_real -m -- "$HOME"
 gesehen_basis=" "
 for paar in XDG_CONFIG_HOME:.config -:.local XDG_DATA_HOME:.local/share XDG_STATE_HOME:.local/state XDG_CACHE_HOME:.cache; do
     name="${paar%%:*}" b="$HOME/${paar#*:}"
     if [ "$name" != - ]; then
         case "${!name:-}" in /*) b="${!name}" ;; esac
     fi
-    b="$(realpath -ms -- "$b" 2>/dev/null || printf '%s' "$b")"
+    realpfad b -ms -- "$b"
     case "$gesehen_basis" in *" $b "*) continue ;; esac
     gesehen_basis="$gesehen_basis$b "
     [ -e "$b" ] || [ -L "$b" ] || continue
-    r="$(realpath -m -- "$b" 2>/dev/null || printf '%s' "$b")"
+    realpfad r -m -- "$b"
     # K8-3: HOME selbst ist «.» (wie os.path.relpath), nicht der absolute Pfad
     case "$r" in "$heim_real") r_rel=. ;; "$heim_real"/*) r_rel="${r#"$heim_real"/}" ;; *) r_rel="$r" ;; esac
-    if in_sicherung "$(relativ_zu_heim "$b")" || in_sicherung "$r_rel"; then
+    relativ_zu_heim b_rel "$b"
+    if in_sicherung "$b_rel" || in_sicherung "$r_rel"; then
         basis_sicherung+=("${b/#"$HOME"/\~} liegt in einer Sicherung (${r/#"$HOME"/\~})")
     fi
 done
-halt_rueckweg_sicherung() {   # Nr. 161 (5): ein Rückweg hält vor jeder Änderung an (auch im Probelauf, Rückgabewert 1)
+halt_rueckweg_sicherung() {   # Nr. 161 (5): ein Rückweg hält vor jeder Änderung an (auch im Probelauf, Rückgabewert 1 –
+                              # wie der Rückweg und «aufraeumen» des Umzugs mit --check)
     [ "${#basis_sicherung[@]}" -gt 0 ] || return 0
     say "$(IFS=';'; printf '%s' "${basis_sicherung[*]}" | sed 's/;/; /g') – get.sh schreibt nie in eine Sicherung;"
     say "zuerst den Verweis bzw. die XDG-Variable auf einen eigenen Ordner richten, dann den Rückweg nochmals."
-    say "Rückweg angehalten, nichts geändert."
+    if [ "$CHECK" = 1 ]; then say "Probelauf: der Rückweg hielte hier an, nichts geändert."
+    else say "Rückweg angehalten, nichts geändert."; fi
     exit 1
 }
 RUECKWEG_START="curl -fsSL https://raw.githubusercontent.com/alpe-shell/alpe/main/get.sh | bash -s -- --zurueck-start"
