@@ -15,9 +15,11 @@ braucht es dafür nicht mehr.
   `alpe.service`, hält es `dms.service` an – die beiden laufen nie gleichzeitig. Neu starten mit `alpe restart`, das
   Protokoll zeigt `alpe log`.
 - **Paket:** Die Shell liegt unter `/usr/share/alpe`, die Befehle sind `/usr/bin/alpe` und `/usr/bin/alpe-dienst`.
-  `alpe update` aktualisiert das Paket (Arch: `paru -S alpe-shell`, Fedora: `sudo dnf upgrade alpe-shell`) und ruft
-  danach `alpe einrichten` auf. Die laufende Shell lädt die neue Fassung nicht von selbst: danach `alpe restart`.
-- **Plugins:** Wetter, Radar und Sport kommen mit dem Paket (`/usr/share/alpe/plugins`); eigene Plugins liegen unter
+  `alpe update` aktualisiert das Paket (Arch: `paru -S alpe-shell`, ohne paru `yay -S alpe-shell`; Fedora: `sudo dnf
+  upgrade alpe-shell`) und ruft danach `alpe einrichten` auf. Gibt es unter Arch weder paru noch yay, nennt
+  `alpe update` den Weg von Hand. Die laufende Shell lädt die neue Fassung nicht von selbst: danach `alpe restart`.
+- **Plugins:** Wetter, Radar, Sport und Claude Code Usage (Verbrauch eines Claude-Code-Abos in der Leiste) kommen mit
+  dem Paket (`/usr/share/alpe/plugins`); eigene Plugins liegen unter
   `~/.config/alpe/plugins`. Weil die Shell intern neue Namen hat, lädt ein Plugin, das für DMS oder Alpe 1.0
   geschrieben wurde, erst nach einer Anpassung. Wie das geht, steht in `plugins-anpassen.md` (im Paket unter
   `/usr/share/doc/alpe-shell/`).
@@ -31,7 +33,9 @@ Hyprland die Dateien unter `~/.config/hypr/dms` samt den Verweisen darauf. Dabei
 - **Der kürzeste Weg** führt über das bisherige Update: `alpe update` von 1.0 holt die neue Fassung nach `~/alpe`,
   installiert nach Rückfrage das Paket `alpe-shell` und startet den Umzug. Liegt 1.0 nicht als Repository unter
   `~/alpe`, zuerst das Paket installieren (siehe Installation), dann `alpe umzug`. Fehlt das Paket, hält der Umzug
-  an und läuft nach der Installation mit `alpe umzug` weiter.
+  an und läuft nach der Installation mit `alpe umzug` weiter. Würde der Umzug gleich zu Beginn anhalten (an einem
+  Verweis, an einem XDG-Ordner ausserhalb des Home-Ordners oder an einem Ordner in einer Sicherung; siehe Bekannte
+  Grenzen), hält schon `alpe update` vor dem Paket an, ändert nichts und nennt den Grund.
 - **Probelauf:** `alpe umzug --check` zeigt, was 1.0 hinterlassen hat und was der Umzug täte, und ändert nichts.
 - **Sicherung:** Der Umzug legt ein Archiv unter `~/.config/alpe/umzug-1.1/sicherung.tar.gz` an. Vorhandene
   Sicherungen (etwa `*.bak`, `.alpe-backups`, `*.vor-alpe`) verändert und löscht er nicht.
@@ -66,10 +70,12 @@ Nur zeigen, was geschähe:
 - **Alpe 1.0 eingerichtet:** `get.sh` hält an und nennt den Weg zum Umzug.
 - **DMS ohne Alpe 1.0:** `get.sh` meldet «DMS erkannt» und fragt, ob Alpe daneben installiert werden soll. DMS bleibt
   installiert, seine Einstellungen unter `~/.config/dms` bleiben, wie sie sind. Unter KDE schaltet `alpe kde ein`
-  `dms.service` aus und hält fest, ob es eingeschaltet war; `alpe kde aus` und `alpe entfernen` schalten es wieder
-  ein, wenn es vorher eingeschaltet war – so, wie es der Abschnitt `[Install]` der Unit vorsieht. Unter Hyprland rät
-  `get.sh`, ein eingeschaltetes `dms.service` auszuschalten, und kommentiert die Startzeilen von DMS unter
-  `~/.config/hypr` nach Rückfrage aus (mit Sicherung; zurück: `get.sh --zurueck-start`). Die Einstellungen von DMS
+  `dms.service` aus und merkt sich, ob es eingeschaltet war; `alpe kde aus` und `alpe entfernen` schalten es dann
+  wieder ein, und zwar so, wie DMS es selbst vorsieht (wie `systemctl --user enable dms.service`). Von Hand ausschalten
+  sollte man es unter KDE nicht – dann käme es so nicht zurück; das sagt auch `alpe doctor`. Unter Hyprland rät
+  `get.sh`, ein eingeschaltetes `dms.service` auszuschalten, und kommentiert unter `~/.config/hypr` die Startzeilen
+  von DMS und von Alpe (etwa `alpe start`) nach Rückfrage aus (mit Sicherung; zurück: `get.sh --zurueck-start`). Die
+  Einstellungen von DMS
   übernimmt auf Wunsch `alpe umzug --von-dms` (zuerst ansehen: `alpe umzug --check --von-dms`); die Pakete und Ordner
   von DMS bleiben auch dann.
 
@@ -102,17 +108,25 @@ Hyprland einmal starten – es legt eine an –, dann nochmals `alpe einrichten`
 
 ### Bekannte Grenzen
 
-- Getestet ist Alpe unter KDE Plasma 6.8 (KWin) und Hyprland. Erkennt `get.sh` keine der beiden Sitzungen, fragt es,
-  ob es trotzdem weitergehen soll. Paketnamen kennt es nur für Arch/CachyOS und Fedora (auch Asahi); anderswo
+- Unterstützt sind KDE Plasma 6.8 (KWin) und Hyprland. Erkennt `get.sh` keine der beiden Sitzungen, fragt es, ob es
+  trotzdem weitergehen soll. Paketnamen kennt es nur für Arch/CachyOS und Fedora (auch Asahi); anderswo
   installiert man die Pakete selbst.
 - `alpe einrichten` braucht unter Hyprland eine `hyprland.lua` (Hyprland 0.55 oder neuer). Gibt es nur eine
   `hyprland.conf`, legt es nichts an.
 - Fremde Plugins, die für DMS oder Alpe 1.0 geschrieben wurden, laden erst nach der Anpassung (siehe Plugins).
-- Liegt ein Ordner, in den der Umzug schreiben müsste, hinter einem symbolischen Verweis, hält der Umzug an und nennt
-  den Ordner und den Ausweg. Ist der Verweis aufgelöst, geht es mit `alpe umzug` weiter.
-- `alpe update` aktualisiert unter Arch nur mit paru. Wer mit yay oder `makepkg` installiert hat, aktualisiert das
-  Paket `alpe-shell` selbst und ruft danach `alpe einrichten` auf; ohne paru bricht `alpe update` ab und nennt
-  diesen Weg.
+- Liegt ein Ordner, in den der Umzug schreiben müsste, hinter einem symbolischen Verweis (etwa aus einem
+  Dotfiles-Repository), hält der Umzug an und nennt den Ordner und den Ausweg. Ist der Verweis aufgelöst, geht es mit
+  `alpe umzug` weiter. Ist unter Hyprland `~/.config/hypr`, `~/.config/hypr/alpe` oder ein Ordner darunter ein solcher
+  Verweis, ebenso `~/.config/environment.d`, wenn der Umzug dort etwas umschreiben muss, oder ist es
+  `~/.config/alpe/umzug-1.1` selbst, hält der Umzug schon vor der ersten Änderung an; `alpe update` und `install.sh`
+  halten dann vor dem Paket.
+- Liegt ein XDG-Ordner (`XDG_CONFIG_HOME` und die anderen) ausserhalb des Home-Ordners, halten `get.sh`, `alpe update`
+  und der Umzug vor jeder Änderung an. Liegt `~/.config`, `~/.local` oder ein XDG-Ordner – auch über einen Verweis – in
+  einer Sicherung (etwa `~/.config.vor-…` oder unter `.dms-backups`), halten ebenso die Rückwege an
+  (`alpe umzug --zurueck`, `alpe umzug aufraeumen`, `get.sh --zurueck-start`, `get.sh --aus-quelle --zurueck`):
+  Alpe schreibt nie in eine Sicherung.
+- Nach einem Update von Qt muss quickshell gegen die neue Fassung neu gebaut sein; bis dahin startet die Leiste
+  womöglich nicht. Was dann zu tun ist, steht in `nach-qt-update.md` (im Paket unter `/usr/share/doc/alpe-shell/`).
 - Eine Installation ohne Paket (`get.sh --aus-quelle`, der Weg für die Entwicklung) aktualisiert `alpe update` nicht;
   der Befehl nennt die Handgriffe dafür.
 
