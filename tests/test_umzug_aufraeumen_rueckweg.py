@@ -1610,6 +1610,104 @@ try:
           "Paket-Rückfrage an (rc 1, kein Paketbefehl); doctor nennt den Halt statt «alpe umzug»; Baum samt Zeiten "
           "unverändert", str(x_b) + "\n---\n" + i_b[1][-600:] + "\n---\n" + str(d_umzug_b) + str(a_b))
     shutil.rmtree(heim, ignore_errors=True)
+
+    # Nachtlauf vom 13.12.2026, Teil 3.3 (0.8 Nr. 161 (3), Q3 (b)): eigene Auskunft «verweise» für die Verweis-Halte. Hielte
+    # der Umzug an einem Verweis vor jeder Änderung an (~/.config/alpe/umzug-1.1 als Verweis; unter Hyprland
+    # ~/.config/hypr oder ein anderer Verweis, an dem Schritt 7 schreiben müsste), nennt sie ihn (0, sonst 1 ohne Ausgabe);
+    # der Übergang (install.sh → alpe update) hält vor der Paket-Rückfrage an (Rückgabewert 4, kein Paketbefehl, nichts
+    # geändert); doctor nennt den Halt statt «alpe umzug». Das System nimmt die Auskunft aus Schritt 1 einer laufenden
+    # Generation, sonst aus der Sitzung (Rückrichtung wie A1 zu 3.1K).
+    def uebergang_haelt(heim, desktop, satz, name):
+        st_h = baeume.stand(heim)
+        a33 = stand12()
+        x = lauf12(heim, UMZUG12 + ["--auskunft", "verweise"], w_arch, desktop=desktop)
+        i = lauf12(heim, INSTALL, w_arch, antwort="j", desktop=desktop)
+        a = aufrufe12(a33)
+        d = lauf12(heim, ALPE_BEFEHL + ["doctor"], w_arch, desktop=desktop)
+        d_umzug = [z for z in d[1].splitlines() if "umgezogen" in z or "Verweis" in z]
+        check(x[0] == 0 and satz in x[1] and i[0] == 4 and ("– aber: " in i[1] and satz in i[1])
+              and "Nichts geändert (kein Paket, kein Umzug)." in i[1] and "[j/N]" not in i[1] and a == []
+              and any("– aber: " in z and satz in z for z in d_umzug)
+              and not any(z.rstrip().endswith("– alpe umzug") for z in d_umzug)
+              and "Traceback" not in x[1] + i[1] + d[1] and baeume.unterschiede(st_h, baeume.stand(heim)) == [],
+              "3.3, %s: «--auskunft verweise» 0 mit dem Verweis; der Übergang hält vor der Paket-Rückfrage an (rc 4, kein "
+              "Paketbefehl); doctor nennt den Halt statt «alpe umzug»; Baum samt Zeiten unverändert" % name,
+              str(x) + "\n---\n" + i[1][-700:] + "\n---\n" + str(d_umzug) + str(a))
+
+    def zum_verweis(heim, rel_pfad, ziel_name):
+        p = os.path.join(heim, rel_pfad)
+        os.rename(p, os.path.join(heim, ziel_name))
+        os.symlink(os.path.join(heim, ziel_name), p)
+
+    heim, sich = baum("hyprland")
+    x0 = lauf12(heim, UMZUG12 + ["--auskunft", "verweise"], w_arch, desktop="Hyprland")
+    check(x0 == (1, ""), "3.3: ohne Verweis gibt «--auskunft verweise» 1 ohne Ausgabe", x0)
+    zum_verweis(heim, ".config/hypr", "dotfiles-hypr")
+    uebergang_haelt(heim, "Hyprland", "~/.config/hypr ist ein Verweis", "~/.config/hypr als Verweis unter Hyprland")
+    x_kde = lauf12(heim, UMZUG12 + ["--auskunft", "verweise"], w_arch, desktop="KDE")
+    check(x_kde == (1, ""), "3.3: dieselbe Lage unter KDE (frisch) – kein Halt, «--auskunft verweise» 1", x_kde)
+    shutil.rmtree(heim, ignore_errors=True)
+    heim, sich = baum("hyprland")
+    baeume.datei(heim, ".config/hypr/dms/profiles/eins.conf", "# Profil\n")    # Unterordner → Zielordner hypr/alpe/profiles
+    os.makedirs(os.path.join(heim, "anderswo"))
+    os.makedirs(os.path.join(heim, ".config/hypr/alpe"), exist_ok=True)
+    os.symlink(os.path.join(heim, "anderswo"), os.path.join(heim, ".config/hypr/alpe/profiles"))
+    uebergang_haelt(heim, "Hyprland", "~/.config/hypr/alpe/profiles ist ein Verweis",
+                    "Zielordner in hypr/alpe/ als Verweis unter Hyprland")
+    shutil.rmtree(heim, ignore_errors=True)
+    heim, sich = baum("kde")
+    umzug_ordner = os.path.join(heim, ".config/alpe/umzug-1.1")
+    if os.path.isdir(umzug_ordner):
+        zum_verweis(heim, ".config/alpe/umzug-1.1", "dotfiles-umzug")
+    else:
+        os.makedirs(os.path.join(heim, ".config/alpe"), exist_ok=True)
+        os.makedirs(os.path.join(heim, "dotfiles-umzug"))
+        os.symlink(os.path.join(heim, "dotfiles-umzug"), umzug_ordner)
+    uebergang_haelt(heim, "KDE", "~/.config/alpe/umzug-1.1 ist ein Verweis", "umzug-1.1 als Verweis unter KDE")
+    shutil.rmtree(heim, ignore_errors=True)
+    # Rückrichtung (Prüfung zu 3.1, Befund 3): eine unter Hyprland begonnene Generation, unter KDE abgefragt – das System
+    # aus Schritt 1 gilt, die Auskunft nennt den Halt; umgekehrt (unter KDE begonnen, unter Hyprland abgefragt) kein Halt
+    for begonnen, abgefragt, halt in (("Hyprland", "KDE", True), ("KDE", "Hyprland", False)):
+        stelle = None
+        for n in range(1, 60):
+            heim, sich = baum("hyprland")
+            ab = lauf12(heim, UMZUG12, w_arch, extra={"ALPE_UMZUG_ABBRUCH": str(n)}, desktop=begonnen)
+            pr = juengstes(heim)
+            sysk = (((pr.get("schritte") or {}).get("pruefen") or {}).get("daten") or {}).get("system")
+            if ab[0] == 0:
+                shutil.rmtree(heim, ignore_errors=True)
+                break
+            if sysk == begonnen.lower() and pr.get("status") not in ("fertig", "zurueckgenommen"):
+                stelle = n
+                zum_verweis(heim, ".config/hypr", "dotfiles-hypr")
+                x = lauf12(heim, UMZUG12 + ["--auskunft", "verweise"], w_arch, desktop=abgefragt)
+                check((x[0] == 0 and "~/.config/hypr ist ein Verweis" in x[1]) if halt else x == (1, ""),
+                      "3.3, Rückrichtung: Generation unter %s begonnen (Abbruch an Stelle %d), unter %s abgefragt – %s"
+                      % (begonnen, n, abgefragt, "die Auskunft nennt den Halt (System aus Schritt 1)" if halt
+                         else "kein Halt (Schritt 7 gilt dort nicht Hyprland)"), x)
+                shutil.rmtree(heim, ignore_errors=True)
+                break
+            shutil.rmtree(heim, ignore_errors=True)
+        check(stelle is not None, "3.3, Rückrichtung: es gibt eine Abbruchstelle nach Schritt 1 unter %s" % begonnen, stelle)
+    # Ein Lesefehler unter ~/.config/hypr (der Halt liest dort vor der Sperre) – die Auskunft nennt ihn, nicht «Stand nicht
+    # lesbar»; der Übergang hält ebenso vor dem Paket. Als root greift «chmod 000» nicht – dann ausgelassen.
+    if os.geteuid() == 0:
+        print("übersprungen: Lesefehler in «--auskunft verweise» – als root greift chmod 000 nicht")
+    else:
+        heim, sich = baum("hyprland")
+        baeume.datei(heim, ".config/hypr/dms/zu.conf", "# unlesbar\n")
+        gesperrt = os.path.join(heim, ".config/hypr/dms/zu.conf")
+        os.chmod(gesperrt, 0)
+        try:
+            x = lauf12(heim, UMZUG12 + ["--auskunft", "verweise"], w_arch, desktop="Hyprland")
+            i = lauf12(heim, INSTALL, w_arch, antwort="j", desktop="Hyprland")
+        finally:
+            os.chmod(gesperrt, 0o644)
+        check(x[0] == 0 and "zu.conf" in x[1] and "Ursache beheben" in x[1] and "Stand nicht lesbar" not in x[1]
+              and i[0] == 4 and "Nichts geändert (kein Paket, kein Umzug)." in i[1] and "Traceback" not in x[1] + i[1],
+              "3.3: ein Lesefehler unter ~/.config/hypr – «--auskunft verweise» nennt ihn (nicht «Stand nicht lesbar»), "
+              "der Übergang hält vor dem Paket (rc 4)", str(x) + "\n---\n" + i[1][-500:])
+        shutil.rmtree(heim, ignore_errors=True)
     check(not os.path.exists(fallen_protokoll),
           "F1.12: keine Falle – Paketverwaltung, sudo und git nur über die Attrappen (kein Netz)",
           open(fallen_protokoll, encoding="utf-8").read() if os.path.exists(fallen_protokoll) else "")

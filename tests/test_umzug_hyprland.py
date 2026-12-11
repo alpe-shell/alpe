@@ -397,6 +397,58 @@ try:
         check(r2.returncode == 0 and juengstes(heim).get("status") == "fertig",
               "Prüfung zu 3.2, Befund 1: nach dem Beheben läuft der Umzug durch", [r2.returncode, r2.stdout[-500:]])
         shutil.rmtree(heim, ignore_errors=True)
+        # Prüfung zu 3.2N, Befund 2 (Teil 3.3 vom 13.12.2026): ~/.config/hypr selbst ein Verweis, dahinter eine unlesbare
+        # Datei – der Halt las dort nichts (4); auch die Probe von Schritt 7 sagt 4 und nennt den Lesefehler nur als Hinweis
+        # «danach: …», nicht als eigenen Halt mit 1
+        heim, sich = hypr_baum()
+        baeume.datei(heim, ".config/hypr/dms/zu.conf", "# unlesbar\n")
+        h, z = os.path.join(heim, ".config/hypr"), os.path.join(heim, "dotfiles-hypr")
+        os.rename(h, z)
+        os.symlink(z, h)
+        gesperrt = os.path.join(z, "dms/zu.conf")
+        os.chmod(gesperrt, 0)
+        try:
+            pr = lauf(heim, "Hyprland", "--check")
+            r = lauf(heim, "Hyprland")
+        finally:
+            os.chmod(gesperrt, 0o644)
+        check(pr.returncode == 0 and "hält schon in Schritt 1 an (Rückgabewert 4)" in pr.stdout and "danach: " in pr.stdout
+              and "hält an (Rückgabewert 1)" not in pr.stdout and r.returncode == 4 and "Traceback" not in pr.stdout + r.stdout,
+              "Prüfung zu 3.2N, Befund 2: ~/.config/hypr als Verweis mit einer unlesbaren Datei dahinter – Probelauf und Lauf "
+              "sagen Halt mit 4, der Lesefehler nur als Hinweis «danach»", [pr.returncode, r.returncode, pr.stdout[-700:]])
+        shutil.rmtree(heim, ignore_errors=True)
+        # Prüfung zu 3.2N, Befund 3: ein Lesefehler bei einer angefangenen Generation hält ohne «Schritt 1»
+        def angefangen_hypr(heim):
+            """Erzwungener Abbruch an der ersten Stelle nach Schritt 1 unter Hyprland (Generation angefangen, Schritt 7
+            nicht fertig). → Stelle oder None."""
+            for n in range(1, 200):
+                h2, _s2 = hypr_baum()
+                ab = lauf(h2, "Hyprland", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+                pr2 = juengstes(h2)
+                sys2 = (((pr2.get("schritte") or {}).get("pruefen") or {}).get("daten") or {}).get("system")
+                shutil.rmtree(h2, ignore_errors=True)
+                if ab.returncode == 0:
+                    return None
+                if sys2 == "hyprland" and pr2.get("status") not in ("fertig", "zurueckgenommen"):
+                    lauf(heim, "Hyprland", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+                    return n
+            return None
+        heim, sich = hypr_baum()
+        k_lese = angefangen_hypr(heim)
+        baeume.datei(heim, ".config/hypr/dms/zu.conf", "# unlesbar\n")
+        gesperrt = os.path.join(heim, ".config/hypr/dms/zu.conf")
+        prot0 = juengstes(heim)
+        os.chmod(gesperrt, 0)
+        try:
+            r = lauf(heim, "Hyprland")
+        finally:
+            os.chmod(gesperrt, 0o644)
+        check(k_lese is not None and r.returncode == 1 and "Umzug angehalten, nichts geschrieben: " in r.stdout
+              and "Schritt 1 – Prüfen" not in r.stdout and "Ursache beheben" in r.stdout and juengstes(heim) == prot0
+              and "Traceback" not in r.stdout + r.stderr,
+              "Prüfung zu 3.2N, Befund 3: Lesefehler bei einer angefangenen Generation (Abbruch an Stelle %s) – Halt mit 1 "
+              "ohne «Schritt 1», Protokoll unverändert" % k_lese, [r.returncode, r.stdout[-600:]])
+        shutil.rmtree(heim, ignore_errors=True)
 
     # Nachtlauf vom 12.12.2026, Teil 3.1 (0.8 Nr. 160 (7), ersetzt Nr. 153 (5) für diesen Fall): unter Hyprland ist
     # ~/.config/hypr ein Verweis, Schritt 7 müsste dort schreiben – der Umzug hält schon in Schritt 1 vor jeder Änderung an

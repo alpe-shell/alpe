@@ -215,14 +215,16 @@ doctor_dienst() {
     else
         # stderr nur zum Erkennen eines Absturzes (Rückgabewert 1 mit «Traceback», etwa ein Fehler beim Import); Warnungen
         # von Python sind aus (-W ignore) und zählen nicht als Absturz (K3 des Prüfers zu 0.2)
-        local xdg
+        local xdg verw
         umzug_grund="$(python3 -W ignore "$ALPE_DIR/tools/umzug.py" --offen 2>&1)"
         rc_offen=$?
         if [ "$rc_offen" = 0 ]; then
             # K1 des Prüfers zu 0.2: hielte der Umzug wegen eines XDG-Ordners ausserhalb von HOME an, das sagen statt
-            # «alpe umzug» zu empfehlen
+            # «alpe umzug» zu empfehlen; ebenso an einem Verweis (0.8 Nr. 161 (3): eigene Auskunft «verweise»)
             if xdg="$(python3 -W ignore "$ALPE_DIR/tools/umzug.py" --auskunft xdg 2>/dev/null)"; then
                 warn "$umzug_grund – aber: $xdg"
+            elif verw="$(python3 -W ignore "$ALPE_DIR/tools/umzug.py" --auskunft verweise 2>/dev/null)"; then
+                warn "$umzug_grund – aber: $verw"
             else
                 warn "$umzug_grund – alpe umzug"
             fi
@@ -586,11 +588,19 @@ update_von_10() {
     fi
     # K1 des Prüfers zu 0.2 (Nr. 155 (7)): liegt ein XDG-Ordner ausserhalb von HOME, hielte der Umzug in Schritt 1 an –
     # dann schon hier anhalten, vor der Rückfrage zum Paket: nichts wird geändert, auch kein Paket installiert
-    local xdg
+    local xdg verw
     if xdg="$(python3 -W ignore "$ALPE_DIR/tools/umzug.py" --auskunft xdg 2>/dev/null)"; then
         say "$grund – aber: $xdg."
         say "Nichts geändert (kein Paket, kein Umzug)."
         exit 1
+    fi
+    # 0.8 Nr. 161 (3) (Q3 (b)): ebenso, wenn der Umzug an einem Verweis vor jeder Änderung anhielte (umzug-1.1 als
+    # Verweis, unter Hyprland ein Verweis, an dem Schritt 7 schreiben müsste) – Rückgabewert 4 wie beim Umzug selbst;
+    # install.sh hält damit ebenso (es übergibt an «alpe update --ohne-pull»)
+    if verw="$(python3 -W ignore "$ALPE_DIR/tools/umzug.py" --auskunft verweise 2>/dev/null)"; then
+        say "$grund – aber: $verw."
+        say "Nichts geändert (kein Paket, kein Umzug)."
+        exit 4
     fi
     # Nr. 155 (1): nach einem Rückweg (jüngste Generation zurückgenommen, 1.0 wieder eingerichtet) nicht ohne Frage erneut
     # umziehen – am Terminal fragen, ohne Terminal nur der Hinweis

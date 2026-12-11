@@ -46,9 +46,11 @@ hält fortsetzbar an (Status «wartet», die Meldung nennt den Ordner und den Au
 einem solchen Verweis, schreibt der Umzug gar nichts und endet mit 4 – ebenso, wenn unter Hyprland ~/.config/hypr ein
 Verweis ist und Schritt 7 dort schreiben müsste (0.8 Nr. 160 (7); hypr_verweis_vorab), und seit 0.8 Nr. 161 (2) bei
 jedem Verweis, an dem Schritt 7 sonst wartete (hypr/alpe, ein Zielordner darunter, environment.d mit
-Umzuschreibendem). Basisordner in einer Sicherung (Nachtlauf vom 11.12.2026, Teil 3, A1): liegt ein Basisordner – Verweise aufgelöst – in einer Sicherung der Schutzliste (etwa ~/.config als
-Verweis auf ~/.config.vor-phase-a), halten Umzug, Rückweg, «aufraeumen» und «--nur-dateien» vor der ersten Änderung an
-(Rückgabewert 1; basis_in_sicherung), und «--auskunft xdg» nennt es, damit der Übergang vor dem Paket anhält (A1b).
+Umzuschreibendem); «--auskunft verweise» (0.8 Nr. 161 (3)) nennt diese Halte, damit der Übergang vor dem Paket
+anhält. Basisordner in einer Sicherung (Nachtlauf vom 11.12.2026, Teil 3, A1): liegt ein Basisordner – Verweise
+aufgelöst – in einer Sicherung der Schutzliste (etwa ~/.config als Verweis auf ~/.config.vor-phase-a), halten Umzug,
+Rückweg, «aufraeumen» und «--nur-dateien» vor der ersten Änderung an (Rückgabewert 1; basis_in_sicherung), und
+«--auskunft xdg» nennt es, damit der Übergang vor dem Paket anhält (A1b).
 
 Fremde Programme nur über ALPE_*-Variablen. Für Tests: ALPE_UMZUG_NUR_TEMP=1 lässt das Werkzeug abbrechen, wenn HOME
 nicht unter dem Temp-Ordner liegt; nur dann wirken ALPE_UMZUG_ABBRUCH=N (harter Abbruch an der N-ten Abbruchstelle,
@@ -3085,15 +3087,18 @@ def hyprland_probe(ctx):
     hv, hfehler = hypr_vorab_sicher(ctx["befund"]["system"])
     if hfehler:
         return ["hält an (Rückgabewert 1): " + hfehler]
-    try:
-        bf = hypr_befund()
-    except OSError as fehler:
-        return ["hält an (Rückgabewert 1): %s: %s – Ursache beheben, dann nochmals «alpe umzug»"
-                % (fehler.strerror or fehler.__class__.__name__, zeige(fehler.filename) if fehler.filename else "?")]
     zeilen = []
     for v in (hv[0] if hv else []):
         zeilen.append(("hält vor jeder Änderung an (Rückgabewert 4) – " if hv[1]
                        else "hält schon in Schritt 1 an (Rückgabewert 4) – ") + verweis_meldung(v))
+    try:
+        bf = hypr_befund()
+    except OSError as fehler:
+        grund = "%s: %s – Ursache beheben, dann nochmals «alpe umzug»" % (
+            fehler.strerror or fehler.__class__.__name__, zeige(fehler.filename) if fehler.filename else "?")
+        # Prüfung zu 3.2N, Befund 2: hält der Lauf schon am Verweis (4), bleibt das die Aussage; ein Lesefehler hinter dem
+        # Verweis (~/.config/hypr selbst ein Verweis – der Halt las dort nichts) ist dann nur ein Hinweis für danach
+        return zeilen + ["danach: " + grund] if hv else ["hält an (Rückgabewert 1): " + grund]
     for e in bf["kopien"]:
         zeilen.append({"neu": "~/%s → ~/%s", "gleich": "~/%s = ~/%s (schon gleich)",
                        "ersetzen": "~/%s → ~/%s (die Datei von 1.1 geht als *.vor-umzug daneben)",
@@ -5705,6 +5710,23 @@ def auskunft(was):
                           "die XDG-Variable auf einen eigenen Ordner richten"
                           % "; ".join("%s liegt in einer Sicherung (%s)" % (zeige(b), zeige(r)) for b, r in sich))
         return "; ".join(saetze)
+    if was == "verweise":
+        # 0.8 Nr. 161 (3) (Q3 (b), Nachtlauf vom 13.12.2026, Teil 3.3): eigene Auskunft für die Verweis-Halte – ist
+        # ~/.config/alpe/umzug-1.1 ein Verweis (Nr. 153 (5)) oder hielte der Umzug unter Hyprland an einem Verweis, an dem
+        # Schritt 7 schreiben müsste (Nr. 160 (7), Nr. 161 (2); System aus Schritt 1 einer laufenden Generation, sonst die
+        # Sitzung), hält der Umzug vor jeder Änderung an (Rückgabewert 4) – der Übergang («alpe update», install.sh) hält
+        # dann vor dem Paket, doctor nennt den Halt. Ein Lesefehler vor Schritt 1 (hypr_vorab_sicher) hielte ebenso an
+        # (Rückgabewert 1) und wird hier genannt, nicht als «Stand nicht lesbar»
+        saetze = []
+        v = verweis_auf_weg(UMZUG)
+        if v:
+            saetze.append(verweis_meldung(v) + " – der Umzug hält vor jeder Änderung an")
+        hv, hfehler = hypr_vorab_sicher(befund()["system"])
+        if hv:
+            saetze.append(hypr_verweis_meldung(hv[0]))
+        if hfehler:
+            saetze.append(hfehler + " – der Umzug hält vor jeder Änderung an")
+        return "; ".join(saetze) or None
     if was == "laeuft":
         # F2.5 (Plan 6.4, PA4): «bootstrap.sh --undo» hält an, solange ein Umzug offen ist – ein anderer Lauf hält die
         # Sperre, oder die jüngste Generation ist weder fertig noch zurückgenommen (läuft, wartet, angehalten)
@@ -5828,8 +5850,11 @@ def umziehen(handgriffe=True, von_dms_gewuenscht=False):
     hv, hfehler = hypr_vorab_sicher(ctx["befund"]["system"])
     if hfehler:
         # Prüfung zu 3.2 vom 13.12.2026, Befund 1: ein Lesefehler unter ~/.config/hypr, environment.d oder systemd/user –
-        # vor der Sperre anhalten, nichts geschrieben, kein Traceback
-        print("Schritt 1 – Prüfen: angehalten, nichts geschrieben – " + hfehler)
+        # vor der Sperre anhalten, nichts geschrieben, kein Traceback; bei einer angefangenen Generation ohne «Schritt 1»
+        # (T6 der Prüfung zu 3.1; Prüfung zu 3.2N, Befund 3)
+        angefangen = not neu
+        print(("Umzug angehalten, nichts geschrieben: " if angefangen
+               else "Schritt 1 – Prüfen: angehalten, nichts geschrieben – ") + hfehler)
         return 1
     if hv:
         # 0.8 Nr. 160 (7), Nr. 161 (2): Schritt 7 müsste durch einen Verweis schreiben (~/.config/hypr, hypr/alpe, ein
@@ -6240,7 +6265,8 @@ def main(argv=None):
                        help="nur lesend: 0, wenn alpe-shell da ist; sonst 1 und die Befehle zum Installieren, je Zeile")
     # F1.13b: nur lesend, für «alpe doctor» und «alpe entfernen --alles»
     teile.add_argument("--auskunft", choices=["aufraeumen", "hyprland-sicherung", "zurueckgenommen", "xdg", "laeuft",
-                                              "generation", "merkmale", "art", "zu-10", "umgezogen", "unlesbar"],
+                                              "generation", "merkmale", "art", "zu-10", "umgezogen", "unlesbar",
+                                              "verweise"],
                        help="nur lesend: 0 und der Satz bzw. Pfad, wenn es etwas zu sagen gibt; sonst 1")
     # Plan 7.11 (D3.4): die Einstellungen eines Rechners mit DMS ohne Alpe 1.0 übernehmen – nur auf ausdrücklichen Wunsch
     teile.add_argument("--von-dms", action="store_true",
