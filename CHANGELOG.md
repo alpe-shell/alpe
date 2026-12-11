@@ -75,8 +75,8 @@ Nur zeigen, was geschähe:
   sollte man es unter KDE nicht – dann käme es so nicht zurück; das sagt auch `alpe doctor`. Unter Hyprland rät
   `get.sh`, ein eingeschaltetes `dms.service` auszuschalten, und kommentiert unter `~/.config/hypr` die Startzeilen
   von DMS und von Alpe (etwa `alpe start`) nach Rückfrage aus (mit Sicherung; zurück: `get.sh --zurueck-start`).
-  Die Einstellungen von DMS übernimmt auf Wunsch `alpe umzug --von-dms` (zuerst ansehen: `alpe umzug --check
-  --von-dms`); die Pakete und Ordner von DMS bleiben auch dann.
+  Die Einstellungen von DMS übernimmt auf Wunsch `alpe umzug --von-dms` (zuerst ansehen:
+  `alpe umzug --check --von-dms`); die Pakete und Ordner von DMS bleiben auch dann.
 
 ### Hyprland: `alpe einrichten`
 
@@ -116,17 +116,19 @@ Hyprland einmal starten – es legt eine an –, dann nochmals `alpe einrichten`
 - Liegt ein Ordner, in den der Umzug schreiben müsste, hinter einem symbolischen Verweis (etwa aus einem
   Dotfiles-Repository), hält der Umzug an und nennt den Ordner und den Ausweg. Ist der Verweis aufgelöst, geht es mit
   `alpe umzug` weiter. `~/.config`, `~/.local`, `~/.cache` und die XDG-Ordner selbst zählen dabei nicht: Durch sie
-  schreibt der Umzug hindurch (sie gelten nur, wenn sie in einer Sicherung liegen, siehe unten).
+  schreibt der Umzug hindurch (anhalten lassen sie ihn nur, wenn sie in einer Sicherung liegen oder – über die
+  XDG-Variable – ausserhalb des Home-Ordners; siehe unten).
 - Einige Verweise halten den Umzug schon vor der ersten Änderung an: unter Hyprland `~/.config/hypr`,
   `~/.config/hypr/alpe` oder ein Ordner darunter, ebenso `~/.config/environment.d`, wenn der Umzug dort etwas
   umschreiben muss; unter beiden Sitzungen ein Verweis auf dem Weg zu `~/.config/alpe/umzug-1.1` (etwa
-  `~/.config/alpe` selbst). `alpe update` und `install.sh` halten dann beim Übergang von 1.0 schon vor dem Paket.
+  `~/.config/alpe` selbst). `alpe update` und `install.sh` halten dann beim Übergang von 1.0 schon vor dem Paket; ist
+  der Verweis aufgelöst, geht es dort mit `alpe update` weiter (nicht mit `alpe umzug`) – erst damit kommt das Paket,
+  dann der Umzug.
 - Liegt ein XDG-Ordner (`XDG_CONFIG_HOME` und die anderen) ausserhalb des Home-Ordners, halten `get.sh`, der Umzug und
-  `alpe update` beim Übergang von 1.0 vor jeder Änderung an. Liegt `~/.config`, `~/.local` oder ein XDG-Ordner – auch
-  über einen Verweis – in einer Sicherung (etwa `~/.config.vor-alpe` oder unter `.dms-backups`), halten ebenso die
-  Rückwege an
-  (`alpe umzug --zurueck`, `alpe umzug aufraeumen`, `get.sh --zurueck-start`, `get.sh --aus-quelle --zurueck`):
-  Alpe schreibt nie in eine Sicherung.
+  – beim Übergang von 1.0 – `alpe update` vor jeder Änderung an. Liegt `~/.config`, `~/.local` oder ein XDG-Ordner –
+  auch über einen Verweis – in einer Sicherung (etwa `~/.config.vor-alpe` oder unter `.dms-backups`), halten ebenso
+  die Rückwege an (`alpe umzug --zurueck`, `alpe umzug aufraeumen`, `get.sh --zurueck-start`,
+  `get.sh --aus-quelle --zurueck`): Alpe schreibt nie in eine Sicherung.
 - Nach einem Update von Qt muss quickshell gegen die neue Fassung neu gebaut sein; bis dahin startet die Leiste
   womöglich nicht. Was dann zu tun ist, steht in `nach-qt-update.md` (im Paket unter `/usr/share/doc/alpe-shell/`).
 - Eine Installation ohne Paket (`get.sh --aus-quelle`, der Weg für die Entwicklung) aktualisiert `alpe update` nicht;
