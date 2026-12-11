@@ -423,9 +423,69 @@ startzeilen_umstellen() {   # startzeilen_umstellen aus|ein   (Rückgabewert 1: 
     fi
     return "$rc"
 }
+# Plan 0.8 Nr. 160 (8): ein Basisordner, der – Verweise aufgelöst – in einer Sicherung liegt (etwa ~/.config als Verweis
+# auf ~/.config.vor-phase-a), hält wie im Umzug vor dem Paket an: dieselbe Regel wie basis_in_sicherung() und
+# ist_geschuetzt() mit SCHUTZ_NAMEN in tools/umzug.py; tests/test_get.py vergleicht mit «alpe umzug --auskunft xdg» und
+# die Muster hier mit SCHUTZ_NAMEN. Liegt ein Basisordner zugleich ausserhalb von HOME, nennt get.sh nur den XDG-Halt
+# (der kommt zuerst); «--auskunft xdg» nennt beide Sätze – angehalten wird in beiden Fällen. Nr. 161 (5) (Q5 (b)): ebenso
+# halten beide Rückwege (--zurueck-start, --aus-quelle --zurueck) vor jeder Änderung an – wie der Umzug seit A1 in
+# Rückweg, «aufraeumen» und «--nur-dateien»; darum steht die Ermittlung hier, vor den Rückwegen.
+# alpe-namen-ausnahme: umzug-ende
+in_sicherung() {   # in_sicherung PFAD – relativ zu HOME (oder absolut, wenn ausserhalb): in oder unter einer Sicherung?
+    local t
+    case "/$1/" in
+        /.local/bin/alpe.vorher/*|/.local/bin/dms.vor-alpe/*) return 0 ;;
+    esac
+    # K8-4, KK-1 zu 3.8K: zerlegen nur an «/», ohne Globbing und ohne Bezug zum Arbeitsordner – auch ein Pfadteil mit
+    # Zeilenumbruch bleibt ganz (wie fnmatchcase je Pfadteil; «read» las nur bis zum ersten Umbruch); «local -» stellt
+    # die Shell-Optionen (set -f) beim Verlassen wieder her
+    local -
+    set -f
+    local IFS=/
+    for t in $1; do
+        case "$t" in
+            .dms-backups|.alpe-backups|*.vor-alpe|*.vor-alpe-*|*.vor-umzug|*.bak|*.dms-backup|*.alpe-backup) return 0 ;;
+            layout.vorher*.json|design-sicherung|umzug-1.1|plugins.beiseite|*.vor-phase-a|*.vor-d7|*.vor-undo) return 0 ;;
+        esac
+    done
+    return 1
+}
+# alpe-namen-ausnahme: umzug-ende
+relativ_zu_heim() {   # wie rel() in tools/umzug.py: relativ zu HOME, sonst unverändert
+    local r
+    r="$(realpath -ms --relative-to="$HOME" -- "$1" 2>/dev/null || printf '..')"
+    case "$r" in ..|../*) printf '%s' "$1" ;; *) printf '%s' "$r" ;; esac
+}
+basis_sicherung=()
+heim_real="$(realpath -m -- "$HOME" 2>/dev/null || printf '%s' "$HOME")"   # K8-5: Rückfall statt Abbruch unter set -e
+gesehen_basis=" "
+for paar in XDG_CONFIG_HOME:.config -:.local XDG_DATA_HOME:.local/share XDG_STATE_HOME:.local/state XDG_CACHE_HOME:.cache; do
+    name="${paar%%:*}" b="$HOME/${paar#*:}"
+    if [ "$name" != - ]; then
+        case "${!name:-}" in /*) b="${!name}" ;; esac
+    fi
+    b="$(realpath -ms -- "$b" 2>/dev/null || printf '%s' "$b")"
+    case "$gesehen_basis" in *" $b "*) continue ;; esac
+    gesehen_basis="$gesehen_basis$b "
+    [ -e "$b" ] || [ -L "$b" ] || continue
+    r="$(realpath -m -- "$b" 2>/dev/null || printf '%s' "$b")"
+    # K8-3: HOME selbst ist «.» (wie os.path.relpath), nicht der absolute Pfad
+    case "$r" in "$heim_real") r_rel=. ;; "$heim_real"/*) r_rel="${r#"$heim_real"/}" ;; *) r_rel="$r" ;; esac
+    if in_sicherung "$(relativ_zu_heim "$b")" || in_sicherung "$r_rel"; then
+        basis_sicherung+=("${b/#"$HOME"/\~} liegt in einer Sicherung (${r/#"$HOME"/\~})")
+    fi
+done
+halt_rueckweg_sicherung() {   # Nr. 161 (5): ein Rückweg hält vor jeder Änderung an (auch im Probelauf, Rückgabewert 1)
+    [ "${#basis_sicherung[@]}" -gt 0 ] || return 0
+    say "$(IFS=';'; printf '%s' "${basis_sicherung[*]}" | sed 's/;/; /g') – get.sh schreibt nie in eine Sicherung;"
+    say "zuerst den Verweis bzw. die XDG-Variable auf einen eigenen Ordner richten, dann den Rückweg nochmals."
+    say "Rückweg angehalten, nichts geändert."
+    exit 1
+}
 RUECKWEG_START="curl -fsSL https://raw.githubusercontent.com/alpe-shell/alpe/main/get.sh | bash -s -- --zurueck-start"
 if [ "$ZURUECK_START" = 1 ]; then
     bold "Startzeilen unter ${CONFIG/#"$HOME"/\~}/hypr wieder einsetzen"
+    halt_rueckweg_sicherung   # Nr. 161 (5): vor temp_aufraeumen – auch das schriebe unter ~/.config/hypr
     if [ -z "$(startzeilen_dateien ein)" ]; then
         temp_aufraeumen
         say "keine Zeilen mit der Marke «alpe-get:» – nichts zu tun"
@@ -514,6 +574,7 @@ aq_eingerichtet() {   # K1 der Prüfung zu 64f0608, nur lesend: ist Alpe eingeri
 }
 if [ "$AUS_QUELLE" = 1 ] && [ "$ZURUECK" = 1 ]; then
     bold "Aus der Quelle: zurück"
+    halt_rueckweg_sicherung   # Nr. 161 (5): vor jeder Änderung, auch vor dem Halt «noch eingerichtet»
     # K1 (Frage B-1, Weg (a)): ist Alpe noch eingerichtet, bliebe die Sitzung ohne Oberfläche bzw. Sperre – anhalten
     eingerichtet="$(aq_eingerichtet)"
     # F2.6-5: angehalten wird nur, wenn der Rückweg etwas zu entfernen hätte (eine Liste oder eine eigene Unit-Kopie) –
@@ -600,52 +661,8 @@ for name in XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_DATA_HOME; do
             esac ;;
     esac
 done
-# Plan 0.8 Nr. 160 (8): ein Basisordner, der – Verweise aufgelöst – in einer Sicherung liegt (etwa ~/.config als Verweis
-# auf ~/.config.vor-phase-a), hält wie im Umzug vor dem Paket an: dieselbe Regel wie basis_in_sicherung() und
-# ist_geschuetzt() mit SCHUTZ_NAMEN in tools/umzug.py; tests/test_get.py vergleicht mit «alpe umzug --auskunft xdg» und
-# die Muster hier mit SCHUTZ_NAMEN. Liegt ein Basisordner zugleich ausserhalb von HOME, nennt get.sh nur den XDG-Halt
-# (der kommt zuerst); «--auskunft xdg» nennt beide Sätze – angehalten wird in beiden Fällen.
-# alpe-namen-ausnahme: umzug-ende
-in_sicherung() {   # in_sicherung PFAD – relativ zu HOME (oder absolut, wenn ausserhalb): in oder unter einer Sicherung?
-    local t teile=()
-    case "/$1/" in
-        /.local/bin/alpe.vorher/*|/.local/bin/dms.vor-alpe/*) return 0 ;;
-    esac
-    # K8-4: zerlegen ohne Globbing (wie fnmatchcase je Pfadteil, ohne Bezug zum Arbeitsordner)
-    IFS=/ read -r -a teile <<<"$1"
-    for t in ${teile[@]+"${teile[@]}"}; do
-        case "$t" in
-            .dms-backups|.alpe-backups|*.vor-alpe|*.vor-alpe-*|*.vor-umzug|*.bak|*.dms-backup|*.alpe-backup) return 0 ;;
-            layout.vorher*.json|design-sicherung|umzug-1.1|plugins.beiseite|*.vor-phase-a|*.vor-d7|*.vor-undo) return 0 ;;
-        esac
-    done
-    return 1
-}
-# alpe-namen-ausnahme: umzug-ende
-relativ_zu_heim() {   # wie rel() in tools/umzug.py: relativ zu HOME, sonst unverändert
-    local r
-    r="$(realpath -ms --relative-to="$HOME" -- "$1" 2>/dev/null || printf '..')"
-    case "$r" in ..|../*) printf '%s' "$1" ;; *) printf '%s' "$r" ;; esac
-}
-basis_sicherung=()
-heim_real="$(realpath -m -- "$HOME" 2>/dev/null || printf '%s' "$HOME")"   # K8-5: Rückfall statt Abbruch unter set -e
-gesehen_basis=" "
-for paar in XDG_CONFIG_HOME:.config -:.local XDG_DATA_HOME:.local/share XDG_STATE_HOME:.local/state XDG_CACHE_HOME:.cache; do
-    name="${paar%%:*}" b="$HOME/${paar#*:}"
-    if [ "$name" != - ]; then
-        case "${!name:-}" in /*) b="${!name}" ;; esac
-    fi
-    b="$(realpath -ms -- "$b" 2>/dev/null || printf '%s' "$b")"
-    case "$gesehen_basis" in *" $b "*) continue ;; esac
-    gesehen_basis="$gesehen_basis$b "
-    [ -e "$b" ] || [ -L "$b" ] || continue
-    r="$(realpath -m -- "$b" 2>/dev/null || printf '%s' "$b")"
-    # K8-3: HOME selbst ist «.» (wie os.path.relpath), nicht der absolute Pfad
-    case "$r" in "$heim_real") r_rel=. ;; "$heim_real"/*) r_rel="${r#"$heim_real"/}" ;; *) r_rel="$r" ;; esac
-    if in_sicherung "$(relativ_zu_heim "$b")" || in_sicherung "$r_rel"; then
-        basis_sicherung+=("${b/#"$HOME"/\~} liegt in einer Sicherung (${r/#"$HOME"/\~})")
-    fi
-done
+# Plan 0.8 Nr. 160 (8): basis_sicherung (ein Basisordner in einer Sicherung) wird seit Nr. 161 (5) vor den Rückwegen
+# ermittelt (oben, vor --zurueck-start); hier hält get.sh damit vor dem Paket an (unten, nach dem XDG-Halt).
 # wie befund() in tools/umzug.py (K2 der Prüfung zu F2.2): Einstellungen (Datei), ein Verweis dms.service in jedem
 # Ordner *.wants (auch ein verwaister), Drop-ins dms.service.d/*.conf; dazu die Pakete von 1.0
 zeichen_10=()

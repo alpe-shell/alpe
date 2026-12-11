@@ -819,11 +819,23 @@ try:
         elif name == "cache-schleife":
             shutil.rmtree(os.path.join(h, ".cache"), ignore_errors=True)
             os.symlink(".cache", os.path.join(h, ".cache"))
+        # KK-1 zu 3.8K (Nr. 161 (5), Teil 3.5 vom 13.12.2026): ein Pfadteil mit Zeilenumbruch unter *.bak (Python hält,
+        # «read» las nur bis zum Umbruch); ein Ordner «*», während im Arbeitsordner (HOME) ein Eintrag *.bak liegt –
+        # Globbing fände ihn und hielte zu Unrecht
+        elif name == "cache-umbruch-bak":
+            os.makedirs(os.path.join(h, "c\nx.bak"))
+            x["XDG_CACHE_HOME"] = os.path.join(h, "c\nx.bak")
+        elif name == "cache-stern":
+            os.makedirs(os.path.join(h, "*", "c"))
+            os.makedirs(os.path.join(h, "konto.bak"))
+            x["XDG_CACHE_HOME"] = os.path.join(h, "*", "c")
         return h, x
 
-    for name in ("config-verweis-sicherung", "data-in-dms-backups", "state-bak", "local-verweis-aussen-vor-alpe",
-                 "config-verweis-eigen", "cache-eigen", "state-fester-pfad", "cache-umzug-ordner", "cache-layout-vorher",
-                 "data-vor-undo", "cache-gross-BAK", "config-gleich-home-unter-bak", "cache-schleife"):
+    basis_faelle = ("config-verweis-sicherung", "data-in-dms-backups", "state-bak", "local-verweis-aussen-vor-alpe",
+                    "config-verweis-eigen", "cache-eigen", "state-fester-pfad", "cache-umzug-ordner", "cache-layout-vorher",
+                    "data-vor-undo", "cache-gross-BAK", "config-gleich-home-unter-bak", "cache-schleife",
+                    "cache-umbruch-bak", "cache-stern")
+    for name in basis_faelle:
         h, x = basis_fall(name)
         rc_u = umzug_rc(h, w_paru, "--auskunft", "xdg", extra=x)
         st = baeume.stand(h)
@@ -835,10 +847,67 @@ try:
             gehalten.append(name)
     check(abweichend == [] and sorted(gehalten) == sorted(["config-verweis-sicherung", "data-in-dms-backups", "state-bak",
                                                            "local-verweis-aussen-vor-alpe", "state-fester-pfad",
-                                                           "cache-umzug-ordner", "cache-layout-vorher", "data-vor-undo"]),
+                                                           "cache-umzug-ordner", "cache-layout-vorher", "data-vor-undo",
+                                                           "cache-umbruch-bak"]),
           "Nr. 160 (8): get.sh hält bei einem Basisordner in einer Sicherung vor dem Paket an, genau wie «alpe umzug "
           "--auskunft xdg» (Verweis auf *.vor-phase-a, XDG in .dms-backups, *.bak, Verweis nach aussen in *.vor-alpe; "
-          "Gegenfälle Verweis/XDG auf eigene Ordner); Probelauf ändert nichts", [abweichend, gehalten])
+          "KK-1: Pfadteil mit Umbruch unter *.bak, Ordner «*»; Gegenfälle Verweis/XDG auf eigene Ordner); Probelauf "
+          "ändert nichts", [abweichend, gehalten])
+    # Nr. 161 (5) (Q5 (b), Teil 3.5 vom 13.12.2026): beide Rückwege halten genau dann vor jeder Änderung an (Rückgabewert 1,
+    # Baum samt Zeiten gleich, auch die Sicherung ausserhalb von HOME), wenn «alpe umzug --auskunft xdg» 0 liefert; sonst
+    # tun sie ihre Arbeit. Je Fall liegt etwas bereit, das sie ändern würden: eine Startzeile mit der Marke und eine
+    # Temp-Datei *.alpe-get.neu unter $CONFIG/hypr (--zurueck-start), eine Datei mit Eintrag in der Dateiliste unter
+    # ~/.local (--aus-quelle --zurueck). Rot vor Nr. 161 (5): die Rückwege prüften nicht und schrieben in die Sicherung.
+    import hashlib  # noqa: E402
+    liste_aq_rueck = os.path.join(".local", "share", "alpe", "aus-quelle-dateien")
+
+    def lies_datei(pfad):
+        try:
+            return open(pfad, encoding="utf-8").read()
+        except OSError:
+            return ""
+    abweichend_r, gehalten_r = [], []
+    for name in basis_faelle:
+        h, x = basis_fall(name)
+        konf_basis = x.get("XDG_CONFIG_HOME", os.path.join(h, ".config"))
+        os.makedirs(os.path.join(konf_basis, "hypr"), exist_ok=True)
+        with open(os.path.join(konf_basis, "hypr", "hyprland.conf"), "w", encoding="utf-8") as f:
+            f.write("# Testbaum\n# alpe-get: exec-once = dms run\n")
+        with open(os.path.join(konf_basis, "hypr", "rest.alpe-get.neu"), "w", encoding="utf-8") as f:
+            f.write("Rest eines abgebrochenen Laufs\n")
+        os.makedirs(os.path.join(h, ".local", "bin"), exist_ok=True)
+        os.makedirs(os.path.join(h, ".local", "share", "alpe"), exist_ok=True)
+        with open(os.path.join(h, ".local", "bin", "aq-probe"), "w", encoding="utf-8") as f:
+            f.write("probe\n")
+        with open(os.path.join(h, liste_aq_rueck), "w", encoding="utf-8") as f:
+            f.write("%s\tbin/aq-probe\n" % hashlib.sha256(b"probe\n").hexdigest())
+        rc_u = umzug_rc(h, w_paru, "--auskunft", "xdg", extra=x)
+        orte = [h] + ([h + "-aussen"] if os.path.isdir(h + "-aussen") else [])
+        st = [baeume.stand(o) for o in orte]
+        rc_s, aus_s = lauf(h, "Hyprland", w_paru, "--zurueck-start", extra=x)
+        nach_s = [baeume.unterschiede(s, baeume.stand(o)) for s, o in zip(st, orte)]
+        st2 = [baeume.stand(o) for o in orte]
+        rc_q, aus_q = lauf(h, "KDE", w_paru, "--aus-quelle", "--zurueck", extra=x)
+        nach_q = [baeume.unterschiede(s, baeume.stand(o)) for s, o in zip(st2, orte)]
+        haelt_s = rc_s == 1 and "Rückweg angehalten, nichts geändert." in aus_s and "liegt in einer Sicherung" in aus_s
+        haelt_q = rc_q == 1 and "Rückweg angehalten, nichts geändert." in aus_q and "liegt in einer Sicherung" in aus_q
+        konf_nach = lies_datei(os.path.join(konf_basis, "hypr", "hyprland.conf"))
+        gearbeitet_s = (rc_s == 0 and "\nexec-once = dms run\n" in konf_nach
+                        and not os.path.exists(os.path.join(konf_basis, "hypr", "rest.alpe-get.neu")))
+        gearbeitet_q = rc_q == 0 and not os.path.exists(os.path.join(h, ".local", "bin", "aq-probe"))
+        soll = rc_u == 0
+        if soll:
+            gut = haelt_s and haelt_q and nach_s == [[]] * len(orte) and nach_q == [[]] * len(orte)
+        else:
+            gut = gearbeitet_s and gearbeitet_q and not haelt_s and not haelt_q
+        if not gut:
+            abweichend_r.append((name, rc_u, rc_s, rc_q, nach_s, nach_q, aus_s[-300:], aus_q[-300:]))
+        if haelt_s and haelt_q:
+            gehalten_r.append(name)
+    check(abweichend_r == [] and sorted(gehalten_r) == sorted(gehalten),
+          "Nr. 161 (5): --zurueck-start und --aus-quelle --zurueck halten bei einem Basisordner in einer Sicherung vor jeder "
+          "Änderung an (rc 1, nichts geändert), genau wie «alpe umzug --auskunft xdg» und der Halt vor dem Paket; sonst "
+          "setzen sie die Startzeile ein bzw. entfernen die Datei aus der Liste", [abweichend_r, gehalten_r, gehalten])
     # 3.8K, K8-1: die Muster von in_sicherung() in get.sh sind genau SCHUTZ_NAMEN aus tools/umzug.py (feste Pfade
     # «~/x» als «/x/*», Ordnernamen «x/» als «x») – kommt dort ein Name dazu, ist dieser Test rot
     import ast  # noqa: E402
