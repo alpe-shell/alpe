@@ -11,7 +11,9 @@ Für README.md, docs/plugins-anpassen.md, docs/nach-qt-update.md und (Plan 0.8 N
    reichte tools/alpe an den Dienst weiter, dann gehört es in die Doku als «alpe-dienst …».
 3. «alpe umzug …»: jede Option «--x» steht in tools/umzug.py als add_argument, ein Wort ohne «--» ist «aufraeumen».
 4. Pfade: in Code genannte Pfade unter tools/, docs/, packaging/, shell/, plugins/, tests/ oder design/ gibt es (ohne
-   Muster mit «*» oder «<…>»).
+   Muster mit «*» oder «<…>»); ein Pfad des Pakets /usr/share/alpe/{shell,plugins,tools}/… (im ganzen Text) entspricht
+   einem Pfad im Repository, und ein Werkzeug darunter steht in TOOLS im Makefile (Nachtlauf vom 13.12.2026, Teil 5.3).
+5. docs/technik.md: Teile von 1.0 nur im letzten Abschnitt «## Bis 1.0» (Teil 5.3).
 Jede Prüfung zählt ihren Fehler und läuft weiter; fehlt eine Datei, ist das ein Fehler, kein Abbruch.
 """
 import os
@@ -78,6 +80,17 @@ def code_teile(text):
 
 BEFEHL = re.compile(r"(?<![\w/.~-])alpe[ \t]+([a-z][\w-]*)((?:[ \t]+[^\s`|;]+)*)")
 PFAD = re.compile(r"(?<![\w/.~-])((?:tools|docs|packaging|shell|plugins|tests|design)/[\w./-]+)")
+PAKET = re.compile(r"/usr/share/alpe/((?:shell|plugins|tools)/[\w./-]+)")
+
+
+def tools_im_paket():
+    """Die Namen aus «TOOLS := …» im Makefile (mit Fortsetzungszeilen)."""
+    text = lies("Makefile") or ""
+    m = re.search(r"^TOOLS[ \t]*:=((?:.*\\\n)*.*)$", text, re.M)
+    return set(m.group(1).replace("\\\n", " ").split()) if m else set()
+
+
+TOOLS = tools_im_paket()
 
 UNTER = unterbefehle()
 OPTIONEN = umzug_optionen()
@@ -120,6 +133,20 @@ for rel in DATEIEN:
     fehlende = sorted({p.rstrip(".") for teil in code_teile(text) for p in PFAD.findall(teil)
                        if "*" not in p and "<" not in p and not os.path.exists(os.path.join(REPO, p.rstrip(".")))})
     check(not fehlende, "%s: jeder in Code genannte Pfad im Repository besteht" % rel, fehlende)
+    # Pfade des Pakets (Prüfung zu 5.3, Befund 3): /usr/share/alpe/X → X im Repository; tools/… muss in TOOLS stehen.
+    # Im ganzen Text, nicht nur in Code: so auch in eingerückten Blöcken, die code_teile nicht liest
+    falsch_paket = []
+    for teil in [text]:
+        for p in PAKET.findall(teil):
+            p = p.rstrip(".")
+            if "*" in p or "<" in p:
+                continue
+            if not os.path.exists(os.path.join(REPO, p)):
+                falsch_paket.append((p, "fehlt im Repository"))
+            elif p.startswith("tools/") and p.split("/")[1] not in TOOLS:
+                falsch_paket.append((p, "nicht in TOOLS (nicht im Paket)"))
+    check(not falsch_paket, "%s: jeder Pfad unter /usr/share/alpe entspricht dem Repository und dem Paket" % rel,
+          falsch_paket)
 
 # 5. Nachtlauf vom 13.12.2026, Teil 5.3 (Plan 0.8 Nr. 161 (7)): docs/technik.md beschreibt 1.1; was nur Geschichte ist,
 # steht im Abschnitt «## Bis 1.0». Vor ihm nennt der Text keine Teile von 1.0 mehr – den Quellbaum des Ursprungs im
@@ -132,9 +159,11 @@ technik = lies(os.path.join("docs", "technik.md")) or ""
 vorn, trenner, hinten = technik.partition("\n## Bis 1.0\n")
 _u, _m = "d" + "ux", "d" + "ms"
 alt_1_0 = ["~/%s-shell" % _u, "schichten/", "`BASE`", "backend.sh build", "backend.sh use", "%s-bridge.js" % _m,
-           "`quickshell/", "~/.config/%s/settings" % _m, "~/.config/%s/plugins" % _m, "beschreiben noch den Weg von 1.0"]
+           "`quickshell/", "~/.config/%s/settings" % _m, "~/.config/%s/plugins" % _m, "beschreiben noch den Weg von 1.0",
+           "upstream.sh", "rerere/", "IgnorePkg", "zz-alpe-backend.conf", "bash ~/alpe/tools/"]
 reste = [(w, vorn[:vorn.find(w)].count("\n") + 1) for w in alt_1_0 if w in vorn]
-check(trenner != "" and "backend.sh" in hinten and "`BASE`" in hinten and not reste,
+# Prüfung zu 5.3, Befund 3: «Bis 1.0» ist der letzte Abschnitt (sonst entginge ein späterer der Prüfung)
+check(trenner != "" and "backend.sh" in hinten and "`BASE`" in hinten and "\n## " not in hinten and not reste,
       "docs/technik.md: Teile von 1.0 nur unter «## Bis 1.0» (Teil 5.3)", [bool(trenner), reste])
 
 print()

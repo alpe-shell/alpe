@@ -3,8 +3,8 @@
 Wie Alpe aufgebaut ist und wie die einzelnen Teile arbeiten. Für Installation und Überblick siehe das
 [README](../README.md).
 
-Beschrieben ist Alpe 1.1: ein eigenes Paket `alpe-shell` mit Oberfläche, Dienst, Plugins und Werkzeugen unter
-`/usr/share/alpe`. Die Werkzeuge heissen aus dem Paket `/usr/share/alpe/tools/…` (oder `alpe …`), in einer Kopie des
+Beschrieben ist Alpe 1.1: ein eigenes Paket `alpe-shell` mit Oberfläche, Plugins und Werkzeugen unter
+`/usr/share/alpe` und dem Dienst `/usr/bin/alpe-dienst`. Die Werkzeuge heissen aus dem Paket `/usr/share/alpe/tools/…` (oder `alpe …`), in einer Kopie des
 Repositorys `tools/…`. Wie Alpe bis 1.0 aufgebaut war, steht kurz am Schluss unter «Bis 1.0».
 
 ## Befehl `alpe`
@@ -12,8 +12,10 @@ Repositorys `tools/…`. Wie Alpe bis 1.0 aufgebaut war, steht kurz am Schluss u
 Seit 1.1 bringt das Paket `alpe-shell` den Befehl als `/usr/bin/alpe`; `install.sh` legt kein `~/.local/bin/alpe` mehr
 an (es ist nur noch der Übergang von 1.0, siehe «Umzug von 1.0 auf 1.1»). Eigene Befehle: `alpe version [--short]`,
 `alpe doctor`, `alpe ram`, `alpe fastfetch`, `alpe kopfleiste [schlank|weg|aus|status]`, `alpe titelleisten
-[status|aus|an]`, `alpe kde [status|ein|aus]`, `alpe design [status|export|apply]`, `alpe update`, `alpe umzug`,
-`alpe backup`, `alpe restore ARCHIV`, `alpe restart`, `alpe lock`, `alpe log`, `alpe test`. Alles andere geht
+[status|aus|an]`, `alpe kde [status|ein|aus]`, `alpe kuerzel [status|vorgaben|zurueck]`,
+`alpe design [status|export|apply]`, `alpe einrichten [--check]`, `alpe update`, `alpe umzug`, `alpe backup`,
+`alpe restore ARCHIV`, `alpe start`, `alpe restart`, `alpe lock`, `alpe log`, `alpe test`,
+`alpe entwicklung ein [PFAD]` bzw. `aus`, `alpe entfernen [--alles] [--check]`, `alpe help`. Alles andere geht
 unverändert an den Hintergrunddienst (etwa `alpe-dienst ipc call …`, `alpe-dienst run` …).
 
 ## Umzug von 1.0 auf 1.1
@@ -28,20 +30,23 @@ aufraeumen` (entfernt den Bau und die umgezogenen Dateien von 1.0; `alpe doctor`
 danach die Pakete von 1.0 mit dem Befehl des Systems entfernen, zurück mit `alpe umzug --zurueck` (am Ende steht, was
 zurückgesetzt wird und was nicht).
 
-Halte vor jeder Änderung (Schritt 1; der Probelauf nennt sie):
+Halte vor jeder Änderung (vor Sperre, Protokoll und Archiv – bei einem neuen Umzug als Schritt 1, bei einem
+angefangenen als «Umzug angehalten, nichts geschrieben»; der Probelauf nennt sie):
 
 - **XDG-Ordner ausserhalb von HOME** (`XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME`, `XDG_DATA_HOME`):
   Rückgabewert 1; dieser Aufbau ist von Hand umzuziehen.
 - **Basisordner in einer Sicherung:** liegt `~/.config`, `~/.local`, `~/.local/share`, `~/.local/state`, `~/.cache`
   bzw. ein XDG-Ordner – Verweise aufgelöst – in einer Sicherung der Schutzliste (etwa `~/.config` als Verweis auf
   `~/.config.vor-alpe`), Rückgabewert 1. Ebenso halten dann der Rückweg (`--zurueck`), `aufraeumen` und
-  `--nur-dateien`, und von `get.sh` der Halt vor dem Paket und beide Rückwege (`--zurueck-start`,
-  `--aus-quelle --zurueck`, auch im Probelauf mit 1). Als Verweis zählen die Basisordner sonst nicht: durch sie
-  schreibt der Umzug hindurch.
+  `--nur-dateien`; `get.sh` hält vor dem Paket (im Probelauf mit 0, sonst mit 1), seine beiden Rückwege
+  (`--zurueck-start`, `--aus-quelle --zurueck`) mit 1, auch im Probelauf. Als Verweis zählen die Basisordner sonst
+  nicht: durch sie schreibt der Umzug hindurch.
 - **Verweise, an denen später ein Schritt warten müsste:** ist `~/.config/alpe/umzug-1.1` oder ein Ordner auf dem Weg
   dorthin ein Verweis, oder unter Hyprland `~/.config/hypr`, `~/.config/hypr/alpe`, ein Zielordner darunter oder
   `~/.config/environment.d` mit Umzuschreibendem: Rückgabewert 4. Andere Ordner hinter einem Verweis lassen den
   betroffenen Schritt fortsetzbar warten (Status «wartet», die Meldung nennt Ordner und Ausweg).
+- **Lesefehler** bei der Prüfung der Verweise unter Hyprland (unter `~/.config/hypr`, `environment.d` oder
+  `systemd/user`, etwa eine Datei ohne Leserecht): Rückgabewert 1.
 
 Der Übergang von 1.0 (`alpe update`, `install.sh`) fragt dieselben Halte vor dem Paket ab – `tools/umzug.py` mit
 `--auskunft xdg` (XDG und Sicherung) und `--auskunft verweise` (die Verweise oben) – und hält mit demselben Rückgabewert an (1 bzw. 4; ein
@@ -74,8 +79,8 @@ Hinweise zu 1.1 für umgezogene Rechner:
 ## Aufbau
 
 Seit 1.1 liegt der ganze Quellbaum im Repository; die Herkunft aus der Dux Modular Shell (DMS) steht in `NOTICE`. Das
-Paket `alpe-shell` baut und installiert ihn mit dem `Makefile` (Oberfläche, Dienst, Plugins, Design und Werkzeuge
-unter `/usr/share/alpe`, die Befehle `/usr/bin/alpe` und `/usr/bin/alpe-dienst`, die Unit `alpe.service`):
+Paket `alpe-shell` baut und installiert ihn mit dem `Makefile` (Oberfläche, Plugins, Design und Werkzeuge unter
+`/usr/share/alpe`; der Dienst als `/usr/bin/alpe-dienst`, der Befehl `/usr/bin/alpe`; die Unit `alpe.service`):
 
 1. **Oberfläche** (`shell/`, Quickshell/QML), mit der **KWin-Unterstützung**: ein KWin-Skript als Brücke
    (`shell/Services/kwin/alpe-bridge.js`) für Arbeitsflächen, Fensterliste, Leiste und Dock; unter anderen
@@ -286,13 +291,16 @@ Für die Entwicklung gibt es zwei Wege ohne Neubau des Pakets:
 - **Entwicklungsmodus** (`alpe entwicklung ein [PFAD]`, zurück mit `alpe entwicklung aus`): baut den Dienst aus dem
   Repository nach `~/.local/lib/alpe/alpe-dienst` (erst in einen neuen Ordner, dann umgeschaltet; scheitert der Bau,
   bleibt der bisherige Stand) und legt den Drop-in `~/.config/systemd/user/alpe.service.d/entwicklung.conf` an, der
-  `ALPE_SHELL_DIR` auf die Oberfläche im Repository und `ALPE_DIENST` auf den Bau setzt. Neu gestartet wird nichts –
-  das macht `alpe restart`; `alpe update` holt dann mit `git pull` und baut neu.
+  `ALPE_SHELL_DIR` auf die Oberfläche im Repository und `ALPE_DIENST` auf den Bau setzt (dazu
+  `ALPE_DISABLE_HOT_RELOAD=0`); unter KDE entsteht eine Nutzerkopie des Sperrpakets. Neu gestartet wird nichts – das
+  macht `alpe restart`; `alpe update` hält Alpe dann an, holt mit `git pull`, baut neu und startet es wieder.
 - **Ohne Paket** (`get.sh --aus-quelle`, siehe «Ein weiterer Rechner»): `make install PREFIX=~/.local`.
 
-Gebaut wird mit `go` und `make` (`sudo pacman -S --needed go make`, Fedora: `sudo dnf install golang make`); ist die
-installierte Fassung von Go älter als die in `core/go.mod` verlangte, lädt Go die passende selbst nach
-(`GOTOOLCHAIN=auto`).
+Gebaut wird mit `go` und `make` (`sudo pacman -S --needed go make`, Fedora: `sudo dnf install golang make`). Go muss
+mindestens die Fassung aus `core/go.mod` haben. Weder der Entwicklungsmodus noch `get.sh --aus-quelle` setzen
+`GOTOOLCHAIN`; unter Fedora gilt `GOTOOLCHAIN=local` (in `go.env` des Pakets `golang`), ein älteres Go lädt dort also
+nichts nach, der Bau bricht ab. Dann entweder ein `golang` in der verlangten Fassung oder den Bau von Hand mit
+`GOTOOLCHAIN=auto` (Go lädt die passende Toolchain aus dem Netz).
 
 ## Neue Version des Ursprungsprojekts
 
@@ -310,7 +318,7 @@ maximieren). So greifen die Teile ineinander:
    Vollbild, minimierte Fenster, Fenster mit KWin-Titelleiste, ausgenommene Programme und
    solche, die ihre Titelleiste selbst zeichnen (erkannt am eigenen Schatten:
    `bufferGeometry` grösser als `frameGeometry`).
-2. `Modules/WindowGrips.qml` legt über jede gemeldete Stelle eine kleine Layer-Shell-Fläche.
+2. `shell/Modules/WindowGrips.qml` legt über jede gemeldete Stelle eine kleine Layer-Shell-Fläche.
    Solange ein Popout oder Dialog der Shell offen ist, ruhen die Flächen.
 3. Ein Druck ruft über kglobalaccel das Tastenkürzel `alpe-grip-begin` auf. Das Skript sucht
    die Leiste unter dem Zeiger und führt das Fenster nach (`workspace.cursorPosChanged`), bis
