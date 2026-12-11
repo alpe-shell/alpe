@@ -121,6 +121,22 @@ for rel in DATEIEN:
                        if "*" not in p and "<" not in p and not os.path.exists(os.path.join(REPO, p.rstrip(".")))})
     check(not fehlende, "%s: jeder in Code genannte Pfad im Repository besteht" % rel, fehlende)
 
+# 5. Nachtlauf vom 13.12.2026, Teil 5.3 (Plan 0.8 Nr. 161 (7)): docs/technik.md beschreibt 1.1; was nur Geschichte ist,
+# steht im Abschnitt «## Bis 1.0». Vor ihm nennt der Text keine Teile von 1.0 mehr – den Quellbaum des Ursprungs im
+# Home, die Schichten, BASE, den eigenen Bau des Dienstes (backend.sh build/use), die alte KWin-Brücke, Pfade unter
+# quickshell/ oder den Einstellungsordner des Ursprungs als Ort von Alpe (rot vor Teil 5.3: der Hinweis «beschreiben
+# noch den Weg von 1.0» und diese Stellen). tools/backend.sh selbst darf vorn stehen: bootstrap.sh --undo ruft es in
+# einer Einrichtung von 1.0 noch auf. Die alten Namen sind zusammengesetzt, damit diese Datei selbst keine Fundstelle der
+# Namensprüfung wird.
+technik = lies(os.path.join("docs", "technik.md")) or ""
+vorn, trenner, hinten = technik.partition("\n## Bis 1.0\n")
+_u, _m = "d" + "ux", "d" + "ms"
+alt_1_0 = ["~/%s-shell" % _u, "schichten/", "`BASE`", "backend.sh build", "backend.sh use", "%s-bridge.js" % _m,
+           "`quickshell/", "~/.config/%s/settings" % _m, "~/.config/%s/plugins" % _m, "beschreiben noch den Weg von 1.0"]
+reste = [(w, vorn[:vorn.find(w)].count("\n") + 1) for w in alt_1_0 if w in vorn]
+check(trenner != "" and "backend.sh" in hinten and "`BASE`" in hinten and not reste,
+      "docs/technik.md: Teile von 1.0 nur unter «## Bis 1.0» (Teil 5.3)", [bool(trenner), reste])
+
 print()
 print("%d FEHLER" % failures if failures else "alle Prüfungen bestanden")
 sys.exit(1 if failures else 0)

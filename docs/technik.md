@@ -3,10 +3,9 @@
 Wie Alpe aufgebaut ist und wie die einzelnen Teile arbeiten. Für Installation und Überblick siehe das
 [README](../README.md).
 
-Hinweis zum Stand (Phase A von 1.1): Die Abschnitte «Aufbau in drei Schichten», «Unterbau» und
-«Neue Version des Ursprungsprojekts» beschreiben noch den Weg von 1.0 (`~/alpe`, `bootstrap.sh`, `backend.sh`); sie werden
-mit dem neuen Installer (F2) und der Doku (G1) nachgeführt. Die Befehle `bash ~/alpe/tools/…` gelten für eine Kopie des
-Repositorys unter `~/alpe`; aus dem Paket heissen die Werkzeuge `/usr/share/alpe/tools/…` (oder `alpe …`).
+Beschrieben ist Alpe 1.1: ein eigenes Paket `alpe-shell` mit Oberfläche, Dienst, Plugins und Werkzeugen unter
+`/usr/share/alpe`. Die Werkzeuge heissen aus dem Paket `/usr/share/alpe/tools/…` (oder `alpe …`), in einer Kopie des
+Repositorys `tools/…`. Wie Alpe bis 1.0 aufgebaut war, steht kurz am Schluss unter «Bis 1.0».
 
 ## Befehl `alpe`
 
@@ -27,9 +26,28 @@ Sicherungen werden nie verändert. `alpe umzug --check` zeigt alles vorher, ohne
 [plugins-anpassen.md](plugins-anpassen.md) anpassen, nach dem Neustart `alpe umzug aufraeumen --check` und `alpe umzug
 aufraeumen` (entfernt den Bau und die umgezogenen Dateien von 1.0; `alpe doctor` erinnert daran, bis es gelaufen ist),
 danach die Pakete von 1.0 mit dem Befehl des Systems entfernen, zurück mit `alpe umzug --zurueck` (am Ende steht, was
-zurückgesetzt wird und was nicht). Liegt ein XDG-Ordner (`XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME`,
-`XDG_DATA_HOME`) ausserhalb von HOME, hält der Umzug in Schritt 1 an, ohne etwas zu ändern; dieser Aufbau ist von Hand
-umzuziehen.
+zurückgesetzt wird und was nicht).
+
+Halte vor jeder Änderung (Schritt 1; der Probelauf nennt sie):
+
+- **XDG-Ordner ausserhalb von HOME** (`XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME`, `XDG_DATA_HOME`):
+  Rückgabewert 1; dieser Aufbau ist von Hand umzuziehen.
+- **Basisordner in einer Sicherung:** liegt `~/.config`, `~/.local`, `~/.local/share`, `~/.local/state`, `~/.cache`
+  bzw. ein XDG-Ordner – Verweise aufgelöst – in einer Sicherung der Schutzliste (etwa `~/.config` als Verweis auf
+  `~/.config.vor-alpe`), Rückgabewert 1. Ebenso halten dann der Rückweg (`--zurueck`), `aufraeumen` und
+  `--nur-dateien`, und von `get.sh` der Halt vor dem Paket und beide Rückwege (`--zurueck-start`,
+  `--aus-quelle --zurueck`, auch im Probelauf mit 1). Als Verweis zählen die Basisordner sonst nicht: durch sie
+  schreibt der Umzug hindurch.
+- **Verweise, an denen später ein Schritt warten müsste:** ist `~/.config/alpe/umzug-1.1` oder ein Ordner auf dem Weg
+  dorthin ein Verweis, oder unter Hyprland `~/.config/hypr`, `~/.config/hypr/alpe`, ein Zielordner darunter oder
+  `~/.config/environment.d` mit Umzuschreibendem: Rückgabewert 4. Andere Ordner hinter einem Verweis lassen den
+  betroffenen Schritt fortsetzbar warten (Status «wartet», die Meldung nennt Ordner und Ausweg).
+
+Der Übergang von 1.0 (`alpe update`, `install.sh`) fragt dieselben Halte vor dem Paket ab – `tools/umzug.py` mit
+`--auskunft xdg` (XDG und Sicherung) und `--auskunft verweise` (die Verweise oben) – und hält mit demselben Rückgabewert an (1 bzw. 4; ein
+Lesefehler bei der Verweis-Prüfung zählt dort als 4), ohne Paket und ohne Umzug. Ist der Grund behoben, geht es mit
+nochmals `alpe update` weiter, nicht mit `alpe umzug`: erst so kommt das Paket, dann der Umzug. `alpe doctor` nennt diese
+Halte ebenfalls.
 
 Den vollen Umzug lösen nur `alpe umzug` von Hand und der Weg aus, auf dem 1.0 aktualisierte: `alpe update` von 1.0
 holt mit `git pull` den neuen Stand und ruft `install.sh` auf; das gibt an `alpe update --ohne-pull` ab, das nach
@@ -53,16 +71,19 @@ Hinweise zu 1.1 für umgezogene Rechner:
 - **`maclock.sh undo`** nimmt nur zurück, was `maclock.sh` von 1.1 umgestellt hat – nicht ein `apply` von 1.0 und nicht
   die vom Umzug umgeschriebenen Dateien (`*.vor-alpe-1.1`); zurück zu 1.0 geht es mit `alpe umzug --zurueck`.
 
-## Aufbau in drei Schichten
+## Aufbau
 
-1. **KWin-Unterstützung** (`schichten/0000`): ein Patch, der der Dux Modular Shell die Zusammenarbeit
-   mit KWin beibringt – KWin-Skript als Brücke (`Services/kwin/dms-bridge.js`), Arbeitsflächen,
-   Fensterliste, Leiste und Dock. Unter anderen Fensterverwaltungen bleibt er untätig.
-2. **Alpe im Shell-Code** (`schichten/0001`): alles, was Alpe an der Shell ändert. Jede Stelle ist
-   klein gehalten und mit `Alpe:` kommentiert, damit sich neue Versionen des Ursprungsprojekts
-   weiter übernehmen lassen. Nach Themen:
-   - **Name und Zeichen:** `Common/Brand.qml` hält Name, Version, Codename und Adresse; `I18n.tr`
-     ersetzt den Namen des Ursprungsprojekts in der Ausgabe, die Quelltexte bleiben unberührt.
+Seit 1.1 liegt der ganze Quellbaum im Repository; die Herkunft aus der Dux Modular Shell (DMS) steht in `NOTICE`. Das
+Paket `alpe-shell` baut und installiert ihn mit dem `Makefile` (Oberfläche, Dienst, Plugins, Design und Werkzeuge
+unter `/usr/share/alpe`, die Befehle `/usr/bin/alpe` und `/usr/bin/alpe-dienst`, die Unit `alpe.service`):
+
+1. **Oberfläche** (`shell/`, Quickshell/QML), mit der **KWin-Unterstützung**: ein KWin-Skript als Brücke
+   (`shell/Services/kwin/alpe-bridge.js`) für Arbeitsflächen, Fensterliste, Leiste und Dock; unter anderen
+   Fensterverwaltungen bleibt sie untätig.
+2. **Was Alpe gegenüber dem Ursprung an der Oberfläche geändert hat**, nach Themen:
+   - **Name und Zeichen:** `shell/Common/Brand.qml` hält Name, Version, Codename und Adresse. Seit 1.1 tragen
+     Quelltexte und Übersetzungen selbst die Namen von Alpe; `I18n.tr` ersetzt nichts mehr (bis 1.0 tat es das zur
+     Laufzeit).
    - **KDE Plasma:** Sperre über logind und den KDE-Sperrbildschirm (im Alpe-Design, Sperre beim
      Start über `LockOnStart`), Bildschirme aus mit `kscreen-doctor`, Helligkeit über Plasma
      (`scripts/alpe-brightness.py`), Tastenkürzel heissen in KDE «Alpe: …».
@@ -78,16 +99,12 @@ Hinweise zu 1.1 für umgezogene Rechner:
      für Fensterregeln.
    - **Wetter und Übersicht:** amtliche Regenmenge und Quelle in der Tagesprognose, Systemmonitor
      mit Auslastung statt Temperatur, Datum nach Landessprache.
-   - **Dienst:** Teile des Hintergrunddienstes lassen sich vor dem Start abschalten
-     (`~/.config/alpe/aus`, `core/internal/server/alpe_off.go`).
-3. **Plugins**: `plugins/`, unabhängig vom Shell-Code.
+3. **Hintergrunddienst** `alpe-dienst` (`core/`, Go): Teile davon lassen sich vor dem Start abschalten
+   (`~/.config/alpe/aus`, `core/internal/server/alpe_off.go`; siehe «Leistung»).
+4. **Plugins** (`plugins/`): MeteoSchweiz, Radar, Sport und Claude Code Usage, unabhängig vom Shell-Code.
 
-`install.sh` baut den Zweig `alpe` in `~/dux-shell` immer als Ursprungsstand (`BASE`) plus alle
-Schichten auf; weicht das Ergebnis vom vorhandenen Zweig ab, springt der Zweig darauf (mit Angabe
-des Stands davor).
-
-Ausserhalb des Shell-Codes liegen das Design des Sperrbildschirms (`lockscreen/`) und die
-Werkzeuge in `tools/`.
+Ausserhalb davon liegen das Design (`design/`), die Sperre (`lockscreen/`: das Paket für KDEs Sperrbildschirm und die
+Vorlage `hyprlock.conf`) und die Werkzeuge in `tools/`.
 
 ## Sport
 
@@ -110,7 +127,7 @@ mit Spieldetail). «Nati Eishockey» liest die Resultate-Seite von sihf.ch, weil
 keine Länderspiele führt – dort gibt es Datum, Turnier, Ort und Resultat, aber keine Anspielzeit und kein
 Detail.
 
-Fehlersuche: `~/.config/dms/plugins/alpeSport/sport selftest --text` prüft jede Quelle mit Zeitmessung
+Fehlersuche: `/usr/share/alpe/plugins/alpeSport/sport selftest --text` prüft jede Quelle mit Zeitmessung
 (auch in `alpe doctor`); langsame und fehlgeschlagene Abrufe stehen in `~/.cache/alpe/sport/log.txt`.
 
 Favoriten: Stern beim Team im Spieldetail oder Rechtsklick auf eine Tabellenzeile. Gespeichert in den
@@ -134,7 +151,7 @@ Stil «Eigenes Layout» (Vorgabe): Texte, Bilder und Passwortfeld frei angeordne
 Einstellungen unter Sicherheit → **Sperrbildschirm gestalten**: Die Vorschau ist der echte
 Sperrbildschirm; Elemente anklicken, ziehen, mit dem Mausrad vergrössern, Feinheiten in den Karten.
 
-Eine Ansicht für alles: `quickshell/Modules/Lock/Alpe/HyprlockView.qml` (mit Vorlage `layout.js` und
+Eine Ansicht für alles: `shell/Modules/Lock/Alpe/HyprlockView.qml` (mit Vorlage `layout.js` und
 Schriften) zeichnet die Vorschau, die Sperre der Shell (Hyprland) und – beim Einrichten ins KDE-Design
 kopiert – den KDE-Sperrbildschirm. Gespeichert wird das Layout als JSON: unter KWin in `kscreenlockerrc`
 (`[Greeter][LnF][General] Layout`), sonst in den Einstellungen der Shell (`alpeLockLayout`).
@@ -145,12 +162,12 @@ Ohne eigenes Layout gilt die neutrale Vorlage `lockscreen/hyprlock.conf` des Pak
 nennt sie, übernommen wird sie mit `lockscreen.sh hyprlock DATEI` (einmal auch vom Umzug, Plan 0.8 Nr. 86). Das Sperrpaket
 kommt mit dem Paket (`/usr/share/plasma/shells/org.alpe.desktop`); ins Home kopiert Alpe nichts mehr.
 
-    bash ~/alpe/tools/lockscreen.sh hyprlock /pfad/hyprlock.conf   (KDE) hyprlock.conf als Layout übernehmen
-    bash ~/alpe/tools/lockscreen.sh show                           (KDE) 15 s zur Ansicht
-    bash ~/alpe/tools/maclock.sh [apply|undo]                      (Hyprland) hyprlock durch die Shell-Sperre ersetzen
+    bash /usr/share/alpe/tools/lockscreen.sh hyprlock /pfad/hyprlock.conf   (KDE) hyprlock.conf als Layout übernehmen
+    bash /usr/share/alpe/tools/lockscreen.sh show                           (KDE) 15 s zur Ansicht
+    bash /usr/share/alpe/tools/maclock.sh [apply|undo]                      (Hyprland) hyprlock durch die Shell-Sperre ersetzen
 
 **Am Mac (Hyprland) bleibt hyprlock die Sperre.** «Sperrbildschirm gestalten» liest und schreibt dort
-`~/.config/hypr/hyprlock.conf` (`quickshell/scripts/alpe-hyprlock.py`): Alpe schreibt die Blöcke background,
+`~/.config/hypr/hyprlock.conf` (`shell/scripts/alpe-hyprlock.py`): Alpe schreibt die Blöcke background,
 label, image, shape und input-field neu; general, auth, animations und `$variablen` bleiben. Vor jedem Schreiben
 liegt eine Sicherung in `~/.local/state/alpe/hyprlock/` (die erste zusätzlich als `hyprlock.conf.vor-alpe`).
 Folgt der Hintergrund dem Desktop, trägt die Datei die Marke `# alpe: hintergrund = desktop`, und die Shell
@@ -172,17 +189,17 @@ anklicken. Alpe öffnet eine neue Regel mit Klasse und Titel.
 - **KWin:** über `queryWindowInfo` von KWin (Fadenkreuz von KWin). Die neue Regel bekommt die Klasse
   und den Titel (genau); unter «Fenstertitel» lässt sich das auf «enthält», «Regulärer Ausdruck» oder
   «Titel egal» stellen (`title`/`titlematch` in der `kwinrulesrc`, wie im KDE-Dialog).
-- **Hyprland:** über `slurp -p` und `hyprctl clients` (`quickshell/scripts/alpe-hypr-pick.py`). Bei
+- **Hyprland:** über `slurp -p` und `hyprctl clients` (`shell/scripts/alpe-hypr-pick.py`). Bei
   überlappenden Fenstern gewinnt das oberste (Spezial-Arbeitsfläche, schwebend, zuletzt fokussiert).
   Der Titel wird als Regex maskiert (`^Downloads \(2\)$`). Esc bricht ab. Ohne `slurp` nimmt Alpe nach
   3 Sekunden das fokussierte Fenster.
 
 ## Hyprland: Unschärfe
 
-Einstellungen → System → **Fenster & Effekte** zeigt unter Hyprland einen Modus für die Unschärfe: wie in
-DMS eingestellt, mit Feineinstellungen (Körnung, Kontrast, Helligkeit, Sättigung, `ignore_opacity`,
-`new_optimizations`, Popups, Spezial-Arbeitsflächen) oder ganz aus. Geschrieben wird über die
-Lua-Konfiguration, die DMS ohnehin erzeugt (`HyprlandService.blurLines`), es gibt also keinen zweiten Ort.
+Einstellungen → System → **Fenster & Effekte** zeigt unter Hyprland einen Modus für die Unschärfe: «Standard»
+(wie unter «Interface-Stil» eingestellt), mit Feineinstellungen (Körnung, Kontrast, Helligkeit, Sättigung,
+`ignore_opacity`, `new_optimizations`, Popups, Spezial-Arbeitsflächen) oder ganz aus. Geschrieben wird über die
+Lua-Konfiguration, die die Shell ohnehin erzeugt (`HyprlandService.blurLines`), es gibt also keinen zweiten Ort.
 «Robust einstellen» setzt die Werte, die am seltensten Darstellungsfehler zeigen; eine Karte zeigt live,
 was Hyprland gerade verwendet (`hyprctl getoption`).
 
@@ -194,15 +211,15 @@ was Hyprland gerade verwendet (`hyprctl getoption`).
   (`/etc/systemd/logind.conf.d/60-alpe-deckel.conf`).
 - **Tastaturbeleuchtung:** Helligkeit, aus nach einer Zeit ohne Eingabe und beim Sperren.
 
-Was Root braucht, läuft über `pkexec` und `quickshell/scripts/alpe-root.sh`, das jede Eingabe prüft.
+Was Root braucht, läuft über `pkexec` und `shell/scripts/alpe-root.sh`, das jede Eingabe prüft.
 
 ## Leistung
 
 Einstellungen → System → **Leistung** zeigt Speicher (PSS) und CPU von Oberfläche und Dienst
-(`scripts/alpe-perf.py`, nur solange die Seite offen ist). Teile des Dienstes, die ein Rechner nicht
+(`shell/scripts/alpe-perf.py`, nur solange die Seite offen ist). Teile des Dienstes, die ein Rechner nicht
 braucht, stehen in `~/.config/alpe/aus` und starten dann gar nicht (`core/internal/server/alpe_off.go`):
-`bluetooth`, `wellbeing`, `clipboard`, `location`, `trayrecovery`, `evdev`, `notifyactions`. Das wirkt nur mit
-dem eigenen Dienst (siehe «Unterbau») und nach einem Neustart der Shell.
+`bluetooth`, `wellbeing`, `clipboard`, `location`, `trayrecovery`, `evdev`, `notifyactions`. Das wirkt nach einem
+Neustart der Shell (`alpe restart`); seit 1.1 ist der Dienst immer der von Alpe (siehe «Unterbau»).
 
 ## Ein weiterer Rechner
 
@@ -251,41 +268,36 @@ zum Abmelden weiter. `alpe entfernen` lässt die Liste stehen.
   `bootstrap.sh` (aus dem Paket) nennt `alpe entfernen` einen verbliebenen Drop-in nur und endet ebenfalls mit 1 –
   der Schluss sagt dann, dass etwas liegen blieb.
 
-Die Einstellungen eines Rechners (`~/.config/dms/settings.json`) wandern nicht mit; jeder
-behält seine eigenen. Nur zwei Dinge setzt `install.sh` (über `tools/activate-plugins.py`), und
-nur, wo sie fehlen: Die Plugins MeteoSchweiz und Radar werden eingeschaltet, und MeteoSchweiz
-kommt an die erste Stelle der Wetteranbieter. Ein bewusst ausgeschaltetes Plugin bleibt aus.
+Die Einstellungen eines Rechners (`~/.config/alpe/settings.json`) wandern nicht mit; jeder
+behält seine eigenen. Nur wenige Dinge setzt `alpe einrichten` (über `tools/activate-plugins.py`), und
+nur, wo sie fehlen: Die Plugins MeteoSchweiz, Radar und Sport werden eingeschaltet, MeteoSchweiz
+kommt an die erste Stelle der Wetteranbieter, und das Element «Sport» kommt einmal rechts in die Leiste. Ein bewusst
+ausgeschaltetes Plugin bleibt aus, ein entferntes Element kommt nicht wieder.
 
 ## Unterbau
 
-Der Hintergrunddienst und die Oberfläche müssen zusammenpassen. Zwei Wege:
+Hintergrunddienst und Oberfläche müssen zusammenpassen. Seit 1.1 kommen beide aus demselben Paket `alpe-shell`
+(`/usr/bin/alpe-dienst`, `/usr/share/alpe/shell`); ein Update des Pakets erneuert beide zugleich, danach `alpe restart`.
+`alpe.service` startet die Shell über `alpe start`; die Unit hält ein laufendes `dms.service` an
+(`Conflicts=dms.service`), damit nie zwei Shells laufen.
 
-**Dienst aus dem Paket** (`/usr/bin/dms` aus `dux-shell`). Damit ein Systemupdate ihn nicht an
-der Oberfläche vorbei erneuert, ist das Paket von Updates ausgenommen:
+Für die Entwicklung gibt es zwei Wege ohne Neubau des Pakets:
 
-    sudo sed -i -E 's/^#?[[:space:]]*IgnorePkg[[:space:]]*=[[:space:]]*(.*)$/IgnorePkg = \1 dux-shell/' /etc/pacman.conf
+- **Entwicklungsmodus** (`alpe entwicklung ein [PFAD]`, zurück mit `alpe entwicklung aus`): baut den Dienst aus dem
+  Repository nach `~/.local/lib/alpe/alpe-dienst` (erst in einen neuen Ordner, dann umgeschaltet; scheitert der Bau,
+  bleibt der bisherige Stand) und legt den Drop-in `~/.config/systemd/user/alpe.service.d/entwicklung.conf` an, der
+  `ALPE_SHELL_DIR` auf die Oberfläche im Repository und `ALPE_DIENST` auf den Bau setzt. Neu gestartet wird nichts –
+  das macht `alpe restart`; `alpe update` holt dann mit `git pull` und baut neu.
+- **Ohne Paket** (`get.sh --aus-quelle`, siehe «Ein weiterer Rechner»): `make install PREFIX=~/.local`.
 
-**Eigener Dienst** `alpe` (`tools/backend.sh`), gebaut aus demselben Quellbaum `~/dux-shell`
-wie die Oberfläche. Er meldet sich als `2.1.2-alpe1.0` (Ursprungsstand und Alpe-Version) und passt per Bau immer; die Ausnahme in
-`pacman.conf` ist dann unnötig.
-
-    sudo pacman -S --needed go make        # Fedora: sudo dnf install golang make
-    bash ~/alpe/tools/backend.sh build     # nach ~/.local/lib/alpe/alpe (alter Stand: alpe.prev)
-    bash ~/alpe/tools/backend.sh use alpe  # dms.service startet ihn (Drop-in zz-alpe-backend.conf)
-    bash ~/alpe/tools/backend.sh status
-    bash ~/alpe/tools/backend.sh use system    # zurück zum Dienst aus dem Paket
-    bash ~/alpe/tools/backend.sh rollback      # vorherigen eigenen Bau wieder einsetzen
-
-Ohne `dms.service` (Hyprland mit `exec-once`) zeigt `~/.local/bin/dms` auf den eigenen Dienst
-(Sicherung eines vorhandenen Eintrags: `dms.vor-alpe`). `go.mod` verlangt Go 1.27.3; ist die
-installierte Version älter, lädt Go die passende selbst nach (`GOTOOLCHAIN=auto`).
+Gebaut wird mit `go` und `make` (`sudo pacman -S --needed go make`, Fedora: `sudo dnf install golang make`); ist die
+installierte Fassung von Go älter als die in `core/go.mod` verlangte, lädt Go die passende selbst nach
+(`GOTOOLCHAIN=auto`).
 
 ## Neue Version des Ursprungsprojekts
 
-Bis Alpe 1.0 legte ein Skript `upstream.sh` die Schichten (`schichten/*.patch`, `BASE`, `rerere/`) auf einen neuen
-Stand des Ursprungs. Seit 1.1 liegt der ganze Quellbaum im Repository, und Schichten, `BASE`, `rerere/` und dieses Skript
-gibt es nicht mehr (entfernt mit «Schichten aufgelöst», `4a9a1c2`). Wie neue Stände des Ursprungs übernommen werden, ist
-noch nicht beschrieben; das folgt mit der Doku zu 1.1.
+Seit 1.1 liegt der ganze Quellbaum im Repository (siehe «Bis 1.0» für den Weg davor). Wie neue Stände des Ursprungs
+übernommen werden, ist noch nicht beschrieben.
 
 ## Griffleisten
 
@@ -293,7 +305,7 @@ Die Fensterregel «keine Titelleiste» nimmt den Fenstern ihren Griff. Ersatz: A
 Rand jedes solchen Fensters liegt ein unsichtbarer Streifen, der es verschiebt (Doppelklick:
 maximieren). So greifen die Teile ineinander:
 
-1. `Services/kwin/dms-bridge.js` (läuft in KWin) kennt Lage und Stapelfolge aller Fenster und
+1. `shell/Services/kwin/alpe-bridge.js` (läuft in KWin) kennt Lage und Stapelfolge aller Fenster und
    meldet mit jedem Zustand, wo der obere Rand sichtbar ist (`grips`). Ausgelassen werden
    Vollbild, minimierte Fenster, Fenster mit KWin-Titelleiste, ausgenommene Programme und
    solche, die ihre Titelleiste selbst zeichnen (erkannt am eigenen Schatten:
@@ -337,10 +349,10 @@ mit Pfeilknopf. Stil «slab»: Stunden und Minuten übereinander in Alfa Slab On
 (`kscreenlockerrc [Greeter][LnF][General] Style=slab`, oder Schalter in den Einstellungen). Es
 braucht nur QtQuick; fehlt Plasmas Tastaturmodul, entfällt nur der Hinweis zur Feststelltaste.
 
-    bash ~/alpe/tools/lockscreen.sh status
-    bash ~/alpe/tools/lockscreen.sh install   # das Paket 5 s im Testmodus laden, dann einschalten (kopiert nichts)
-    bash ~/alpe/tools/lockscreen.sh use kde   # zurück zu KDEs Design
-    bash ~/alpe/tools/lockscreen.sh repair    # nur einen ungültigen Eintrag entfernen
+    bash /usr/share/alpe/tools/lockscreen.sh status
+    bash /usr/share/alpe/tools/lockscreen.sh install   # das Paket 5 s im Testmodus laden, dann einschalten (kopiert nichts)
+    bash /usr/share/alpe/tools/lockscreen.sh use kde   # zurück zu KDEs Design
+    bash /usr/share/alpe/tools/lockscreen.sh repair    # nur einen ungültigen Eintrag entfernen
 
 Eingeschaltet wird nur, was im Testmodus fehlerfrei lud. Ein Eintrag, der auf ein fehlendes
 oder kaputtes Paket zeigt (etwa ein übrig gebliebenes `caelestia.desktop`), wird entfernt; das
@@ -361,7 +373,7 @@ mit eigenem Empfänger brauchen ein Werkzeug, das ihr HID-Protokoll spricht:
 Danach den Empfänger einmal aus- und einstecken (udev-Regel). Prüfen:
 
     lsusb | grep -i -e hyperx -e 03f0 -e 0951
-    python3 ~/dux-shell/quickshell/scripts/alpe-headset.py
+    python3 /usr/share/alpe/shell/scripts/alpe-headset.py
 
 Die Antwort von `hyper_headset_cli --json` ist nicht dokumentiert; das Skript sucht darin nach
 Bedeutung (Feldnamen mit `battery`, `charg`, `connect`). Stimmt etwas nicht, die Rohausgabe
@@ -375,7 +387,7 @@ Alles auf einmal, genau wie auf GitHub:
 
 Das sind:
 
-    node tests/test_bridge.js       (KWin-Brücke in ~/dux-shell, braucht node)
+    node tests/test_bridge.js       (KWin-Brücke shell/Services/kwin/alpe-bridge.js, braucht node)
     python3 tests/test_*.py         (Wetter, Radar mit h5py, Headset, Helligkeit, KWin-Helfer,
                                      hyprlock, Gerät, Fenster anklicken unter Hyprland …)
     bash -n DATEI                   (Syntax je Skript einzeln: get.sh, install.sh, bootstrap.sh, tools/*.sh,
@@ -383,7 +395,7 @@ Das sind:
     entwicklung/pageharness/loadall.py
                                     (jede Alpe-Einstellungsseite muss laden; braucht PySide6,
                                      sonst übersprungen)
-    go test ./internal/server -run TestReadAlpeOff   (in ~/dux-shell/core, braucht go)
+    go test ./internal/server -run TestReadAlpeOff   (in core/, braucht go; dazu PAM und Richtlinie)
 
 ### Prüfung auf persönliche Werte
 
@@ -460,4 +472,24 @@ Koordinaten eines Wetterorts. Von Hand, auch gegen einen anderen Ordner:
 
 Quelle der Prognose- und Radardaten: MeteoSchweiz. Wetterdaten über Open-Meteo.com.
 Kartengrundlage: Natural Earth. Musterdatei in `tests/data`: MeteoSchweiz Open Data.
+
+## Bis 1.0
+
+Bis Alpe 1.0 war Alpe keine eigene Shell, sondern eine Ergänzung zu einer installierten Dux Modular Shell (DMS):
+
+- **Drei Schichten:** ein Patch für die KWin-Unterstützung (`schichten/0000`, mit der KWin-Brücke `dms-bridge.js`), ein
+  Patch mit allem, was Alpe am Shell-Code änderte (`schichten/0001`, jede Stelle mit `Alpe:` kommentiert), und die
+  Plugins. `install.sh` baute daraus den Zweig `alpe` in `~/dux-shell` als Ursprungsstand (`BASE`) plus alle Schichten;
+  das Skript `upstream.sh` legte die Schichten auf einen neuen Stand des Ursprungs (mit `rerere/`). `I18n.tr` ersetzte
+  den Namen des Ursprungs zur Laufzeit.
+- **Start:** über `dms.service` mit einem Drop-in von `bootstrap.sh` bzw. unter Hyprland über `~/.config/hypr/alpe.conf`;
+  die Einstellungen lagen unter `~/.config/dms`, der Befehl `alpe` unter `~/.local/bin`.
+- **Unterbau:** entweder der Dienst `dms` aus dem Paket `dux-shell` (in `pacman.conf` per `IgnorePkg` von Updates
+  ausgenommen, damit er nicht an der Oberfläche vorbei erneuert wurde) oder ein eigener Bau mit `backend.sh` aus demselben
+  Quellbaum nach `~/.local/lib/alpe/alpe`, eingebunden über den Drop-in `zz-alpe-backend.conf` bzw. `~/.local/bin/dms`.
+- **Update:** `alpe update` holte mit `git pull` den neuen Stand nach `~/alpe` und rief `install.sh` auf.
+
+Seit 1.1 gibt es Schichten, `BASE`, `rerere/` und `upstream.sh` nicht mehr (die Schichten aufgelöst mit `4a9a1c2`);
+`tools/backend.sh` liegt nur noch im Repository, nicht im Paket, für `bootstrap.sh --undo` in einer Einrichtung von 1.0.
+Den Weg von einer Einrichtung von 1.0 auf 1.1 beschreibt «Umzug von 1.0 auf 1.1».
 
