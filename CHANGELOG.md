@@ -35,7 +35,7 @@ Hyprland die Dateien unter `~/.config/hypr/dms` samt den Verweisen darauf. Dabei
   `~/alpe`, zuerst das Paket installieren (siehe Installation), dann `alpe umzug`. Fehlt das Paket, hält der Umzug
   an und läuft nach der Installation mit `alpe umzug` weiter. Würde der Umzug gleich zu Beginn anhalten (an einem
   Verweis, an einem XDG-Ordner ausserhalb des Home-Ordners oder an einem Ordner in einer Sicherung; siehe Bekannte
-  Grenzen), hält schon `alpe update` vor dem Paket an, ändert nichts und nennt den Grund.
+  Grenzen), hält schon `alpe update` vor dem Paket an, installiert nichts, zieht nicht um und nennt den Grund.
 - **Probelauf:** `alpe umzug --check` zeigt, was 1.0 hinterlassen hat und was der Umzug täte, und ändert nichts.
 - **Sicherung:** Der Umzug legt ein Archiv unter `~/.config/alpe/umzug-1.1/sicherung.tar.gz` an. Vorhandene
   Sicherungen (etwa `*.bak`, `.alpe-backups`, `*.vor-alpe`) verändert und löscht er nicht.
@@ -74,10 +74,9 @@ Nur zeigen, was geschähe:
   wieder ein, und zwar so, wie DMS es selbst vorsieht (wie `systemctl --user enable dms.service`). Von Hand ausschalten
   sollte man es unter KDE nicht – dann käme es so nicht zurück; das sagt auch `alpe doctor`. Unter Hyprland rät
   `get.sh`, ein eingeschaltetes `dms.service` auszuschalten, und kommentiert unter `~/.config/hypr` die Startzeilen
-  von DMS und von Alpe (etwa `alpe start`) nach Rückfrage aus (mit Sicherung; zurück: `get.sh --zurueck-start`). Die
-  Einstellungen von DMS
-  übernimmt auf Wunsch `alpe umzug --von-dms` (zuerst ansehen: `alpe umzug --check --von-dms`); die Pakete und Ordner
-  von DMS bleiben auch dann.
+  von DMS und von Alpe (etwa `alpe start`) nach Rückfrage aus (mit Sicherung; zurück: `get.sh --zurueck-start`).
+  Die Einstellungen von DMS übernimmt auf Wunsch `alpe umzug --von-dms` (zuerst ansehen: `alpe umzug --check
+  --von-dms`); die Pakete und Ordner von DMS bleiben auch dann.
 
 ### Hyprland: `alpe einrichten`
 
@@ -116,13 +115,16 @@ Hyprland einmal starten – es legt eine an –, dann nochmals `alpe einrichten`
 - Fremde Plugins, die für DMS oder Alpe 1.0 geschrieben wurden, laden erst nach der Anpassung (siehe Plugins).
 - Liegt ein Ordner, in den der Umzug schreiben müsste, hinter einem symbolischen Verweis (etwa aus einem
   Dotfiles-Repository), hält der Umzug an und nennt den Ordner und den Ausweg. Ist der Verweis aufgelöst, geht es mit
-  `alpe umzug` weiter. Ist unter Hyprland `~/.config/hypr`, `~/.config/hypr/alpe` oder ein Ordner darunter ein solcher
-  Verweis, ebenso `~/.config/environment.d`, wenn der Umzug dort etwas umschreiben muss, oder ist es
-  `~/.config/alpe/umzug-1.1` selbst, hält der Umzug schon vor der ersten Änderung an; `alpe update` und `install.sh`
-  halten dann vor dem Paket.
-- Liegt ein XDG-Ordner (`XDG_CONFIG_HOME` und die anderen) ausserhalb des Home-Ordners, halten `get.sh`, `alpe update`
-  und der Umzug vor jeder Änderung an. Liegt `~/.config`, `~/.local` oder ein XDG-Ordner – auch über einen Verweis – in
-  einer Sicherung (etwa `~/.config.vor-…` oder unter `.dms-backups`), halten ebenso die Rückwege an
+  `alpe umzug` weiter. `~/.config`, `~/.local`, `~/.cache` und die XDG-Ordner selbst zählen dabei nicht: Durch sie
+  schreibt der Umzug hindurch (sie gelten nur, wenn sie in einer Sicherung liegen, siehe unten).
+- Einige Verweise halten den Umzug schon vor der ersten Änderung an: unter Hyprland `~/.config/hypr`,
+  `~/.config/hypr/alpe` oder ein Ordner darunter, ebenso `~/.config/environment.d`, wenn der Umzug dort etwas
+  umschreiben muss; unter beiden Sitzungen ein Verweis auf dem Weg zu `~/.config/alpe/umzug-1.1` (etwa
+  `~/.config/alpe` selbst). `alpe update` und `install.sh` halten dann beim Übergang von 1.0 schon vor dem Paket.
+- Liegt ein XDG-Ordner (`XDG_CONFIG_HOME` und die anderen) ausserhalb des Home-Ordners, halten `get.sh`, der Umzug und
+  `alpe update` beim Übergang von 1.0 vor jeder Änderung an. Liegt `~/.config`, `~/.local` oder ein XDG-Ordner – auch
+  über einen Verweis – in einer Sicherung (etwa `~/.config.vor-alpe` oder unter `.dms-backups`), halten ebenso die
+  Rückwege an
   (`alpe umzug --zurueck`, `alpe umzug aufraeumen`, `get.sh --zurueck-start`, `get.sh --aus-quelle --zurueck`):
   Alpe schreibt nie in eine Sicherung.
 - Nach einem Update von Qt muss quickshell gegen die neue Fassung neu gebaut sein; bis dahin startet die Leiste
