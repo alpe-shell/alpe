@@ -667,6 +667,11 @@ try:
             fehler_d.append(("KDE-Satz Nr. 158 (3), Nr. 159 (5)", aus_c[-800:]))
         if sitzung == "hyprland" and "autostart.conf: 1: exec-once = dms run" not in aus_c:
             fehler_d.append(("Startzeile", aus_c[-800:]))
+        # Nr. 161 (4), K1 der Prüfung zu Teil 4, Gruppe 1: nur eine Zeile von DMS – Überschrift «von DMS», in beiden Zweigen
+        # («DMS erkannt» und «Hinweis» mit installiertem alpe-shell)
+        if sitzung == "hyprland" and not ("Startzeilen von DMS unter ~/.config/hypr" in aus_c
+                                          and "Startzeilen von DMS unter ~/.config/hypr" in aus_a):
+            fehler_d.append(("Überschrift «von DMS» (Nr. 161 (4))", aus_c[-800:], aus_a[-800:]))
         if not (rc_o == 1 and "Kein Terminal – get.sh fragt hier, ob Alpe neben DMS" in aus_o and "2. Paket" not in aus_o):
             fehler_d.append(("ohne Terminal", rc_o, aus_o[-600:]))
         if not (rc_n == 1 and "Alpe neben DMS installieren?" in aus_n and "2. Paket" not in aus_n
@@ -731,6 +736,31 @@ try:
                   for z in doc.stdout.splitlines()),
           "Nr. 161 (4): get.sh nennt in der Überschrift, wen die Zeilen starten («von DMS und Alpe»), doctor die Zeile «alpe "
           "start» als «Startzeile von Alpe»", [aus_s[-900:], doc.stdout[-900:]])
+    # K1 der Prüfung zu Teil 4, Gruppe 1: nur eine Zeile «alpe start» – Überschrift «von Alpe», im Zweig «DMS erkannt» und im
+    # Zweig «Hinweis» (alpe-shell installiert, Attrappe «alpe umzug --offen» mit 1)
+    h_a = baeume.neues_heim(PRAEFIX + "heim-startzeilen-alpe-")
+    heime.append(h_a)
+    baeume.baue_dms(h_a, "hyprland")
+    baeume.datei(h_a, ".config/hypr/start.lua", 'hl.exec_cmd("alpe start")\n')
+    rc_e, aus_e = lauf(h_a, "Hyprland", w_paru, "--check")
+    rc_h, aus_h = lauf(h_a, "Hyprland", w_alpe, "--check", extra={"ATTRAPPE_ALPE_RC": "1"})
+    check(rc_e == 0 and rc_h == 0 and "Startzeilen von Alpe unter ~/.config/hypr" in aus_e
+          and "Startzeilen von Alpe unter ~/.config/hypr" in aus_h and "Hinweis" in aus_h
+          and "Startzeilen von DMS" not in aus_e + aus_h,
+          "K1 zu Teil 4 (Nr. 161 (4)): nur «alpe start» – Überschrift «Startzeilen von Alpe» in den Zweigen «DMS erkannt» und "
+          "«Hinweis»", [rc_e, rc_h, aus_e[-700:], aus_h[-700:]])
+    # K2 der Prüfung zu Teil 4, Gruppe 1: das Muster «dms … run» in tools/alpe (doctor) und get.sh (Überschrift) ist genau
+    # der DMS-Zweig von START_RE aus tools/hypr-startzeilen.sh, mit denselben Rändern
+    import re as re_k2  # noqa: E402
+    start_re = re_k2.search(r"^START_RE='(.*)'$", open(os.path.join(REPO, "tools", "hypr-startzeilen.sh"),
+                                                       encoding="utf-8").read(), re_k2.M).group(1)
+    vorn = start_re[:start_re.index(")") + 1]
+    hinten = start_re[start_re.rindex("(["):]
+    soll_dms = vorn + start_re[len(vorn) + 1:-len(hinten) - 1].split("|")[0] + hinten
+    ist_dms = [m for pfad in (os.path.join(REPO, "tools", "alpe"), GET)
+               for m in re_k2.findall(r"dms_re='([^']*)'", open(pfad, encoding="utf-8").read())]
+    check(len(ist_dms) == 2 and set(ist_dms) == {soll_dms} and soll_dms.startswith("(^|") and "dms(" in soll_dms,
+          "K2 zu Teil 4: dms_re in tools/alpe und get.sh ist der DMS-Zweig von START_RE", [soll_dms, ist_dms])
     check(rc_s == 0 and "DMS erkannt (kein Alpe 1.0)" in doc.stdout and zeilen_get and zeilen_doc == zeilen_get
           and any("start.lua: 1: " in z for z in zeilen_get) and not any("tief" in z or "zurueck" in z for z in zeilen_doc)
           and len(set(zeilen_doc)) == len(zeilen_doc),
@@ -753,7 +783,7 @@ try:
     doc2 = subprocess.run(["bash", os.path.join(ohne, "tools", "alpe"), "doctor", "dienst"], capture_output=True,
                           text=True, timeout=120, env=env_d, stdin=subprocess.DEVNULL, cwd=h)
     check("DMS erkannt (kein Alpe 1.0)" in doc2.stdout and "Startzeilen unter ~/.config/hypr nicht geprüft" in doc2.stdout
-          and "Startzeile von DMS: " not in doc2.stdout,
+          and "Startzeile von DMS: " not in doc2.stdout and "Startzeile von Alpe: " not in doc2.stdout,   # K3 zu Teil 4
           "K2 zu 3.2: ohne tools/hypr-startzeilen.sh warnt doctor «nicht geprüft» und nennt keine Zeilen", doc2.stdout[-600:])
 
     abweichend = []

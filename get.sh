@@ -834,7 +834,8 @@ fi
 # installiertem alpe-shell nur ein Hinweis, kein Rat zum Entfernen der Pakete. Unter KDE sagt der Absatz, dass Schritt 4
 # dms.service ausschaltet und wie es zurückkommt (Plan 0.8 Nr. 158 (3), seit Nr. 159 (5): «alpe kde ein» hält nur fest,
 # ob dms.service eingeschaltet war; «alpe kde aus» und «alpe entfernen» schalten es dann wieder ein, nach [Install] der
-# Unit – mehr verspricht der Absatz nicht), unter Hyprland, dass er die Startzeilen von DMS nach Rückfrage auskommentiert.
+# Unit – mehr verspricht der Absatz nicht), unter Hyprland, dass er die Startzeilen von DMS bzw. Alpe (Nr. 161 (4)) nach
+# Rückfrage auskommentiert.
 dms_erkannt=0
 [ "${#zeichen_10[@]}" -gt 0 ] && [ "${#merkmale_10_da[@]}" -eq 0 ] && dms_erkannt=1
 dms_absatz() {
