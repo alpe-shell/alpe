@@ -173,9 +173,18 @@ doctor_dienst() {
         # ein» schaltet dms.service aus und hält fest, ob es eingeschaltet war; wer es vorher von Hand tut, bekommt DMS über
         # «alpe kde aus»/«alpe entfernen» nicht zurück. Unter Hyprland (und ohne erkannte Sitzung) bleibt der Rat.
         local rat="ausschalten: systemctl --user disable dms.service"
-        # K-a1 der Prüfung zu Gruppe 2: Sitzung erkannt wie get.sh (klein geschrieben, «kde» oder «kwin»)
+        # K-a1 der Prüfung zu Gruppe 2: Sitzung erkannt wie get.sh (klein geschrieben, «kde» oder «kwin»). Satz ohne das
+        # doppelte «eingeschaltet war» (Nachtlauf vom 13.12.2026, Teil 4). Plan 0.8 Nr. 161 (6) (Q11 (b)): liegt kde-vorher
+        # schon (dms.service danach wieder eingeschaltet), ein eigener Satz – nochmals «alpe kde ein» schaltet es aus und
+        # behält den festgehaltenen Zustand (vorher_festhalten in tools/kde-sitzung.sh überschreibt ihn nicht)
         case "$(printf '%s' "${XDG_CURRENT_DESKTOP:-}" | tr '[:upper:]' '[:lower:]')" in
-            *kde*|*kwin*) rat="unter KDE schaltet «alpe kde ein» es aus und hält fest, ob es eingeschaltet war («alpe kde aus» und «alpe entfernen» schalten es wieder ein, wenn es eingeschaltet war – nach [Install] der Unit) – nicht von Hand ausschalten" ;;
+            *kde*|*kwin*)
+                local kv="${XDG_CONFIG_HOME:-$HOME/.config}/alpe/kde-vorher"
+                if [ -e "$kv" ] || [ -L "$kv" ]; then
+                    rat="«alpe kde ein» ist schon gelaufen (~/.config/alpe/kde-vorher); nochmals «alpe kde ein» schaltet es aus, der festgehaltene Zustand bleibt"
+                else
+                    rat="unter KDE schaltet «alpe kde ein» es aus und hält fest, ob es eingeschaltet war; «alpe kde aus» und «alpe entfernen» schalten es dann wieder ein (nach [Install] der Unit) – nicht von Hand ausschalten"
+                fi ;;
         esac
         if "$SYSTEMCTL" --user is-active --quiet dms.service 2>/dev/null; then
             case "$rat" in ausschalten:*) rat="$rat (beim nächsten Anmelden)" ;; esac

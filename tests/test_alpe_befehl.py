@@ -510,11 +510,32 @@ try:
                         ("läuft", {"ATTRAPPE_ALT": "0", "XDG_CURRENT_DESKTOP": "KDE"}),
                         ("eingeschaltet, Sitzung KWin", {"ATTRAPPE_ALT_AN": "0", "XDG_CURRENT_DESKTOP": "KWin"})):
         aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", **extra)
+        # Nachtlauf vom 13.12.2026, Teil 4: der Satz nennt «eingeschaltet war» nur einmal (rot vor Teil 4: zweimal)
+        satz = [z for z in aus.stdout.splitlines() if "unter KDE schaltet «alpe kde ein» es aus" in z]
         if not ("DMS erkannt (kein Alpe 1.0)" in aus.stdout and "systemctl --user disable dms.service" not in aus.stdout
-                and "unter KDE schaltet «alpe kde ein» es aus" in aus.stdout):
+                and len(satz) == 1 and satz[0].count("eingeschaltet war") == 1
+                and "schalten es dann wieder ein (nach [Install] der Unit) – nicht von Hand ausschalten" in satz[0]):
             b3.append((name, aus.stdout[-800:]))
     check(b3 == [], "Nr. 160 (10), Mac B3: doctor bei «DMS erkannt» unter KDE – kein Rat zum Ausschalten von Hand, der Satz "
-          "zu «alpe kde ein» (Unit eingeschaltet bzw. laufend)", b3)
+          "zu «alpe kde ein» (Unit eingeschaltet bzw. laufend), «eingeschaltet war» nur einmal (Teil 4)", b3)
+    # Plan 0.8 Nr. 161 (6) (Q11 (b)): liegt ~/.config/alpe/kde-vorher schon und ist dms.service wieder eingeschaltet, ein
+    # eigener Satz – «alpe kde ein» ist schon gelaufen, nochmals schaltet es aus, der Zustand bleibt; kein Rat mit
+    # systemctl, nicht der allgemeine Satz (rot vor Nr. 161 (6))
+    kv = os.path.join(heim, ".config", "alpe", "kde-vorher")
+    os.makedirs(os.path.dirname(kv), exist_ok=True)
+    with open(kv, "w", encoding="utf-8") as handle:
+        handle.write("dms.service=an\nplasmashell=zugelassen\nzu10=nein\n")
+    q11 = []
+    for name, extra in (("eingeschaltet", {"ATTRAPPE_ALT_AN": "0", "XDG_CURRENT_DESKTOP": "KDE"}),
+                        ("läuft", {"ATTRAPPE_ALT": "0", "XDG_CURRENT_DESKTOP": "KDE"})):
+        aus, aufrufe = doctor(ATTRAPPE_ZUSTAND="active", **extra)
+        if not ("«alpe kde ein» ist schon gelaufen (~/.config/alpe/kde-vorher); nochmals «alpe kde ein» schaltet es aus, "
+                "der festgehaltene Zustand bleibt" in aus.stdout and "systemctl --user disable dms.service" not in aus.stdout
+                and "unter KDE schaltet «alpe kde ein» es aus" not in aus.stdout):
+            q11.append((name, aus.stdout[-800:]))
+    os.remove(kv)
+    check(q11 == [], "Nr. 161 (6): doctor unter KDE mit vorhandenem kde-vorher und wieder eingeschaltetem bzw. laufendem "
+          "dms.service – eigener Satz «alpe kde ein ist schon gelaufen …», kein systemctl-Rat", q11)
     shutil.rmtree(hypr_d)
     # K9 der Prüfung zu D3.3: dieselben Spuren mit installierten Paketen – Arch (pacman -Q) und Fedora (rpm -q): «Pakete
     # von DMS installiert» als ok-Zeile, kein Rat zum Entfernen (rot auf dem Stand vor D3.3: dort «Pakete von Alpe 1.0»)
