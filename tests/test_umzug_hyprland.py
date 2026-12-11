@@ -397,10 +397,10 @@ try:
         os.rename(h, z)
         os.symlink(z, h)
 
-    def halt_angefangen(heim, sich, name):
+    def halt_angefangen(heim, sich, name, sitzung="Hyprland"):
         st0, st_sich = baeume.stand(heim), baeume.stand(heim, sich)
         prot0 = juengstes(heim)
-        r = lauf(heim, "Hyprland")
+        r = lauf(heim, sitzung)
         check(r.returncode == 4 and "Umzug angehalten, nichts geschrieben: ~/.config/hypr ist ein Verweis" in r.stdout
               and "Schritt 7 «Hyprland» müsste dort schreiben" in r.stdout and "Schritt 1 – Prüfen" not in r.stdout
               and baeume.unterschiede(st0, baeume.stand(heim)) == [] and juengstes(heim) == prot0
@@ -458,6 +458,38 @@ try:
             break
         shutil.rmtree(heim, ignore_errors=True)
     check(k2 is not None, "3.1K, K2: es gibt eine Abbruchstelle nach Schritt 1 unter KDE", k2)
+    # A1 zu 3.1K (Nachtlauf vom 13.12.2026, Teil 3.1): die Rückrichtung von K2 – eine unter Hyprland begonnene Generation,
+    # unter KDE fortgesetzt. Das System nimmt der Halt aus Schritt 1 (Hyprland), nicht aus der Sitzung: ~/.config/hypr als
+    # Verweis hält mit 4 an, ohne «Schritt 1», Protokoll, Baum und Sicherungen unverändert; der Probelauf unter KDE nennt
+    # den Halt und ändert nichts (Punkt 2.2 vom 04.12.: Probelauf ohne jede Änderung, Sicherungen unverändert).
+    a1 = None
+    for n in range(1, 500):
+        heim, sich = hypr_baum()
+        ab = lauf(heim, "Hyprland", extra={"ALPE_UMZUG_ABBRUCH": str(n)})
+        pr = juengstes(heim)
+        schritte = pr.get("schritte") or {}
+        sysh = ((schritte.get("pruefen") or {}).get("daten") or {}).get("system")
+        s7 = schritte.get("hyprland") or {}
+        if ab.returncode == 0:
+            shutil.rmtree(heim, ignore_errors=True)
+            break
+        if (sysh == "hyprland" and pr.get("status") not in ("fertig", "zurueckgenommen") and s7.get("status") != "fertig"
+                and (s7.get("plan") or {}).get("system", "hyprland") == "hyprland"):
+            a1 = n
+            hypr_zum_verweis(heim)
+            st0, st_sich, prot0 = baeume.stand(heim), baeume.stand(heim, sich), juengstes(heim)
+            rc_ = lauf(heim, "KDE", "--check")
+            check(rc_.returncode == 0 and "müsste dort schreiben" in rc_.stdout
+                  and baeume.unterschiede(st0, baeume.stand(heim)) == [] and juengstes(heim) == prot0
+                  and baeume.unterschiede(st_sich, baeume.stand(heim, sich)) == [],
+                  "A1 zu 3.1K: unter KDE nennt der Probelauf den Halt der unter Hyprland begonnenen Generation (Abbruch an "
+                  "Stelle %d), Rückgabewert 0, nichts geändert" % n, [rc_.returncode, rc_.stdout[-800:]])
+            halt_angefangen(heim, sich, "A1 (unter Hyprland begonnen, Abbruch an Stelle %d, unter KDE fortgesetzt)" % n,
+                            sitzung="KDE")
+            shutil.rmtree(heim, ignore_errors=True)
+            break
+        shutil.rmtree(heim, ignore_errors=True)
+    check(a1 is not None, "A1 zu 3.1K: es gibt eine Abbruchstelle nach Schritt 1 unter Hyprland, vor dem Ende von Schritt 7", a1)
 
     heim, sich = baum("kde")
     baeume.datei(heim, "dotfiles-hypr/hyprland.conf", "exec-once = waybar\n")
