@@ -590,5 +590,37 @@ for wo, text in doku_werte.items():
     fehlt = [w for w in ("Home-Ordners", "Koordinaten", "keine Ausnahme", "alpemessi") if w not in einzeilig]
     check(fehlt == [], "Teil 2.4: %s nennt Namen des Home-Ordners, Koordinaten und «keine Ausnahme» für Namen (fehlt: %s)" % (wo, fehlt))
 
+# Plan 0.8 Nr. 161 (13) (Q14 (c), Q15 (a); Nachtlauf vom 13.12.2026, Teil 4): dgop, dcal, dfiles und fail/dankfiles
+# stehen mit Frist und Grund auf der Ausnahmeliste der Namensprüfung – je eine Zeile, wie sie im Repository bzw. zur
+# Laufzeit vorkommt, ist dort erlaubt, mit Frist «Phase B» bzw. «solange die Anbindung besteht»; eine Zeile mit einem
+# alten Namen ohne diese Namen bleibt verboten (rot vor Teil 4: keiner der Einträge da). Die alten Namen in den Testzeilen
+# sind zusammengesetzt, damit diese Datei selbst keine Fundstelle der Namensprüfung wird.
+_alt_u, _alt_m = "d" + "ux", "d" + "ms"
+import importlib.util  # noqa: E402
+_spec = importlib.util.spec_from_file_location("namen_pruefen", os.path.join(REPO, "tools", "namen-pruefen.py"))
+_np = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_np)
+_regeln = _np.ausnahmen()
+_faelle = [("core/internal/server/dgop/handlers.go", 'func HandleRequest(conn net.Conn, req models.Request, dgopClient *dgop.Client) {'),
+           ("shell/Modules/Bar/Widgets/CpuMonitor.qml", "        DgopService.addRef([\"cpu\"]);"),
+           ("shell/Common/settings/SettingsSpec.js", "    matugenTemplateDgop: { def: true },"),
+           ("core/cmd/alpe-dienst/commands_doctor.go", '\t\t{"%s-calendar", "dcal", "Calendar app", false},' % _alt_u),
+           ("core/cmd/alpe-dienst/commands_doctor.go", '\t\tname: "dfiles",'),
+           ("core/internal/thumbnails/x.go", 'fail := filepath.Join(cache, "thumbnails", "fail/dankfiles")')]
+_fehlt = [f for f in _faelle if not _np.erlaubt(f[0], f[1], _regeln)]
+check(_fehlt == [], "Nr. 161 (13): dgop, dcal, dfiles und fail/dankfiles stehen auf der Ausnahmeliste der Namensprüfung: "
+      + str(_fehlt))
+_fristen = {}
+for _glob, _pat, _frist in _regeln:
+    for _name in ("gop", "dcal", "fail/dankfiles"):
+        if _pat is not None and _name in _pat.pattern:
+            _fristen.setdefault(_name, set()).add(_frist)
+check(_fristen.get("gop") == {"Phase B"} and _fristen.get("fail/dankfiles") == {"Phase B"}
+      and _fristen.get("dcal") == {"solange die Anbindung besteht"},
+      "Nr. 161 (13): Fristen – dgop und fail/dankfiles «Phase B», dcal/dfiles «solange die Anbindung besteht»: "
+      + str(_fristen))
+check(not _np.erlaubt("shell/Modules/Bar/Widgets/CpuMonitor.qml", "    property string %sWert: \"\"" % _alt_m, _regeln),
+      "Nr. 161 (13): die neuen Einträge erlauben keine Zeile mit einem alten Namen ohne ihre Namen")
+
 print("\nalle Prüfungen bestanden" if failures == 0 else f"\n{failures} FEHLER")
 sys.exit(1 if failures else 0)
