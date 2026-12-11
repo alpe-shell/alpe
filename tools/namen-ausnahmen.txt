@@ -121,8 +121,8 @@ README.md	Dux Modular Shell|duxlabs-dev/dux-shell	dauerhaft	Herkunft (Verweis au
 README.md	^## Dank und Lizenz$	dauerhaft	kein Name: das Wort «Dank»
 README.md	DMS und seine Einstellungen|Einstellungen von DMS	solange die Anbindung besteht	DMS als fremde Shell neben Alpe (alpe entfernen lässt sie stehen)
 CLAUDE.md	Dux Modular Shell \(DMS\)	dauerhaft	Herkunft
-CLAUDE.md	`dms\.service`|~/\.config/dms|~/\.local/state/dms|`dms`/`alpe`	Umzug-Ende	Arbeitsregeln am PC, solange dort 1.0 läuft (Unit, Ordner, Programmname)
-.gitignore	^core/dms$	Umzug-Ende	alter Bau des Dienstes aus 1.0 im Arbeitsbaum nicht einchecken
+CLAUDE.md	`dms\.service`|~/\.config/dms|~/\.local/state/dms|`dms`/`alpe`	Umzug-Ende	Arbeitsregeln am PC, solange dort 1.0 läuft (Unit, Ordner, Programmname; 0.8 Nr. 161 (8): bis zum Umzug am PC)
+.gitignore	^core/dms$	Umzug-Ende	alter Bau des Dienstes aus 1.0 im Arbeitsbaum nicht einchecken (0.8 Nr. 161 (8): bis zum Umzug am PC)
 bootstrap.sh	dms\.service|\.dms-backups|DMS_SHELL_DIR|dms restart	Umzug-Ende	Übergang von 1.0: Umlenkung an der Unit von 1.0 erkennen und zurücknehmen (bootstrap.sh --undo)
 install.sh	dms\.service	Umzug-Ende	Übergang von 1.0: was install.sh von 1.0 tat
 get.sh	dms\.service|~/\.config/dms|/dms/settings\.json|dux-shell|dux-gop|\(dms dms-cli dgop\)	Umzug-Ende	Alpe 1.0 erkennen: Unit, Einstellungen und Pakete von 1.0 (wie befund() und PAKETE_10 in tools/umzug.py)
@@ -130,4 +130,4 @@ get.sh	\.dms-backups	dauerhaft	Sicherungsordner unter ~/.config/hypr: nie hinein
 get.sh	dms run|«dms … run»|dms\( \+-\[a-z-\]\+\)\* \+run|dms setup|dms_setup|Modul «dms»|«dms\.…»|dms_erkannt|DMS erkannt|DMS ist hier|hypr_durch=dms|dms:\*\)|--von-dms|Spuren von DMS|kein DMS mehr|Startzeilen von DMS	solange die Anbindung besteht	DMS neben Alpe: Startzeilen, «dms setup», «DMS erkannt» (Plan 7.11)
 docs/technik.md	dms ipc call lock lock|dms\.service	Umzug-Ende	1.1 im Verhältnis zu 1.0: Ergebnis von maclock.sh aus 1.0, Unit von 1.0 (Conflicts=, bootstrap.sh --undo)
 docs/technik.md	\.dms-backups	dauerhaft	Sicherungsordner unter ~/.config/hypr
-docs/technik.md	Dux Modular Shell \(DMS\)|dms-bridge\.js|~/dux-shell|~/\.config/dms`|Dienst `dms`|`dux-shell`|~/\.local/bin/dms`	dauerhaft	Abschnitt «Bis 1.0»: Geschichte (tests/test_doku.py hält die Teile von 1.0 dort)
+docs/technik.md	Dux Modular Shell \(DMS\)|dms-bridge\.js|~/dux-shell|~/\.config/dms`|Dienst `dms`|`dux-shell`|~/\.local/bin/dms`	dauerhaft	Abschnitt «Bis 1.0»: Geschichte (tests/test_doku.py hält die Teile von 1.0 dort), und Herkunft im Abschnitt «Aufbau»

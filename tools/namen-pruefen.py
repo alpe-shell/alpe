@@ -46,6 +46,8 @@ def im_bereich(pfad):
     if pfad.startswith("docs/"):
         return not pfad.startswith("docs/plan/")
     return pfad.startswith(".github/") or pfad.split("/", 1)[0] in BEREICH
+
+
 AUSNAHMEN = os.path.join(REPO, "tools", "namen-ausnahmen.txt")
 VERBOTEN = os.path.join(REPO, "tools", "namen-verboten.txt")
 # Marke im Code: «alpe-namen-ausnahme: <frist>» in einer Kommentarzeile, paarweise (Anfang, Ende).

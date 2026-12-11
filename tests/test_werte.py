@@ -612,17 +612,26 @@ check(_fehlt == [], "Nr. 161 (13): dgop, dcal, dfiles und fail/dankfiles stehen 
       + str(_fehlt))
 _fristen = {}
 for _glob, _pat, _frist in _regeln:
-    # «[Dd]gop»: die Einträge der eigenen Schnittstelle; seit Teil 6 nennt auch der Eintrag zu den Paketen von 1.0 in
-    # get.sh «dgop» (Frist Umzug-Ende) – der zählt hier nicht
-    for _name in ("[Dd]gop", "dcal", "fail/dankfiles"):
+    # dgop: die Einträge der eigenen Schnittstelle, ausgewählt nach dem Ort (shell/, core/, Grundlinie von qmllint) –
+    # seit Teil 6 nennt auch der Eintrag zu den Paketen von 1.0 in get.sh «dgop» (Frist Umzug-Ende), der zählt hier
+    # nicht (Prüfung zu Teil 6, Befund 3: nach Glob, nicht nach dem Wortlaut des Musters)
+    if _pat is not None and "gop" in _pat.pattern and _glob in ("shell/*", "core/*", "entwicklung/qmllint/grundlinie.txt"):
+        _fristen.setdefault("gop", set()).add(_frist)
+    for _name in ("dcal", "fail/dankfiles"):
         if _pat is not None and _name in _pat.pattern:
             _fristen.setdefault(_name, set()).add(_frist)
-check(_fristen.get("[Dd]gop") == {"Phase B"} and _fristen.get("fail/dankfiles") == {"Phase B"}
+check(_fristen.get("gop") == {"Phase B"} and _fristen.get("fail/dankfiles") == {"Phase B"}
       and _fristen.get("dcal") == {"solange die Anbindung besteht"},
       "Nr. 161 (13): Fristen – dgop und fail/dankfiles «Phase B», dcal/dfiles «solange die Anbindung besteht»: "
       + str(_fristen))
 check(not _np.erlaubt("shell/Modules/Bar/Widgets/CpuMonitor.qml", "    property string %sWert: \"\"" % _alt_m, _regeln),
       "Nr. 161 (13): die neuen Einträge erlauben keine Zeile mit einem alten Namen ohne ihre Namen")
+# Prüfung zu Teil 6, Befund 2: get.sh und docs/technik.md haben Einträge mit Mustern je Begriff, keine für die ganze
+# Datei – ein neuer alter Name dort (hier der Zustandsordner von 1.0) fällt weiter auf
+_neu_alt = [("get.sh", 'x="$HOME/.local/state/%s"' % _alt_m),
+            ("docs/technik.md", "Der Zustand liegt unter `~/.local/state/%s`." % _alt_m)]
+check(not [p for p, z in _neu_alt if _np.erlaubt(p, z, _regeln)],
+      "Nr. 161 (10): in get.sh und docs/technik.md fällt ein neuer alter Name weiter auf (Muster je Begriff)")
 
 print("\nalle Prüfungen bestanden" if failures == 0 else f"\n{failures} FEHLER")
 sys.exit(1 if failures else 0)

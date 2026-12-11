@@ -1,5 +1,6 @@
 # Verbotene alte Typnamen (Plan 0.8 Nr. 34): die 115 D*-Namen aus entwicklung/umbenennen/d7-2b-importe.tsv.
-# Ganze Bezeichner, Gross/klein genau. Ausnahmen wie bei den übrigen Funden in namen-ausnahmen.txt.
+# Ganze Bezeichner, seit 0.8 Nr. 161 (10) ohne Rücksicht auf die Schreibweise. Ausnahmen wie bei den übrigen Funden in
+# namen-ausnahmen.txt.
 DActionButton
 DAnalogClock
 DAnim

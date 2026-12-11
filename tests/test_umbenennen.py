@@ -111,14 +111,17 @@ write("README.md", "Start über %s.service\n" % _m)
 write("docs/anleitung.md", "Ordner ~/.config/%s\n" % _m)
 write("docs/plan/notiz.md", "Plan: %s bleibt hier unbeachtet\n" % _m)
 write(".github/workflows/ci.yml", "run: %s run\n" % _m)
+# Prüfung zu Teil 6, Befund 1: die Wortgrenzen für dcal/dfiles – «stdcall» und «loadfiles» sind keine Treffer (rot, wenn
+# die Lookarounds fehlen), «dfiles» als Wort ist einer
 write("shell/Fremd.qml", "%s.addRef()\nkeybindSearchQuery\nFileSearchService.%s\nexecDetached([\"%s\", \"run\"])\n"
-      "readFileString()\n%s {}\n" % (_gop, _such, _cal, alt_name.lower()))
+      "readFileString()\n%s {}\nstdcall()\nloadfiles()\nexecDetached([\"%s\"])\n"
+      % (_gop, _such, _cal, alt_name.lower(), "d" + "files"))
 write("tools/namen-verboten.txt", "# Kommentar\n" + alt_name + "\n")
 subprocess.run(["git", "-C", repo, "add", "-A"], env=env, check=True)
 ausgabe = run(np, "--liste").stdout
 erwartet_161 = ["README.md:1:", "docs/anleitung.md:1:", ".github/workflows/ci.yml:1:", "shell/Fremd.qml:1:",
-                "shell/Fremd.qml:3:", "shell/Fremd.qml:4:", "shell/Fremd.qml:6:"]
-nicht_161 = ["docs/plan/notiz.md", "shell/Fremd.qml:2:", "shell/Fremd.qml:5:"]
+                "shell/Fremd.qml:3:", "shell/Fremd.qml:4:", "shell/Fremd.qml:6:", "shell/Fremd.qml:9:"]
+nicht_161 = ["docs/plan/notiz.md", "shell/Fremd.qml:2:", "shell/Fremd.qml:5:", "shell/Fremd.qml:7:", "shell/Fremd.qml:8:"]
 abweichung_161 = [e for e in erwartet_161 if e not in ausgabe] + [n for n in nicht_161 if n in ausgabe]
 check(not abweichung_161,
       "Nr. 161 (10): Wurzel, docs/ und .github durchsucht, docs/plan/ nicht; dgop/dsearch nach Schreibweise, dcal als "
