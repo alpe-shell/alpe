@@ -1086,6 +1086,19 @@ aus dem Git-Stand der Oberfläche, neueste Version über die Release-Seite bzw. 
 mit dem neuen Dienst; dann gegen die Releases des eigenen Repos und mit dem User-Agent nach
 0.8 Nr. 67.
 
+## Vorschaubilder: `~/.cache/thumbnails/fail/dankfiles` und `dfiles-*` (Phase B, 0.8 Nr. 161 (13), Q15 (a))
+
+Die Bibliothek `dux-go/files` legt Fehlermarken für Vorschaubilder fest unter `~/.cache/thumbnails/fail/dankfiles` ab
+(ohne Parameter) und benutzt kurzlebige Dateien `.dfiles-*` (neben der Vorschau, danach umbenannt) und Ordner
+`dfiles-thumb-*` (im `$TMPDIR`; in der Sandbox die festen Namen `dfiles-input*` und `dfiles-thumbnail.png`, die über
+`--bind hostOutDir /tmp` in diesem Ordner landen). Entschieden (a): bis Phase B hinnehmen; Eintrag mit Frist «Phase B» in
+`tools/namen-ausnahmen.txt` (Nachtlauf vom 13.12.2026, Teil 4). Nach der freedesktop-Spezifikation für Vorschaubilder
+gehört unter `fail/` ein Ordner je Programm mit Name und Version («fail/nautilus-1.0»,
+https://specifications.freedesktop.org/thumbnail/latest/failures.html) – `dankfiles` nennt das falsche Programm ohne
+Version. In Phase B mit dem neuen Dienst: eigener Ordner `alpe-<Version>`. Plan 0.4 Nr. 9 lässt `dux-go` bis dahin
+stehen (es kommt über `core/go.mod`, nicht vendort); eine Änderung an `dux-go` (Fork bzw. `replace`) bräuchte einen
+Änderungsvermerk nach dessen Lizenz.
+
 ## Aus D7.8a: zwei Fragen (22.11.2026) – beantwortet, Plan 0.8 Nr. 73 und 74
 
 **Entschieden:** (1) F1 benennt die WirePlumber-Datei um, `AudioService` schreibt danach nur den
@@ -1856,7 +1869,8 @@ Punkte, die nur dort messbar sind:
 - Assets `discord.svg`, `reddit.svg`, `matrix-logo-white.svg` sind unbenutzt bzw. nur noch
   für den Discord-Link des Ursprungs da (Entfernen laut 4.3 in C4). **`discord.svg` und `reddit.svg` entfernt am
   25.11.2026 (Nachtlauf vom 26.11.2026, Plan 0.8 Nr. 117).**
-- **Offen (23.11.2026, Frist: G1): `docs/technik.md` beschreibt noch `tools/upstream.sh` und
+- **Erledigt im Nachtlauf vom 13.12.2026, Teil 5 (`7c510d0`, `e5103e4`, `128ac52`; README `fc08ec5`, `695da41`):** war
+  **Offen (23.11.2026, Frist: G1, vorgezogen auf den Nachtlauf vom 13.12.2026 nach Plan 0.8 Nr. 161 (7)): `docs/technik.md` beschreibt noch `tools/upstream.sh` und
   `schichten/*.patch`** (Abschnitte «Aufbau in drei Schichten» und «Neue Version des
   Ursprungsprojekts»). Beides gibt es seit B3 nicht mehr (`4a9a1c2` «Schichten aufgelöst»). Im
   selben Zug prüfen: Der Abschnitt «Tests» nennt noch `~/dux-shell` als Ort der KWin-Brücke und

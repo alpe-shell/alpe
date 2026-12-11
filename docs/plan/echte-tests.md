@@ -11,7 +11,7 @@ pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befeh
 
 **Zählung je Rechner** (Stand Nachtlauf vom 13.12.2026, nach 0.8 Nr. 161 (16), (17)): **KDE-VM 40 Punkte** (1–30 mit 28a,
 dazu 31–39 «Frisches Hyprland», bis zum 13.12. Mac 27–35); **Mac 29 Punkte** (1–26 mit 5a–5f; davon 5e, 5f und 17 «für 1.1
-nicht gemessen», sie zählen nicht; Punkt 24 zuletzt); **PC 18 Punkte** (1–17 mit 5a). Reihenfolge KDE-VM, dann Mac, dann
+nicht gemessen», sie zählen nicht – also 32 Punkte, davon 29 gezählt; Punkt 24 zuletzt); **PC 18 Punkte** (1–17 mit 5a). Reihenfolge KDE-VM, dann Mac, dann
 PC (Nr. 159 (1)); startet Hyprland in der VM nicht, laufen KDE-VM 31–39 ganz am Schluss in einem zweiten Konto am PC
 (Nr. 161 (17)).
 
@@ -34,12 +34,16 @@ mit «n»), 28a (nach 28) und 30 (Weg aus der Quelle).
 nur das Paket `hyprland` installieren (`sudo pacman -S hyprland`), `pacman -Q hyprland` notieren (Alpe braucht 0.55 oder
 neuer mit Lua) und **Hyprland für das Konto nie starten**, bevor der Snapshot entsteht – sonst liegt
 `~/.config/hypr/hyprland.lua` schon da und Punkt 31 misst den ersten Start nicht mehr. Die Snapshots «frisch» und «mit 1.0»
-bleiben ohne Hyprland (ob «frisch» selbst erweitert wird, ist geparkt; Nachtlauf vom 13.12.2026, «Geparkt»). Am
-Anmeldebildschirm die Sitzung «Hyprland» wählen (nicht «Hyprland (uwsm)»); der Anmeldebildschirm merkt sich die zuletzt
-gewählte Sitzung (gefolgert) – nach jedem Anmelden `echo $XDG_CURRENT_DESKTOP` notieren. 31–39 und die KDE-Punkte nie im
-selben Durchgang mischen; danach immer auf den Snapshot zurück. Startet Hyprland in der VM nicht (etwa ohne 3D-Beschleunigung),
-31–39 ganz am Schluss in einem zweiten Konto am PC (`sudo useradd -m alpetest`, dort am Anmeldebildschirm Hyprland
-wählen; Aufräumen in Punkt 39).
+bleiben ohne Hyprland (ob «frisch» selbst erweitert wird, ist geparkt; Nachtlauf vom 13.12.2026, «Geparkt»). Im
+Durchgang selbst, vor Punkt 31 und noch vor dem ersten Anmelden in Hyprland: `kora-icon-theme` aus dem AUR und das Paket
+1.1 aus dem lokalen Bau (Punkt 29) mit `sudo pacman -U …` installieren (Nr. 160 (1)). Am Anmeldebildschirm die Sitzung
+«Hyprland» wählen (Datei `hyprland.desktop`, nicht «Hyprland (uwsm-managed)» aus `hyprland-uwsm.desktop`); der
+Anmeldebildschirm merkt sich die zuletzt gewählte Sitzung (gefolgert) – nach jedem Anmelden `echo $XDG_CURRENT_DESKTOP`
+notieren. 31–39 und die KDE-Punkte nie im selben Durchgang mischen; danach immer auf den Snapshot zurück. Startet Hyprland
+in der VM nicht (etwa ohne 3D-Beschleunigung), 31–39 ganz am Schluss in einem zweiten Konto am PC: `sudo useradd -m
+alpetest` und `sudo passwd alpetest` (ohne Passwort ist das Konto gesperrt), dort am Anmeldebildschirm Hyprland wählen. Das
+Konto hat kein sudo: Schritte von `get.sh` in Punkt 36, die sudo brauchen, gehen dort nicht (das Paket liegt am PC dann
+schon); Aufräumen in Punkt 39.
 
 **Vor dem Umzug**
 
@@ -213,7 +217,10 @@ wählen; Aufräumen in Punkt 39).
     `~/.local/bin/alpe umzug --auskunft art` (erwartet `dms`) und `~/.local/bin/alpe entfernen --alles --check` (erwartet
     «bleibt: ~/.config/dms …»; T58 der Prüfung zu D3.7). (c) Nach dem Anmelden: `alpe doctor` nennt «DMS erkannt (kein Alpe 1.0)», keinen Umzug; `ls ~/.config/alpe` – keine
     Marke ohne «-1.1». (g) (gleich nach (c); Nr. 158 (6)) `systemctl --user enable dms.service` (ohne `--now`), dann
-    `alpe doctor` – erwartet die Warnung «dms.service ist eingeschaltet (startet beim nächsten Anmelden)»; danach
+    `alpe doctor` – erwartet die Warnung «dms.service ist eingeschaltet (startet beim nächsten Anmelden)», und weil
+    `~/.config/alpe/kde-vorher` dann schon liegt, den Satz nach 0.8 Nr. 161 (6) ««alpe kde ein» ist schon gelaufen
+    (~/.config/alpe/kde-vorher); nochmals «alpe kde ein» schaltet es aus, der festgehaltene Zustand bleibt» – ohne
+    `systemctl --user disable` als Rat (der einzige echte Messpunkt für Nr. 161 (6)); danach
     `systemctl --user disable dms.service` (`~/.config/alpe/kde-vorher` ist dann schon geschrieben, (f) bleibt richtig).
     (d) `alpe umzug --check --von-dms` lesen; `alpe umzug --von-dms` mit «n» – nichts geändert. (e) `alpe entfernen --alles
     --check` – erwartet «bleibt: ~/.config/dms …» und kein Anhalten von `dms.service`. (f) Zum Schluss (Nr. 158 (3),
@@ -253,7 +260,8 @@ mit `rpm -ql`, der Fedora-Zweig von `get.sh` in Punkt 36) wird damit für 1.1 ni
       (Rechte wie vorher bzw. 0644).
     - Lädt Hyprland nach dem Schreiben sofort neu, auch die geladenen Module? `hyprctl binds -j | grep -c alpe-dienst`
       vor und nach dem Anlegen.
-33. Start über das Target: abmelden, anmelden (Sitzung «Hyprland»); `systemctl --user status hyprland-session.target
+33. Start über das Target: zuerst `alpe-dienst systemd enable` (`alpe einrichten` schaltet nicht ein), dann abmelden,
+    anmelden (Sitzung «Hyprland»); `systemctl --user status hyprland-session.target
     alpe.service` und `pgrep -u $USER -a qs` (genau eine Shell dieses Kontos, gestartet über `alpe.service`).
 34. Tasten:
     - Eine Taste von Alpe, die die Beispieldatei nicht belegt, drücken (etwa `SUPER + ALT + L`): Welche Sperre zeigt sie
@@ -284,7 +292,8 @@ mit `rpm -ql`, der Fedora-Zweig von `get.sh` in Punkt 36) wird damit für 1.1 ni
 38. Abbruch: Punkt 32 wiederholen und `alpe einrichten` während der Frage mit Ctrl+C beenden – nichts geschrieben,
     Rückgabewert 3; danach `alpe einrichten` und «j» – eingerichtet.
 39. Aufräumen: in der VM den Snapshot zurückspielen. Im Ersatzkonto am PC (am Schluss, nach den PC-Punkten, wenn
-    `alpe-shell` dort installiert ist; vom Maintainer selbst): abmelden, dann `sudo userdel -r alpetest`.
+    `alpe-shell` dort installiert ist; vom Maintainer selbst): abmelden, dann `sudo userdel -r alpetest` – scheitert es,
+    weil der Benutzermanager des Kontos noch läuft, zuerst `loginctl terminate-user alpetest`.
 
 ## Mac (Fedora Asahi Remix, Hyprland)
 
@@ -293,8 +302,10 @@ mit `rpm -ql`, der Fedora-Zweig von `get.sh` in Punkt 36) wird damit für 1.1 ni
 - Erst den Schnappschuss des Mac (wie der Maintainer ihn macht; hier nicht festgelegt), dann lokale Änderungen in `~/alpe`
   beiseitelegen: `git -C ~/alpe stash push -u -m vor-echten-tests` und `git -C ~/alpe stash list` notieren (F2; wann der
   Stash zurückkommt, ist geparkt, Nachtlauf vom 13.12.2026).
-- `~/alpe` steht für die Punkte 1, 2, 5, «8 vorher», 5b, 5d und 6 auf `phase-a`, wie in der KDE-VM (F6, Nr. 160 (2)); vor
-  Punkt 9 zurück auf den Stand von 1.0 (wie Punkt 6 es verlangt). Folge (gefolgert, `tools/umzug.py`, `baum_wie_10`):
+- `~/alpe` steht für die Punkte 1, 2, 5, «8 vorher», 5a, 5d und 6 auf `phase-a`, wie in der KDE-VM (F6, Nr. 160 (2));
+  vor Punkt 9 zurück auf den Stand von 1.0 (wie Punkt 6 es verlangt). Punkt 5b läuft nach dem Umzug, wenn `~/alpe` wieder
+  auf 1.0 steht: `get.sh` dort aus einem eigenen Klon auf `phase-a` aufrufen (etwa `git clone --branch phase-a
+  https://github.com/alpe-shell/alpe.git /tmp/alpe-phase-a`, dann `bash /tmp/alpe-phase-a/get.sh …`). Folge (gefolgert, `tools/umzug.py`, `baum_wie_10`):
   Steht `~/alpe` auf `phase-a`, zählen `~/alpe` und `~/.local/bin/alpe` nicht mehr als Merkmal von 1.0; der Mac gilt dann
   über `hypr/alpe.conf`, `~/dux-shell` auf dem Zweig `alpe`, die Plugins und Drop-ins als Alpe 1.0.
 - Punkte 1, 2, 5 und «8 vorher» laufen als Block **vor dem Paket und vor Punkt 6** mit `python3 ~/alpe/tools/umzug.py
@@ -312,11 +323,12 @@ mit `rpm -ql`, der Fedora-Zweig von `get.sh` in Punkt 36) wird damit für 1.1 ni
    `~/.config/hypr`, Startzeile von 1.0, `.dms-backups`; als Merkmale von 1.0 erwartet `hypr/alpe.conf`, `~/dux-shell`
    (Zweig `alpe`), Plugins und Drop-ins, nicht `~/alpe` (steht auf `phase-a`).
 2. Verweise aus Dotfiles (F1.8a): `ls -la ~/.config/hypr ~/.config/environment.d`, dann `python3 ~/alpe/tools/umzug.py
-   --check` – Verweise
+   --check` (Vorbereitung, F8) – Verweise
    auf `~/.config/hypr`, `hypr/dms`, `hyprland.lua` oder `environment.d` werden genannt. Ist `~/.config/hypr` selbst ein
-   Verweis, hält der Umzug seit 0.8 Nr. 160 (7) schon in Schritt 1 an (Rückgabewert 4, nichts geschrieben; `alpe umzug
-   --check` nennt den Halt und endet mit 0); bei
-   `hypr/alpe`, einem Zielordner darunter oder `environment.d` mit Umzuschreibendem wartet weiter Schritt 7.
+   Verweis, hält der Umzug seit 0.8 Nr. 160 (7) schon in Schritt 1 an (Rückgabewert 4, nichts geschrieben; der Probelauf
+   nennt den Halt und endet mit 0); seit Nr. 161 (2) (`c2bd22a`, `19f436e`) ebenso bei `hypr/alpe`, einem Zielordner
+   darunter oder `environment.d` mit Umzuschreibendem – Schritt 7 wartet dort nicht mehr. Dazu
+   `python3 ~/alpe/tools/umzug.py --auskunft verweise` (seit Nr. 161 (3)): nennt denselben Halt (0) oder nichts (1).
 3. Sicherungen `*.vor-phase-a` und `*.vor-d7` (Nr. 148 (5)): je Ordner `find ~/.config/dms.vor-d7 -type f -exec sha256sum
    {} +` und `ls -laR --time-style=full-iso ~/.config/dms.vor-d7` festhalten (ebenso jeder `*.vor-phase-a`); nach Umzug,
    `aufraeumen` und Rückweg vergleichen.
@@ -334,9 +346,12 @@ mit `rpm -ql`, der Fedora-Zweig von `get.sh` in Punkt 36) wird damit für 1.1 ni
    Checkout mit `bash get.sh --zurueck-start` (`curl …/main/get.sh` holt bis dahin das alte get.sh ohne diese Option),
    nach dem Merge mit `curl … | bash -s -- --zurueck-start`; dann `alpe-dienst systemd disable`. Vorher
    `ls -ld ~/.config/hypr`: ist es ein Verweis (Dotfiles), liegen Marke und `.vor-alpe-get` im Verweisziel (get.sh nennt
-   es). Dazu (Vorschlag vom 12.12., 0.8 Nr. 161 (18)): `alpe doctor dienst` lesen und die dort genannten Startzeilen mit
-   denen aus `bash get.sh --check` vergleichen – beide lesen seit `d284ed6` denselben Helfer `tools/hypr-startzeilen.sh`
-   (`find -H`, `realpath`, `awk`), am Mac bisher ungeprüft.
+   es). Zusatz des Auftrags vom 13.12. (Vorschlag aus «Für den Mac» vom 12.12.): `alpe doctor dienst` lesen und die dort
+   genannten Startzeilen mit denen aus `bash get.sh --check` vergleichen – beide lesen seit `d284ed6` denselben Helfer
+   `tools/hypr-startzeilen.sh` (`find -H`, `realpath`, `awk`). Beide nennen die Startzeilen aber nur bei «DMS erkannt»
+   (doctor über `startzeilen_zeilen` bei `art = dms`, `get.sh` in `dms_absatz`); der Mac ist vor dem Umzug Alpe 1.0 und
+   danach 1.1, doctor nennt dort also keine Startzeile, und der Vergleich misst am Mac nichts (gefolgert, Prüfung zu
+   Teil 1, Befund 2). Wo es sich messen liesse, ist geparkt (Nachtlauf vom 13.12.2026, «Geparkt», B-1).
 5c. Ob `dnf remove --assumeno` ohne root läuft (K-b zu F2.4): `dnf remove --assumeno <Paket>` als Nutzer, Ausgabe und
    `echo $status`. Der Halt von `get.sh` nennt darum nur `sudo dnf remove`; `tools/alpe` und `tools/umzug.py` nennen
    noch `dnf remove --assumeno` – nach der Messung alle drei Stellen einheitlich nachführen.
@@ -368,7 +383,9 @@ mit `rpm -ql`, der Fedora-Zweig von `get.sh` in Punkt 36) wird damit für 1.1 ni
    mit `python3 ~/alpe/tools/umzug.py --check` im Block mit 1, 2 und 5 vor Punkt 6 (F8), «nachher» mit
    `/usr/bin/alpe umzug --check`.
 9. `alpe update` von 1.0 (F1.12): gibt es `dnf copr enable` (dnf5-Plugin), erreichen die Rückfragen von `dnf` das
-   Terminal? In `~/alpe` von 1.0 `alpe update`, «j».
+   Terminal? In `~/alpe` von 1.0 `alpe update`, «j». Zeigte Punkt 2 einen Verweis, an dem Schritt 7 schreiben müsste,
+   hält `alpe update` seit Nr. 161 (3) mit 4 vor dem Paket – erwartetes Ergebnis notieren, dann den Verweis auflösen und
+   `alpe update` nochmals.
 10. Neuladen von Hyprland während des Umzugs (F1.8a/b): `hyprctl configerrors` während und nach Schritt 7; `hypr/alpe/`
     muss da sein, wenn `hyprland.lua` neu geladen wird.
 11. Dauer und Grösse (F1.2): `ls -l ~/.config/alpe/umzug-1.1/`.
