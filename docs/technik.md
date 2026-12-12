@@ -85,9 +85,11 @@ Alpe 1.0 sprach den Dienst und die Oberfläche über den Befehl und die Namen de
 heissen sie anders, und einen Übergang für die alten Namen gibt es in 1.1 nicht. Der Umzug schreibt die alten Namen in
 den Hyprland-Dateien, in `hypridle.conf`, `hyprlock.conf` und in den KWin-Kürzeln um (Schritte «Kürzel» und «Hyprland»);
 **eigene Skripte schreibt er nicht um** – sie sind von Hand nach dieser Tabelle anzupassen. Die Spalte «im Code» nennt,
-wo der neue Name in 1.1 steht; dieselbe Zuordnung wendet der Umzug an (`befehl_neu` und `hypr_befehle_neu` in
-`tools/umzug.py`). Statt `alpe-dienst …` geht auch `alpe …`: `alpe` reicht jeden Befehl, den es selbst nicht kennt, an
-den Dienst weiter.
+wo der neue Name in 1.1 steht (bei «entfällt»: was es dort nicht mehr gibt); dieselbe Zuordnung wendet der Umzug an
+(`befehl_neu` und `hypr_befehle_neu` in `tools/umzug.py`), ausser bei den Antworten der IPC, die nur Skripte auswerten,
+und beim weggefallenen Ziel `welcome`.
+Statt `alpe-dienst …` geht auch `alpe …`, ausser für die Befehle, die `alpe` selbst kennt (`alpe help`), etwa `doctor`,
+`version`, `start`, `restart`: Alles andere reicht `alpe` an den Dienst weiter.
 
 <!-- alpe-namen-ausnahme: umzug-ende – Tabelle der alten Namen von 1.0 für eigene Skripte (Plan 8) -->
 
@@ -99,11 +101,13 @@ den Dienst weiter.
 | `dms dank16 …` | `alpe-dienst palette16 …` | `"palette16 [hex_color]"` in `core/cmd/alpe-dienst/commands_palette16.go` |
 | `dms screenshot …`, `dms cl …`, `dms notify …` und die übrigen Unterbefehle | `alpe-dienst screenshot …`, `alpe-dienst cl …`, `alpe-dienst notify …` usw. | `"screenshot"` in `core/cmd/alpe-dienst/commands_screenshot.go`; `[]string{"cl"}` in `core/cmd/alpe-dienst/commands_clipboard.go`; `"notify <summary> [body]"` in `core/cmd/alpe-dienst/commands_notify.go` |
 | `dms run`, `dms restart` | `alpe start`, `alpe restart` | `start)` und `restart)` in `tools/alpe` |
-| `dms kill` | keine Entsprechung (der Umzug lässt die Zeile stehen und nennt sie) | `hat keine Entsprechung` in `tools/umzug.py` |
+| `dms kill` | `alpe-dienst kill`; läuft Alpe als `alpe.service`, kann systemd die Shell danach neu starten – ganz beenden mit `systemctl --user stop alpe.service` (der Umzug lässt `dms kill` stehen und nennt die Zeile) | `shellApp.Commands()` in `core/cmd/alpe-dienst/commands_common.go`; `Restart=on-failure` in `packaging/systemd/alpe.service` |
 | Layer-Namensräume in `layerrule`/`layer_rule`: `dms:…`, `dms:dankisland`, `dms-colorpicker`, `dms-screenshot` | `alpe:…`, `alpe:island`, `alpe:eyedropper`, `alpe:screenshot` | `"alpe:island"` in `shell/Modules/Bar/BarWindow.qml`; `"alpe:eyedropper"` in `core/internal/colorpicker/picker.go`; `"alpe:screenshot"` in `core/internal/screenshot/region.go` |
 | Ereignis an die Shell `hl.dsp.event("dms:geometry")` | `hl.dsp.event("alpe:geometry")` | `"alpe:geometry"` in `shell/Services/CompositorService.qml` |
 | Umgebung `ALPE_DANKBAR_LAYER`, `ALPE_DANKISLAND_LAYER` | `ALPE_BAR_LAYER`, `ALPE_ISLAND_LAYER` | `"ALPE_BAR_LAYER"` und `"ALPE_ISLAND_LAYER"` in `shell/Modules/Bar/BarWindow.qml` |
 | Aufrufe `dms://…` | entfallen (der Umzug lässt die Zeile stehen und nennt sie) | `entfällt (0.8 Nr. 14)` in `tools/umzug.py` |
+| Antworten der Ziele `island` und `dot` (etwa auf `ipc call island move …`): `DANK_ISLAND_…`, `DANK_DOT_…` | `ISLAND_…`, `DOT_…` (etwa `ISLAND_MOVED`, `DOT_NOT_FREE`) | `target: "island"`, `target: "dot"` und `"DOT" : "ISLAND"` in `shell/Modules/Island/Island.qml` |
+| `ipc call welcome …` | entfällt (das Ziel gibt es in 1.1 nicht) | `target: "welcome"` fehlt unter `shell/` |
 
 <!-- alpe-namen-ausnahme: umzug-ende -->
 
@@ -343,10 +347,17 @@ das ist der bewusste Preis der Abspaltung. Stattdessen werden einzelne Commits d
 sie Alpe betreffen, von Hand übernommen.
 
 **Zuordnung.** Alpe gründet auf dem Stand `v2.1.2` des Ursprungs (`upstreamVersion` in `shell/Common/Brand.qml`). Die
-Oberfläche liegt dort im Ordner quickshell, hier unter `shell/`; der Dienst liegt in beiden unter `core/` (sein
-Programm, hier `core/cmd/alpe-dienst/`, trägt dort den Namen des Befehls der Shell); der Baustein dux-qml-common (dort
-der Ordner DCommon) liegt hier unter `shell/Alpe/`. Viele Namen sind umbenannt (Dateien, Bezeichner, IPC; siehe «Eigene Skripte gegen die IPC
-von 1.0»), ein Patch des Ursprungs passt darum oft nur teilweise.
+Oberfläche liegt dort unter `quickshell/`, hier unter `shell/`; der Dienst liegt in beiden unter `core/`, sein Programm
+dort unter `core/cmd/dms/`, hier unter `core/cmd/alpe-dienst/`. Viele Namen sind umbenannt (Dateien, Bezeichner, IPC;
+siehe «Eigene Skripte gegen die IPC von 1.0»), ein Patch des Ursprungs passt darum oft nur teilweise.
+
+Zwei Teile kommen nicht aus diesem Repository des Ursprungs:
+
+- Der Baustein dux-qml-common (dort ein eigenes Repository, im Ursprung als Ordner DCommon eingebunden) liegt hier unter
+  `shell/Alpe/`, übernommen im Stand `0877466` (NOTICE). Seine Commits zeigt das Log des Ursprungs nur als neuen Stand
+  des eingebundenen Repositorys – sie werden in jenem Repository selbst auf dieselbe Weise geprüft.
+- Die Go-Module dux-go und dux-gop bindet der Dienst weiter als Module ein (`core/go.mod`); ihre Korrekturen kommen nur
+  mit einer neuen Fassung in `core/go.mod` herein, die wie jede andere Änderung geprüft wird.
 
 **Beobachtete Bereiche** – hier zuerst nachsehen, besonders bei Sicherheitskorrekturen:
 
@@ -354,27 +365,31 @@ von 1.0»), ein Patch des Ursprungs passt darum oft nur teilweise.
 - Mitteilungen: `shell/Services/NotificationService.qml`
 - Netzwerk: `core/internal/server/network/`
 
-Im Ursprung liegen diese Teile unter denselben Pfaden, mit quickshell statt `shell`.
+Im Ursprung liegen diese Teile unter denselben Pfaden, mit `quickshell/` statt `shell/`.
 
 **Einzelne Commits prüfen** (in einem Klon dieses Repositorys; nur lesend gegenüber dem Ursprung):
 
 ```
-git remote add ursprung https://github.com/duxlabs-dev/dux-shell
+git remote add --no-tags ursprung https://github.com/duxlabs-dev/dux-shell
 git remote set-url --push ursprung nicht-pushen
-git fetch ursprung --tags
-git log --oneline v2.1.2..ursprung/HEAD -- quickshell/Modules/Lock core/internal/pam
+git fetch ursprung
+git fetch ursprung refs/tags/v2.1.2:refs/remotes/ursprung/v2.1.2
+git log --oneline ursprung/v2.1.2..ursprung/HEAD -- quickshell/Modules/Lock core/internal/pam
 git show --stat COMMIT
 git show COMMIT -- quickshell/ | git apply --check -v -p2 --directory=shell
+git show COMMIT -- core/ | git apply --check -v
 ```
 
-Die zweite Zeile stellt die Push-Adresse auf einen ungültigen Namen; ein versehentliches `git push ursprung` scheitert
-dann. `git fetch` legt `ursprung/HEAD` an (sonst `git remote set-head ursprung --auto`). Die Zeile mit `git log`
-listet die Commits seit dem Stand von Alpe, die die genannten Pfade ändern (weitere Pfade anhängen). Die letzte Zeile
-ändert nichts: Sie prüft nur, ob der Teil des Commits unter quickshell noch auf `shell/` passt (`-p2` nimmt `a/quickshell/`
-weg, `--directory=shell` setzt `shell/` davor); für Teile unter `core/` dasselbe mit `-- core/` und ohne `-p2` und
-`--directory`. Passt er nicht, ist meist ein Name umbenannt – dann den Commit lesen und die Änderung von Hand übernehmen.
-Jede Übernahme ist ein eigener Commit, der den Commit des Ursprungs mit vollem Hash nennt, und läuft durch dieselben
-Prüfungen wie jede andere Änderung.
+`--no-tags` hält die Tags des Ursprungs aus den eigenen Tags heraus (sonst lägen fremde `v…` neben denen von Alpe, und
+ein `git push --tags` brächte sie ins Repository von Alpe); den einen Stand, auf dem Alpe gründet, holt die vierte Zeile
+als `ursprung/v2.1.2` neben die Zweige des Ursprungs. Die zweite Zeile stellt die Push-Adresse auf einen ungültigen
+Namen; ein versehentliches `git push ursprung` scheitert dann. `git fetch` legt `ursprung/HEAD` an (sonst `git remote
+set-head ursprung --auto`). Die Zeile mit `git log` listet die Commits seit dem Stand von Alpe, die die genannten Pfade
+ändern (weitere Pfade anhängen). Die letzten zwei Zeilen ändern nichts: Sie prüfen nur, ob der Teil des Commits unter
+`quickshell/` noch auf `shell/` passt (`-p2` nimmt `a/quickshell/` weg, `--directory=shell` setzt `shell/` davor) bzw. der
+Teil unter `core/` auf `core/`. Passt er nicht, ist meist ein Name umbenannt – dann den Commit lesen und die Änderung von
+Hand übernehmen. Jede Übernahme ist ein eigener Commit, der den Commit des Ursprungs mit vollem Hash nennt, und läuft
+durch dieselben Prüfungen wie jede andere Änderung.
 
 ## Griffleisten
 

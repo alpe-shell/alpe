@@ -178,7 +178,13 @@ _u, _m = "d" + "ux", "d" + "ms"
 alt_1_0 = ["~/%s-shell" % _u, "schichten/", "`BASE`", "backend.sh build", "backend.sh use", "%s-bridge.js" % _m,
            "`quickshell/", "~/.config/%s/settings" % _m, "~/.config/%s/plugins" % _m, "beschreiben noch den Weg von 1.0",
            "upstream.sh", "rerere/", "IgnorePkg", "zz-alpe-backend.conf", "bash ~/alpe/tools/"]
-reste = [(w, vorn[:vorn.find(w)].count("\n") + 1) for w in alt_1_0 if w in vorn]
+# 3.1N2 (Urteil zu Teil 3, Befund 7): Der Abschnitt «Neue Version des Ursprungsprojekts» nennt den Ordner der Oberfläche
+# im Ursprung (`quickshell/`) – dort ist er der Ort des Ursprungs, nicht von Alpe. Nur für diesen einen Namen und nur in
+# diesem Abschnitt ausgenommen; alles andere aus alt_1_0 gilt auch dort.
+_kopf, _ab, _rest = vorn.partition("\n## Neue Version des Ursprungsprojekts\n")
+vorn_ohne_ursprung = _kopf + ("\n## " + _rest.partition("\n## ")[2] if _ab else "")
+reste = [(w, vorn[:vorn.find(w)].count("\n") + 1) for w in alt_1_0
+         if (w in vorn_ohne_ursprung if w == "`quickshell/" else w in vorn)]
 # Prüfung zu 5.3, Befund 3: «Bis 1.0» ist der letzte Abschnitt (sonst entginge ein späterer der Prüfung)
 check(trenner != "" and "backend.sh" in hinten and "`BASE`" in hinten and "\n## " not in hinten and not reste,
       "docs/technik.md: Teile von 1.0 nur unter «## Bis 1.0» (Teil 5.3)", [bool(trenner), reste])
@@ -224,7 +230,10 @@ def umzug_konstante(name):
         return None
     for knoten in baum.body:
         if isinstance(knoten, ast.Assign) and any(getattr(z, "id", None) == name for z in knoten.targets):
-            return ast.literal_eval(knoten.value)
+            try:
+                return ast.literal_eval(knoten.value)
+            except ValueError:                            # kein Literal mehr: Fehler der Prüfung, kein Abbruch
+                return None
     return None
 
 
@@ -239,9 +248,24 @@ def tabelle_ipc(text):
     return zeilen
 
 
+def texte_unter(pfad):
+    """Inhalt der Datei PFAD, bei einem Ordner aller Dateien darunter (QML, JS, Go, Python) aneinander; None, wenn es ihn
+    nicht gibt."""
+    voll = os.path.join(REPO, pfad)
+    if os.path.isdir(voll):
+        teile = []
+        for wurzel, _ordner, dateien in os.walk(voll):
+            for name in sorted(dateien):
+                if name.endswith((".qml", ".js", ".go", ".py")):
+                    teile.append(lies(os.path.relpath(os.path.join(wurzel, name), REPO)) or "")
+        return "\n".join(teile)
+    return lies(pfad)
+
+
 def belege_falsch(zelle):
     """Prüft die Spalte «im Code»: Teile mit «;» getrennt, in jedem zuletzt `PFAD`, davor je `KENNUNG`; jede Kennung steht
-    wörtlich in der Datei. Ergebnis: Liste der Mängel."""
+    wörtlich in der Datei – oder, wenn der Teil «fehlt» sagt (weggefallene Namen), in keiner Datei unter PFAD. Ergebnis:
+    Liste der Mängel."""
     maengel, kennungen = [], 0
     for teil in zelle.split(";"):
         code = re.findall(r"`([^`]+)`", teil)
@@ -249,13 +273,16 @@ def belege_falsch(zelle):
             maengel.append(("Teil ohne Kennung und Pfad", teil.strip()))
             continue
         pfad, namen = code[-1], code[:-1]
-        inhalt = lies(pfad)
+        inhalt = texte_unter(pfad)
         if inhalt is None:
             maengel.append(("Datei fehlt", pfad))
             continue
+        fehlt = " fehlt " in teil
         for name in namen:
             kennungen += 1
-            if name not in inhalt:
+            if fehlt and name in inhalt:
+                maengel.append(("sollte fehlen, steht aber unter", name, pfad))
+            elif not fehlt and name not in inhalt:
                 maengel.append(("nicht in der Datei", name, pfad))
     if not kennungen:
         maengel.append(("keine Kennung", zelle))
@@ -279,16 +306,45 @@ check(paare_seiten is not None and paare_seiten == umzug_konstante("SEITEN_IDS")
       and paare_umgebung is not None and paare_umgebung == umzug_konstante("EBENEN_ENV"),
       "docs/technik.md: Seiten-IDs und Umgebung in der Tabelle wie SEITEN_IDS und EBENEN_ENV in tools/umzug.py (Teil 3)",
       (paare_seiten, paare_umgebung))
+# 3.1N2 (Urteil zu Teil 3, N6): die alten Namen der Spalte «In 1.0» kennt der Umzug (tools/umzug.py) – ausser in den
+# Zeilen, die er nicht umschreibt (Antworten der IPC, weggefallenes Ziel). Ein Befehl mit Leerzeichen zählt mit dem Teil
+# nach dem ersten Wort, ohne Platzhalter in Grossbuchstaben und «…»; alte Namen am zusammengesetzten Muster erkannt.
+umzug_text = lies(os.path.join("tools", "umzug.py")) or ""
+alter_name = re.compile("|".join(("d" + "ms", "d" + "ank")), re.IGNORECASE)
+alte_fehlen = []
+for zeile in ipc:
+    if zeile[0].startswith(("Antworten", "`ipc call welcome")):
+        continue
+    for wort in re.findall(r"`([^`]+)`", zeile[0]):
+        if " " in wort:
+            wort = " ".join(w for w in wort.split()[1:] if w != "…" and not re.fullmatch(r"[A-Z]+", w))
+        wort = wort.replace("…", "")
+        if wort and alter_name.search(wort) and wort not in umzug_text:
+            alte_fehlen.append(wort)
+check(len(ipc) >= 13 and not alte_fehlen,
+      "docs/technik.md: jeder alte Name der Tabelle steht in tools/umzug.py, der ihn umschreibt (3.1N2)", alte_fehlen)
+# 3.1N2 (Urteil zu Teil 3, Befund 1): Eine Zeile mit neuem Namen belegt ihn im Code von 1.1, nicht nur im Text des
+# Umzugs – nur «entfällt»/«entfallen» darf sich allein auf tools/umzug.py stützen (rot vor 3.1N2: die Zeile zum Beenden
+# der Shell mit «keine Entsprechung» und dem Hinweistext des Umzugs als Beleg)
+nur_umzug = [z[0][:50] for z in ipc if len(z) == 3 and not z[1].startswith("entf")
+             and {p for p in re.findall(r"`([^`]+)`(?=\s*(?:;|$))", z[2])} <= {"tools/umzug.py"}]
+check(not nur_umzug, "docs/technik.md: jeder neue Name der Tabelle ist im Code von 1.1 belegt, nicht nur im Umzug (3.1N2)",
+      nur_umzug)
 # der Abschnitt zum Ursprung: beschrieben (nicht mehr «noch nicht beschrieben»), mit Push-Sperre und Prüfung ohne
 # Änderung; jeder genannte Pfad unter core/ besteht (die übrigen prüft 4.)
 ursprung = vor_bis.partition("\n## Neue Version des Ursprungsprojekts\n")[2].partition("\n## ")[0]
-core_fehlt = sorted({p.rstrip(".") for p in re.findall(r"`(core/[\w./-]+)`", vor_bis)
+# (3.1N2: ein Pfad nach «dort unter» ist einer des Ursprungs und muss hier nicht bestehen)
+core_fehlt = sorted({p.rstrip(".") for p in re.findall(r"(?<!dort unter )`(core/[\w./-]+)`", vor_bis)
                      if not os.path.exists(os.path.join(REPO, p.rstrip(".")))})
 check("noch nicht beschrieben" not in ursprung and "git remote set-url --push ursprung nicht-pushen" in ursprung
       and "git apply --check" in ursprung and "`shell/Modules/Lock/`" in ursprung and "`core/internal/pam/`" in ursprung
-      and not core_fehlt,
-      "docs/technik.md: Abschnitt, wie man einzelne Commits des Ursprungs prüft – Push-Sperre, Prüfung ohne Änderung, "
-      "beobachtete Bereiche; Pfade unter core/ bestehen (Teil 3)", (ursprung[:300], core_fehlt))
+      and not core_fehlt
+      # 3.1N2 (Urteil zu Teil 3, Befund 3): keine Tags des Ursprungs unter den eigenen (--no-tags, kein «--tags»; der
+      # Stand v2.1.2 als ursprung/v2.1.2)
+      and "git remote add --no-tags ursprung " in ursprung and "git fetch ursprung --tags" not in ursprung
+      and "refs/tags/v2.1.2:refs/remotes/ursprung/v2.1.2" in ursprung,
+      "docs/technik.md: Abschnitt, wie man einzelne Commits des Ursprungs prüft – Push-Sperre, keine fremden Tags, "
+      "Prüfung ohne Änderung, beobachtete Bereiche; Pfade unter core/ bestehen (Teil 3)", (ursprung[:300], core_fehlt))
 
 # Teil 3, Textauflage 2 zu 1.5: der Ausweg bei unlesbarem Stand des Umzugs heisst wie im Code von tools/entfernen.sh
 # «--auskunft unlesbar» («--offen» sieht nur die jüngste Generation); die allgemeine Regel zum Repository bei «--alles»
