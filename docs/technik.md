@@ -18,6 +18,10 @@ an (es ist nur noch der Übergang von 1.0, siehe «Umzug von 1.0 auf 1.1»). Eig
 `alpe entwicklung ein [PFAD]` bzw. `aus`, `alpe entfernen [--alles] [--check]`, `alpe help`. Alles andere geht
 unverändert an den Hintergrunddienst (etwa `alpe-dienst ipc call …`, `alpe-dienst run` …).
 
+`alpe entfernen --alles` entfernt das Repository, aus dem es läuft, nur wenn das ein Klon ist (mit `.git` oder
+`bootstrap.sh`, etwa `~/alpe` von 1.0); aus einer Installation (Paket unter `/usr/share/alpe`, `get.sh --aus-quelle`
+unter `~/.local/share/alpe`) nie – ein Klon `~/alpe` bleibt dann liegen.
+
 ## Umzug von 1.0 auf 1.1
 
 `alpe umzug` (`tools/umzug.py`) zieht eine Einrichtung von Alpe 1.0 auf 1.1 um, in zehn Schritten: Prüfen, Sichern
@@ -293,7 +297,7 @@ zum Abmelden weiter. `alpe entfernen` lässt die Liste stehen.
   unmittelbar vor dem Umbenennen, ein abgebrochener Lauf lässt sich fortsetzen. `--undo --check` zeigt nur (auch, woran
   der echte Lauf anhielte). `alpe entfernen` hält bei einem offenen Umzug zu Beginn an (Rückgabewert 4, nichts
   geändert), ebenso, wenn der Stand des Umzugs nicht lesbar ist – dann nennt es den Ordner des Umzugs samt Archiven,
-  `~/.config/hypr/.dms-backups/` und den Ausweg (`alpe umzug --offen` und `alpe doctor` zeigen, was nicht lesbar ist; das
+  `~/.config/hypr/.dms-backups/` und den Ausweg (`alpe umzug --auskunft unlesbar` und `alpe doctor` zeigen, was nicht lesbar ist; das
   Protokoll von Hand richten, nichts darunter löschen oder verschieben); es ruft `--undo`; hält das an oder lässt es
   etwas stehen (4 bzw. 1), bleiben mit `--alles` auch das Repository, aus dem es läuft (in der Regel `~/alpe`),
   und `~/.local/lib/alpe`, und es endet mit 1. Ohne

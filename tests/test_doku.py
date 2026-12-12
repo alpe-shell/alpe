@@ -63,6 +63,16 @@ def umzug_optionen():
     return set(re.findall(r'add_argument\(\s*"(--[a-z-]+)"', lies(os.path.join("tools", "umzug.py")) or ""))
 
 
+def umzug_werte():
+    """Nachtlauf vom 14.12.2026, Teil 3 (Textauflage 2 zu 1.5): die erlaubten Werte je Option mit «choices=[…]» in
+    tools/umzug.py, etwa «--auskunft unlesbar»."""
+    werte = {}
+    for name, liste in re.findall(r'add_argument\(\s*"(--[a-z-]+)",\s*choices=\[([^\]]*)\]',
+                                  lies(os.path.join("tools", "umzug.py")) or ""):
+        werte[name] = set(re.findall(r'"([^"]+)"', liste))
+    return werte
+
+
 def code_teile(text):
     """Inhalt der Blöcke mit ``` (je Zeile) und der Stellen `…` ausserhalb davon."""
     teile, block, rest = [], False, []
@@ -94,6 +104,9 @@ TOOLS = tools_im_paket()
 
 UNTER = unterbefehle()
 OPTIONEN = umzug_optionen()
+WERTE = umzug_werte()
+check("unlesbar" in WERTE.get("--auskunft", ()), "tools/umzug.py: Werte von --auskunft gelesen (%d)"
+      % len(WERTE.get("--auskunft", ())), WERTE)
 check(len(UNTER) >= 15 and {"umzug", "doctor", "restart", "log", "version"} <= UNTER and len(OPTIONEN) >= 8,
       "tools/alpe: %d Unterbefehle gelesen, tools/umzug.py: %d Optionen" % (len(UNTER), len(OPTIONEN)),
       (sorted(UNTER), sorted(OPTIONEN)))
@@ -121,12 +134,16 @@ for rel in DATEIEN:
             if wort not in UNTER:
                 unbekannt.append(m.group(0).strip())
             if wort == "umzug":
+                vorige = None
                 for w in rest.split():
                     if w.startswith("--"):
                         if w.split("=", 1)[0] not in OPTIONEN:
                             optionen.append(m.group(0).strip())
+                    elif w in WERTE.get(vorige, ()):
+                        pass                              # Wert einer Option mit choices (Teil 3, Textauflage 2 zu 1.5)
                     elif w != "aufraeumen" and not w.startswith(("<", "~", "/")):
                         optionen.append(m.group(0).strip())
+                    vorige = w
     check(not unbekannt, "%s: jedes «alpe WORT» in Code nennt einen Unterbefehl von tools/alpe" % rel, unbekannt)
     check(not optionen, "%s: jedes «alpe umzug …» in Code nennt nur Optionen aus tools/umzug.py" % rel, optionen)
     # 4. Pfade
@@ -272,6 +289,19 @@ check("noch nicht beschrieben" not in ursprung and "git remote set-url --push ur
       and not core_fehlt,
       "docs/technik.md: Abschnitt, wie man einzelne Commits des Ursprungs prüft – Push-Sperre, Prüfung ohne Änderung, "
       "beobachtete Bereiche; Pfade unter core/ bestehen (Teil 3)", (ursprung[:300], core_fehlt))
+
+# Teil 3, Textauflage 2 zu 1.5: der Ausweg bei unlesbarem Stand des Umzugs heisst wie im Code von tools/entfernen.sh
+# «--auskunft unlesbar» («--offen» sieht nur die jüngste Generation); die allgemeine Regel zum Repository bei «--alles»
+technik_flach = " ".join(vor_bis.split())
+entfernen_sh = lies(os.path.join("tools", "entfernen.sh")) or ""
+check("(`alpe umzug --auskunft unlesbar` und `alpe doctor` zeigen, was nicht lesbar ist" in technik_flach
+      and "`alpe umzug --offen` und `alpe doctor` zeigen" not in technik_flach
+      and "«alpe umzug --auskunft unlesbar» und «alpe doctor» nennen, was nicht lesbar ist" in entfernen_sh
+      and "entfernt das Repository, aus dem es läuft, nur wenn das ein Klon ist" in technik_flach
+      and "aus einer Installation (Paket unter `/usr/share/alpe`, `get.sh --aus-quelle` unter `~/.local/share/alpe`) "
+          "nie" in technik_flach,
+      "docs/technik.md: Ausweg «--auskunft unlesbar» wie tools/entfernen.sh; Regel zum Repository bei --alles "
+      "(Teil 3, Textauflage 2 zu 1.5)")
 
 print()
 print("%d FEHLER" % failures if failures else "alle Prüfungen bestanden")
