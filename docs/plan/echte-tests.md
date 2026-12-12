@@ -26,15 +26,23 @@ dem Stand von 1.0, einmal angemeldet, Einstellungen geändert, eine Taste für P
 und `ffmpeg` für Punkt 16). `kora-icon-theme`, `paru` und `yay` liegen in keinem der beiden Snapshots fest: `command -v
 paru yay` notieren; kora erst im Durchgang selbst unmittelbar vor `pacman -U` (Punkt 6) bzw. vor Punkt 29 installieren.
 Das Paket 1.1 kommt vor G1 aus `make dist` und `makepkg` am PC (Archiv, PKGBUILD und Paket in die VM, sha256 vergleichen).
-In der VM steht `~/alpe` für die Punkte, die den Stand von 1.1 aus dem Repository brauchen (5, 7, 23, 28, 28a),
-ausdrücklich auf `phase-a` (Nr. 160 (2)). **Eigene Durchgänge:** zu 12.1, 13, 18 und 20 kommen 27 (zweiter Durchgang
+In der VM steht `~/alpe` für die Punkte, die den Stand von 1.1 aus dem Repository brauchen (1, 2, 3, 6 «vorher», 5, 7,
+23, 28, 28a), ausdrücklich auf `phase-a` (Nr. 160 (2); 1–3 und 6 «vorher» seit Nr. 162 (2), R2 (a)). **Punkte 1, 2, 3 und
+6 «vorher»** laufen als Block vor dem Paket und vor Punkt 5 mit `python3 ~/alpe/tools/umzug.py --check` aus dem Klon (wie
+F8 am Mac): Mit `~/alpe` auf 1.0 ginge `alpe umzug` an den Hintergrunddienst von 1.0 (1.0 `tools/alpe`, letzter Zweig
+`*)`). Wie `~/alpe` auf `phase-a` kommt, steht in Punkt 5; der Snapshot, den Punkt 5 danach zurückspielt, bringt `~/alpe`
+wieder auf 1.0. Steht `~/alpe` auf `phase-a`, zählen `~/alpe` und `~/.local/bin/alpe` nicht mehr als Merkmal von 1.0; die
+VM gilt dann über die übrigen Merkmale (Drop-ins von `install.sh` an `dms.service`, Marken unter `~/.config/alpe`,
+Plugins) als Alpe 1.0 (gefolgert, `MERKMALE_10` in `tools/umzug.py`). Nach dem Paket `/usr/bin/alpe umzug --check` (ein
+`~/.local/bin/alpe` kann das Paket im PATH verdecken; gefolgert). **Eigene Durchgänge:** zu 12.1, 13, 18 und 20 kommen 27 (zweiter Durchgang
 mit «n»), 28a (nach 28) und 30 (Weg aus der Quelle).
 
 **Für 31–39 (frisches Hyprland, 0.8 Nr. 161 (17))** ein dritter Snapshot «frisch mit Hyprland»: vom Snapshot «frisch» aus
 nur das Paket `hyprland` installieren (`sudo pacman -S hyprland`), `pacman -Q hyprland` notieren (Alpe braucht 0.55 oder
 neuer mit Lua) und **Hyprland für das Konto nie starten**, bevor der Snapshot entsteht – sonst liegt
 `~/.config/hypr/hyprland.lua` schon da und Punkt 31 misst den ersten Start nicht mehr. Die Snapshots «frisch» und «mit 1.0»
-bleiben ohne Hyprland (ob «frisch» selbst erweitert wird, ist geparkt; Nachtlauf vom 13.12.2026, «Geparkt»). Im
+bleiben ohne Hyprland; «frisch» selbst wird nicht erweitert, «frisch mit Hyprland» ist ein eigener Snapshot, abgeleitet
+von «frisch» (0.8 Nr. 162 (2), R1 (a)). Im
 Durchgang selbst, vor Punkt 31 und noch vor dem ersten Anmelden in Hyprland: `kora-icon-theme` aus dem AUR und das Paket
 1.1 aus dem lokalen Bau (Punkt 29) mit `sudo pacman -U …` installieren (Nr. 160 (1)). Am Anmeldebildschirm die Sitzung
 «Hyprland» wählen (Datei `hyprland.desktop`, nicht «Hyprland (uwsm-managed)» aus `hyprland-uwsm.desktop`); der
@@ -47,13 +55,14 @@ schon); Aufräumen in Punkt 39.
 
 **Vor dem Umzug**
 
-1. Erkennung einer echten Einrichtung von 1.0 (F1.1, F1.2). `alpe umzug --check` lesen – Schritt 1: erkannte Orte,
-   Basisordner-Verweise, Git-Bäume `~/alpe` und `~/dux-shell`.
-2. Pakete von 1.0 aus `/var/lib/pacman/local/<name>-<Fassung>/desc` (F1.10a; im Test nachgebaut). `alpe umzug --check`
-   mit `pacman -Qq dux-shell dux-gop` vergleichen; «Nächste Handgriffe» nennt dieselben Pakete mit `pacman -Rs --print`
+1. Erkennung einer echten Einrichtung von 1.0 (F1.1, F1.2). `python3 ~/alpe/tools/umzug.py --check` (Vorbereitung, R2)
+   lesen – Schritt 1: erkannte Orte, Basisordner-Verweise, Git-Baum `~/dux-shell`; `~/alpe` steht auf `phase-a` und zählt
+   nicht als Merkmal.
+2. Pakete von 1.0 aus `/var/lib/pacman/local/<name>-<Fassung>/desc` (F1.10a; im Test nachgebaut).
+   `python3 ~/alpe/tools/umzug.py --check` mit `pacman -Qq dux-shell dux-gop` vergleichen; «Nächste Handgriffe» nennt dieselben Pakete mit `pacman -Rs --print`
    (Durchsicht des Maintainers, Nr. 155).
 3. Drop-ins von 1.0 (F1.13a c, Nr. 155): `ls ~/.config/systemd/user/dms.service.d/`, jede Datei mit `cat` ansehen; dann im
-   Abschnitt «Dienste» von `alpe umzug --check` je Drop-in genau eine Zeile – «Startbefehl von 1.0, entfällt …» nur bei
+   Abschnitt «Dienste» von `python3 ~/alpe/tools/umzug.py --check` je Drop-in genau eine Zeile – «Startbefehl von 1.0, entfällt …» nur bei
    einem Drop-in mit `ExecStart`, sonst «Eintrag von 1.0 (install.sh), entfällt»; eigene, von Hand geänderte Zeilen
    einzeln.
 4. Mitteilung der Shell nach Nr. 154 (7) B4 (Nr. 155 (6): Text über `I18n.tr`, deutsch übersetzt): einer Aktion von 1.0
@@ -76,8 +85,9 @@ schon); Aufräumen in Punkt 39.
 
 **Paket und Umzug**
 
-6. Paketerkennung über die echte Paketwurzel (F1.2b). Vor und nach `paru -S alpe-shell` je `alpe umzug --check`,
-   Schritt 3. Vor G1 (0.8 Nr. 159 (2), Nr. 160 (1)): statt `paru -S alpe-shell` `sudo pacman -U <Paket aus make dist und
+6. Paketerkennung über die echte Paketwurzel (F1.2b). Schritt 3 vor und nach `paru -S alpe-shell`: «vorher» mit
+   `python3 ~/alpe/tools/umzug.py --check` im Block vor Punkt 5 (Vorbereitung, R2), «nachher» mit
+   `/usr/bin/alpe umzug --check`. Vor G1 (0.8 Nr. 159 (2), Nr. 160 (1)): statt `paru -S alpe-shell` `sudo pacman -U <Paket aus make dist und
    makepkg>` (nach `kora` aus dem AUR) – das lokal gebaute Paket aus Punkt 29.
 7. Der Weg über `alpe update` von 1.0 (F1.12): `~/alpe` von 1.0 auf diesen Stand bringen, `alpe update` (von 1.0), bei
    der Frage nach dem Paket «j», sudo-Passwort; bis «Umzug fertig». Dabei die Dauer messen (`time`) und
@@ -300,8 +310,9 @@ mit `rpm -ql`, der Fedora-Zweig von `get.sh` in Punkt 36) wird damit für 1.1 ni
 **Vorbereitung** (0.8 Nr. 161 (16))
 
 - Erst den Schnappschuss des Mac (wie der Maintainer ihn macht; hier nicht festgelegt), dann lokale Änderungen in `~/alpe`
-  beiseitelegen: `git -C ~/alpe stash push -u -m vor-echten-tests` und `git -C ~/alpe stash list` notieren (F2; wann der
-  Stash zurückkommt, ist geparkt, Nachtlauf vom 13.12.2026).
+  beiseitelegen: `git -C ~/alpe stash push -u -m vor-echten-tests` und `git -C ~/alpe stash list` notieren (F2). Zurück
+  kommt der Stash nach dem letzten Mac-Punkt (24, «Zuletzt»), auf dem Zweig, auf dem er entstand (0.8 Nr. 162 (2), R3 (a);
+  Handgriffe dort).
 - `~/alpe` steht für die Punkte 1, 2, 5, «8 vorher», 5a, 5d und 6 auf `phase-a`, wie in der KDE-VM (F6, Nr. 160 (2));
   vor Punkt 9 zurück auf den Stand von 1.0 (wie Punkt 6 es verlangt). Punkt 5b läuft nach dem Umzug, wenn `~/alpe` wieder
   auf 1.0 steht: `get.sh` dort aus einem eigenen Klon auf `phase-a` aufrufen (etwa `git clone --branch phase-a
@@ -351,7 +362,7 @@ mit `rpm -ql`, der Fedora-Zweig von `get.sh` in Punkt 36) wird damit für 1.1 ni
    `tools/hypr-startzeilen.sh` (`find -H`, `realpath`, `awk`). Beide nennen die Startzeilen aber nur bei «DMS erkannt»
    (doctor über `startzeilen_zeilen` bei `art = dms`, `get.sh` in `dms_absatz`); der Mac ist vor dem Umzug Alpe 1.0 und
    danach 1.1, doctor nennt dort also keine Startzeile, und der Vergleich misst am Mac nichts (gefolgert, Prüfung zu
-   Teil 1, Befund 2). Wo es sich messen liesse, ist geparkt (Nachtlauf vom 13.12.2026, «Geparkt», B-1).
+   Teil 1, Befund 2). Für 1.1 nicht gemessen; der Vergleichstest mit Attrappen genügt (0.8 Nr. 162 (4), B-1 (b)).
 5c. Ob `dnf remove --assumeno` ohne root läuft (K-b zu F2.4): `dnf remove --assumeno <Paket>` als Nutzer, Ausgabe und
    `echo $status`. Der Halt von `get.sh` nennt darum nur `sudo dnf remove`; `tools/alpe` und `tools/umzug.py` nennen
    noch `dnf remove --assumeno` – nach der Messung alle drei Stellen einheitlich nachführen.
@@ -427,6 +438,11 @@ mit `rpm -ql`, der Fedora-Zweig von `get.sh` in Punkt 36) wird damit für 1.1 ni
 
 24. Pakete von 1.0 (F1.10a, Nr. 155): `dnf remove --assumeno dms dms-cli dgop`, auch wenn eines fehlt – Rückgabewert und
     Meldung; dann selbst `sudo dnf remove …`.
+
+Danach den Stash aus der Vorbereitung zurückholen (0.8 Nr. 162 (2), R3 (a)), je auf einer eigenen Zeile:
+`git -C ~/alpe stash list` – der Eintrag «vor-echten-tests» nennt den Zweig («On <Zweig>: vor-echten-tests») und seine
+Nummer N; `git -C ~/alpe switch <Zweig>`; `git -C ~/alpe stash apply stash@{N}`; `git -C ~/alpe status` lesen; erst dann
+`git -C ~/alpe stash drop stash@{N}`.
 
 **Frisches Hyprland** – bis zum 13.12.2026 hier als Punkte 27–35; nach 0.8 Nr. 161 (17) in der KDE-VM als Punkte 31–39
 (Grund dort).
