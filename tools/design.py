@@ -8,6 +8,8 @@
         spielt das Design ein (mit Sicherung der bisherigen Dateien)
     alpe design status
         zeigt, welche Designs im Repository liegen und ob eines eingespielt ist
+    design.py herkunft
+        (für «alpe entfernen») je Sicherung unter ~/.config/alpe/design-sicherung: «1.1» oder «unklar», Ordner, Grund
 
 Übernommen wird, was man sieht: Farben, Schriften, Leiste und ihre Elemente, Dock, Dash mit
 seinen Tabs und Karten, Sperrbildschirm, Effekte und Fensterregeln unter KWin, die Einstellungen
@@ -20,6 +22,7 @@ bestätigt – fremde Fotos dürfen nicht in ein öffentliches Repository.
 import datetime
 import filecmp
 import glob
+import hashlib
 import importlib.util
 import json
 import os
@@ -771,8 +774,108 @@ def alpe_version():
 
 # ---------------------------------------------------------------- Einspielen
 
+SICHERUNGEN = os.path.join(CONFIG, "alpe", "design-sicherung")
+# B-11 (Plan 0.8 Nr. 162 (1); Prüfung zu Teil 1 vom 14.12.2026, Frage 2 und Einwand 4): Jede Sicherung, die «alpe design
+# apply» ab jetzt anlegt, trägt zuletzt eine Marke mit der sha256 jeder gesicherten Datei. Nur eine solche Sicherung gilt
+# als eine von Alpe ab 1.1 (Einstellungen aus ~/.config/alpe, ~/.local/state/alpe); eine ohne Marke oder mit
+# abweichendem Inhalt ist «unklar» – aus ihr spielt «alpe entfernen» nichts zurück. Bestehende Ordner werden nie
+# nachträglich markiert.
+HERKUNFT = "herkunft.json"
+HERKUNFT_PROGRAMM = "alpe design apply"
+
+
 def backup_folder():
-    return os.path.join(CONFIG, "alpe", "design-sicherung", datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
+    """Ein neuer Sicherungsordner, exklusiv angelegt (os.mkdir) – nie ein bestehender: Gibt es den Namen der Sekunde schon,
+    gilt der nächste freie mit «-2», «-3» … (vorher schrieben zwei Läufe in derselben Sekunde in dieselbe Sicherung)."""
+    os.makedirs(SICHERUNGEN, exist_ok=True)
+    stamm = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    n = 1
+    while True:
+        pfad = os.path.join(SICHERUNGEN, stamm if n == 1 else "%s-%d" % (stamm, n))
+        try:
+            os.mkdir(pfad)
+            return pfad
+        except FileExistsError:
+            n += 1
+
+
+def _sha256(pfad):
+    h = hashlib.sha256()
+    with open(pfad, "rb") as handle:
+        for block in iter(lambda: handle.read(65536), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def _dateien_der_sicherung(folder):
+    """Alle Dateien unter FOLDER (relativ, ohne die Marke und ohne die eigene Temp-Datei der Marke), sortiert."""
+    aus = []
+    for wurzel, ordner, namen in os.walk(folder):
+        ordner.sort()
+        for name in sorted(namen):
+            rel = os.path.relpath(os.path.join(wurzel, name), folder)
+            if rel == HERKUNFT or (wurzel == folder and name.startswith(".herkunft.")):
+                continue
+            aus.append(rel)
+    return aus
+
+
+def herkunft_schreiben(folder, quellen):
+    """Die Marke als letzte Datei der Sicherung: über eine Temp-Datei im Ordner und Umbenennen. QUELLEN: die gesicherten
+    Pfade (nur zur Auskunft, mit «~»)."""
+    daten = {"programm": HERKUNFT_PROGRAMM, "einstellungen_aus": "alpe",
+             "quellen": {os.path.basename(p): p.replace(HOME, "~", 1) for p in quellen
+                         if os.path.isfile(os.path.join(folder, os.path.basename(p)))},
+             "dateien": {rel: _sha256(os.path.join(folder, rel)) for rel in _dateien_der_sicherung(folder)}}
+    fd, temp = tempfile.mkstemp(dir=folder, prefix=".herkunft.", suffix=".neu")
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        json.dump(daten, handle, indent=2, ensure_ascii=False, sort_keys=True)
+        handle.write("\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    # Abbruchstelle für den Test (Punkt 2.2 vom 04.12.2026): Temp-Datei da, Marke noch nicht
+    if os.environ.get("ALPE_DESIGN_ABBRUCH") == "herkunft":
+        os._exit(9)
+    os.rename(temp, os.path.join(folder, HERKUNFT))
+
+
+def herkunft(folder):
+    """(«1.1» oder «unklar», Grund) – nur lesend. «1.1» nur mit lesbarer Marke von «alpe design apply», deren Dateiliste
+    genau den Dateien im Ordner entspricht und deren sha256 je Datei stimmt."""
+    pfad = os.path.join(folder, HERKUNFT)
+    if not os.path.isfile(pfad):
+        return "unklar", "keine Marke %s (Sicherung von Alpe 1.0 oder einer Vorabfassung von 1.1)" % HERKUNFT
+    try:
+        with open(pfad, encoding="utf-8") as handle:
+            daten = json.load(handle)
+    except (OSError, ValueError) as fehler:
+        return "unklar", "Marke nicht lesbar (%s)" % fehler.__class__.__name__
+    if (not isinstance(daten, dict) or daten.get("programm") != HERKUNFT_PROGRAMM
+            or daten.get("einstellungen_aus") != "alpe" or not isinstance(daten.get("dateien"), dict)):
+        return "unklar", "Marke ohne den erwarteten Aufbau"
+    try:
+        vorhanden = _dateien_der_sicherung(folder)
+        if sorted(daten["dateien"]) != vorhanden:
+            return "unklar", "die Dateien im Ordner weichen von der Marke ab"
+        for rel in vorhanden:
+            if _sha256(os.path.join(folder, rel)) != daten["dateien"][rel]:
+                return "unklar", "%s seit dem Sichern geändert" % rel
+    except OSError as fehler:
+        return "unklar", "nicht lesbar (%s)" % fehler.__class__.__name__
+    return "1.1", "Marke von «%s», sha256 jeder Datei gleich" % HERKUNFT_PROGRAMM
+
+
+def herkunft_liste():
+    """«alpe entfernen» liest diese Liste: je Sicherungsordner (älteste zuerst) «Art<TAB>Ordner<TAB>Grund»."""
+    try:
+        namen = sorted(n for n in os.listdir(SICHERUNGEN)
+                       if os.path.isdir(os.path.join(SICHERUNGEN, n)) and not os.path.islink(os.path.join(SICHERUNGEN, n)))
+    except FileNotFoundError:
+        namen = []
+    for name in namen:
+        art, grund = herkunft(os.path.join(SICHERUNGEN, name))
+        print("%s\t%s\t%s" % (art, os.path.join(SICHERUNGEN, name), grund))
+    return 0
 
 
 def backup(paths, folder=None):
@@ -897,11 +1000,23 @@ def apply(variant):
 
 def write_design(variant, source, base):
     kde_files = [os.path.join(CONFIG, f) for f in ("kwinrc", "kwinrulesrc", "kdeglobals", "kscreenlockerrc")]
+    neu_sicherungen = not os.path.isdir(SICHERUNGEN)
     folder = backup_folder()
-    saved = backup([SETTINGS, SESSION, PLUGINS, HYPRLOCK] + (kde_files if variant == "kde" else []), folder)
+    gesichert = [SETTINGS, SESSION, PLUGINS, HYPRLOCK] + (kde_files if variant == "kde" else [])
+    saved = backup(gesichert, folder)
     programme = apply_programme(source, folder)
     if programme and not saved and os.path.isdir(folder):
         saved = folder
+    # B-11: die Marke zuletzt, nach allen gesicherten Dateien; ein leerer Ordner geht wieder (wie bisher kein Ordner)
+    if os.listdir(folder):
+        herkunft_schreiben(folder, gesichert)
+    else:
+        os.rmdir(folder)
+        if neu_sicherungen:
+            try:
+                os.rmdir(SICHERUNGEN)
+            except OSError:
+                pass
     for name in programme:
         say("   %s: Einstellungen eingespielt" % name)
     if "fastfetch" in programme:
@@ -1043,6 +1158,8 @@ def status():
 def main(argv):
     args = argv[1:]
     cmd = args[0] if args else "status"
+    if cmd == "herkunft":
+        return herkunft_liste()
 
     def option(name, default):
         if name in args:

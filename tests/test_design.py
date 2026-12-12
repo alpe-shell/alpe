@@ -508,5 +508,129 @@ check("läuft in alpe.service" not in out.stdout, "E4.12d: mit ALPE_DESIGN_NO_SE
 check("in_alpe_service()" in open(TOOL, encoding="utf-8").read().split("\ndef apply(", 1)[1].split("\n    choices", 1)[0],
       "E4.12d: apply prüft vor allem anderen")
 
+# ---------------------------------------------------------------- B-11: Marke der Sicherung (Plan 0.8 Nr. 162 (1))
+# Prüfung zu Teil 1 vom 14.12.2026, Frage 2 und Einwand 4: Jede neue Sicherung von «apply» liegt in einem exklusiv
+# angelegten Ordner und trägt zuletzt herkunft.json mit der sha256 jeder Datei; «design.py herkunft» nennt «1.1» nur
+# dafür, sonst «unklar». Robust für die Gegenprobe gegen den Stand vor B-11: fehlende Dateien und Ordner ergeben FEHLER.
+import hashlib  # noqa: E402
+
+
+def summe(p):
+    with open(p, "rb") as handle:
+        return hashlib.sha256(handle.read()).hexdigest()
+
+
+def lies_json(p):
+    try:
+        with open(p, encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, ValueError):
+        return None
+
+
+def stand_von(ordner):
+    """{rel: (sha256, Inode, Änderungszeit)} aller Dateien unter ORDNER."""
+    aus = {}
+    for wurzel, _o, namen in os.walk(ordner):
+        for n in namen:
+            p = os.path.join(wurzel, n)
+            st = os.lstat(p)
+            aus[os.path.relpath(p, ordner)] = (summe(p), st.st_ino, st.st_mtime_ns)
+    return aus
+
+
+def herkunft_zeilen(h):
+    out = run(h, "herkunft")
+    zeilen = [z.split("\t") for z in out.stdout.splitlines() if z.strip()]
+    return out, {os.path.basename(z[1]): z[0] for z in zeilen if len(z) == 3}, zeilen
+
+
+hb = home("b11-herkunft")
+write(os.path.join(hb, ".config", "alpe", "settings.json"), {"fontFamily": "Vorher"})
+write(os.path.join(hb, ".config", "alpe", "plugin_settings.json"), {"alpeSport": {"enabled": False}})
+write(os.path.join(hb, ".local", "state", "alpe", "session.json"), {"wallpaperPath": ""})
+write(os.path.join(hb, ".config", "kwinrc"), "[Plugins]\nvorher=true\n")
+out = run(hb, "apply", "--ja")
+sb = os.path.join(hb, ".config", "alpe", "design-sicherung")
+ordner_b = sorted(os.listdir(sb)) if os.path.isdir(sb) else []
+marke = lies_json(os.path.join(sb, ordner_b[0], "herkunft.json")) if len(ordner_b) == 1 else None
+dateien_b = sorted(stand_von(os.path.join(sb, ordner_b[0]))) if len(ordner_b) == 1 else []
+check(out.returncode == 0 and len(ordner_b) == 1 and isinstance(marke, dict),
+      "B-11: apply legt genau eine Sicherung mit der Marke herkunft.json an\n%s %s" % (ordner_b, out.stdout[-300:]))
+marke = marke if isinstance(marke, dict) else {}
+check(marke.get("programm") == "alpe design apply" and marke.get("einstellungen_aus") == "alpe"
+      and marke.get("dateien") == {rel: summe(os.path.join(sb, ordner_b[0], rel)) for rel in dateien_b if rel != "herkunft.json"}
+      and {"settings.json", "plugin_settings.json", "session.json", "kwinrc"} <= set(marke.get("dateien", {})),
+      "B-11: die Marke nennt jede gesicherte Datei mit ihrer sha256 (ohne sich selbst)\n%s" % marke)
+check(marke.get("quellen", {}).get("settings.json") == "~/.config/alpe/settings.json"
+      and marke.get("quellen", {}).get("session.json") == "~/.local/state/alpe/session.json",
+      "B-11: die Marke nennt die Herkunft der Einstellungen (~/.config/alpe, ~/.local/state/alpe)\n%s" % marke.get("quellen"))
+out_h, arten, zeilen_h = herkunft_zeilen(hb)
+check(out_h.returncode == 0 and len(ordner_b) == 1 and arten == {ordner_b[0]: "1.1"},
+      "B-11: «design.py herkunft» nennt die Sicherung mit Marke «1.1»\n%s %s" % (zeilen_h, out_h.stderr[-300:]))
+
+# Unklar: ohne Marke (wie 1.0), Datei geändert, zusätzliche Datei, Marke kaputt, Marke eines anderen Programms
+gut = marke.get("dateien", {}).get("settings.json", "")
+faelle_h = {
+    "20200101-000000": ({"settings.json": '{"dms": 1}\n'}, None),
+    "20200101-000001": ({"settings.json": '{"a": 1}\n'}, {"programm": "alpe design apply", "einstellungen_aus": "alpe",
+                                                          "dateien": {"settings.json": "0" * 64}}),
+    "20200101-000002": ({"settings.json": '{"a": 1}\n', "fremd.txt": "x\n"},
+                        {"programm": "alpe design apply", "einstellungen_aus": "alpe",
+                         "dateien": {"settings.json": hashlib.sha256(b'{"a": 1}\n').hexdigest()}}),
+    "20200101-000003": ({"settings.json": '{"a": 1}\n'}, "{kaputt"),
+    "20200101-000004": ({"settings.json": '{"a": 1}\n'}, {"programm": "anderes", "einstellungen_aus": "alpe",
+                                                          "dateien": {"settings.json": hashlib.sha256(b'{"a": 1}\n').hexdigest()}}),
+}
+for name, (inhalt, m) in faelle_h.items():
+    for rel, text in inhalt.items():
+        write(os.path.join(sb, name, rel), text)
+    if m is not None:
+        write(os.path.join(sb, name, "herkunft.json"), m)
+vorher_h = {n: stand_von(os.path.join(sb, n)) for n in os.listdir(sb)}
+out_h, arten, zeilen_h = herkunft_zeilen(hb)
+check(out_h.returncode == 0 and all(arten.get(n) == "unklar" for n in faelle_h) and len(ordner_b) == 1
+      and arten.get(ordner_b[0]) == "1.1" and [os.path.basename(z[1]) for z in zeilen_h if len(z) == 3] == sorted(arten),
+      "B-11: ohne Marke, mit geänderter oder zusätzlicher Datei, kaputter oder fremder Marke «unklar»; älteste zuerst\n%s"
+      % zeilen_h)
+check({n: stand_von(os.path.join(sb, n)) for n in os.listdir(sb)} == vorher_h,
+      "B-11: «design.py herkunft» liest nur – alle Sicherungen gleich nach sha256, Inode und Zeit")
+
+# Zwei Sicherungen in derselben Sekunde: zwei Ordner, die erste unverändert (vorher dieselbe Sicherung überschrieben)
+hs = home("b11-sekunde")
+out = modul_lauf("import datetime as d, os\n"
+                 "class F(d.datetime):\n    @classmethod\n    def now(cls, tz=None):\n        return cls(2026, 12, 12, 1, 2, 3)\n"
+                 "m.datetime = type('N', (), {'datetime': F})\n"
+                 "a = m.backup_folder(); b = m.backup_folder()\n"
+                 "print(os.path.basename(a)); print(os.path.basename(b)); print(os.path.isdir(a), os.path.isdir(b))", hs)
+check(out.stdout.split() == ["20261212-010203", "20261212-010203-2", "True", "True"],
+      "B-11: zwei Sicherungsordner in derselben Sekunde – exklusiv angelegt, der zweite mit «-2»\n%s %s"
+      % (out.stdout, out.stderr[-300:]))
+
+# Abbruch vor dem Umbenennen der Marke (Punkt 2.2): die Sicherung bleibt ohne Marke «unklar», der nächste Lauf legt eine
+# neue an, die erste bleibt unverändert
+ha = home("b11-abbruch")
+write(os.path.join(ha, ".config", "alpe", "settings.json"), {"fontFamily": "Vorher"})
+out = run(ha, "apply", "--ja", ALPE_DESIGN_ABBRUCH="herkunft")
+sa = os.path.join(ha, ".config", "alpe", "design-sicherung")
+erste = sorted(os.listdir(sa)) if os.path.isdir(sa) else []
+reste = sorted(os.listdir(os.path.join(sa, erste[0]))) if len(erste) == 1 else []
+check(out.returncode == 9 and len(erste) == 1 and "herkunft.json" not in reste
+      and any(n.startswith(".herkunft.") for n in reste),
+      "B-11: Abbruch vor dem Umbenennen – Sicherung ohne Marke, die Temp-Datei der Marke liegt im Ordner\n%s %s"
+      % (out.returncode, reste))
+stand_erste = stand_von(os.path.join(sa, erste[0])) if len(erste) == 1 else None
+out2 = run(ha, "apply", "--ja")
+_o, arten_a, zeilen_a = herkunft_zeilen(ha)
+check(out2.returncode == 0 and len(erste) == 1 and arten_a.get(erste[0]) == "unklar"
+      and sorted(arten_a.values()) == ["1.1", "unklar"] and stand_von(os.path.join(sa, erste[0])) == stand_erste,
+      "B-11: nach dem Abbruch – die angebrochene Sicherung bleibt unverändert und «unklar», der nächste Lauf legt eine "
+      "neue mit Marke an\n%s" % zeilen_a)
+# Nichts zu sichern: kein (leerer) Sicherungsordner bleibt liegen
+hl = home("b11-leer")
+out = run(hl, "apply", "--ja")
+check(out.returncode == 0 and not os.path.exists(os.path.join(hl, ".config", "alpe", "design-sicherung")),
+      "B-11: ohne bisherige Dateien kein Sicherungsordner (auch kein leerer)\n%s" % out.stdout[-300:])
+
 print("\nalle Prüfungen bestanden" if failures == 0 else f"\n{failures} FEHLER")
 sys.exit(1 if failures else 0)
