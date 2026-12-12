@@ -1103,13 +1103,14 @@ stehen (es kommt über `core/go.mod`, nicht vendort); eine Änderung an `dux-go`
 
 Heute gibt ein Eintrag der Ausnahmeliste (`tools/namen-ausnahmen.txt`) die ganze Zeile frei, sobald sein Muster trifft;
 ein zweiter alter Name in derselben Zeile fällt dann nicht mehr auf. Seit dem Nachtlauf vom 13.12.2026 (Teil 6) betrifft
-das auch `get.sh` und `docs/technik.md` mit Einträgen aus breiten Begriffen. Vorschlag für Phase B: den Treffer des Musters
-aus der Zeile nehmen und den Rest nochmals prüfen – kann bestehende Einträge rot machen, wo zwei alte Namen in einer Zeile
-stehen. Bis dahin die Breite mit engen Pfad-Globs begrenzen (wie im Nachtlauf vom 13.12.2026, Teil 4.5).
+das auch `get.sh` und `docs/technik.md` mit Einträgen aus breiten Begriffen (etwa `DMS erkannt`, `dms_erkannt`,
+`dux-shell`, `dms\.service`, `~/\.config/dms`). Vorschlag für Phase B: den Treffer des Musters aus der Zeile nehmen und den
+Rest nochmals prüfen – kann bestehende Einträge rot machen, wo zwei alte Namen in einer Zeile stehen. Arbeitsweise bis
+dahin (kein Entscheid): die Breite mit engen Pfad-Globs begrenzen (wie im Nachtlauf vom 13.12.2026, Teil 4.5).
 
 ## Namensprüfung: Frist für «DMS neben Alpe» in `get.sh` (bei Umzug-Ende entscheiden, 0.8 Nr. 162 (7), B-15 (a))
 
-Die Marke um den Absatz «DMS erkannt» in `get.sh` (seit dem Nachtlauf vom 13.12.2026 bei `get.sh:830`) trägt die Frist
+Die Marke um den Absatz «DMS erkannt» in `get.sh` (seit dem Nachtlauf vom 14.12.2026 `get.sh:830–909`) trägt die Frist
 «umzug-ende», der Eintrag zu `get.sh` für «DMS neben Alpe» in `tools/namen-ausnahmen.txt` «solange die Anbindung
 besteht». Bleibt so (Entscheid (a)); wenn der Umzug von 1.0 einmal entfällt, ist zu entscheiden, ob der Absatz zu DMS
 neben Alpe aus der Marke heraus in Einträge mit Muster wechselt (eine zweite Frist der Marken in `MARKEN_FRISTEN` oder

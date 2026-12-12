@@ -1,7 +1,8 @@
 # Prüfliste Sie-Form (Plan 0.8 Nr. 15)
 
 Stand 22.11.2026, Halt nach D7. **Vorschlag, noch nicht freigegeben und nicht umgesetzt.** Freigabe
-durch den Maintainer vor G1, Umsetzung danach in `shell/translations/poexports/de.json`.
+durch den Maintainer vor G1, Umsetzung danach in `shell/translations/poexports/de.json` (Einträge 1–103) und – seit dem
+Nachtrag vom 14.12.2026 – im Katalog der Bibliothek `shell/Alpe/translations/poexports/de.json` (Einträge 104–106).
 
 Die Oberfläche duzt (`CLAUDE.md`). Im deutschen Katalog des Ursprungs siezen 103 Übersetzungen
 (Suche nach `Sie`, `Ihr`, `Ihre`, `Ihren`, `Ihrem`, `Ihrer`, `Ihres`, `Ihnen` als ganzes Wort in
@@ -440,6 +441,25 @@ Die zweite Liste, die 42 Texte ohne deutsche Übersetzung, steht in
 **103** `Your system is up to date!`
 - heute: Ihr System ist auf dem neuesten Stand!
 - neu: Dein System ist auf dem neuesten Stand!
+
+### Nachtrag vom Nachtlauf vom 14.12.2026 (Teil 4): Katalog der Bibliothek `shell/Alpe/`
+
+Die Suche vom 22.11.2026 lief nur über den Katalog der Oberfläche. Im Katalog der Bibliothek
+(`shell/Alpe/translations/poexports/de.json`, den `I18n.tr()` nach dem der Oberfläche fragt) siezen
+drei weitere Übersetzungen. Die Einträge 1–103 sind gegen `en.json` und `de.json` der Spitze geprüft: alle Schlüssel gibt
+es noch, alle heutigen Texte stehen unverändert im Katalog.
+
+**104** `A file with this name already exists. Do you want to overwrite it?`
+- heute: Eine Datei mit diesem Namen existiert bereits. Möchten Sie sie überschreiben?
+- neu: Eine Datei mit diesem Namen gibt es schon. Möchtest du sie überschreiben?
+
+**105** `You do not have permission to do this`
+- heute: Sie haben keine Berechtigung, dies zu tun
+- neu: Du hast keine Berechtigung dafür
+
+**106** `You do not have permission to view this folder`
+- heute: Sie haben keine Berechtigung, diesen Ordner anzusehen
+- neu: Du hast keine Berechtigung, diesen Ordner anzusehen
 
 ## Fragen an den Maintainer
 
