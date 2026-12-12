@@ -38,7 +38,7 @@ SIHF_RESULTS = {"header": HEADER, "data": [
      {"homeTeam": ["1", "0", "2"], "awayTeam": ["1", "4", "0"], "type": "periods"}, "",
      {"id": 12, "startDateTime": "2026-11-15T15:45:00+01:00", "percent": 100, "name": "Ende", "canceled": False},
      {"gameId": "20271105000137", "type": "linkToGameDetail"}, {"entries": ["MYSPORTS"], "type": "broadcasts"}],
-    ["Mi", "18.11.2026", "19:45", team(900001, "EHC Beispiel", "EHCB"), team(103144, "HC Ajoie", "HCA"),
+    ["Mi", "18.11.2026", "19:45", team(900001, "EHC Beispiel", "EHBS"), team(103144, "HC Ajoie", "HCA"),
      {"homeTeam": "-", "awayTeam": "-", "type": "result"},
      {"homeTeam": ["-", "-", "-"], "awayTeam": ["-", "-", "-"], "type": "periods"}, "",
      {"id": 0, "startDateTime": "2026-11-18T19:45:00+01:00", "percent": 0, "name": "Wie geplant", "canceled": False},
@@ -61,7 +61,7 @@ STANDING_HEADER = [{"alias": a} for a in ("rank", "team", "gamesPlayed", "points
                                           "goalsDifference", "streak")]
 SIHF_STANDING = {"header": STANDING_HEADER, "data": [
     ["2", team(103140, "Genève-Servette HC", "GSHC"), "19", "36", "1.89", "10", "2", "0", "1", "1", "5", "60", "45", "15", "W+W+"],
-    ["1", team(900001, "EHC Beispiel", "EHCB"), "19", "40", "2.1", "12", "1", "0", "0", "1", "5", "66", "40", "26", "W+"],
+    ["1", team(900001, "EHC Beispiel", "EHBS"), "19", "40", "2.1", "12", "1", "0", "0", "1", "5", "66", "40", "26", "W+"],
     ["7", team(101149, "EHC Kloten", "EHCK"), "19", "28", "1.4", "8", "0", "1", "1", "0", "9", "50", "55", "-5", "L-"],
     ["", {"name": "Durchschnitt"}, "19", "28", "", "", "", "", "", "", "", "", "", "", ""],
 ]}
@@ -260,7 +260,7 @@ def t_hockey_day():
     # Erfundene Mannschaften für die zwei Spiele der Favoriten (Plan 0.8 Nr. 161 (12)); die Farbe aus der Tabelle des
     # Plugins prüft der Gast HC Ajoie, eine erfundene Mannschaft hat keine
     beispiel, muster = nl["matches"]
-    assert beispiel["status"] == "pre" and beispiel["start"] == "2026-11-18T18:45:00Z" and beispiel["home"]["abbr"] == "EHCB"
+    assert beispiel["status"] == "pre" and beispiel["start"] == "2026-11-18T18:45:00Z" and beispiel["home"]["abbr"] == "EHBS"
     assert beispiel["away"]["color"] and beispiel["home"]["color"] == "" and beispiel["home"]["score"] == "" and beispiel["tv"] == ["MYSPORTS"]
     assert muster["status"] == "live" and muster["label"] == "2. Drittel" and muster["home"]["score"] == "2"
     assert out["live"] == 1
@@ -282,10 +282,11 @@ def t_hockey_league():
     mod.http_get = router([("alias=standing", SIHF_STANDING), ("alias=results", SIHF_RESULTS)], calls)
     out = mod.command_league("nl")
     rows = out["table"]["groups"][0]["rows"]
-    assert [r["team"]["abbr"] for r in rows] == ["EHCB", "GSHC", "EHCK"]          # Durchschnitt faellt weg
-    zug = rows[0]
-    assert zug["cells"] == {"gp": "19", "w": "12", "otw": "1", "otl": "1", "l": "5", "goals": "66:40", "gd": "+26", "pts": "40"}
-    assert zug["zone"]["kind"] == "up" and rows[2]["zone"]["kind"] == "playin"
+    # R4 (0.8 Nr. 162 (3)): die erfundene Mannschaft heisst «EHBS» – «EHCB» gehört in der Tabelle des Plugins EHC Biel-Bienne
+    assert [r["team"]["abbr"] for r in rows] == ["EHBS", "GSHC", "EHCK"]          # Durchschnitt faellt weg
+    beispiel_reihe = rows[0]
+    assert beispiel_reihe["cells"] == {"gp": "19", "w": "12", "otw": "1", "otl": "1", "l": "5", "goals": "66:40", "gd": "+26", "pts": "40"}
+    assert beispiel_reihe["zone"]["kind"] == "up" and rows[2]["zone"]["kind"] == "playin"
     assert [f["r"] for f in rows[1]["form"]] == ["S"]                              # Sieg in Kloten
     assert [f["r"] for f in rows[2]["form"]] == ["N"]
 
@@ -666,7 +667,7 @@ SIHF_PLAYERS = {"header": [{"name": n} for n in ("R", "Spieler", "Team", "Pos", 
                 "data": [["1", "Tanus Kristian", team(103144, "HC Ajoie", "HCA"), "Stürmer", "20", "6", "22", "28", "1.40", "6", "-1"],
                          ["2", "Järventie Roby", team(101152, "HC Ambri-Piotta", "HCAP"), "Stürmer", "20", "12", "15", "27", "1.35", "8", "7"]]}
 SIHF_GOALIES = {"header": [{"name": n} for n in ("R", "Spieler", "Team", "GP", "GPI", "GA", "GAA", "SA", "SVS", "SVS%", "MIP", "PIM", "G", "A")],
-                "data": [["1", "Genoni Leonardo", team(900001, "EHC Beispiel", "EHCB"), "12", "12", "22", "1.84", "295", "273", "92.54", "718:03", "0", "0", "0"],
+                "data": [["1", "Muster Reto", team(900001, "EHC Beispiel", "EHBS"), "12", "12", "22", "1.84", "295", "273", "92.54", "718:03", "0", "0", "0"],
                          ["2", "Von Burg Christof", team(102126, "SC Bern", "SCB"), "11", "10", "20", "1.95", "284", "264", "92.96", "615:33", "0", "0", "0"],
                          ["3", "Ersatz Hans", team(102126, "SC Bern", "SCB"), "2", "1", "5", "5.00", "20", "15", "75.00", "60:00", "0", "0", "0"]]}
 
@@ -700,8 +701,8 @@ def t_stats_hockey():
     assert out["categories"][0]["rows"][0]["player"]["short"] == "Tanus" and out["categories"][0]["rows"][0]["sub"] == "6 T · 22 A"
     assert out["categories"][1]["rows"][0]["player"]["name"] == "Järventie Roby"
     goalies = out["categories"][4]["rows"]
-    assert [g["player"]["name"] for g in goalies] == ["Von Burg Christof", "Genoni Leonardo"]   # Ersatz zu wenig Spiele
-    player = mod.command_player("nl", "Leonardo Genoni")
+    assert [g["player"]["name"] for g in goalies] == ["Von Burg Christof", "Muster Reto"]   # Ersatz zu wenig Spiele
+    player = mod.command_player("nl", "Reto Muster")
     assert player["player"]["position"] == "Torhüter" and player["splits"][0]["title"] == "National League 2026/27"
     assert {c["label"]: c["value"] for c in player["splits"][0]["cells"]}["Fangquote"] == "92.54"
     assert "error" in mod.command_player("nl", "Niemand Hier")
@@ -733,6 +734,25 @@ def t_player_ids_in_detail():
     lineup = out["lineups"]["away"]
     assert lineup["blocks"][0]["forwards"][0]["id"] == lineup["blocks"][0]["forwards"][0]["name"] == "Vesey Jimmy"
     assert all(l.get("id") for l in out["leaders"])
+
+
+def erfundene_mit_echtem_kuerzel(test_text, plugin_text):
+    """R4 (0.8 Nr. 162 (3)): Kürzel erfundener Mannschaften (Kennung ab 900000) in TEST_TEXT, die die Tabelle des
+    Plugins (PLUGIN_TEXT) schon für eine echte Mannschaft führt."""
+    import re
+    echte = set(re.findall(r'^\s+\d{6}: \("([^"]+)"', plugin_text, re.M))
+    erfundene = re.findall(r'team\(9\d{5}, "[^"]*", "([^"]+)"\)', test_text)
+    return sorted(set(erfundene) & echte)
+
+
+def t_erfundene_kuerzel():
+    with open(os.path.abspath(__file__), encoding="utf-8") as handle:
+        test_text = handle.read()
+    with open(os.path.join(HERE, "..", "plugins", "alpeSport", "sport"), encoding="utf-8") as handle:
+        plugin_text = handle.read()
+    assert erfundene_mit_echtem_kuerzel(test_text, plugin_text) == []
+    # die Prüfung selbst: mit dem Kürzel einer echten Mannschaft schlägt sie an
+    assert erfundene_mit_echtem_kuerzel('team(900001, "EHC Beispiel", "EH' + 'CB")', plugin_text) == ["EH" + "CB"]
 
 
 if __name__ == "__main__":
