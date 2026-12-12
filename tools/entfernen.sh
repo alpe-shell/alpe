@@ -14,7 +14,7 @@
 #                                      umgelenkt ist – dann bleibt es und wird genannt); aus einer Installation
 #                                      (Paket unter /usr/share/alpe, get.sh --aus-quelle unter
 #                                      ~/.local/share/alpe) nie – ein Klon ~/alpe bleibt dann liegen; auch die
-#                                      Ordner von DMS bleiben (bei Alpe 1.0 werden sie genannt); das Paket
+#                                      Ordner von DMS bleiben (sie werden genannt); das Paket
 #                                      alpe-shell und die Pakete, die get.sh installiert hat, werden nur
 #                                      gezeigt (pacman -Rs --print), entfernt werden sie nie – den Befehl
 #                                      dazu nennt das Skript
@@ -23,9 +23,10 @@
 # Zurückgespielt wird die älteste Sicherung unter ~/.config/alpe/design-sicherung: der Stand
 # unmittelbar vor dem ersten «alpe design apply» (KWin, Sperrbildschirm, kitty, fastfetch …). Die Einstellungen der
 # Shell (settings.json, plugin_settings.json, session.json) kommen ohne --alles nach ~/.config/alpe bzw.
-# ~/.local/state/alpe zurück, und nur aus einer Sicherung mit der Marke herkunft.json von «alpe design apply»; die
-# bisherige Fassung bleibt als <Datei>.vor-entfernen-<Zeit>.alpe-backup. Aus einer Sicherung ohne Marke (etwa von
-# Alpe 1.0) kommt nichts zurück; das Skript nennt je Datei den Handgriff.
+# ~/.local/state/alpe zurück, und nur aus der ältesten Sicherung mit der Marke herkunft.json von «alpe design apply»,
+# wenn keine ältere Sicherung ohne Marke vorliegt – sonst nennt es auch für sie nur den Handgriff; die bisherige
+# Fassung bleibt als <Datei>.vor-entfernen-<Zeit>.alpe-backup. Aus einer Sicherung ohne Marke (etwa von Alpe 1.0) kommt
+# nichts zurück; ohne --alles nennt das Skript je Datei den Handgriff.
 # Sicherungen bleiben liegen, auch mit --alles (design-sicherung, umzug-1.1, plugins.beiseite,
 # layout.vorher*.json, *.vor-alpe*, *.vor-umzug, *.bak, .alpe-backups …); das Skript nennt sie.
 # fastfetch kommt aus der eigenen Sicherung von vor Alpe zurück, solange Alpe es angepasst hat; hatte es vor

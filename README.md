@@ -101,9 +101,11 @@ ein (Zeit & Wetter, Sport).
 von vor `alpe kde ein` wieder her (in der Regel Plasmas Oberfläche; war Plasmas Oberfläche schon vorher abgeschaltet,
 startet die Shell von vorher), dazu Titelleisten und Sperrbildschirm. Die Einstellungen der Shell von vor dem Design
 (`settings.json`, `plugin_settings.json`, `session.json`) spielt es nach `~/.config/alpe` bzw. `~/.local/state/alpe`
-zurück, aber nur aus einer Sicherung, die `alpe design apply` mit einer Marke versehen hat (seit 1.1); die bisherige
-Fassung bleibt daneben als `….vor-entfernen-<Zeit>.alpe-backup`. Aus einer Sicherung ohne Marke (etwa von Alpe 1.0)
-spielt es nichts zurück und nennt je Datei den Handgriff. Unter Hyprland nimmt es zuerst zurück, was `alpe einrichten`
+zurück, aber nur aus der ältesten Sicherung, die `alpe design apply` mit einer Marke versehen hat (seit 1.1), und nur,
+wenn keine ältere Sicherung ohne Marke vorliegt – sonst nennt es auch für sie nur den Handgriff; die bisherige Fassung
+bleibt daneben als `….vor-entfernen-<Zeit>.alpe-backup`. Aus einer Sicherung ohne Marke (etwa von Alpe 1.0) spielt es
+nichts zurück und nennt ohne `--alles` je Datei den Handgriff (auf einem von 1.0 umgezogenen Konto kommt darum nichts
+von selbst zurück). Unter Hyprland nimmt es zuerst zurück, was `alpe einrichten`
 angelegt hat (die Zeilen in `hyprland.lua` und die unveränderten Dateien unter `~/.config/hypr/alpe`); Startzeilen, die
 `get.sh` auskommentiert hat, nennt es nur, samt dem Weg zurück (`get.sh --zurueck-start`), auch mit `--check`. Die
 Einstellungen von DMS fasst es nie an, auch nicht mit `--alles`; Plugins von Alpe 1.0 dort nennt es nur.

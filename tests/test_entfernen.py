@@ -1555,10 +1555,14 @@ try:
     readme_15 = flach(os.path.join(REPO, "README.md"))
     log_15 = flach(os.path.join(REPO, "CHANGELOG.md"))
     check("Paket, Einstellungen und Ordner von DMS bleiben (in die Ordner von DMS schreibt das Skript nie)" in kopf_15
-          and "nur aus einer Sicherung mit der Marke herkunft.json" in kopf_15
+          and "nur aus der ältesten Sicherung mit der Marke herkunft.json von «alpe design apply», wenn keine ältere "
+          "Sicherung ohne Marke vorliegt – sonst nennt es auch für sie nur den Handgriff" in kopf_15
+          and "ohne --alles nennt das Skript je Datei den Handgriff" in kopf_15
           and "Einstellungen von DMS (nur nach Alpe 1.0" not in kopf_15 and "DMS-Einstellungen bleiben" not in kopf_15
           and "Die Einstellungen von DMS fasst es nie an, auch nicht mit `--alles`" in readme_15
-          and "nur aus einer Sicherung, die `alpe design apply` mit einer Marke versehen hat" in readme_15
+          and "nur aus der ältesten Sicherung, die `alpe design apply` mit einer Marke versehen hat (seit 1.1), und nur, "
+          "wenn keine ältere Sicherung ohne Marke vorliegt" in readme_15
+          and "nennt ohne `--alles` je Datei den Handgriff" in readme_15
           and "die Einstellungen von DMS nur, wenn sie zu Alpe 1.0 gehörten" not in readme_15
           and "auch `alpe entfernen` schreibt nie in die Ordner von DMS, mit `--alles` ebenso wenig" in log_15,
           "Teil 1.5: Kopf, README und CHANGELOG beschreiben «alpe entfernen» nach B-11", kopf_15[:600])
