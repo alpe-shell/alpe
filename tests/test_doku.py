@@ -179,6 +179,19 @@ check("[MIT-Lizenz](LICENSE); der gebaute Hintergrunddienst `alpe-dienst` enthä
       "README, Abschnitt zu den Lizenzen: alpe-dienst unter der GPL-3.0 mit Verweis auf NOTICE (0.8 Nr. 162 (10))",
       lizenzteil[:400])
 
+# 0.8 Nr. 162 (7): B-16 (b) – die Ausnahme für docs/plugins-anpassen.md gilt, solange die Anbindung besteht (die Anleitung
+# gilt auch für Plugins der Shell, auf der Alpe gründet); B-8 (c) und B-15 (a) – je ein Vermerk in
+# docs/plan/offene-faelle.md
+ausnahmen = [z.split("\t") for z in (lies(os.path.join("tools", "namen-ausnahmen.txt")) or "").splitlines()
+             if z and not z.startswith("#")]
+anpassen = [z for z in ausnahmen if z and z[0] == "docs/plugins-anpassen.md"]
+offene = lies(os.path.join("docs", "plan", "offene-faelle.md")) or ""
+check(len(anpassen) == 1 and len(anpassen[0]) >= 3 and anpassen[0][2] == "solange die Anbindung besteht"
+      and "## Namensprüfung: Ausnahme nur für den getroffenen Teil der Zeile (Phase B, 0.8 Nr. 162 (7), B-8 (c))" in offene
+      and "(bei Umzug-Ende entscheiden, 0.8 Nr. 162 (7), B-15 (a))" in offene,
+      "Namensprüfung: Frist für docs/plugins-anpassen.md «solange die Anbindung besteht»; Vermerke B-8 und B-15 in "
+      "offene-faelle.md (0.8 Nr. 162 (7))", anpassen)
+
 print()
 print("%d FEHLER" % failures if failures else "alle Prüfungen bestanden")
 sys.exit(1 if failures else 0)

@@ -1099,6 +1099,22 @@ Version. In Phase B mit dem neuen Dienst: eigener Ordner `alpe-<Version>`. Plan 
 stehen (es kommt über `core/go.mod`, nicht vendort); eine Änderung an `dux-go` (Fork bzw. `replace`) bräuchte einen
 Änderungsvermerk nach dessen Lizenz.
 
+## Namensprüfung: Ausnahme nur für den getroffenen Teil der Zeile (Phase B, 0.8 Nr. 162 (7), B-8 (c))
+
+Heute gibt ein Eintrag der Ausnahmeliste (`tools/namen-ausnahmen.txt`) die ganze Zeile frei, sobald sein Muster trifft;
+ein zweiter alter Name in derselben Zeile fällt dann nicht mehr auf. Seit dem Nachtlauf vom 13.12.2026 (Teil 6) betrifft
+das auch `get.sh` und `docs/technik.md` mit Einträgen aus breiten Begriffen. Vorschlag für Phase B: den Treffer des Musters
+aus der Zeile nehmen und den Rest nochmals prüfen – kann bestehende Einträge rot machen, wo zwei alte Namen in einer Zeile
+stehen. Bis dahin die Breite mit engen Pfad-Globs begrenzen (wie im Nachtlauf vom 13.12.2026, Teil 4.5).
+
+## Namensprüfung: Frist für «DMS neben Alpe» in `get.sh` (bei Umzug-Ende entscheiden, 0.8 Nr. 162 (7), B-15 (a))
+
+Die Marke um den Absatz «DMS erkannt» in `get.sh` (seit dem Nachtlauf vom 13.12.2026 bei `get.sh:830`) trägt die Frist
+«umzug-ende», der Eintrag zu `get.sh` für «DMS neben Alpe» in `tools/namen-ausnahmen.txt` «solange die Anbindung
+besteht». Bleibt so (Entscheid (a)); wenn der Umzug von 1.0 einmal entfällt, ist zu entscheiden, ob der Absatz zu DMS
+neben Alpe aus der Marke heraus in Einträge mit Muster wechselt (eine zweite Frist der Marken in `MARKEN_FRISTEN` oder
+Muster statt Marke).
+
 ## Aus D7.8a: zwei Fragen (22.11.2026) – beantwortet, Plan 0.8 Nr. 73 und 74
 
 **Entschieden:** (1) F1 benennt die WirePlumber-Datei um, `AudioService` schreibt danach nur den
