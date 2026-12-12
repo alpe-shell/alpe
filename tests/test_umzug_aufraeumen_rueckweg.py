@@ -1725,6 +1725,15 @@ try:
                       "3.3, Rückrichtung: Generation unter %s begonnen (Abbruch an Stelle %d), unter %s abgefragt – %s"
                       % (begonnen, n, abgefragt, "die Auskunft nennt den Halt (System aus Schritt 1)" if halt
                          else "kein Halt (Schritt 7 gilt dort nicht Hyprland)"), x)
+                # Offen notiert vom 13.12.2026 (Prüfung zu 3.1, Befund 2), Nachtlauf vom 14.12.2026, Teil 2: der
+                # Probelauf nennt unter «Schritt 1 – Prüfen» das System aus Schritt 1, die Sitzung dahinter (rot vorher:
+                # «System:» aus der Sitzung)
+                namen = {"Hyprland": "Hyprland", "KDE": "KDE Plasma mit KWin"}
+                pl = lauf12(heim, UMZUG12 + ["--check"], w_arch, desktop=abgefragt)
+                soll = "System: %s (in Schritt 1 festgehalten; diese Sitzung: %s)" % (namen[begonnen], namen[abgefragt])
+                check(soll in pl[1] and "System: %s\n" % namen[abgefragt] not in pl[1],
+                      "Rückrichtung: Probelauf unter %s nennt das System aus Schritt 1 (%s), die Sitzung dahinter"
+                      % (abgefragt, begonnen), pl[1][-900:])
                 shutil.rmtree(heim, ignore_errors=True)
                 break
             shutil.rmtree(heim, ignore_errors=True)

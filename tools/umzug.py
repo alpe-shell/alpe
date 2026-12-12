@@ -5505,7 +5505,15 @@ def _mb(n):
 
 def pruefen_probe(ctx):
     b = ctx["befund"]
-    zeilen = ["System: %s" % {"kde": "KDE Plasma mit KWin", "hyprland": "Hyprland"}.get(b["system"], "nicht erkannt")]
+    namen = {"kde": "KDE Plasma mit KWin", "hyprland": "Hyprland"}
+    # Offen notiert vom 13.12.2026 (Prüfung zu 3.1, Befund 2; Nachtlauf vom 14.12.2026, Teil 2): bei einer laufenden
+    # Generation das System aus Schritt 1 (_system), wie Halt und übrige Proben – nicht das der Sitzung; weicht die Sitzung
+    # ab, steht sie dahinter
+    system = _system(ctx)
+    zeile = "System: %s" % namen.get(system, "nicht erkannt")
+    if system and b["system"] != system:
+        zeile += " (in Schritt 1 festgehalten; diese Sitzung: %s)" % namen.get(b["system"], "nicht erkannt")
+    zeilen = [zeile]
     # T7 der Prüfung zu D3.4: im Umzug von DMS heissen die Fundstellen «von DMS» (nur die Anzeige)
     zeilen += ["gefunden: " + (f.replace(" von 1.0", " von DMS") if von_dms(ctx) else f) for f in b["funde"]]
     zeilen.append("Paket alpe-shell: %s" % ("installiert" if b["paket"] else
