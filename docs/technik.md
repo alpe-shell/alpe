@@ -267,7 +267,7 @@ zum Abmelden weiter. `alpe entfernen` lässt die Liste stehen.
   geändert), ebenso, wenn der Stand des Umzugs nicht lesbar ist – dann nennt es den Ordner des Umzugs samt Archiven,
   `~/.config/hypr/.dms-backups/` und den Ausweg (`alpe umzug --offen` und `alpe doctor` zeigen, was nicht lesbar ist; das
   Protokoll von Hand richten, nichts darunter löschen oder verschieben); es ruft `--undo`; hält das an oder lässt es
-  etwas stehen (4 bzw. 1), bleiben mit `--alles` auch `~/alpe`
+  etwas stehen (4 bzw. 1), bleiben mit `--alles` auch das Repository, aus dem es läuft (in der Regel `~/alpe`),
   und `~/.local/lib/alpe`, und es endet mit 1. Ohne
   `bootstrap.sh` (aus dem Paket) nennt `alpe entfernen` einen verbliebenen Drop-in nur und endet ebenfalls mit 1 –
   der Schluss sagt dann, dass etwas liegen blieb.

@@ -69,7 +69,8 @@ Nur zeigen, was geschähe:
   Alpe mit Hyprland startet (ein Befehl des Hintergrunddienstes; `alpe` gibt ihn ebenso weiter).
 - **Alpe 1.0 eingerichtet:** `get.sh` hält an und nennt den Weg zum Umzug.
 - **DMS ohne Alpe 1.0:** `get.sh` meldet «DMS erkannt» und fragt, ob Alpe daneben installiert werden soll. DMS bleibt
-  installiert, seine Einstellungen unter `~/.config/dms` bleiben, wie sie sind. Unter KDE schaltet `alpe kde ein`
+  installiert, seine Einstellungen unter `~/.config/dms` bleiben, wie sie sind – auch `alpe entfernen` schreibt nie in
+  die Ordner von DMS, mit `--alles` ebenso wenig. Unter KDE schaltet `alpe kde ein`
   `dms.service` aus und merkt sich, ob es eingeschaltet war; `alpe kde aus` und `alpe entfernen` schalten es dann
   wieder ein, und zwar so, wie DMS es selbst vorsieht (wie `systemctl --user enable dms.service`). Von Hand ausschalten
   sollte man es unter KDE nicht – dann käme es so nicht zurück; das sagt auch `alpe doctor`. Unter Hyprland rät

@@ -311,15 +311,20 @@ try:
     # Auftrag vom 14.12.2026, Teil 1.4 (Offen notiert vom 13.12., Teil 5.2): --alles entfernt das Repository, aus dem das
     # Skript läuft (Z. «Alpe selbst»: ein Baum mit .git oder bootstrap.sh) – nicht ~/alpe an sich, und aus dem Paket nie.
     # Hilfe (Kopf) und «alpe help» sagen das so (vorher «und ~/alpe» ohne Bedingung)
-    hilfe_text = " ".join(" ".join(aus.stdout.split()).split())
-    alpe_hilfe = " ".join(re.sub(r"^# ?", "", z).strip() for z in open(os.path.join(REPO, "tools", "alpe"),
-                                                                     encoding="utf-8").read().splitlines()[1:40]
-                          if z.startswith("#"))
-    check("und das Repository, aus dem das Skript läuft (ein Klon mit .git oder bootstrap.sh, etwa ~/alpe von 1.0); aus "
-          "dem Paket (/usr/share/alpe) nie – ein Klon ~/alpe bleibt dann liegen" in hilfe_text
-          and "und ~/alpe; das Paket" not in hilfe_text
-          and "--alles: auch die Einstellungen von Alpe und das Repository, aus dem es läuft – aus dem Paket nie, ein "
-          "Klon ~/alpe bleibt dann" in alpe_hilfe and "auch Einstellungen und ~/alpe" not in alpe_hilfe,
+    hilfe_text = " ".join(aus.stdout.split())
+    # Kopf von tools/alpe bis zur ersten Zeile ohne «#» (wie tests/test_alpe_befehl.py; Textauflage 3 zu 1.4b)
+    alpe_kopf = []
+    for z in open(os.path.join(REPO, "tools", "alpe"), encoding="utf-8").read().splitlines()[1:]:
+        if not z.startswith("#"):
+            break
+        alpe_kopf.append(re.sub(r"^# ?", "", z).strip())
+    alpe_hilfe = " ".join(alpe_kopf)
+    check("und das Repository, aus dem das Skript läuft (ein Klon mit .git oder bootstrap.sh, etwa ~/alpe von 1.0; nicht, "
+          "solange der Start von 1.0 noch umgelenkt ist – dann bleibt es und wird genannt); aus einer Installation (Paket "
+          "unter /usr/share/alpe, get.sh --aus-quelle unter ~/.local/share/alpe) nie – ein Klon ~/alpe bleibt dann liegen"
+          in hilfe_text and "und ~/alpe; das Paket" not in hilfe_text
+          and "--alles: auch die Einstellungen von Alpe und das Repository, aus dem es läuft – aus einer Installation nie, "
+          "ein Klon ~/alpe bleibt dann" in alpe_hilfe and "auch Einstellungen und ~/alpe" not in alpe_hilfe,
           "Teil 1.4: Hilfe von «alpe entfernen» und «alpe help» nennen bei --alles das Repository, aus dem das Skript "
           "läuft, nicht ~/alpe ohne Bedingung", [hilfe_text[-700:], alpe_hilfe[-900:]])
     # dazu das Verhalten: aus einem Baum wie im Paket (ohne .git und bootstrap.sh) bleibt ein Klon ~/alpe liegen – in
@@ -1354,8 +1359,8 @@ try:
         aus_j, fallen_j = lauf_b(h, "Hyprland", "--ja")
         check(ok_m and aus_j.returncode == 0 and "cp:" not in aus_j.stderr and not os.path.exists(os.path.join(h, ".config/dms"))
               and not os.path.exists(os.path.join(h, ".local/state/dms")) and lies_b(h, ".config/alpe/settings.json") == VORHER_A
-              and "nicht zurückgespielt: ~/.local/state/alpe/session.json – der Ordner fehlt (er entsteht beim ersten Start "
-              "von Alpe); von Hand: mkdir -p ~/.local/state/alpe und cp" in aus_j.stdout
+              and "nicht zurückgespielt: ~/.local/state/alpe/session.json – der Ordner fehlt; von Hand: mkdir -p "
+              "~/.local/state/alpe und cp" in aus_j.stdout
               and not fallen_c and not fallen_j,
               "B-11 (frisches 1.1 ohne DMS): kein cp-Fehler, nichts unter den Ordnern von DMS, settings.json zurück, "
               "session.json ohne Ordner genannt (mit mkdir -p im Handgriff)", [aus_j.stderr[-400:], aus_j.stdout[-800:]])
@@ -1535,6 +1540,28 @@ try:
     finally:
         for h_weg in heime_b:
             shutil.rmtree(h_weg, ignore_errors=True)
+    # alpe-namen-ausnahme: umzug-ende
+
+    # alpe-namen-ausnahme: umzug-ende – Wortlaut der Doku zu den Ordnern von DMS
+    # Auftrag vom 14.12.2026, Teil 1.5: Kopf von entfernen.sh, README (Absatz «alpe entfernen») und CHANGELOG («DMS ohne
+    # Alpe 1.0») beschreiben das Verhalten nach B-11 – nie in die Ordner von DMS, auch nicht mit --alles; die
+    # Einstellungen der Shell nur aus einer Sicherung mit Marke nach ~/.config/alpe zurück
+    def flach(pfad):
+        try:
+            return " ".join(open(pfad, encoding="utf-8").read().split())
+        except OSError:
+            return ""
+    kopf_15 = " ".join(" ".join(kopf).split())
+    readme_15 = flach(os.path.join(REPO, "README.md"))
+    log_15 = flach(os.path.join(REPO, "CHANGELOG.md"))
+    check("Paket, Einstellungen und Ordner von DMS bleiben (in die Ordner von DMS schreibt das Skript nie)" in kopf_15
+          and "nur aus einer Sicherung mit der Marke herkunft.json" in kopf_15
+          and "Einstellungen von DMS (nur nach Alpe 1.0" not in kopf_15 and "DMS-Einstellungen bleiben" not in kopf_15
+          and "Die Einstellungen von DMS fasst es nie an, auch nicht mit `--alles`" in readme_15
+          and "nur aus einer Sicherung, die `alpe design apply` mit einer Marke versehen hat" in readme_15
+          and "die Einstellungen von DMS nur, wenn sie zu Alpe 1.0 gehörten" not in readme_15
+          and "auch `alpe entfernen` schreibt nie in die Ordner von DMS, mit `--alles` ebenso wenig" in log_15,
+          "Teil 1.5: Kopf, README und CHANGELOG beschreiben «alpe entfernen» nach B-11", kopf_15[:600])
     # alpe-namen-ausnahme: umzug-ende
 
     # Nachbesserung 1.2b, Befund 7: die Plugins von 1.0 in entfernen.sh und PLUGIN_IDS_10 in tools/umzug.py sind dieselben

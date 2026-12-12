@@ -3,23 +3,29 @@
 #
 #   alpe entfernen [--check]           Alpe weg, KDE/Hyprland wie vorher (unter Hyprland zuerst der Rückweg von
 #                                      «alpe einrichten»: seine Zeilen in hyprland.lua und seine unveränderten
-#                                      Dateien unter ~/.config/hypr/alpe); DMS-Paket und
-#                                      DMS-Einstellungen bleiben, ebenso ~/.config/alpe (Sicherungen)
-#   alpe entfernen --alles [--check]   dazu: Einstellungen von DMS (nur nach Alpe 1.0 – sonst, auch wenn es
-#                                      unklar ist, bleiben sie samt der laufenden Unit unberührt), kitty und fastfetch (soweit sie
-#                                      erst mit Alpe kamen), ~/.config/alpe, ~/.local/state/alpe,
-#                                      ~/.cache/alpe, ~/.config/hypr/alpe (nur wenn die eigene
-#                                      Hyprland-Konfiguration sie nicht mehr einbindet) und das Repository,
-#                                      aus dem das Skript läuft (ein Klon mit .git oder bootstrap.sh, etwa
-#                                      ~/alpe von 1.0); aus dem Paket (/usr/share/alpe) nie – ein Klon ~/alpe
-#                                      bleibt dann liegen; das Paket
+#                                      Dateien unter ~/.config/hypr/alpe); Paket, Einstellungen und Ordner von DMS
+#                                      bleiben (in die Ordner von DMS schreibt das Skript nie), ebenso
+#                                      ~/.config/alpe (Sicherungen)
+#   alpe entfernen --alles [--check]   dazu: kitty und fastfetch (soweit sie erst mit Alpe kamen),
+#                                      ~/.config/alpe, ~/.local/state/alpe, ~/.cache/alpe, ~/.config/hypr/alpe
+#                                      (nur wenn die eigene Hyprland-Konfiguration sie nicht mehr einbindet) und
+#                                      das Repository, aus dem das Skript läuft (ein Klon mit .git oder
+#                                      bootstrap.sh, etwa ~/alpe von 1.0; nicht, solange der Start von 1.0 noch
+#                                      umgelenkt ist – dann bleibt es und wird genannt); aus einer Installation
+#                                      (Paket unter /usr/share/alpe, get.sh --aus-quelle unter
+#                                      ~/.local/share/alpe) nie – ein Klon ~/alpe bleibt dann liegen; auch die
+#                                      Ordner von DMS bleiben (bei Alpe 1.0 werden sie genannt); das Paket
 #                                      alpe-shell und die Pakete, die get.sh installiert hat, werden nur
 #                                      gezeigt (pacman -Rs --print), entfernt werden sie nie – den Befehl
 #                                      dazu nennt das Skript
 #   --ja                               ohne Rückfragen
 #
 # Zurückgespielt wird die älteste Sicherung unter ~/.config/alpe/design-sicherung: der Stand
-# unmittelbar vor dem ersten «alpe design apply» (KWin, Sperrbildschirm, kitty, fastfetch …).
+# unmittelbar vor dem ersten «alpe design apply» (KWin, Sperrbildschirm, kitty, fastfetch …). Die Einstellungen der
+# Shell (settings.json, plugin_settings.json, session.json) kommen ohne --alles nach ~/.config/alpe bzw.
+# ~/.local/state/alpe zurück, und nur aus einer Sicherung mit der Marke herkunft.json von «alpe design apply»; die
+# bisherige Fassung bleibt als <Datei>.vor-entfernen-<Zeit>.alpe-backup. Aus einer Sicherung ohne Marke (etwa von
+# Alpe 1.0) kommt nichts zurück; das Skript nennt je Datei den Handgriff.
 # Sicherungen bleiben liegen, auch mit --alles (design-sicherung, umzug-1.1, plugins.beiseite,
 # layout.vorher*.json, *.vor-alpe*, *.vor-umzug, *.bak, .alpe-backups …); das Skript nennt sie.
 # fastfetch kommt aus der eigenen Sicherung von vor Alpe zurück, solange Alpe es angepasst hat; hatte es vor
@@ -395,7 +401,7 @@ zurueck_datei() {   # QUELLE ZIEL – eine Datei aus einer Sicherung mit Marke z
         return 0
     fi
     if [ ! -d "$d" ]; then
-        say "nicht zurückgespielt: $a – der Ordner fehlt (er entsteht beim ersten Start von Alpe); von Hand: mkdir -p ${d/#"$HOME"/\~} und cp $qa $a"
+        say "nicht zurückgespielt: $a – der Ordner fehlt; von Hand: mkdir -p ${d/#"$HOME"/\~} und cp $qa $a"
         return 0
     fi
     if [ -L "$z" ] || { [ -e "$z" ] && [ ! -f "$z" ]; }; then

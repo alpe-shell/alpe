@@ -77,7 +77,7 @@ alpe doctor          # ist alles da und richtig eingerichtet?
 alpe update          # neue Fassung holen und einspielen
 alpe design apply    # das Alpe-Design (wieder) einspielen, mit Sicherung der eigenen Einstellungen
 alpe kde aus         # KDE: zurück zu Plasmas eigener Oberfläche (alpe kde ein: wieder Alpe)
-alpe entfernen       # Alpe entfernen, KDE bzw. Hyprland wie vorher (--alles: auch Einstellungen; Pakete nur gezeigt)
+alpe entfernen       # Alpe entfernen, KDE bzw. Hyprland wie vorher (--alles: auch Einstellungen von Alpe; Pakete nur gezeigt)
 ```
 
 Unter KDE haben Fenster keine Titelleiste. Gezogen wird am oberen Fensterrand (Griffleiste), die
@@ -99,14 +99,19 @@ ein (Zeit & Wetter, Sport).
 
 `alpe entfernen` schaltet Alpe aus (`alpe.service` startet nicht mehr mit der Sitzung), stellt unter KDE den Zustand
 von vor `alpe kde ein` wieder her (in der Regel Plasmas Oberfläche; war Plasmas Oberfläche schon vorher abgeschaltet,
-startet die Shell von vorher), dazu Titelleisten und Sperrbildschirm, und spielt die Einstellungen von vor dem Design
-zurück. Unter Hyprland nimmt es zuerst zurück, was `alpe einrichten` angelegt hat (die Zeilen in `hyprland.lua` und die
-unveränderten Dateien unter `~/.config/hypr/alpe`); Startzeilen, die `get.sh` auskommentiert hat, nennt es nur, samt
-dem Weg zurück (`get.sh --zurueck-start`). DMS und seine Einstellungen bleiben, ebenso `~/.config/alpe`.
-`alpe entfernen --alles` nimmt dazu `~/.config/alpe`, `~/.local/state/alpe` und `~/.cache/alpe`, die Einstellungen
-von kitty und fastfetch (soweit sie erst mit Alpe kamen) und die Einstellungen von DMS nur, wenn sie zu Alpe 1.0
-gehörten; ein Repository von Alpe nur, wenn man `alpe entfernen --alles` aus ihm selbst aufruft (sonst bleibt
-`~/alpe`). Sicherungen bleiben liegen. Pakete entfernt es nie: Das Paket `alpe-shell` (mit der Shell selbst) und die
+startet die Shell von vorher), dazu Titelleisten und Sperrbildschirm. Die Einstellungen der Shell von vor dem Design
+(`settings.json`, `plugin_settings.json`, `session.json`) spielt es nach `~/.config/alpe` bzw. `~/.local/state/alpe`
+zurück, aber nur aus einer Sicherung, die `alpe design apply` mit einer Marke versehen hat (seit 1.1); die bisherige
+Fassung bleibt daneben als `….vor-entfernen-<Zeit>.alpe-backup`. Aus einer Sicherung ohne Marke (etwa von Alpe 1.0)
+spielt es nichts zurück und nennt je Datei den Handgriff. Unter Hyprland nimmt es zuerst zurück, was `alpe einrichten`
+angelegt hat (die Zeilen in `hyprland.lua` und die unveränderten Dateien unter `~/.config/hypr/alpe`); Startzeilen, die
+`get.sh` auskommentiert hat, nennt es nur, samt dem Weg zurück (`get.sh --zurueck-start`), auch mit `--check`. Die
+Einstellungen von DMS fasst es nie an, auch nicht mit `--alles`; Plugins von Alpe 1.0 dort nennt es nur.
+`~/.config/alpe` bleibt.
+`alpe entfernen --alles` nimmt dazu `~/.config/alpe`, `~/.local/state/alpe` und `~/.cache/alpe` und die Einstellungen
+von kitty und fastfetch (soweit sie erst mit Alpe kamen); ein Repository von Alpe nur, wenn man `alpe entfernen --alles`
+aus ihm selbst aufruft – aus einer Installation (Paket oder `get.sh --aus-quelle`) nie, dann bleibt `~/alpe`.
+Sicherungen bleiben liegen. Pakete entfernt es nie: Das Paket `alpe-shell` (mit der Shell selbst) und die
 Pakete, die der Installer selbst installiert hat, zeigt es nur an und nennt den Befehl dazu. Mit `--check` nur
 schauen.
 

@@ -31,6 +31,8 @@ bestätigt; fremde Fotos gehören nicht in ein öffentliches Repository.
 
 ## Einspielen
 
-`alpe design apply` sichert die bisherigen Dateien unter `~/.config/alpe/design-sicherung/` und
+`alpe design apply` sichert die bisherigen Dateien unter `~/.config/alpe/design-sicherung/<Zeit>/` (mit der Marke
+`herkunft.json`: woher die Dateien kommen und ihre Prüfsummen – nur aus so einer Sicherung spielt `alpe entfernen` die
+Einstellungen der Shell zurück) und
 ersetzt nur, was das Design festlegt; eigene andere Einstellungen bleiben. Angeheftet werden nur
 Programme, die installiert sind. Fehlende Schriften nennt es am Schluss.
