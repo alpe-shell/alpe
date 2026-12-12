@@ -223,8 +223,42 @@ fi
 # Merkliste der Pakete lesen, bevor ~/.config/alpe verschwindet
 pkgs=()
 [ -f "$CONFIG/alpe/pakete" ] && mapfile -t pkgs < <(grep -v '^\s*$' "$CONFIG/alpe/pakete")
-oldest="$(ls -1d "$CONFIG"/alpe/design-sicherung/*/ 2>/dev/null | sort | head -1)"
-oldest="${oldest%/}"
+# B-11 (Plan 0.8 Nr. 162 (1); Prüfung zu Teil 1 vom 14.12.2026, Frage 2, Einwände 6 und 8, Hinweise 5 und 7 zu 1.2a):
+# die Sicherungen unter design-sicherung, älteste zuerst (Namen wie Python sortiert, ohne «/» am Ende – «…-2» nach dem
+# Namen ohne Zusatz), je mit ihrer Herkunft aus «design.py herkunft»: «1.1» nur mit Marke, sonst «unklar». Scheitert die
+# Abfrage oder fehlt eine Zeile in der erwarteten Form, gilt die Sicherung als «unklar», nie als «keine Sicherung».
+sich_basis="$CONFIG/alpe/design-sicherung"
+sich_namen=()
+if [ -d "$sich_basis" ]; then
+    while IFS= read -r n; do
+        [ -n "$n" ] && sich_namen+=("$n")
+    done < <(find "$sich_basis" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null | LC_ALL=C sort)
+fi
+declare -A sich_art=() sich_grund=()
+h_fehler=""
+if [ "${#sich_namen[@]}" -gt 0 ]; then
+    if [ -f "$HERE/tools/design.py" ] && command -v python3 >/dev/null 2>&1; then
+        h_rc=0; h_aus="$(python3 -W ignore "$HERE/tools/design.py" herkunft 2>/dev/null)" || h_rc=$?
+        if [ "$h_rc" = 0 ]; then
+            while IFS=$'\t' read -r h_a h_o h_g h_rest; do
+                [ -z "$h_rest" ] && [ -n "$h_g" ] && [ "${h_o%/*}" = "$sich_basis" ] || continue
+                case "$h_a" in 1.1|unklar) sich_art["${h_o##*/}"]="$h_a"; sich_grund["${h_o##*/}"]="$h_g" ;; esac
+            done <<<"$h_aus"
+        else
+            h_fehler="design.py herkunft endete mit $h_rc"
+        fi
+    else
+        h_fehler="tools/design.py oder python3 fehlt"
+    fi
+    for n in "${sich_namen[@]}"; do
+        if [ -z "${sich_art[$n]+x}" ]; then
+            sich_art["$n"]="unklar"
+            sich_grund["$n"]="Herkunft nicht bestimmbar (${h_fehler:-keine Zeile in der erwarteten Form})"
+        fi
+    done
+fi
+oldest=""
+[ "${#sich_namen[@]}" -gt 0 ] && oldest="$sich_basis/${sich_namen[0]}"
 # E4.8a-2 (Plan 0.8 Nr. 149 (6)): fastfetch.py legt alpe-logo.txt bei jeder Anpassung an, dieses Skript nimmt es weg –
 # solange es da ist, gilt fastfetch als von Alpe angepasst. Nur dann kommen die eigenen Sicherungen von fastfetch.py
 # (config.json*.vor-alpe, Stand vor Alpe) zurück, und sie gehen dem Ordner programme/fastfetch der ältesten
@@ -332,17 +366,130 @@ fi
 [ -f "$HERE/tools/kopfleiste.py" ] && run python3 "$HERE/tools/kopfleiste.py" aus | sed 's/^/   /'
 
 # ---------------------------------------------------------------- Einstellungen von vorher
+# B-11 (Plan 0.8 Nr. 162 (1); Prüfung zu Teil 1 vom 14.12.2026): «alpe entfernen» schreibt nie in die Ordner von DMS. Die
+# Einstellungen der Shell von vor dem Design (settings.json, plugin_settings.json, session.json) kommen nur aus der ältesten
+# Sicherung mit Marke (design.py herkunft «1.1») nach ~/.config/alpe bzw. ~/.local/state/alpe zurück, und nur, wenn keine
+# unklare Sicherung älter ist (dann ist der Stand von vor dem Design nicht sicher; geparkt B11-G2). Aus einer unklaren
+# Sicherung kommt nichts zurück; genannt werden je Datei der Ort und der Handgriff. Punkt 2.2: Die vorige Fassung bleibt
+# als <Datei>.vor-entfernen-<Zeit>.alpe-backup liegen (nur wenn sie sich unterscheidet; exklusiv angelegt; ein gleicher
+# Rest eines abgebrochenen Laufs wird wiederverwendet), geschrieben wird über eine Temp-Datei im Zielordner und mv; Reste
+# .alpe-entfernen.* in diesen zwei Ordnern räumt der nächste Lauf weg. Rückweg: die Sicherung zurückkopieren bzw. – gab
+# es die Datei vorher nicht – die zurückgespielte Datei entfernen. Der Probelauf nennt dieselben Zeilen «zurück:»,
+# «unverändert:» und «nicht zurückgespielt:» wie der Lauf.
+zurueck_fehler=0
+abbruchstelle() {
+    if [ "${ALPE_ENTFERNEN_ABBRUCH:-}" = "$1" ]; then
+        printf 'Abbruch (Test) an «%s»\n' "$1" >&2
+        exit 9
+    fi
+}
+zurueck_datei() {   # QUELLE ZIEL – eine Datei aus einer Sicherung mit Marke zurück
+    local q="$1" z="$2" d="${2%/*}" a="${2/#"$HOME"/\~}" qa="${1/#"$HOME"/\~}" s="" t n
+    [ -f "$q" ] || return 0
+    if [ -L "$d" ] || [ ! -d "$d" ]; then
+        say "nicht zurückgespielt: $a – der Ordner fehlt (aus der Sicherung von Hand: cp $qa $a)"
+        return 0
+    fi
+    if [ -L "$z" ] || { [ -e "$z" ] && [ ! -f "$z" ]; }; then
+        say "nicht zurückgespielt: $a – keine gewöhnliche Datei (Verweis?); von Hand: cp $qa $a"
+        return 0
+    fi
+    if [ -f "$z" ] && cmp -s -- "$q" "$z"; then
+        say "unverändert: $a (gleich der Sicherung $qa)"
+        return 0
+    fi
+    if [ -f "$z" ]; then
+        for n in "$z".vor-entfernen-*.alpe-backup; do
+            [ -f "$n" ] && [ ! -L "$n" ] && cmp -s -- "$n" "$z" && s="$n"
+        done
+        say "zurück: $a (aus $qa; die vorige Fassung bleibt als $a.vor-entfernen-<Zeit>.alpe-backup – Rückweg: sie zurückkopieren)"
+    else
+        say "zurück: $a (aus $qa; vorher gab es die Datei nicht – Rückweg: sie entfernen)"
+    fi
+    [ "$CHECK" = 1 ] && return 0
+    if [ -f "$z" ] && [ -n "$s" ]; then
+        say "   vorige Fassung schon gesichert (abgebrochener Lauf): ${s/#"$HOME"/\~}"
+    elif [ -f "$z" ]; then
+        s="$z.vor-entfernen-$(date '+%Y%m%d-%H%M%S').alpe-backup"
+        n=2
+        while [ -e "$s" ] || [ -L "$s" ]; do
+            s="$z.vor-entfernen-$(date '+%Y%m%d-%H%M%S')-$n.alpe-backup"; n=$((n + 1))
+        done
+        if ! t="$(mktemp "$d/.alpe-entfernen.XXXXXX")" || ! cp -p -- "$z" "$t"; then
+            [ -n "${t:-}" ] && rm -f -- "$t"
+            say "FEHLER: vorige Fassung von $a nicht gesichert – die Datei bleibt, wie sie ist"
+            zurueck_fehler=1; return 1
+        fi
+        abbruchstelle "sicherung:${z##*/}"
+        # exklusiv: ln legt die Sicherung nur an, wenn es den Namen noch nicht gibt
+        if ! ln -- "$t" "$s" 2>/dev/null; then
+            rm -f -- "$t"
+            say "FEHLER: Sicherung ${s/#"$HOME"/\~} nicht angelegt – $a bleibt, wie sie ist"
+            zurueck_fehler=1; return 1
+        fi
+        rm -f -- "$t"
+        say "   vorige Fassung gesichert: ${s/#"$HOME"/\~}"
+    fi
+    if ! t="$(mktemp "$d/.alpe-entfernen.XXXXXX")" || ! cp -p -- "$q" "$t"; then
+        [ -n "${t:-}" ] && rm -f -- "$t"
+        say "FEHLER: $a nicht zurückgespielt (Temp-Datei)"
+        zurueck_fehler=1; return 1
+    fi
+    abbruchstelle "ziel:${z##*/}"
+    if ! mv -f -- "$t" "$z"; then
+        rm -f -- "$t"
+        say "FEHLER: $a nicht zurückgespielt (mv)"
+        zurueck_fehler=1; return 1
+    fi
+}
+einstellungen_zurueck() {
+    local n d f r alt11="" unklar_vorher=0 da
+    local ka="${CONFIG/#"$HOME"/\~}" sa="${STATE/#"$HOME"/\~}"
+    # Reste eines abgebrochenen Laufs – nur in den Ordnern, in die dieser Schritt schreibt (Einwand 5)
+    for d in "$CONFIG/alpe" "$STATE/alpe"; do
+        for r in "$d"/.alpe-entfernen.*; do
+            [ -f "$r" ] && [ ! -L "$r" ] || continue
+            if [ "$CHECK" = 1 ]; then
+                say "würde wegräumen: ${r/#"$HOME"/\~} (Rest eines abgebrochenen «alpe entfernen»)"
+            else
+                rm -f -- "$r" && say "weggeräumt: ${r/#"$HOME"/\~} (Rest eines abgebrochenen «alpe entfernen»)"
+            fi
+        done
+    done
+    for n in "${sich_namen[@]}"; do
+        if [ "${sich_art[$n]}" = 1.1 ]; then
+            [ -z "$alt11" ] && alt11="$sich_basis/$n"
+            continue
+        fi
+        [ -z "$alt11" ] && unklar_vorher=1
+        da=0
+        for f in settings.json plugin_settings.json session.json; do [ -f "$sich_basis/$n/$f" ] && da=1; done
+        [ "$da" = 1 ] || continue
+        say "nicht zurückgespielt: Sicherung ${sich_basis/#"$HOME"/\~}/$n – Herkunft unklar (${sich_grund[$n]}):"
+        for f in settings.json plugin_settings.json; do
+            [ -f "$sich_basis/$n/$f" ] && say "   $f – gehört sie zu Alpe 1.1, von Hand: cp ${sich_basis/#"$HOME"/\~}/$n/$f $ka/alpe/$f (überschreibt die Datei dort)"
+        done
+        [ -f "$sich_basis/$n/session.json" ] && say "   session.json – gehört sie zu Alpe 1.1, von Hand: cp ${sich_basis/#"$HOME"/\~}/$n/session.json $sa/alpe/session.json (überschreibt die Datei dort)"
+        say "   Stammt sie von Alpe 1.0, sind es Einstellungen von DMS: nach $ka/dms/ bzw. $sa/dms/ nur, wenn DMS wie vor Alpe aussehen soll."
+    done
+    [ -n "$alt11" ] || return 0
+    if [ "$unklar_vorher" = 1 ]; then
+        say "nicht zurückgespielt aus ${alt11/#"$HOME"/\~}: eine ältere Sicherung ist unklar (oben) – der Stand von vor dem Design ist nicht sicher"
+        return 0
+    fi
+    zurueck_datei "$alt11/settings.json" "$CONFIG/alpe/settings.json"
+    zurueck_datei "$alt11/plugin_settings.json" "$CONFIG/alpe/plugin_settings.json"
+    zurueck_datei "$alt11/session.json" "$STATE/alpe/session.json"
+}
 bold "Einstellungen von vor Alpe"
 if [ -n "$oldest" ]; then
     say "älteste Sicherung: ${oldest/#"$HOME"/\~}"
     for f in kwinrc kwinrulesrc kdeglobals kscreenlockerrc; do
         [ -f "$oldest/$f" ] && run cp "$oldest/$f" "$CONFIG/$f" && say "zurück: $f"
     done
-    # Alpe 1.0: Die Einstellungen von vorher gehören in die Ordner von DMS (~/.config/dms, ~/.local/state/dms).
-    [ "$ALL" = 0 ] && for f in settings.json plugin_settings.json; do
-        [ -f "$oldest/$f" ] && run cp "$oldest/$f" "$CONFIG/dms/$f" && say "zurück: dms/$f"
-    done
-    [ "$ALL" = 0 ] && [ -f "$oldest/session.json" ] && run cp "$oldest/session.json" "$STATE/dms/session.json" && say "zurück: dms/session.json"
+    # B-11 (Plan 0.8 Nr. 162 (1)): die Einstellungen der Shell nur aus einer Sicherung mit Marke nach ~/.config/alpe bzw.
+    # ~/.local/state/alpe (oben, einstellungen_zurueck) – mit --alles nicht (diese Ordner gehen ohnehin)
+    [ "$ALL" = 0 ] && einstellungen_zurueck
     [ -f "$oldest/hyprlock.conf" ] && run cp "$oldest/hyprlock.conf" "$CONFIG/hypr/hyprlock.conf" && say "zurück: hypr/hyprlock.conf"
     for app in kitty fastfetch; do
         if [ "$app" = fastfetch ] && [ "${#ff_vor[@]}" -gt 0 ]; then
@@ -503,8 +650,20 @@ if [ -f "$DATA/alpe/aus-quelle-dateien" ]; then
 else
     gone "$DATA/alpe"
 fi
-# Alpe 1.0 legte seine Plugins in den Plugin-Ordner von DMS.
-for p in "$HERE"/plugins/*/; do gone "$CONFIG/dms/plugins/$(basename "$p")"; done
+# alpe-namen-ausnahme: umzug-ende – B-11: Plugin-Ordner von DMS
+# Alpe 1.0 legte seine Plugins in den Plugin-Ordner von DMS. B-11 (Plan 0.8 Nr. 162 (1); Prüfung zu Teil 1 vom 14.12.2026,
+# Frage 1 (a)): Sie bleiben dort – «alpe entfernen» löscht nie in den Ordnern von DMS (ein gleichnamiges Plugin bei «DMS
+# erkannt» gehört DMS, eine Kopie von 1.0 ist ein Merkmal von 1.0); bei einem Rechner «zu 1.0» werden sie genannt.
+# Entfernt werden sie nach einem fertigen Umzug von «alpe umzug aufraeumen» (Plan 7.2, nach den IDs im Protokoll).
+if [ "$zu_10" = 1 ]; then
+    for p in "$HERE"/plugins/*/; do
+        n="$(basename "$p")"
+        if [ -e "$CONFIG/dms/plugins/$n" ] || [ -L "$CONFIG/dms/plugins/$n" ]; then
+            say "bleibt: ${CONFIG/#"$HOME"/\~}/dms/plugins/$n (Plugin von Alpe 1.0) – nach einem fertigen Umzug räumt «alpe umzug aufraeumen» es weg"
+        fi
+    done
+fi
+# alpe-namen-ausnahme: umzug-ende
 if [ -L "$HOME/.local/bin/alpe" ]; then
     gone "$HOME/.local/bin/alpe"
     # E4.8a: die Sicherung von install.sh zurückkopieren, sie bleibt liegen (Plan 0.8 Nr. 57)
@@ -514,11 +673,17 @@ fi
 
 if [ "$ALL" = 1 ]; then
     bold "Alles übrige"
-    # «--alles» nimmt auch die Ordner von DMS weg, in denen Alpe 1.0 seine Einstellungen hielt. E4.15c (Plan 6.6): dazu
-    # die Ordner von 1.1; Sicherungen darin bleiben (oben).
-    # alpe-namen-ausnahme: umzug-ende – Plan 7.11 (D3.5, N1): die Ordner von DMS nur bei Alpe 1.0 bzw. dessen Resten
+    # E4.15c (Plan 6.6): «--alles» nimmt die Ordner von 1.1; Sicherungen darin bleiben (oben).
+    # alpe-namen-ausnahme: umzug-ende – Plan 7.11 (D3.5, N1): die Ordner von DMS
+    # B-11 (Plan 0.8 Nr. 162 (1); Prüfung zu Teil 1 vom 14.12.2026, Frage 1 (b), geparkt B11-G1): Bis zum Entscheid leert
+    # «--alles» die Ordner von DMS auch bei Alpe 1.0 bzw. dessen Resten nicht mehr (D3.5 tat es), sondern nennt sie – dort
+    # liegen auch fremde Plugins, .repos und plugins.lock.json, die der Umzug stehen lässt; aufräumen, was der Umzug
+    # übernommen hat, kann «alpe umzug aufraeumen».
     if [ "$zu_10" = 1 ]; then
-        for d in "$CONFIG/dms" "$STATE/dms" "$CACHE/dms"; do leeren "$d"; done
+        for d in "$CONFIG/dms" "$STATE/dms" "$CACHE/dms"; do
+            { [ -e "$d" ] || [ -L "$d" ]; } || continue
+            say "bleibt: ${d/#"$HOME"/\~} (Ordner von DMS mit Einstellungen von Alpe 1.0 – «alpe entfernen» löscht dort nichts; nach einem fertigen Umzug: «alpe umzug aufraeumen», sonst von Hand)"
+        done
     else
         for d in "$CONFIG/dms" "$STATE/dms" "$CACHE/dms"; do
             { [ -e "$d" ] || [ -L "$d" ]; } || continue
@@ -583,7 +748,8 @@ if [ "$ALL" = 1 ]; then
             # alpe-namen-ausnahme: umzug-ende
     esac
 else
-    say "bleibt: ~/.config/alpe (Sicherungen), Einstellungen von DMS – ganz weg mit «alpe entfernen --alles»"
+    # B-11: die Ordner von DMS bleiben auch mit --alles (oben, B11-G1)
+    say "bleibt: ~/.config/alpe (Sicherungen) – ganz weg mit «alpe entfernen --alles»; die Ordner von DMS bleiben auch dann"
 fi
 
 # ---------------------------------------------------------------- Pakete
@@ -707,4 +873,6 @@ if [ "$umschalten" = 1 ] || [ "${#halten[@]}" -gt 0 ]; then
 fi
 # Rückgabewert wie vor E4.15a (dort endete das Skript mit einer Meldung); das «stop» am Schluss soll ihn nicht bestimmen.
 # PA4: hielt bootstrap.sh --undo an, endet entfernen.sh mit 1 (der Start von 1.0 ist noch umgelenkt, oben genannt).
+# B-11: ebenso, wenn eine Einstellung nicht zurückgespielt werden konnte (FEHLER oben).
+[ "$zurueck_fehler" = 1 ] && exit 1
 exit "$entfernen_halb"

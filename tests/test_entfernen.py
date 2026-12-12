@@ -927,9 +927,9 @@ try:
                    "bleibt"),
                   ("DMS erkannt, KDE", "kde", "KDE", baeume.baue_dms, False, True, "bleibt"),
                   ("DMS erkannt, Hyprland", "hyprland", "Hyprland", baeume.baue_dms, False, True, "bleibt"),
-                  ("1.0 (hypr/alpe.conf)", "hyprland", "Hyprland", baeume.baue_dms, True, True, "weg"),
+                  ("1.0 (hypr/alpe.conf)", "hyprland", "Hyprland", baeume.baue_dms, True, True, "bleibt10"),
                   ("keine Spur, kein Merkmal", "hyprland", "Hyprland", ohne_spur, False, True, "bleibt"),
-                  ("keine Spur, Merkmal (Reste von 1.0)", "hyprland", "Hyprland", ohne_spur, True, True, "weg"),
+                  ("keine Spur, Merkmal (Reste von 1.0)", "hyprland", "Hyprland", ohne_spur, True, True, "bleibt10"),
                   ("Art nicht zu bestimmen (umzug.py fehlt)", "hyprland", "Hyprland", baeume.baue_dms, False, False,
                    "bleibt"))
     for name_d, sitzung, desktop, bauen, merkmal, mit_umzug, erwartet in faelle_d35:
@@ -962,9 +962,12 @@ try:
             # nur die lesenden Abfragen is-active/is-enabled sind erlaubt – kein stop, disable, mask, start
             dms_anfass = [a for a in auf_d if "dms.service" in a and " is-active " not in a and " is-enabled " not in a]
             fallen_d = [a for a in auf_d if a.startswith("FALLE ")]
-            if erwartet == "weg":
-                ok_d = (not any(os.path.exists(os.path.join(h, o, n)) for o in dms_ordner
-                                for n in ("settings.json", "session.json", "notification_history.json", "plugins"))
+            if erwartet == "bleibt10":
+                # B-11 (Plan 0.8 Nr. 162 (1), geparkt B11-G1, sichere Seite): bei Alpe 1.0 bzw. dessen Resten leert
+                # --alles die Ordner von DMS nicht mehr (D3.5 tat es), nennt sie; dms.service hält es wie bisher an
+                ok_d = (baeume.unterschiede(st_vor, st_nach) == []
+                        and "bleibt: ~/.config/dms (Ordner von DMS mit Einstellungen von Alpe 1.0" in aus_d.stdout
+                        and "bleibt: ~/.local/state/dms (Ordner von DMS mit Einstellungen von Alpe 1.0" in aus_d.stdout
                         and any(a.endswith("stop alpe.service dms.service") or a.endswith("stop dms.service")
                                 for a in auf_d) and "DMS erkannt" not in aus_d.stdout)
             else:
@@ -982,7 +985,8 @@ try:
             shutil.rmtree(h, ignore_errors=True)
         check(d35 == [],
               "D3.5 (%s, dms.service läuft): «alpe entfernen --alles» – %s" % (
-                  name_d, "Ordner von DMS geleert, dms.service mit angehalten (wie bisher)" if erwartet == "weg" else
+                  name_d, "Ordner von DMS byte- und inodegleich und genannt (B-11, B11-G1), dms.service mit angehalten"
+                  if erwartet == "bleibt10" else
                   "Ordner von DMS byte- und inodegleich und genannt, dms.service weder angehalten noch ausgeschaltet (auch "
                   "nicht über kde-sitzung.sh), genannt"), d35)
     # alpe-namen-ausnahme: umzug-ende
@@ -1121,6 +1125,228 @@ try:
     finally:
         for h_weg in heime_h:
             shutil.rmtree(h_weg, ignore_errors=True)
+
+    # alpe-namen-ausnahme: umzug-ende – B-11: Bäume mit DMS und mit Alpe 1.0
+    # B-11 (Plan 0.8 Nr. 162 (1); Auftrag vom 14.12.2026, Teil 1.2/1.3, Punkt 2.2 vom 04.12.2026): «alpe entfernen»
+    # schreibt und löscht nie in den Ordnern von DMS; die Einstellungen der Shell von vor dem Design kommen nur aus der
+    # ältesten Sicherung mit Marke (design.py herkunft «1.1») nach ~/.config/alpe bzw. ~/.local/state/alpe zurück – mit
+    # Sicherung der vorigen Fassung, Temp-Datei und mv, Abbruch mit Fortsetzen und Rückweg; aus einer unklaren Sicherung
+    # kommt nichts zurück, genannt werden Datei und Handgriff. Eigene Temp-HOMEs und eine eigene Kopie des Skripts samt
+    # umzug.py, kde-sitzung.sh und design.py (die Marke schreibt design.py selbst, herkunft_schreiben). Auf dem Stand vor
+    # B-11 rot: Einstellungen von DMS überschrieben, cp-Fehler ohne DMS, Plugins unter ~/.config/dms/plugins gelöscht.
+    baum_b = os.path.join(tmp, "baum-b11")
+    os.makedirs(os.path.join(baum_b, "tools"))
+    for n in ("entfernen.sh", "umzug.py", "kde-sitzung.sh", "design.py"):
+        shutil.copy2(os.path.join(REPO, "tools", n), os.path.join(baum_b, "tools", n))
+    # die Plugins, die Alpe mitliefert (nur die Namen zählen: entfernen.sh liest «$HERE/plugins/*/»)
+    for n in os.listdir(os.path.join(REPO, "plugins")):
+        if os.path.isdir(os.path.join(REPO, "plugins", n)):
+            os.makedirs(os.path.join(baum_b, "plugins", n))
+    baum_ohne_design = os.path.join(tmp, "baum-b11-ohne-design")
+    os.makedirs(os.path.join(baum_ohne_design, "tools"))
+    for n in ("entfernen.sh", "umzug.py", "kde-sitzung.sh"):
+        shutil.copy2(os.path.join(REPO, "tools", n), os.path.join(baum_ohne_design, "tools", n))
+    wurzel_b = os.path.join(tmp, "wurzel-b11-leer")
+    os.makedirs(wurzel_b, exist_ok=True)
+    heime_b = []
+    VORHER_A = '{"fontFamily": "Vorher"}\n'
+    JETZT_A = '{"fontFamily": "Inter Variable"}\n'
+
+    def env_b(h, desktop):
+        return dict(basis, HOME=h, XDG_CONFIG_HOME=h + "/.config", XDG_DATA_HOME=h + "/.local/share",
+                    XDG_STATE_HOME=h + "/.local/state", XDG_CACHE_HOME=h + "/.cache", XDG_RUNTIME_DIR=h + "/run",
+                    XDG_CURRENT_DESKTOP=desktop, ALPE_UMZUG_NUR_TEMP="1", ALPE_UMZUG_WURZEL=wurzel_b,
+                    ALPE_KREADCONFIG=os.path.join(tmp, "kein-kreadconfig"))
+
+    def lauf_b(h, desktop, *args, baum=None, **extra):
+        if os.path.exists(liste):
+            os.remove(liste)
+        aus_b = subprocess.run(["bash", os.path.join(baum or baum_b, "tools", "entfernen.sh"), *args],
+                               capture_output=True, text=True, env=dict(env_b(h, desktop), **extra), timeout=120,
+                               stdin=subprocess.DEVNULL, start_new_session=True)
+        auf_b = open(liste, encoding="utf-8").read().splitlines() if os.path.exists(liste) else []
+        return aus_b, [a for a in auf_b if a.startswith("FALLE ")]
+
+    def markiert(h, name, dateien):
+        """Sicherung NAME mit DATEIEN {rel: Inhalt} und der Marke, geschrieben von design.py selbst."""
+        ordner = os.path.join(h, ".config/alpe/design-sicherung", name)
+        for rel, inhalt in dateien.items():
+            baeume.datei(h, ".config/alpe/design-sicherung/%s/%s" % (name, rel), inhalt)
+        code = ("import importlib.util, sys\nspec = importlib.util.spec_from_file_location('d', %r)\n"
+                "m = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(m)\n"
+                "m.herkunft_schreiben(%r, [])\n" % (os.path.join(REPO, "tools", "design.py"), ordner))
+        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env_b(h, "KDE"), timeout=60)
+        return r.returncode == 0 and os.path.isfile(os.path.join(ordner, "herkunft.json"))
+
+    def zeilen_b(text):
+        """Die Zeilen, die Probelauf und Lauf gleich nennen müssen."""
+        return [z.strip() for z in text.splitlines()
+                if z.strip().startswith(("zurück: ~", "unverändert:", "nicht zurückgespielt"))]
+
+    def lies_b(h, rel):
+        p = os.path.join(h, rel)
+        return open(p, encoding="utf-8").read() if os.path.isfile(p) else None
+
+    def sicherungen_b(h):
+        return baeume.stand(h, [".config/alpe/design-sicherung"])
+
+    dms_b = [".config/dms", ".local/state/dms", ".cache/dms"]
+    try:
+        # (1) DMS erkannt (KDE und Hyprland), ohne --alles, Sicherung mit Marke; dazu ein Plugin von DMS mit dem Namen
+        # eines Plugins, das Alpe mitliefert
+        for sitzung, desktop in (("kde", "KDE"), ("hyprland", "Hyprland")):
+            h = baeume.neues_heim("alpe-test-entfernen-b11-dms-")
+            heime_b.append(h)
+            os.makedirs(os.path.join(h, "run"), mode=0o700, exist_ok=True)
+            baeume.baue_dms(h, sitzung)
+            baeume._plugin(h, ".config/dms/plugins/claudeCodeUsage", "claudeCodeUsage", "import QtQuick\nItem {}\n")
+            baeume.datei(h, ".config/alpe/settings.json", JETZT_A)
+            baeume.datei(h, ".config/alpe/plugin_settings.json", '{"alpeSport": {"enabled": true}}\n')
+            baeume.datei(h, ".local/state/alpe/session.json", '{"wallpaperPath": "/design"}\n')
+            ok_m = markiert(h, "20261205-100000", {"settings.json": VORHER_A, "plugin_settings.json": "{}\n",
+                                                    "session.json": '{"wallpaperPath": ""}\n'})
+            st0 = baeume.stand(h)
+            dms0 = baeume.stand(h, dms_b)
+            sich0 = sicherungen_b(h)
+            aus_c, fallen_c = lauf_b(h, desktop, "--check")
+            st1 = baeume.stand(h)
+            check(ok_m and aus_c.returncode == 0 and baeume.unterschiede(st0, st1) == [] and not fallen_c,
+                  "B-11 (DMS erkannt, %s): --check ändert im ganzen HOME nichts (sha256, Inode, Zeit)" % sitzung,
+                  [ok_m, baeume.unterschiede(st0, st1)[:5], aus_c.stdout[-600:]])
+            aus_j, fallen_j = lauf_b(h, desktop, "--ja")
+            backups = [n for n in os.listdir(os.path.join(h, ".config/alpe"))
+                       if n.startswith("settings.json.vor-entfernen-") and n.endswith(".alpe-backup")]
+            check(aus_j.returncode == 0 and baeume.unterschiede(dms0, baeume.stand(h, dms_b)) == [] and not fallen_j
+                  and "cp:" not in aus_j.stderr,
+                  "B-11 (DMS erkannt, %s): ohne --alles – ~/.config/dms, ~/.local/state/dms, ~/.cache/dms gleich nach "
+                  "sha256, Inode und Zeit (auch das gleichnamige Plugin von DMS bleibt)" % sitzung,
+                  [baeume.unterschiede(dms0, baeume.stand(h, dms_b))[:6], aus_j.stderr[-300:], aus_j.stdout[-800:]])
+            check(lies_b(h, ".config/alpe/settings.json") == VORHER_A
+                  and lies_b(h, ".config/alpe/plugin_settings.json") == "{}\n"
+                  and lies_b(h, ".local/state/alpe/session.json") == '{"wallpaperPath": ""}\n'
+                  and len(backups) == 1 and lies_b(h, ".config/alpe/" + (backups or ["-"])[0]) == JETZT_A,
+                  "B-11 (DMS erkannt, %s): die Einstellungen von vor dem Design aus der Sicherung mit Marke nach "
+                  "~/.config/alpe und ~/.local/state/alpe; die vorige Fassung bleibt als *.vor-entfernen-<Zeit>.alpe-backup"
+                  % sitzung, [backups, aus_j.stdout[-800:]])
+            check(zeilen_b(aus_c.stdout) == zeilen_b(aus_j.stdout) and len(zeilen_b(aus_j.stdout)) == 3,
+                  "B-11 (DMS erkannt, %s): der Probelauf nennt dieselben Zeilen «zurück:» wie der Lauf" % sitzung,
+                  [zeilen_b(aus_c.stdout), zeilen_b(aus_j.stdout)])
+            check(sicherungen_b(h) == sich0 and not [n for n in os.listdir(os.path.join(h, ".config/alpe"))
+                                                     if n.startswith(".alpe-entfernen.")],
+                  "B-11 (DMS erkannt, %s): Sicherungen gleich nach sha256, Inode und Zeit; keine Temp-Datei bleibt"
+                  % sitzung)
+            # Rückweg: die Sicherung der vorigen Fassung zurückkopieren – wie vor dem Lauf
+            if backups:
+                shutil.copy2(os.path.join(h, ".config/alpe", backups[0]), os.path.join(h, ".config/alpe/settings.json"))
+            check(lies_b(h, ".config/alpe/settings.json") == JETZT_A and sicherungen_b(h) == sich0,
+                  "B-11 (DMS erkannt, %s): Rückweg – die genannte Sicherung zurückkopiert ergibt die Datei von vorher; "
+                  "Sicherungen gleich" % sitzung)
+            # ein zweiter Lauf: gleich der Sicherung – nichts geschrieben, keine weitere Sicherung der vorigen Fassung
+            baeume.datei(h, ".config/alpe/settings.json", VORHER_A)
+            st2 = baeume.stand(h, [".config/alpe", ".local/state/alpe"])
+            aus_2, _f2 = lauf_b(h, desktop, "--ja")
+            check(aus_2.returncode == 0 and "unverändert: ~/.config/alpe/settings.json" in aus_2.stdout
+                  and baeume.stand(h, [".config/alpe/settings.json"]) == {k: v for k, v in st2.items()
+                                                                           if k == ".config/alpe/settings.json"},
+                  "B-11 (DMS erkannt, %s): gleich der Sicherung – «unverändert», nichts geschrieben" % sitzung,
+                  aus_2.stdout[-600:])
+
+        # (2) frisches 1.1 ohne DMS (Hyprland): kein cp-Fehler, nichts unter ~/.config/dms; fehlt ~/.local/state/alpe,
+        # wird session.json genannt statt geschrieben
+        h = baeume.neues_heim("alpe-test-entfernen-b11-frisch-")
+        heime_b.append(h)
+        os.makedirs(os.path.join(h, "run"), mode=0o700, exist_ok=True)
+        baeume.datei(h, ".config/alpe/settings.json", JETZT_A)
+        ok_m = markiert(h, "20261205-100000", {"settings.json": VORHER_A, "session.json": '{"wallpaperPath": ""}\n'})
+        aus_c, fallen_c = lauf_b(h, "Hyprland", "--check")
+        aus_j, fallen_j = lauf_b(h, "Hyprland", "--ja")
+        check(ok_m and aus_j.returncode == 0 and "cp:" not in aus_j.stderr and not os.path.exists(os.path.join(h, ".config/dms"))
+              and not os.path.exists(os.path.join(h, ".local/state/dms")) and lies_b(h, ".config/alpe/settings.json") == VORHER_A
+              and "nicht zurückgespielt: ~/.local/state/alpe/session.json – der Ordner fehlt" in aus_j.stdout
+              and not fallen_c and not fallen_j,
+              "B-11 (frisches 1.1 ohne DMS): kein cp-Fehler, nichts unter den Ordnern von DMS, settings.json zurück, "
+              "session.json ohne Ordner genannt", [aus_j.stderr[-400:], aus_j.stdout[-800:]])
+        check(zeilen_b(aus_c.stdout) == zeilen_b(aus_j.stdout),
+              "B-11 (frisches 1.1 ohne DMS): der Probelauf nennt dieselben Zeilen wie der Lauf",
+              [zeilen_b(aus_c.stdout), zeilen_b(aus_j.stdout)])
+
+        # (3) von 1.0 umgezogenes Konto (Baum von 1.0, Sicherung von 1.0 ohne Marke, danach eine mit Marke): nichts
+        # unter den Ordnern von DMS, auch mit --alles; die unklare Sicherung je Datei genannt; nach ~/.config/alpe
+        # nichts, weil eine unklare Sicherung älter ist (B11-G2); die Plugins von 1.0 unter ~/.config/dms/plugins bleiben
+        for args in (("--ja",), ("--alles", "--ja")):
+            h = baeume.neues_heim("alpe-test-entfernen-b11-10-")
+            heime_b.append(h)
+            os.makedirs(os.path.join(h, "run"), mode=0o700, exist_ok=True)
+            baeume.baue_kde(h)
+            baeume.datei(h, ".config/alpe/settings.json", JETZT_A)
+            ok_m = markiert(h, "20261210-120000", {"settings.json": VORHER_A})
+            dms0 = baeume.stand(h, dms_b)
+            sich0 = sicherungen_b(h)
+            aus_c, _fc = lauf_b(h, "KDE", *(a for a in args if a != "--ja"), "--check")
+            aus_j, fallen_j = lauf_b(h, "KDE", *args)
+            check(ok_m and aus_j.returncode in (0, 1) and baeume.unterschiede(dms0, baeume.stand(h, dms_b)) == []
+                  and sicherungen_b(h) == sich0 and not fallen_j,
+                  "B-11 (von 1.0 umgezogen, %s): die Ordner von DMS gleich nach sha256, Inode und Zeit (auch die Plugins "
+                  "von 1.0), Sicherungen gleich" % " ".join(args),
+                  [baeume.unterschiede(dms0, baeume.stand(h, dms_b))[:6], aus_j.stdout[-900:]])
+            if args == ("--ja",):
+                check("nicht zurückgespielt: Sicherung ~/.config/alpe/design-sicherung/20261020-081500 – Herkunft unklar"
+                      in aus_j.stdout and "cp ~/.config/alpe/design-sicherung/20261020-081500/settings.json "
+                      "~/.config/alpe/settings.json" in aus_j.stdout
+                      and "nicht zurückgespielt aus ~/.config/alpe/design-sicherung/20261210-120000: eine ältere Sicherung "
+                      "ist unklar" in aus_j.stdout and lies_b(h, ".config/alpe/settings.json") == JETZT_A
+                      and "bleibt: ~/.config/dms/plugins/alpeSport (Plugin von Alpe 1.0)" in aus_j.stdout,
+                      "B-11 (von 1.0 umgezogen): die Sicherung ohne Marke je Datei mit Handgriff genannt, nichts "
+                      "zurückgespielt, die Plugins von 1.0 genannt", aus_j.stdout[-1500:])
+                check(zeilen_b(aus_c.stdout) == zeilen_b(aus_j.stdout),
+                      "B-11 (von 1.0 umgezogen): der Probelauf nennt dieselben Zeilen wie der Lauf",
+                      [zeilen_b(aus_c.stdout), zeilen_b(aus_j.stdout)])
+            else:
+                check("bleibt: ~/.config/dms (Ordner von DMS mit Einstellungen von Alpe 1.0" in aus_j.stdout,
+                      "B-11 (von 1.0 umgezogen, --alles): die Ordner von DMS genannt statt geleert (B11-G1)",
+                      aus_j.stdout[-1200:])
+
+        # (4) Fehlerweg (Einwand 6): ohne design.py gilt jede Sicherung als unklar – nichts zurück, genannt
+        h = baeume.neues_heim("alpe-test-entfernen-b11-fehler-")
+        heime_b.append(h)
+        os.makedirs(os.path.join(h, "run"), mode=0o700, exist_ok=True)
+        baeume.datei(h, ".config/alpe/settings.json", JETZT_A)
+        ok_m = markiert(h, "20261205-100000", {"settings.json": VORHER_A})
+        aus_j, fallen_j = lauf_b(h, "Hyprland", "--ja", baum=baum_ohne_design)
+        check(ok_m and aus_j.returncode == 0 and lies_b(h, ".config/alpe/settings.json") == JETZT_A
+              and "Herkunft unklar (Herkunft nicht bestimmbar (tools/design.py oder python3 fehlt))" in aus_j.stdout
+              and not fallen_j,
+              "B-11 (Fehlerweg): ohne design.py ist jede Sicherung unklar – nichts zurückgespielt, genannt",
+              aus_j.stdout[-800:])
+
+        # (5) Abbruch an jeder Stelle (Punkt 2.2): nach der Temp-Datei der Sicherung, vor dem mv der Datei; der nächste
+        # Lauf setzt fort – am Ende dieselben Dateien wie ohne Abbruch, genau eine Sicherung der vorigen Fassung, kein Rest
+        for stelle in ("sicherung:settings.json", "ziel:settings.json", "ziel:session.json"):
+            h = baeume.neues_heim("alpe-test-entfernen-b11-abbruch-")
+            heime_b.append(h)
+            os.makedirs(os.path.join(h, "run"), mode=0o700, exist_ok=True)
+            baeume.datei(h, ".config/alpe/settings.json", JETZT_A)
+            baeume.datei(h, ".local/state/alpe/session.json", '{"wallpaperPath": "/design"}\n')
+            ok_m = markiert(h, "20261205-100000", {"settings.json": VORHER_A, "session.json": '{"wallpaperPath": ""}\n'})
+            sich0 = sicherungen_b(h)
+            aus_a, _fa = lauf_b(h, "Hyprland", "--ja", ALPE_ENTFERNEN_ABBRUCH=stelle)
+            aus_w, fallen_w = lauf_b(h, "Hyprland", "--ja")
+            namen_a = os.listdir(os.path.join(h, ".config/alpe"))
+            backups = [n for n in namen_a if n.startswith("settings.json.vor-entfernen-")]
+            reste = [n for d in (".config/alpe", ".local/state/alpe") for n in os.listdir(os.path.join(h, d))
+                     if n.startswith(".alpe-entfernen.")]
+            check(ok_m and aus_a.returncode == 9 and aus_w.returncode == 0
+                  and lies_b(h, ".config/alpe/settings.json") == VORHER_A
+                  and lies_b(h, ".local/state/alpe/session.json") == '{"wallpaperPath": ""}\n'
+                  and len(backups) == 1 and lies_b(h, ".config/alpe/" + (backups or ["-"])[0]) == JETZT_A
+                  and reste == [] and sicherungen_b(h) == sich0 and not fallen_w,
+                  "B-11 (Abbruch «%s»): der nächste Lauf setzt fort – Einstellungen zurück, genau eine Sicherung der "
+                  "vorigen Fassung, keine Temp-Datei, Sicherungen gleich" % stelle,
+                  [aus_a.returncode, aus_w.returncode, backups, reste, aus_w.stdout[-600:]])
+    finally:
+        for h_weg in heime_b:
+            shutil.rmtree(h_weg, ignore_errors=True)
+    # alpe-namen-ausnahme: umzug-ende
 
     # Statisch: keine Paketentfernung im Skript (ausser im Text einer Meldung), kein sudo als Befehl
     zeilen = open(QUELLE, encoding="utf-8").read().splitlines()
