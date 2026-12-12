@@ -75,6 +75,34 @@ Hinweise zu 1.1 für umgezogene Rechner:
 - **`maclock.sh undo`** nimmt nur zurück, was `maclock.sh` von 1.1 umgestellt hat – nicht ein `apply` von 1.0 und nicht
   die vom Umzug umgeschriebenen Dateien (`*.vor-alpe-1.1`); zurück zu 1.0 geht es mit `alpe umzug --zurueck`.
 
+## Eigene Skripte gegen die IPC von 1.0
+
+Alpe 1.0 sprach den Dienst und die Oberfläche über den Befehl und die Namen der Shell an, auf der es gründete. In 1.1
+heissen sie anders, und einen Übergang für die alten Namen gibt es in 1.1 nicht. Der Umzug schreibt die alten Namen in
+den Hyprland-Dateien, in `hypridle.conf`, `hyprlock.conf` und in den KWin-Kürzeln um (Schritte «Kürzel» und «Hyprland»);
+**eigene Skripte schreibt er nicht um** – sie sind von Hand nach dieser Tabelle anzupassen. Die Spalte «im Code» nennt,
+wo der neue Name in 1.1 steht; dieselbe Zuordnung wendet der Umzug an (`befehl_neu` und `hypr_befehle_neu` in
+`tools/umzug.py`). Statt `alpe-dienst …` geht auch `alpe …`: `alpe` reicht jeden Befehl, den es selbst nicht kennt, an
+den Dienst weiter.
+
+<!-- alpe-namen-ausnahme: umzug-ende – Tabelle der alten Namen von 1.0 für eigene Skripte (Plan 8) -->
+
+| In 1.0 | In 1.1 | im Code |
+|---|---|---|
+| `dms ipc call ZIEL FUNKTION …` (auch `dms ipc …`) | `alpe-dienst ipc call ZIEL FUNKTION …` | `"ipc"` in `core/cmd/alpe-dienst/commands_common.go` |
+| `dms ipc call dankdash wallpaper` (das Ziel `dankdash` gibt es nicht mehr) | `alpe-dienst ipc call dash toggle wallpaper` | `target: "dash"` und `function toggle(tab: string): string` in `shell/ShellIpc.qml`; `"id": "wallpaper"` in `shell/Alpe/Dash/DashRegistry.qml` |
+| Seiten-IDs bei `ipc call settings …`: `dankbar`, `dankbar_settings`, `dankbar_appearance`, `dankbar_dot`, `dankbar_widgets`, `dank_dash`, `dank_island`, `dankdot` | `bar`, `bar_settings`, `bar_appearance`, `bar_dot`, `bar_widgets`, `dash`, `island`, `dot` (in derselben Reihenfolge) | `target: "settings"` in `shell/ShellIpc.qml`; `"id": "bar_settings"`, `"aliases": ["island"]` und `"aliases": ["dot"]` in `shell/Common/SettingsTabs.qml` |
+| `dms dank16 …` | `alpe-dienst palette16 …` | `"palette16 [hex_color]"` in `core/cmd/alpe-dienst/commands_palette16.go` |
+| `dms screenshot …`, `dms cl …`, `dms notify …` und die übrigen Unterbefehle | `alpe-dienst screenshot …`, `alpe-dienst cl …`, `alpe-dienst notify …` usw. | `"screenshot"` in `core/cmd/alpe-dienst/commands_screenshot.go`; `[]string{"cl"}` in `core/cmd/alpe-dienst/commands_clipboard.go`; `"notify <summary> [body]"` in `core/cmd/alpe-dienst/commands_notify.go` |
+| `dms run`, `dms restart` | `alpe start`, `alpe restart` | `start)` und `restart)` in `tools/alpe` |
+| `dms kill` | keine Entsprechung (der Umzug lässt die Zeile stehen und nennt sie) | `hat keine Entsprechung` in `tools/umzug.py` |
+| Layer-Namensräume in `layerrule`/`layer_rule`: `dms:…`, `dms:dankisland`, `dms-colorpicker`, `dms-screenshot` | `alpe:…`, `alpe:island`, `alpe:eyedropper`, `alpe:screenshot` | `"alpe:island"` in `shell/Modules/Bar/BarWindow.qml`; `"alpe:eyedropper"` in `core/internal/colorpicker/picker.go`; `"alpe:screenshot"` in `core/internal/screenshot/region.go` |
+| Ereignis an die Shell `hl.dsp.event("dms:geometry")` | `hl.dsp.event("alpe:geometry")` | `"alpe:geometry"` in `shell/Services/CompositorService.qml` |
+| Umgebung `ALPE_DANKBAR_LAYER`, `ALPE_DANKISLAND_LAYER` | `ALPE_BAR_LAYER`, `ALPE_ISLAND_LAYER` | `"ALPE_BAR_LAYER"` und `"ALPE_ISLAND_LAYER"` in `shell/Modules/Bar/BarWindow.qml` |
+| Aufrufe `dms://…` | entfallen (der Umzug lässt die Zeile stehen und nennt sie) | `entfällt (0.8 Nr. 14)` in `tools/umzug.py` |
+
+<!-- alpe-namen-ausnahme: umzug-ende -->
+
 ## Aufbau
 
 Seit 1.1 liegt der ganze Quellbaum im Repository; die Herkunft aus der Dux Modular Shell (DMS) steht in `NOTICE`. Das
@@ -305,8 +333,44 @@ Fedora 42 und älter setzt `go.env` zudem `GOSUMDB=off`, dann scheitert das Nach
 
 ## Neue Version des Ursprungsprojekts
 
-Seit 1.1 liegt der ganze Quellbaum im Repository (siehe «Bis 1.0» für den Weg davor). Wie neue Stände des Ursprungs
-übernommen werden, ist noch nicht beschrieben.
+Seit 1.1 liegt der ganze Quellbaum im Repository (siehe «Bis 1.0» für den Weg davor). Neue Stände des Ursprungs (der
+Dux Modular Shell, siehe [NOTICE](../NOTICE)) kommen nicht mehr von selbst herein, auch Sicherheitskorrekturen nicht –
+das ist der bewusste Preis der Abspaltung. Stattdessen werden einzelne Commits des Ursprungs gezielt geprüft und, wenn
+sie Alpe betreffen, von Hand übernommen.
+
+**Zuordnung.** Alpe gründet auf dem Stand `v2.1.2` des Ursprungs (`upstreamVersion` in `shell/Common/Brand.qml`). Die
+Oberfläche liegt dort im Ordner quickshell, hier unter `shell/`; der Dienst liegt in beiden unter `core/` (sein
+Programm, hier `core/cmd/alpe-dienst/`, trägt dort den Namen des Befehls der Shell); der Baustein dux-qml-common (dort
+der Ordner DCommon) liegt hier unter `shell/Alpe/`. Viele Namen sind umbenannt (Dateien, Bezeichner, IPC; siehe «Eigene Skripte gegen die IPC
+von 1.0»), ein Patch des Ursprungs passt darum oft nur teilweise.
+
+**Beobachtete Bereiche** – hier zuerst nachsehen, besonders bei Sicherheitskorrekturen:
+
+- Sperre und PAM: `shell/Modules/Lock/`, `core/internal/pam/`
+- Mitteilungen: `shell/Services/NotificationService.qml`
+- Netzwerk: `core/internal/server/network/`
+
+Im Ursprung liegen diese Teile unter denselben Pfaden, mit quickshell statt `shell`.
+
+**Einzelne Commits prüfen** (in einem Klon dieses Repositorys; nur lesend gegenüber dem Ursprung):
+
+```
+git remote add ursprung https://github.com/duxlabs-dev/dux-shell
+git remote set-url --push ursprung nicht-pushen
+git fetch ursprung --tags
+git log --oneline v2.1.2..ursprung/HEAD -- quickshell/Modules/Lock core/internal/pam
+git show --stat COMMIT
+git show COMMIT -- quickshell/ | git apply --check -v -p2 --directory=shell
+```
+
+Die zweite Zeile stellt die Push-Adresse auf einen ungültigen Namen; ein versehentliches `git push ursprung` scheitert
+dann. `git fetch` legt `ursprung/HEAD` an (sonst `git remote set-head ursprung --auto`). Die Zeile mit `git log`
+listet die Commits seit dem Stand von Alpe, die die genannten Pfade ändern (weitere Pfade anhängen). Die letzte Zeile
+ändert nichts: Sie prüft nur, ob der Teil des Commits unter quickshell noch auf `shell/` passt (`-p2` nimmt `a/quickshell/`
+weg, `--directory=shell` setzt `shell/` davor); für Teile unter `core/` dasselbe mit `-- core/` und ohne `-p2` und
+`--directory`. Passt er nicht, ist meist ein Name umbenannt – dann den Commit lesen und die Änderung von Hand übernehmen.
+Jede Übernahme ist ein eigener Commit, der den Commit des Ursprungs mit vollem Hash nennt, und läuft durch dieselben
+Prüfungen wie jede andere Änderung.
 
 ## Griffleisten
 

@@ -192,6 +192,87 @@ check(len(anpassen) == 1 and len(anpassen[0]) >= 3 and anpassen[0][2] == "solang
       "Namensprüfung: Frist für docs/plugins-anpassen.md «solange die Anbindung besteht»; Vermerke B-8 und B-15 in "
       "offene-faelle.md (0.8 Nr. 162 (7))", anpassen)
 
+# 6. Nachtlauf vom 14.12.2026, Teil 3 (Plan 8 und Risiken «Keine Ursprungs-Korrekturen mehr»): docs/technik.md hat die
+# Tabelle «alt – neu» für eigene Skripte gegen die IPC von 1.0, jede Zeile am Code belegt, und den Abschnitt, wie man
+# einzelne Commits des Ursprungs prüft. Die alten Namen liest der Test aus der Doku und aus tools/umzug.py, damit diese
+# Datei selbst keine Fundstelle der Namensprüfung wird.
+import ast  # noqa: E402
+
+
+def umzug_konstante(name):
+    """Den Wert einer Konstanten aus tools/umzug.py (ohne das Modul zu laden)."""
+    try:
+        baum = ast.parse(lies(os.path.join("tools", "umzug.py")) or "")
+    except SyntaxError:
+        return None
+    for knoten in baum.body:
+        if isinstance(knoten, ast.Assign) and any(getattr(z, "id", None) == name for z in knoten.targets):
+            return ast.literal_eval(knoten.value)
+    return None
+
+
+def tabelle_ipc(text):
+    """Die Zeilen der Tabelle unter «## Eigene Skripte gegen die IPC von 1.0» als Listen von drei Zellen."""
+    teil = text.partition("\n## Eigene Skripte gegen die IPC von 1.0\n")[2].partition("\n## ")[0]
+    zeilen = []
+    for zeile in teil.splitlines():
+        if zeile.startswith("| ") and not zeile.startswith(("| In 1.0 |", "|---")):
+            zellen = [z.strip() for z in zeile.strip().strip("|").split(" | ")]
+            zeilen.append(zellen)
+    return zeilen
+
+
+def belege_falsch(zelle):
+    """Prüft die Spalte «im Code»: Teile mit «;» getrennt, in jedem zuletzt `PFAD`, davor je `KENNUNG`; jede Kennung steht
+    wörtlich in der Datei. Ergebnis: Liste der Mängel."""
+    maengel, kennungen = [], 0
+    for teil in zelle.split(";"):
+        code = re.findall(r"`([^`]+)`", teil)
+        if len(code) < 2:
+            maengel.append(("Teil ohne Kennung und Pfad", teil.strip()))
+            continue
+        pfad, namen = code[-1], code[:-1]
+        inhalt = lies(pfad)
+        if inhalt is None:
+            maengel.append(("Datei fehlt", pfad))
+            continue
+        for name in namen:
+            kennungen += 1
+            if name not in inhalt:
+                maengel.append(("nicht in der Datei", name, pfad))
+    if not kennungen:
+        maengel.append(("keine Kennung", zelle))
+    return maengel
+
+
+vor_bis = technik.partition("\n## Bis 1.0\n")[0]
+ipc = tabelle_ipc(vor_bis)
+falsch_ipc = [(z[0][:60], m) for z in ipc for m in (belege_falsch(z[2]) if len(z) == 3 else [("nicht drei Spalten",)])]
+check(len(ipc) >= 10 and not falsch_ipc,
+      "docs/technik.md: Tabelle der alten Namen für eigene Skripte (%d Zeilen), jede Zeile am Code belegt (Teil 3)"
+      % len(ipc), falsch_ipc)
+# dieselbe Zuordnung wie im Umzug: Seiten-IDs (SEITEN_IDS) und Umgebung (EBENEN_ENV) aus tools/umzug.py
+seiten = [z for z in ipc if z[0].startswith("Seiten-IDs")]
+umgebung = [z for z in ipc if z[0].startswith("Umgebung")]
+paare_seiten = (dict(zip([w for w in re.findall(r"`([^`]+)`", seiten[0][0]) if " " not in w],
+                         re.findall(r"`([^`]+)`", seiten[0][1]))) if len(seiten) == 1 else None)
+paare_umgebung = (tuple(zip(re.findall(r"`([^`]+)`", umgebung[0][0]), re.findall(r"`([^`]+)`", umgebung[0][1])))
+                  if len(umgebung) == 1 else None)
+check(paare_seiten is not None and paare_seiten == umzug_konstante("SEITEN_IDS")
+      and paare_umgebung is not None and paare_umgebung == umzug_konstante("EBENEN_ENV"),
+      "docs/technik.md: Seiten-IDs und Umgebung in der Tabelle wie SEITEN_IDS und EBENEN_ENV in tools/umzug.py (Teil 3)",
+      (paare_seiten, paare_umgebung))
+# der Abschnitt zum Ursprung: beschrieben (nicht mehr «noch nicht beschrieben»), mit Push-Sperre und Prüfung ohne
+# Änderung; jeder genannte Pfad unter core/ besteht (die übrigen prüft 4.)
+ursprung = vor_bis.partition("\n## Neue Version des Ursprungsprojekts\n")[2].partition("\n## ")[0]
+core_fehlt = sorted({p.rstrip(".") for p in re.findall(r"`(core/[\w./-]+)`", vor_bis)
+                     if not os.path.exists(os.path.join(REPO, p.rstrip(".")))})
+check("noch nicht beschrieben" not in ursprung and "git remote set-url --push ursprung nicht-pushen" in ursprung
+      and "git apply --check" in ursprung and "`shell/Modules/Lock/`" in ursprung and "`core/internal/pam/`" in ursprung
+      and not core_fehlt,
+      "docs/technik.md: Abschnitt, wie man einzelne Commits des Ursprungs prüft – Push-Sperre, Prüfung ohne Änderung, "
+      "beobachtete Bereiche; Pfade unter core/ bestehen (Teil 3)", (ursprung[:300], core_fehlt))
+
 print()
 print("%d FEHLER" % failures if failures else "alle Prüfungen bestanden")
 sys.exit(1 if failures else 0)
