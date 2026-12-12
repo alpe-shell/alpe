@@ -18,7 +18,8 @@ braucht es dafür nicht mehr.
   `alpe update` aktualisiert das Paket (Arch: `paru -S alpe-shell`, ohne paru `yay -S alpe-shell`; Fedora: `sudo dnf
   upgrade alpe-shell`) und ruft danach `alpe einrichten` auf. Gibt es unter Arch weder paru noch yay, nennt
   `alpe update` den Weg von Hand. Die laufende Shell lädt die neue Fassung nicht von selbst: danach `alpe restart`.
-- **Plugins:** Wetter, Radar, Sport und Claude Code Usage (Verbrauch eines Claude-Code-Abos in der Leiste) kommen mit
+- **Plugins:** Wetter, Radar, Sport und Claude Code Usage (Verbrauch eines Claude-Code-Abos in der Leiste; braucht
+  `jq`, das Paket nennt es als optionale Abhängigkeit) kommen mit
   dem Paket (`/usr/share/alpe/plugins`); eigene Plugins liegen unter
   `~/.config/alpe/plugins`. Weil die Shell intern neue Namen hat, lädt ein Plugin, das für DMS oder Alpe 1.0
   geschrieben wurde, erst nach einer Anpassung. Wie das geht, steht in `plugins-anpassen.md` (im Paket unter

@@ -76,6 +76,23 @@ check("sound-theme-freedesktop" in depends and "wtype" not in depends
 check([o for o in felder.get("optdepends", []) if o.startswith("wtype:")]
       == ["wtype: Texteingabe für eigene Befehle und fremde Plugins (nur Hyprland)"],
       "optdepends: «wtype: Texteingabe für eigene Befehle und fremde Plugins (nur Hyprland)» (Nr. 146)")
+# 0.8 Nr. 162 (9), B-10 (a) mit (b): jq für das mitgelieferte Plugin Claude Code Usage (plugin.json «requires») als
+# optdepends mit Zweck, nicht in depends; der CHANGELOG nennt es beim Plugin
+try:
+    with open(os.path.join(REPO, "plugins", "claudeCodeUsage", "plugin.json"), encoding="utf-8") as handle:
+        braucht_jq = "jq" in (json.load(handle).get("requires") or [])
+except (OSError, ValueError):
+    braucht_jq = False
+try:
+    with open(os.path.join(REPO, "CHANGELOG.md"), encoding="utf-8") as handle:
+        changelog_flach = " ".join(handle.read().split())
+except OSError:
+    changelog_flach = ""
+check(braucht_jq and [o for o in felder.get("optdepends", []) if o.startswith("jq:")] == ["jq: Plugin Claude Code Usage"]
+      and "jq" not in depends
+      and "Claude Code Usage (Verbrauch eines Claude-Code-Abos in der Leiste; braucht `jq`, das Paket nennt es als "
+      "optionale Abhängigkeit)" in changelog_flach,
+      "optdepends: «jq: Plugin Claude Code Usage», nicht in depends; CHANGELOG nennt es (0.8 Nr. 162 (9))")
 # matugen mit Mindestfassung 4.1 (--prefer für matugenSourceMode «lightness» des ausgelieferten Designs, 0.8 Nr. 144);
 # die Untergrenze im Dienst (core/internal/matugen/matugen.go) muss dieselbe sein
 matugen_eintraege = [d for d in depends if d == "matugen" or d.startswith("matugen") and d[len("matugen"):][:1] in "<>="]
@@ -93,8 +110,9 @@ check(prefer_werte and design.get("matugenSourceMode") in prefer_werte,
       % (design.get("matugenSourceMode"), sorted(prefer_werte)))
 check(sorted(felder.get("makedepends", [])) == ["git", "go", "make"], "makedepends=(go make git)")
 opt = [o.split(":", 1)[0] for o in felder.get("optdepends", [])]
-check(set(plan_optdepends) <= set(opt) and set(opt) - set(plan_optdepends) <= {"dsearch"} and all(":" in o for o in felder.get("optdepends", [])),
-      "optdepends = Liste aus Plan 6.2 und dsearch (0.8 Nr. 26), je mit Zweck: %s" % sorted(set(opt) ^ set(plan_optdepends)))
+# Neben der Liste aus Plan 6.2 nur, was ein Entscheid dazunahm: dsearch (0.8 Nr. 26), jq (0.8 Nr. 162 (9))
+check(set(plan_optdepends) <= set(opt) and set(opt) - set(plan_optdepends) <= {"dsearch", "jq"} and all(":" in o for o in felder.get("optdepends", [])),
+      "optdepends = Liste aus Plan 6.2, dsearch (0.8 Nr. 26) und jq (Nr. 162 (9)), je mit Zweck: %s" % sorted(set(opt) ^ set(plan_optdepends)))
 check(not felder.get("conflicts") and not felder.get("replaces"), "kein conflicts und kein replaces (Plan 6.2)")
 check(felder.get("license") == plan_license, "license = das in Plan 6.2 festgelegte Feld (%d Kennungen)" % len(plan_license))
 check(felder.get("source") == ["https://github.com/alpe-shell/alpe/releases/download/v%s/alpe-shell-%s.tar.gz" % (brand, brand)],

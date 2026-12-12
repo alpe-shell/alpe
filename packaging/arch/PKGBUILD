@@ -39,7 +39,8 @@ optdepends=('python-h5py: Niederschlagsradar'
             'qt6ct: Qt-Thema'
             'headsetcontrol: Headsets'
             'wtype: Texteingabe für eigene Befehle und fremde Plugins (nur Hyprland)'
-            'dsearch: Dateisuche im Starter')
+            'dsearch: Dateisuche im Starter'
+            'jq: Plugin Claude Code Usage')
 # Der Dienst ist mit -s -w gebaut (Makefile); ein Debug-Paket bliebe leer.
 options=(!debug)
 # Das Archiv von «make dist» heisst wie das Paket (Plan 0.8 Nr. 132), nicht wie der «Source code» von GitHub zum Tag.

@@ -10,6 +10,7 @@ Unit, keine fremden COPR-Namen, Requires/Recommends nach Plan 6.3 und den Entsch
 Ordner an genau einer Stelle (Makro), Bau mit make build, %check mit go test wie check() im PKGBUILD, make install mit
 DESTDIR, %license mit den Lizenztexten aus make install, %files mit den Pfaden aus Plan 6.1.
 """
+import json
 import os
 import re
 import shutil
@@ -155,6 +156,13 @@ plasma_kommentar = re.search(r"^#([^\n]*(?:\n#[^\n]*)*)\nRecommends:\s+\(plasma-
 check(plasma_kommentar is not None and "Feststelltaste" in plasma_kommentar.group(1)
       and "0.8 Nr. 140" in plasma_kommentar.group(1),
       "Kommentar über Recommends: (plasma-workspace if kwin) nennt die Feststelltaste und 0.8 Nr. 140")
+# 0.8 Nr. 162 (9), B-10 (a): jq für das mitgelieferte Plugin Claude Code Usage (plugin.json «requires») als Recommends
+try:
+    with open(os.path.join(REPO, "plugins", "claudeCodeUsage", "plugin.json"), encoding="utf-8") as handle:
+        braucht_jq = "jq" in (json.load(handle).get("requires") or [])
+except (OSError, ValueError):
+    braucht_jq = False
+check(braucht_jq and "jq" in recommends, "Recommends: jq für Claude Code Usage (plugin.json requires; 0.8 Nr. 162 (9))")
 # Suggests: die übrigen optdepends, nicht mehr vorläufig (0.8 Nr. 141 (8))
 check("(power-profiles-daemon or tuned-ppd)" in suggests, "Suggests: Energieprofile als (power-profiles-daemon or tuned-ppd)")
 check("vorläufig" not in text.lower(), "Suggests-Block (und die ganze Spec) nicht als vorläufig markiert")

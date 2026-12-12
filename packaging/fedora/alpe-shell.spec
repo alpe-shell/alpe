@@ -71,6 +71,8 @@ Recommends:     /usr/bin/dsearch
 # plasma-workspace; 0.8 Nr. 140). Nur wo KWin installiert ist, damit es unter Hyprland nicht mitkommt (Entscheid P14);
 # KWin heisst unter Fedora 45 «kwin» (im mock-Chroot bestätigt).
 Recommends:     (plasma-workspace if kwin)
+# jq: das mitgelieferte Plugin Claude Code Usage liest damit die Antworten (plugin.json «requires»; 0.8 Nr. 162 (9))
+Recommends:     jq
 
 # Die übrigen optdepends des PKGBUILD (Entscheid des Maintainers vom 28.11.2026, 0.8 Nr. 141 (8)); Energieprofile mit
 # einem der beiden Dienste
