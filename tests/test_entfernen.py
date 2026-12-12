@@ -308,6 +308,32 @@ try:
           and "Alpe keine Einstellung, geht die config.jsonc von Alpe." in kopf[-1],
           "E4.15c: unbekannte Option: ganzer Kopf (%d Zeilen) als Hilfe, rc 2, kein Aufruf" % len(kopf),
           [aus.returncode, aus.stdout[-600:], kopf[-2:]])
+    # Auftrag vom 14.12.2026, Teil 1.4 (Offen notiert vom 13.12., Teil 5.2): --alles entfernt das Repository, aus dem das
+    # Skript läuft (Z. «Alpe selbst»: ein Baum mit .git oder bootstrap.sh) – nicht ~/alpe an sich, und aus dem Paket nie.
+    # Hilfe (Kopf) und «alpe help» sagen das so (vorher «und ~/alpe» ohne Bedingung)
+    hilfe_text = " ".join(" ".join(aus.stdout.split()).split())
+    alpe_hilfe = " ".join(re.sub(r"^# ?", "", z).strip() for z in open(os.path.join(REPO, "tools", "alpe"),
+                                                                     encoding="utf-8").read().splitlines()[1:40]
+                          if z.startswith("#"))
+    check("und das Repository, aus dem das Skript läuft (ein Klon mit .git oder bootstrap.sh, etwa ~/alpe von 1.0); aus "
+          "dem Paket (/usr/share/alpe) nie – ein Klon ~/alpe bleibt dann liegen" in hilfe_text
+          and "und ~/alpe; das Paket" not in hilfe_text
+          and "--alles: auch die Einstellungen von Alpe und das Repository, aus dem es läuft – aus dem Paket nie, ein "
+          "Klon ~/alpe bleibt dann" in alpe_hilfe and "auch Einstellungen und ~/alpe" not in alpe_hilfe,
+          "Teil 1.4: Hilfe von «alpe entfernen» und «alpe help» nennen bei --alles das Repository, aus dem das Skript "
+          "läuft, nicht ~/alpe ohne Bedingung", [hilfe_text[-700:], alpe_hilfe[-900:]])
+    # dazu das Verhalten: aus einem Baum wie im Paket (ohne .git und bootstrap.sh) bleibt ein Klon ~/alpe liegen – in
+    # einem eigenen Temp-HOME, damit --alles die übrigen Prüfungen in «heim» nicht berührt
+    heim_14 = os.path.join(tmp, "heim-teil-1-4")
+    os.makedirs(os.path.join(heim_14, "run"), mode=0o700)
+    schreiben(os.path.join(heim_14, "alpe", ".git", "HEAD"), "ref: refs/heads/main\n")
+    schreiben(os.path.join(heim_14, "alpe", "tools", "alpe"), "#!/bin/sh\n")
+    aus, aufrufe = entfernen("--alles", "--ja", HOME=heim_14, XDG_CONFIG_HOME=heim_14 + "/.config",
+                             XDG_DATA_HOME=heim_14 + "/.local/share", XDG_STATE_HOME=heim_14 + "/.local/state",
+                             XDG_CACHE_HOME=heim_14 + "/.cache", XDG_RUNTIME_DIR=heim_14 + "/run")
+    check(aus.returncode == 0 and os.path.isfile(os.path.join(heim_14, "alpe", ".git", "HEAD"))
+          and "Alpe selbst" not in aus.stdout,
+          "Teil 1.4: --alles aus einem Baum wie im Paket lässt einen Klon ~/alpe liegen", aus.stdout[-600:])
 
     # --alles --check: Pakete über ALPE_PACMAN abfragen und nur zeigen, kein sudo
     aus, aufrufe = entfernen("--alles", "--check")
@@ -376,7 +402,8 @@ try:
           "KDE mit Unterskripten: kuerzel.py lief bis zu busctl (Attrappe über ALPE_BUSCTL)", aufrufe[:30])
     check(os.path.isfile(os.path.join(baum2, "tools", "entfernen.sh")), "KDE mit Unterskripten: der Temp-Baum bleibt (ohne --alles)")
 
-    # E4.15b/E4.15c: Startzeilen der Shell von 1.0 nur nennen, wenn es sie gibt (Hyprland, ohne --check); Muster wie
+    # E4.15b/E4.15c: Startzeilen der Shell von 1.0 nur nennen, wenn es sie gibt (Hyprland; seit Teil 1.4 vom 14.12.2026
+    # auch im Probelauf); Muster wie
     # bootstrap.sh: rekursiv unter ~/.config/hypr, mit Optionen, auch Lua; ohne Sicherungen und Kommentare
     hypr = os.path.join(heim, ".config", "hypr")
     # alpe-namen-ausnahme: umzug-ende – Zeilen einer Einrichtung aus 1.0

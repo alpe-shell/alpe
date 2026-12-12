@@ -9,7 +9,10 @@
 #                                      unklar ist, bleiben sie samt der laufenden Unit unberührt), kitty und fastfetch (soweit sie
 #                                      erst mit Alpe kamen), ~/.config/alpe, ~/.local/state/alpe,
 #                                      ~/.cache/alpe, ~/.config/hypr/alpe (nur wenn die eigene
-#                                      Hyprland-Konfiguration sie nicht mehr einbindet) und ~/alpe; das Paket
+#                                      Hyprland-Konfiguration sie nicht mehr einbindet) und das Repository,
+#                                      aus dem das Skript läuft (ein Klon mit .git oder bootstrap.sh, etwa
+#                                      ~/alpe von 1.0); aus dem Paket (/usr/share/alpe) nie – ein Klon ~/alpe
+#                                      bleibt dann liegen; das Paket
 #                                      alpe-shell und die Pakete, die get.sh installiert hat, werden nur
 #                                      gezeigt (pacman -Rs --print), entfernt werden sie nie – den Befehl
 #                                      dazu nennt das Skript

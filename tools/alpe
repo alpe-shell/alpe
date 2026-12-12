@@ -33,7 +33,8 @@
 #   alpe umzug aufraeumen [--check]
 #                           nach dem Neustart: Bau und umgezogene Dateien von 1.0 entfernen (nur an einem Terminal,
 #                           nach Rückfrage; --check: nur die Liste)
-#   alpe entfernen [--alles] Alpe entfernen (--alles: auch Einstellungen und ~/alpe; Pakete nur gezeigt; --check)
+#   alpe entfernen [--alles] Alpe entfernen (--alles: auch die Einstellungen von Alpe und das Repository, aus dem es
+#                           läuft – aus dem Paket nie, ein Klon ~/alpe bleibt dann; Pakete nur gezeigt; --check)
 #   alpe help               diese Übersicht
 set -uo pipefail
 
