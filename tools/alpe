@@ -361,7 +361,8 @@ doctor_pakete() {
         for p in kora-icon-theme breeze-icons; do
             if ! "$PACMAN" -Q "$p" >/dev/null 2>&1; then
                 # E4.17 (Prüfer zu E4.14b): kora kommt aus dem AUR, breeze-icons aus dem Repository
-                if [ "$p" = kora-icon-theme ]; then hilfe_befehl="paru -S $p"; else hilfe_befehl="sudo pacman -S $p"; fi
+                # 0.8 Nr. 162 (6), B-6 (b): wie get.sh auch yay nennen (ausgeschrieben, weil der Hinweis schon in Klammern steht)
+                if [ "$p" = kora-icon-theme ]; then hilfe_befehl="paru -S $p oder yay -S $p"; else hilfe_befehl="sudo pacman -S $p"; fi
                 warn "$p fehlt – das Design zeigt dann andere Symbole (installieren: $hilfe_befehl)"
             elif "$PACMAN" -Qm "$p" >/dev/null 2>&1; then
                 ok "$p (nicht aus einem Repository: AUR oder von Hand)"
@@ -488,7 +489,7 @@ for key, e in s.get("effects", {}).items():
         print("  · %s aus" % names[key])'
         print_fx_hint=0
         python3 -I "$SHELL_DIR/scripts/alpe-kwin.py" state 2>/dev/null | grep -q '"installed": false' && print_fx_hint=1
-        [ "$print_fx_hint" = 1 ] && say "    nachinstallieren: paru -S kwin-effects-better-blur-dx kwin-effect-rounded-corners, danach ab- und anmelden"
+        [ "$print_fx_hint" = 1 ] && say "    nachinstallieren: paru -S kwin-effects-better-blur-dx kwin-effect-rounded-corners (oder yay), danach ab- und anmelden"
         say ""
         say "Tastenkürzel"
         python3 "$ALPE_DIR/tools/kuerzel.py" status 2>/dev/null | sed 's/^/  /'

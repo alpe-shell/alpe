@@ -765,8 +765,13 @@ try:
           and all(a.startswith(("pacman -Q ", "pacman -Qm ")) for a in aufrufe),
           "doctor pakete (Arch): kora aus dem AUR, breeze aus dem Repository, pacman nur abgefragt", [aus.stdout, aufrufe])
     aus, aufrufe = alpe("doctor", "pakete", ALPE_DIENST=doc_dienst, ATTRAPPE_KORA="1")
-    check("kora-icon-theme fehlt – das Design zeigt dann andere Symbole (installieren: paru -S kora-icon-theme)" in aus.stdout,
-          "doctor pakete (Arch): fehlendes kora mit Hinweis", aus.stdout)
+    check("kora-icon-theme fehlt – das Design zeigt dann andere Symbole (installieren: paru -S kora-icon-theme oder yay -S "
+          "kora-icon-theme)" in aus.stdout,
+          "doctor pakete (Arch): fehlendes kora mit Hinweis, auch yay (0.8 Nr. 162 (6), B-6)", aus.stdout)
+    # B-6: der Hinweis zu den Effekten nennt yay wie get.sh (der Zweig hängt am echten alpe-kwin.py, darum am Text geprüft)
+    fx_hinweis = [z for z in text.splitlines() if "nachinstallieren: paru -S kwin-effects-better-blur-dx" in z]
+    check(len(fx_hinweis) == 1 and "kwin-effect-rounded-corners (oder yay), danach ab- und anmelden" in fx_hinweis[0],
+          "doctor: Hinweis zu den Effekten nennt «(oder yay)» (B-6)", fx_hinweis)
     fedora = dict(ALPE_DIENST=doc_dienst, ALPE_PACMAN=os.path.join(tmp, "kein-pacman"), ALPE_RPM=os.path.join(stubs, "rpm"),
                   ALPE_DNF=os.path.join(stubs, "dnf"))
     aus, aufrufe = alpe("doctor", "pakete", ATTRAPPE_RPM_ALT="kora-icon-theme breeze-icon-theme",
