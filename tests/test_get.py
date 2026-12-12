@@ -668,8 +668,11 @@ try:
         # einschalten: systemctl --user enable dms.service» von Hand
         # Plan 0.8 Nr. 159 (5): festgehalten ist nur ja oder nein – der Satz sagt «nach [Install] der Unit» und verspricht
         # nicht mehr, den «Zustand vorher» festzuhalten (rot vor Nr. 159: «hält den Zustand vorher fest», ohne [Install])
-        if sitzung == "kde" and ("«alpe kde aus» und «alpe entfernen» schalten dms.service dann wieder ein (nach [Install] "
-                                 "der Unit), wenn es vorher eingeschaltet war" not in flach_c
+        # 0.8 Nr. 162 (6), B-7 (b): «eingeschaltet war» nur einmal im Satz (rot vor B-7: zweimal)
+        kde_satz = flach_c.split("Unter KDE schaltet Schritt 4", 1)[-1].split("wenn es das vorher war.", 1)[0]
+        if sitzung == "kde" and ("«alpe kde aus» und «alpe entfernen» schalten es dann wieder ein (nach [Install] der Unit) "
+                                 "und lassen plasmashell maskiert, wenn es das vorher war." not in flach_c
+                                 or kde_satz.count("eingeschaltet war") != 1
                                  or "hält fest, ob es eingeschaltet war" not in flach_c
                                  or "hält den Zustand vorher fest" in flach_c
                                  or "wieder einschalten: systemctl --user enable dms.service" in flach_c):

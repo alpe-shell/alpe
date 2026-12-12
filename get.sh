@@ -874,10 +874,11 @@ dms_absatz() {
         done
     elif [ "$session" = kde ]; then
         # Plan 0.8 Nr. 159 (5): festgehalten ist für dms.service nur ja oder nein; wiederhergestellt wird der Zustand «nach
-        # [Install] der Unit» (systemctl --user enable), nicht mehr versprochen
+        # [Install] der Unit» (systemctl --user enable), nicht mehr versprochen. 0.8 Nr. 162 (6), B-7 (b): «eingeschaltet
+        # war» nur einmal, wie im Rat von «alpe doctor»
         say "Unter KDE schaltet Schritt 4 («alpe kde ein») dms.service aus und hält fest, ob es eingeschaltet war"
-        say "(~/.config/alpe/kde-vorher); «alpe kde aus» und «alpe entfernen» schalten dms.service dann wieder ein (nach"
-        say "[Install] der Unit), wenn es vorher eingeschaltet war, und lassen plasmashell maskiert, wenn es das vorher war."
+        say "(~/.config/alpe/kde-vorher); «alpe kde aus» und «alpe entfernen» schalten es dann wieder ein (nach [Install]"
+        say "der Unit) und lassen plasmashell maskiert, wenn es das vorher war."
     fi
     say "Die Einstellungen von DMS übernimmt auf Wunsch später «alpe umzug --von-dms» (zuerst ansehen: --check --von-dms)."
 }
