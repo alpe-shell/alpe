@@ -739,6 +739,15 @@ try:
               and p["sichern"]["status"] == "fertig",
               "%s ohne Paket: Schritt 3 zeigt den Befehl und hält an (Rückgabewert 4, Status «wartet»), Schritte 1–2 fertig"
               % art, r.stdout)
+        # 0.8 Nr. 162 (6), B-5 (b): unter Arch nennen Probe und Halt auch yay (nur die Anzeige; «--paket» bleibt)
+        if art == "kde":
+            yay = "    paru -S alpe-shell (oder yay -S alpe-shell)"
+            check(yay in pr.stdout and yay in r.stdout,
+                  "kde/Arch ohne Paket: Probe und Halt von Schritt 3 nennen «(oder yay -S alpe-shell)» (B-5)",
+                  pr.stdout[-600:] + "\n---\n" + r.stdout[-600:])
+        else:
+            check("yay" not in pr.stdout and "yay" not in r.stdout,
+                  "hyprland/Fedora ohne Paket: kein Hinweis auf yay (B-5 nur unter Arch)", r.stdout[-600:])
         st_archiv = baeume.stand(heim, [U + "/sicherung.tar.gz"])
         nochmal = lauf(heim, desktop, extra={"ALPE_UMZUG_WURZEL": w})
         pr2 = lauf(heim, desktop, "--check", extra={"ALPE_UMZUG_WURZEL": w})

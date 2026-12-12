@@ -1086,18 +1086,25 @@ class SchrittWartet(Exception):
         self.worauf = worauf
 
 
+def paket_anzeige():
+    """0.8 Nr. 162 (6), B-5 (b): die Befehle, wie der Umzug sie anzeigt (Schritt 3, Probe und Halt) – unter Arch mit
+    «(oder yay -S alpe-shell)» wie get.sh. paket_befehle() bleibt unverändert (Ausgabe von «--paket», paket_installieren
+    in tools/alpe, Vergleich mit get.sh)."""
+    return [b + " (oder yay -S alpe-shell)" if b == "paru -S alpe-shell" else b for b in paket_befehle()]
+
+
 def paket_probe(ctx):
     if paket_da():
         return ["alpe-shell ist installiert (%s)" % ", ".join("/" + p for p in PAKET_DATEIEN)]
     return ["alpe-shell fehlt – der Umzug zeigt den Befehl und hält an (Status «wartet auf Paket»):"] + \
-        ["    " + b for b in paket_befehle()]
+        ["    " + b for b in paket_anzeige()]
 
 
 def paket_aus(ctx):
     """Installiert nichts (Nr. 152 (11)): zeigt den Befehl und hält an, bis das Paket da ist."""
     if not paket_da():
         raise SchrittWartet("wartet auf Paket – zuerst installieren, dann nochmals «alpe umzug»:\n" +
-                            "\n".join("    " + b for b in paket_befehle()), "Paket")
+                            "\n".join("    " + b for b in paket_anzeige()), "Paket")
     return {"paket": True, "dateien": ["/" + p for p in PAKET_DATEIEN]}
 
 
