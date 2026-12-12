@@ -386,8 +386,13 @@ abbruchstelle() {
 zurueck_datei() {   # QUELLE ZIEL – eine Datei aus einer Sicherung mit Marke zurück
     local q="$1" z="$2" d="${2%/*}" a="${2/#"$HOME"/\~}" qa="${1/#"$HOME"/\~}" s="" t n
     [ -f "$q" ] || return 0
-    if [ -L "$d" ] || [ ! -d "$d" ]; then
-        say "nicht zurückgespielt: $a – der Ordner fehlt (aus der Sicherung von Hand: cp $qa $a)"
+    # Nachbesserung 1.2b, Befund 4: der Handgriff muss so gehen, wie er dasteht
+    if [ -L "$d" ]; then
+        say "nicht zurückgespielt: $a – der Ordner ${d/#"$HOME"/\~} ist ein Verweis; von Hand: cp $qa $a"
+        return 0
+    fi
+    if [ ! -d "$d" ]; then
+        say "nicht zurückgespielt: $a – der Ordner fehlt (er entsteht beim ersten Start von Alpe); von Hand: mkdir -p ${d/#"$HOME"/\~} und cp $qa $a"
         return 0
     fi
     if [ -L "$z" ] || { [ -e "$z" ] && [ ! -f "$z" ]; }; then
@@ -427,6 +432,7 @@ zurueck_datei() {   # QUELLE ZIEL – eine Datei aus einer Sicherung mit Marke z
             say "FEHLER: Sicherung ${s/#"$HOME"/\~} nicht angelegt – $a bleibt, wie sie ist"
             zurueck_fehler=1; return 1
         fi
+        abbruchstelle "verweis:${z##*/}"      # Sicherung da, Temp-Datei noch ein zweiter Name derselben Datei
         rm -f -- "$t"
         say "   vorige Fassung gesichert: ${s/#"$HOME"/\~}"
     fi
@@ -442,11 +448,26 @@ zurueck_datei() {   # QUELLE ZIEL – eine Datei aus einer Sicherung mit Marke z
         zurueck_fehler=1; return 1
     fi
 }
+# je Datei einer Sicherung ORDNER der Handgriff nach ~/.config/alpe bzw. ~/.local/state/alpe (Nachbesserung 1.2b, Befund 3)
+handgriffe() {
+    local o="$1" oa="${1/#"$HOME"/\~}" f
+    for f in settings.json plugin_settings.json; do
+        [ -f "$o/$f" ] && say "   cp $oa/$f ${CONFIG/#"$HOME"/\~}/alpe/$f (überschreibt die Datei dort)"
+    done
+    [ -f "$o/session.json" ] && say "   cp $oa/session.json ${STATE/#"$HOME"/\~}/alpe/session.json (überschreibt die Datei dort)"
+    return 0
+}
+hat_einstellungen() {
+    local f
+    for f in settings.json plugin_settings.json session.json; do [ -f "$1/$f" ] && return 0; done
+    return 1
+}
 einstellungen_zurueck() {
-    local n d f r alt11="" unklar_vorher=0 da
-    local ka="${CONFIG/#"$HOME"/\~}" sa="${STATE/#"$HOME"/\~}"
-    # Reste eines abgebrochenen Laufs – nur in den Ordnern, in die dieser Schritt schreibt (Einwand 5)
+    local n d r alt11="" sperre="" sb="${sich_basis/#"$HOME"/\~}"
+    # Reste eines abgebrochenen Laufs – nur in den Ordnern, in die dieser Schritt schreibt (Einwand 5), und nicht hinter
+    # einem Verweis (dort schreibt zurueck_datei nie; Nachbesserung 1.2b, Befund 8)
     for d in "$CONFIG/alpe" "$STATE/alpe"; do
+        [ -d "$d" ] && [ ! -L "$d" ] || continue
         for r in "$d"/.alpe-entfernen.*; do
             [ -f "$r" ] && [ ! -L "$r" ] || continue
             if [ "$CHECK" = 1 ]; then
@@ -461,20 +482,23 @@ einstellungen_zurueck() {
             [ -z "$alt11" ] && alt11="$sich_basis/$n"
             continue
         fi
-        [ -z "$alt11" ] && unklar_vorher=1
-        da=0
-        for f in settings.json plugin_settings.json session.json; do [ -f "$sich_basis/$n/$f" ] && da=1; done
-        [ "$da" = 1 ] || continue
-        say "nicht zurückgespielt: Sicherung ${sich_basis/#"$HOME"/\~}/$n – Herkunft unklar (${sich_grund[$n]}):"
-        for f in settings.json plugin_settings.json; do
-            [ -f "$sich_basis/$n/$f" ] && say "   $f – gehört sie zu Alpe 1.1, von Hand: cp ${sich_basis/#"$HOME"/\~}/$n/$f $ka/alpe/$f (überschreibt die Datei dort)"
-        done
-        [ -f "$sich_basis/$n/session.json" ] && say "   session.json – gehört sie zu Alpe 1.1, von Hand: cp ${sich_basis/#"$HOME"/\~}/$n/session.json $sa/alpe/session.json (überschreibt die Datei dort)"
-        say "   Stammt sie von Alpe 1.0, sind es Einstellungen von DMS: nach $ka/dms/ bzw. $sa/dms/ nur, wenn DMS wie vor Alpe aussehen soll."
+        if [ -n "$alt11" ]; then
+            # Nachbesserung 1.2b, Befund 3 (a): jünger als die älteste Sicherung mit Marke – nicht der Stand von vor dem
+            # Design; kein Handgriff, der die zurückgespielte Fassung überschriebe
+            hat_einstellungen "$sich_basis/$n" && say "nicht zurückgespielt: Sicherung $sb/$n – Herkunft unklar (${sich_grund[$n]}); jünger als $sb/${alt11##*/}, also nicht der Stand von vor dem Design – nichts zu tun"
+            continue
+        fi
+        [ -z "$sperre" ] && sperre="$n"
+        hat_einstellungen "$sich_basis/$n" || continue
+        say "nicht zurückgespielt: Sicherung $sb/$n – Herkunft unklar (${sich_grund[$n]}). Gehört sie zu Alpe 1.1 und zum Stand von vor dem Design, von Hand:"
+        handgriffe "$sich_basis/$n"
+        say "   Stammt sie von Alpe 1.0, sind es Einstellungen von DMS: nach ${CONFIG/#"$HOME"/\~}/dms/ bzw. ${STATE/#"$HOME"/\~}/dms/ nur, wenn DMS wie vor Alpe aussehen soll."
     done
     [ -n "$alt11" ] || return 0
-    if [ "$unklar_vorher" = 1 ]; then
-        say "nicht zurückgespielt aus ${alt11/#"$HOME"/\~}: eine ältere Sicherung ist unklar (oben) – der Stand von vor dem Design ist nicht sicher"
+    if [ -n "$sperre" ]; then
+        # Befund 3 (b), (c): die sperrende Sicherung selbst nennen, und für die gesperrte mit Marke der Handgriff je Datei
+        say "nicht zurückgespielt aus $sb/${alt11##*/}: die ältere Sicherung $sb/$sperre ist unklar (${sich_grund[$sperre]}) – der Stand von vor dem Design ist nicht sicher. Gehört $sb/${alt11##*/} zum Stand von vor dem Design, von Hand:"
+        handgriffe "$alt11"
         return 0
     fi
     zurueck_datei "$alt11/settings.json" "$CONFIG/alpe/settings.json"
@@ -654,13 +678,16 @@ fi
 # Alpe 1.0 legte seine Plugins in den Plugin-Ordner von DMS. B-11 (Plan 0.8 Nr. 162 (1); Prüfung zu Teil 1 vom 14.12.2026,
 # Frage 1 (a)): Sie bleiben dort – «alpe entfernen» löscht nie in den Ordnern von DMS (ein gleichnamiges Plugin bei «DMS
 # erkannt» gehört DMS, eine Kopie von 1.0 ist ein Merkmal von 1.0); bei einem Rechner «zu 1.0» werden sie genannt.
-# Entfernt werden sie nach einem fertigen Umzug von «alpe umzug aufraeumen» (Plan 7.2, nach den IDs im Protokoll).
+# Nach einem fertigen Umzug kann «alpe umzug aufraeumen» sie wegräumen, wenn sie unverändert sind (Plan 7.2, nach den IDs
+# im Protokoll). Nachbesserung 1.2b, Befund 7: erkannt an der ID in plugin.json wie im Umzug (die erste «"id": "…"»), nur
+# die Plugins, die 1.0 mitlieferte – dieselbe Liste wie PLUGIN_IDS_10 in tools/umzug.py (ein Test vergleicht beide).
+PLUGIN_IDS_10=(alpeMeteoSwiss alpeRadar alpeSport)
 if [ "$zu_10" = 1 ]; then
-    for p in "$HERE"/plugins/*/; do
-        n="$(basename "$p")"
-        if [ -e "$CONFIG/dms/plugins/$n" ] || [ -L "$CONFIG/dms/plugins/$n" ]; then
-            say "bleibt: ${CONFIG/#"$HOME"/\~}/dms/plugins/$n (Plugin von Alpe 1.0) – nach einem fertigen Umzug räumt «alpe umzug aufraeumen» es weg"
-        fi
+    for p in "$CONFIG"/dms/plugins/*/; do
+        [ -f "$p/plugin.json" ] || continue
+        pid="$(grep -m1 -oE '"id"[[:blank:]]*:[[:blank:]]*"[^"]*"' "$p/plugin.json" 2>/dev/null | sed -nE '1s/.*"([^"]*)"$/\1/p')"
+        [[ " ${PLUGIN_IDS_10[*]} " == *" $pid "* ]] || continue
+        say "bleibt: ${CONFIG/#"$HOME"/\~}/dms/plugins/$(basename "$p") (Plugin von Alpe 1.0, $pid) – nach einem fertigen Umzug kann «alpe umzug aufraeumen» es wegräumen, wenn es unverändert ist"
     done
 fi
 # alpe-namen-ausnahme: umzug-ende
@@ -795,6 +822,9 @@ else
         # Plan 0.8 Nr. 156 (6), Frage 8 (b): nicht «wie vor Alpe», wenn etwas liegen blieb
         say "Nicht alles entfernt: liegen blieb, was oben unter «Start der Shell» und «bleibt:» steht (Umlenkung von 1.0)."
         say "Nach dem Abmelden ist der Rechner darum nicht ganz wie vor Alpe – die genannten Dateien von Hand prüfen."
+    elif [ "$zurueck_fehler" = 1 ]; then
+        # B-11, Nachbesserung 1.2b, Befund 5: nicht «wie vor Alpe», wenn eine Einstellung nicht zurückkam
+        say "Nicht alles zurückgespielt: siehe «FEHLER» oben unter «Einstellungen von vor Alpe» – die genannten Dateien von Hand prüfen."
     else
         say "Einmal ab- und wieder anmelden, dann ist der Rechner wie vor Alpe."
     fi
