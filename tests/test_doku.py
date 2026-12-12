@@ -166,6 +166,19 @@ reste = [(w, vorn[:vorn.find(w)].count("\n") + 1) for w in alt_1_0 if w in vorn]
 check(trenner != "" and "backend.sh" in hinten and "`BASE`" in hinten and "\n## " not in hinten and not reste,
       "docs/technik.md: Teile von 1.0 nur unter «## Bis 1.0» (Teil 5.3)", [bool(trenner), reste])
 
+# 0.8 Nr. 162 (10), B-12 (a): der letzte Abschnitt des README (zu den Lizenzen) nennt neben der MIT-Lizenz, dass
+# alpe-dienst als Ganzes unter der GPL-3.0 weitergegeben wird (go-udev, NOTICE) – und NOTICE sagt das wirklich. Die
+# Überschrift zusammengesetzt, damit sie hier nicht Fundstelle der Namensprüfung wird (wie oben bei den alten Namen).
+readme_flach = " ".join((lies("README.md") or "").split())
+lizenzteil = readme_flach.partition("## " + "Da" + "nk und Lizenz")[2]
+notice_flach = " ".join((lies("NOTICE") or "").split())
+check("[MIT-Lizenz](LICENSE); der gebaute Hintergrunddienst `alpe-dienst` enthält ein Modul unter der GPL-3.0 und wird "
+      "darum als Ganzes unter deren Bedingungen weitergegeben (siehe [NOTICE](NOTICE))" in lizenzteil
+      and "alpe-dienst als Ganzes enthält go-udev und wird deshalb unter den Bedingungen der GPL-3.0 weitergegeben"
+      in notice_flach,
+      "README, Abschnitt zu den Lizenzen: alpe-dienst unter der GPL-3.0 mit Verweis auf NOTICE (0.8 Nr. 162 (10))",
+      lizenzteil[:400])
+
 print()
 print("%d FEHLER" % failures if failures else "alle Prüfungen bestanden")
 sys.exit(1 if failures else 0)

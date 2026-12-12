@@ -170,4 +170,6 @@ Alpe baut auf der [Dux Modular Shell](https://github.com/duxlabs-dev/dux-shell) 
 Media LLC) und [Quickshell](https://quickshell.org) auf. Die Schriften des Sperrbildschirms (Alfa Slab One,
 JetBrains Mono) stehen unter der SIL Open Font License.
 
-Alpe selbst steht unter der [MIT-Lizenz](LICENSE). Gemacht in der Schweiz.
+Alpe selbst steht unter der [MIT-Lizenz](LICENSE); der gebaute Hintergrunddienst `alpe-dienst` enthält ein Modul unter
+der GPL-3.0 und wird darum als Ganzes unter deren Bedingungen weitergegeben (siehe [NOTICE](NOTICE)). Gemacht in der
+Schweiz.
