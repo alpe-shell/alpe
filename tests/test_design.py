@@ -539,10 +539,37 @@ def stand_von(ordner):
     return aus
 
 
+# Nachbesserung zu 1.2a (Urteil T12a, Befund 3 (d)): die Läufe zu B-11 mit eigenem Fallenordner vorne im PATH (jeder
+# Aufruf unter einem dieser Namen wird festgehalten und endet mit 97) und mit dem ausgelieferten Design, das programme/
+# (kitty, fastfetch) mitbringt (Befund 1 und 2 zeigen sich nur damit)
+DESIGN_REPO = os.path.join(os.path.dirname(HERE), "design")
+fallen_b11 = os.path.join(tmp, "fallen-b11")
+protokoll_b11 = os.path.join(tmp, "fallen-b11.txt")
+for name in ("systemctl", "systemd-run", "kwriteconfig6", "kreadconfig6", "qdbus6", "busctl", "hyprctl", "loginctl"):
+    write(os.path.join(fallen_b11, name), '#!/bin/bash\necho "FALLE %s $*" >> "%s"\nexit 97\n' % (name, protokoll_b11))
+    os.chmod(os.path.join(fallen_b11, name), 0o755)
+
+
+def run_b11(h, *args, **extra):
+    env = dict(os.environ)
+    env.update(HOME=h, XDG_CONFIG_HOME=os.path.join(h, ".config"), XDG_STATE_HOME=os.path.join(h, ".local", "state"),
+               XDG_DATA_HOME=os.path.join(h, ".local", "share"), XDG_DATA_DIRS=os.path.join(h, "sys"), ALPE_SHELL_DIR=SHELL,
+               ALPE_DESIGN_DIR=DESIGN_REPO, ALPE_KWRITECONFIG=os.path.join(STUB, "kwriteconfig6"),
+               ALPE_BUSCTL=os.path.join(STUB, "busctl"), ALPE_KWIN_VERSION="6.8.3", XDG_CURRENT_DESKTOP="KDE",
+               ALPE_DESIGN_NO_SERVICE="1", PATH=fallen_b11 + os.pathsep + os.environ.get("PATH", ""))
+    env.update(extra)
+    return subprocess.run([sys.executable, TOOL] + list(args), env=env, capture_output=True, text=True,
+                          stdin=subprocess.DEVNULL)
+
+
 def herkunft_zeilen(h):
-    out = run(h, "herkunft")
+    out = run_b11(h, "herkunft")
     zeilen = [z.split("\t") for z in out.stdout.splitlines() if z.strip()]
     return out, {os.path.basename(z[1]): z[0] for z in zeilen if len(z) == 3}, zeilen
+
+
+def gruende(zeilen):
+    return {os.path.basename(z[1]): z[2] for z in zeilen if len(z) == 3}
 
 
 hb = home("b11-herkunft")
@@ -550,7 +577,10 @@ write(os.path.join(hb, ".config", "alpe", "settings.json"), {"fontFamily": "Vorh
 write(os.path.join(hb, ".config", "alpe", "plugin_settings.json"), {"alpeSport": {"enabled": False}})
 write(os.path.join(hb, ".local", "state", "alpe", "session.json"), {"wallpaperPath": ""})
 write(os.path.join(hb, ".config", "kwinrc"), "[Plugins]\nvorher=true\n")
-out = run(hb, "apply", "--ja")
+# Befund 1: bisherige Einstellungen von kitty und fastfetch – die Sicherung bekommt programme/ (Unterordner)
+write(os.path.join(hb, ".config", "kitty", "kitty.conf"), "font_size 9\n")
+write(os.path.join(hb, ".config", "fastfetch", "config.jsonc"), '{"logo": "vorher"}\n')
+out = run_b11(hb, "apply", "--ja")
 sb = os.path.join(hb, ".config", "alpe", "design-sicherung")
 ordner_b = sorted(os.listdir(sb)) if os.path.isdir(sb) else []
 marke = lies_json(os.path.join(sb, ordner_b[0], "herkunft.json")) if len(ordner_b) == 1 else None
@@ -560,14 +590,16 @@ check(out.returncode == 0 and len(ordner_b) == 1 and isinstance(marke, dict),
 marke = marke if isinstance(marke, dict) else {}
 check(marke.get("programm") == "alpe design apply" and marke.get("einstellungen_aus") == "alpe"
       and marke.get("dateien") == {rel: summe(os.path.join(sb, ordner_b[0], rel)) for rel in dateien_b if rel != "herkunft.json"}
-      and {"settings.json", "plugin_settings.json", "session.json", "kwinrc"} <= set(marke.get("dateien", {})),
-      "B-11: die Marke nennt jede gesicherte Datei mit ihrer sha256 (ohne sich selbst)\n%s" % marke)
+      and {"settings.json", "plugin_settings.json", "session.json", "kwinrc", "programme/kitty/kitty.conf",
+           "programme/fastfetch/config.jsonc"} <= set(marke.get("dateien", {})),
+      "B-11: die Marke nennt jede gesicherte Datei mit ihrer sha256 (ohne sich selbst), auch unter programme/\n%s" % marke)
 check(marke.get("quellen", {}).get("settings.json") == "~/.config/alpe/settings.json"
       and marke.get("quellen", {}).get("session.json") == "~/.local/state/alpe/session.json",
       "B-11: die Marke nennt die Herkunft der Einstellungen (~/.config/alpe, ~/.local/state/alpe)\n%s" % marke.get("quellen"))
 out_h, arten, zeilen_h = herkunft_zeilen(hb)
 check(out_h.returncode == 0 and len(ordner_b) == 1 and arten == {ordner_b[0]: "1.1"},
-      "B-11: «design.py herkunft» nennt die Sicherung mit Marke «1.1»\n%s %s" % (zeilen_h, out_h.stderr[-300:]))
+      "B-11: «design.py herkunft» nennt die Sicherung mit Marke «1.1», auch mit programme/ (Befund 1 zu 1.2a)\n%s %s"
+      % (zeilen_h, out_h.stderr[-300:]))
 
 # Unklar: ohne Marke (wie 1.0), Datei geändert, zusätzliche Datei, Marke kaputt, Marke eines anderen Programms
 gut = marke.get("dateien", {}).get("settings.json", "")
@@ -595,6 +627,17 @@ check(out_h.returncode == 0 and all(arten.get(n) == "unklar" for n in faelle_h) 
       % zeilen_h)
 check({n: stand_von(os.path.join(sb, n)) for n in os.listdir(sb)} == vorher_h,
       "B-11: «design.py herkunft» liest nur – alle Sicherungen gleich nach sha256, Inode und Zeit")
+# Befund 3 (c): ein weiteres apply lässt alle bestehenden Sicherungen gleich und legt eine neue mit Marke an
+out = run_b11(hb, "apply", "--ja")
+nachher_h = {n: stand_von(os.path.join(sb, n)) for n in vorher_h}
+_o, arten2, zeilen2 = herkunft_zeilen(hb)
+neu_h = sorted(set(arten2) - set(vorher_h))
+check(out.returncode == 0 and nachher_h == vorher_h and len(neu_h) == 1 and arten2.get(neu_h[0]) == "1.1",
+      "B-11: ein weiteres apply – alle bisherigen Sicherungen gleich nach sha256, Inode und Zeit, eine neue mit Marke\n%s"
+      % zeilen2)
+check(not os.path.exists(protokoll_b11),
+      "B-11: kein Lauf erreicht ein Programm aus dem Fallenordner\n%s"
+      % (open(protokoll_b11, encoding="utf-8").read() if os.path.exists(protokoll_b11) else ""))
 
 # Zwei Sicherungen in derselben Sekunde: zwei Ordner, die erste unverändert (vorher dieselbe Sicherung überschrieben)
 hs = home("b11-sekunde")
@@ -607,30 +650,39 @@ check(out.stdout.split() == ["20261212-010203", "20261212-010203-2", "True", "Tr
       "B-11: zwei Sicherungsordner in derselben Sekunde – exklusiv angelegt, der zweite mit «-2»\n%s %s"
       % (out.stdout, out.stderr[-300:]))
 
-# Abbruch vor dem Umbenennen der Marke (Punkt 2.2): die Sicherung bleibt ohne Marke «unklar», der nächste Lauf legt eine
-# neue an, die erste bleibt unverändert
-ha = home("b11-abbruch")
-write(os.path.join(ha, ".config", "alpe", "settings.json"), {"fontFamily": "Vorher"})
-out = run(ha, "apply", "--ja", ALPE_DESIGN_ABBRUCH="herkunft")
-sa = os.path.join(ha, ".config", "alpe", "design-sicherung")
-erste = sorted(os.listdir(sa)) if os.path.isdir(sa) else []
-reste = sorted(os.listdir(os.path.join(sa, erste[0]))) if len(erste) == 1 else []
-check(out.returncode == 9 and len(erste) == 1 and "herkunft.json" not in reste
-      and any(n.startswith(".herkunft.") for n in reste),
-      "B-11: Abbruch vor dem Umbenennen – Sicherung ohne Marke, die Temp-Datei der Marke liegt im Ordner\n%s %s"
-      % (out.returncode, reste))
-stand_erste = stand_von(os.path.join(sa, erste[0])) if len(erste) == 1 else None
-out2 = run(ha, "apply", "--ja")
-_o, arten_a, zeilen_a = herkunft_zeilen(ha)
-check(out2.returncode == 0 and len(erste) == 1 and arten_a.get(erste[0]) == "unklar"
-      and sorted(arten_a.values()) == ["1.1", "unklar"] and stand_von(os.path.join(sa, erste[0])) == stand_erste,
-      "B-11: nach dem Abbruch – die angebrochene Sicherung bleibt unverändert und «unklar», der nächste Lauf legt eine "
-      "neue mit Marke an\n%s" % zeilen_a)
-# Nichts zu sichern: kein (leerer) Sicherungsordner bleibt liegen
+# Abbruch an jeder Stelle (Punkt 2.2; Nachbesserung zu 1.2a, Befund 3 (b) und 4): nach dem Anlegen des Ordners, nach
+# der Sicherung, nach den Programmen, vor dem Umbenennen der Marke. Die angebrochene Sicherung bleibt unverändert und
+# «unklar» (leer oder mit der Temp-Datei der Marke: Grund «angebrochen»), der nächste Lauf legt eine neue mit Marke an.
+for stelle, angebrochen in (("ordner", True), ("gesichert", False), ("programme", False), ("herkunft", True)):
+    ha = home("b11-abbruch-" + stelle)
+    write(os.path.join(ha, ".config", "alpe", "settings.json"), {"fontFamily": "Vorher"})
+    write(os.path.join(ha, ".config", "kitty", "kitty.conf"), "font_size 9\n")
+    out = run_b11(ha, "apply", "--ja", ALPE_DESIGN_ABBRUCH=stelle)
+    sa = os.path.join(ha, ".config", "alpe", "design-sicherung")
+    erste = sorted(os.listdir(sa)) if os.path.isdir(sa) else []
+    reste = sorted(os.listdir(os.path.join(sa, erste[0]))) if len(erste) == 1 else []
+    check(out.returncode == 9 and len(erste) == 1 and "herkunft.json" not in reste
+          and (stelle != "herkunft" or any(n.startswith(".herkunft.") for n in reste))
+          and (stelle != "ordner" or reste == []),
+          "B-11: Abbruch «%s» – Rückgabewert 9, eine Sicherung ohne Marke\n%s %s" % (stelle, out.returncode, reste))
+    stand_erste = stand_von(os.path.join(sa, erste[0])) if len(erste) == 1 else None
+    out2 = run_b11(ha, "apply", "--ja")
+    _o, arten_a, zeilen_a = herkunft_zeilen(ha)
+    grund_a = gruende(zeilen_a).get(erste[0], "") if len(erste) == 1 else ""
+    check(out2.returncode == 0 and len(erste) == 1 and arten_a.get(erste[0]) == "unklar"
+          and sorted(arten_a.values()) == ["1.1", "unklar"] and stand_von(os.path.join(sa, erste[0])) == stand_erste
+          and ("angebrochen" in grund_a) == angebrochen,
+          "B-11: nach dem Abbruch «%s» – die angebrochene Sicherung bleibt unverändert und «unklar»%s, der nächste Lauf "
+          "legt eine neue mit Marke an\n%s" % (stelle, " (Grund «angebrochen»)" if angebrochen else "", zeilen_a))
+# Nichts zu sichern, aber das Design bringt programme/ mit (Befund 2): kein (leerer) Sicherungsordner und keine Meldung
+# «Bisherige Dateien gesichert»
 hl = home("b11-leer")
-out = run(hl, "apply", "--ja")
-check(out.returncode == 0 and not os.path.exists(os.path.join(hl, ".config", "alpe", "design-sicherung")),
-      "B-11: ohne bisherige Dateien kein Sicherungsordner (auch kein leerer)\n%s" % out.stdout[-300:])
+out = run_b11(hl, "apply", "--ja")
+check(out.returncode == 0 and not os.path.exists(os.path.join(hl, ".config", "alpe", "design-sicherung"))
+      and "Bisherige Dateien gesichert" not in out.stdout and "kitty: Einstellungen eingespielt" in out.stdout,
+      "B-11: ohne bisherige Dateien kein Sicherungsordner (auch kein leerer) und keine Meldung über eine Sicherung, auch "
+      "wenn das Design programme/ mitbringt\n%s" % out.stdout[-400:])
+check(not os.path.exists(protokoll_b11), "B-11: auch die Abbruchläufe erreichen kein Programm aus dem Fallenordner")
 
 print("\nalle Prüfungen bestanden" if failures == 0 else f"\n{failures} FEHLER")
 sys.exit(1 if failures else 0)

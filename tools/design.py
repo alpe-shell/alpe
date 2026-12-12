@@ -808,16 +808,22 @@ def _sha256(pfad):
 
 
 def _dateien_der_sicherung(folder):
-    """Alle Dateien unter FOLDER (relativ, ohne die Marke und ohne die eigene Temp-Datei der Marke), sortiert."""
+    """Alle Dateien unter FOLDER (relativ, ohne die Marke und ohne die eigene Temp-Datei der Marke), über alle Ordner
+    hinweg sortiert (os.walk liefert erst die Wurzel, dann die Unterordner – Nachbesserung zu 1.2a, Befund 1)."""
     aus = []
     for wurzel, ordner, namen in os.walk(folder):
-        ordner.sort()
-        for name in sorted(namen):
+        for name in namen:
             rel = os.path.relpath(os.path.join(wurzel, name), folder)
             if rel == HERKUNFT or (wurzel == folder and name.startswith(".herkunft.")):
                 continue
             aus.append(rel)
-    return aus
+    return sorted(aus)
+
+
+def _abbruchstelle(stelle):
+    """Abbruch an STELLE für den Test (Punkt 2.2 vom 04.12.2026): ALPE_DESIGN_ABBRUCH=ordner|gesichert|programme|herkunft."""
+    if os.environ.get("ALPE_DESIGN_ABBRUCH") == stelle:
+        os._exit(9)
 
 
 def herkunft_schreiben(folder, quellen):
@@ -833,9 +839,7 @@ def herkunft_schreiben(folder, quellen):
         handle.write("\n")
         handle.flush()
         os.fsync(handle.fileno())
-    # Abbruchstelle für den Test (Punkt 2.2 vom 04.12.2026): Temp-Datei da, Marke noch nicht
-    if os.environ.get("ALPE_DESIGN_ABBRUCH") == "herkunft":
-        os._exit(9)
+    _abbruchstelle("herkunft")                      # Temp-Datei da, Marke noch nicht
     os.rename(temp, os.path.join(folder, HERKUNFT))
 
 
@@ -844,6 +848,13 @@ def herkunft(folder):
     genau den Dateien im Ordner entspricht und deren sha256 je Datei stimmt."""
     pfad = os.path.join(folder, HERKUNFT)
     if not os.path.isfile(pfad):
+        # Nachbesserung zu 1.2a, Befund 4: leer oder mit der Temp-Datei der Marke – ein abgebrochener Lauf von 1.1
+        try:
+            namen = os.listdir(folder)
+        except OSError as fehler:
+            return "unklar", "nicht lesbar (%s)" % fehler.__class__.__name__
+        if not namen or any(n.startswith(".herkunft.") for n in namen):
+            return "unklar", "angebrochen – ein Lauf von «%s» brach vor der Marke ab" % HERKUNFT_PROGRAMM
         return "unklar", "keine Marke %s (Sicherung von Alpe 1.0 oder einer Vorabfassung von 1.1)" % HERKUNFT
     try:
         with open(pfad, encoding="utf-8") as handle:
@@ -1002,10 +1013,15 @@ def write_design(variant, source, base):
     kde_files = [os.path.join(CONFIG, f) for f in ("kwinrc", "kwinrulesrc", "kdeglobals", "kscreenlockerrc")]
     neu_sicherungen = not os.path.isdir(SICHERUNGEN)
     folder = backup_folder()
+    _abbruchstelle("ordner")
     gesichert = [SETTINGS, SESSION, PLUGINS, HYPRLOCK] + (kde_files if variant == "kde" else [])
     saved = backup(gesichert, folder)
+    _abbruchstelle("gesichert")
     programme = apply_programme(source, folder)
-    if programme and not saved and os.path.isdir(folder):
+    _abbruchstelle("programme")
+    # Nachbesserung zu 1.2a, Befund 2: der Ordner besteht seit dem exklusiven mkdir immer – gesichert hat apply_programme
+    # nur, wenn etwas darin liegt
+    if programme and not saved and os.listdir(folder):
         saved = folder
     # B-11: die Marke zuletzt, nach allen gesicherten Dateien; ein leerer Ordner geht wieder (wie bisher kein Ordner)
     if os.listdir(folder):
