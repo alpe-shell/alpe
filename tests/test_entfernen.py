@@ -414,6 +414,36 @@ try:
           and '~/.config/hypr/start.lua:1:-- alpe-get: hl.exec_cmd("dms run")' in aus.stdout
           and "vor-alpe-get" not in aus.stdout,
           "F2.4: Startzeilen mit der Marke «alpe-get:» genannt, samt Rückweg; die Sicherung nicht", aus.stdout[-700:])
+    # Auftrag vom 14.12.2026, Teil 1.4 (Befund 4 der Prüfung zu 5.2N vom 13.12.): der Probelauf nennt dieselben
+    # Startzeilen samt Rückweg wie der Lauf (vorher nur der Lauf) und ändert dabei nichts unter ~/.config/hypr
+    schreiben(os.path.join(hypr, "conf.d", "autostart.conf"), "exec-once = dms --verbose run\n")
+
+    def hypr_block(text):
+        zeilen_h = text.splitlines()
+        aus_h = []
+        for i, z in enumerate(zeilen_h):
+            if z.strip().startswith("Hyprland: diese"):
+                aus_h.append(z.strip())
+                for w in zeilen_h[i + 1:]:
+                    if not w.startswith("      "):
+                        break
+                    aus_h.append(w.strip())
+        return aus_h
+    def hypr_stand():
+        return {os.path.join(r, p): (summe(os.path.join(r, p)), os.lstat(os.path.join(r, p)).st_ino,
+                                     os.lstat(os.path.join(r, p)).st_mtime_ns)
+                for r, _o, ds in os.walk(hypr) for p in ds}
+    st_hypr = hypr_stand()
+    aus_c, aufrufe_c = entfernen("--check")
+    st_hypr_c = hypr_stand()
+    aus, aufrufe = entfernen("--ja")
+    block_c, block_j = hypr_block(aus_c.stdout), hypr_block(aus.stdout)
+    check(aus_c.returncode == 0 and block_c == block_j and len(block_c) == 5
+          and "~/.config/hypr/hyprland.conf:2:# alpe-get: exec-once = dms run" in block_c
+          and "~/.config/hypr/conf.d/autostart.conf:1:exec-once = dms --verbose run" in block_c
+          and st_hypr_c == st_hypr,
+          "Teil 1.4: «alpe entfernen --check» nennt die Zeilen mit «dms run» und die von get.sh auskommentierten "
+          "Startzeilen samt Rückweg wie der Lauf", [block_c, block_j, aus_c.stdout[-600:]])
     # alpe-namen-ausnahme: umzug-ende
     shutil.rmtree(hypr)
 

@@ -828,28 +828,29 @@ else
     else
         say "Einmal ab- und wieder anmelden, dann ist der Rechner wie vor Alpe."
     fi
-    # E4.15b: Alpe 1.1 startet über alpe.service, nicht über exec-once; die Zeilen nennen, nur wenn es sie gibt (1.0).
-    # E4.15c: Muster wie bootstrap.sh (rekursiv unter ~/.config/hypr, mit Optionen, auch Lua), ohne Sicherungen und
-    # ohne auskommentierte Zeilen («#», «--»).
-    if ! kde; then
-        starts=()
-        # alpe-namen-ausnahme: umzug-ende
-        while IFS= read -r z; do starts+=("${z/#"$HOME"/\~}"); done < <(hypr_zeilen '\bdms( +-[a-z-]+)* +run')
-        # alpe-namen-ausnahme: umzug-ende
-        if [ "${#starts[@]}" -gt 0 ]; then
-            say "Hyprland: diese Zeilen mit «dms run» bleiben, das gehört zu DMS:"
-            printf '      %s\n' "${starts[@]}"
-        fi
-        # F2.4 (Plan 6.4): Startzeilen, die get.sh mit der Marke «alpe-get:» auskommentiert hat – nennen, mit dem Rückweg
-        markiert=()
-        while IFS= read -r z; do
-            in_sicherung "${z%%:*}" && continue
-            markiert+=("${z/#"$HOME"/\~}")
-        done < <(grep -sRnE '^[[:space:]]*(#|--) alpe-get: ' "$CONFIG/hypr")
-        if [ "${#markiert[@]}" -gt 0 ]; then
-            say "Hyprland: diese Startzeilen hat get.sh auskommentiert (wieder einsetzen: curl -fsSL https://raw.githubusercontent.com/alpe-shell/alpe/main/get.sh | bash -s -- --zurueck-start):"
-            printf '      %s\n' "${markiert[@]}"
-        fi
+fi
+# E4.15b: Alpe 1.1 startet über alpe.service, nicht über exec-once; die Zeilen nennen, nur wenn es sie gibt (1.0).
+# E4.15c: Muster wie bootstrap.sh (rekursiv unter ~/.config/hypr, mit Optionen, auch Lua), ohne Sicherungen und
+# ohne auskommentierte Zeilen («#», «--»). Auftrag vom 14.12.2026, Teil 1.4 (Befund 4 der Prüfung zu 5.2N vom 13.12.):
+# auch im Probelauf – er nennt dieselben Zeilen samt Rückweg wie der Lauf (beides liest nur).
+if ! kde; then
+    starts=()
+    # alpe-namen-ausnahme: umzug-ende
+    while IFS= read -r z; do starts+=("${z/#"$HOME"/\~}"); done < <(hypr_zeilen '\bdms( +-[a-z-]+)* +run')
+    # alpe-namen-ausnahme: umzug-ende
+    if [ "${#starts[@]}" -gt 0 ]; then
+        say "Hyprland: diese Zeilen mit «dms run» bleiben, das gehört zu DMS:"
+        printf '      %s\n' "${starts[@]}"
+    fi
+    # F2.4 (Plan 6.4): Startzeilen, die get.sh mit der Marke «alpe-get:» auskommentiert hat – nennen, mit dem Rückweg
+    markiert=()
+    while IFS= read -r z; do
+        in_sicherung "${z%%:*}" && continue
+        markiert+=("${z/#"$HOME"/\~}")
+    done < <(grep -sRnE '^[[:space:]]*(#|--) alpe-get: ' "$CONFIG/hypr")
+    if [ "${#markiert[@]}" -gt 0 ]; then
+        say "Hyprland: diese Startzeilen hat get.sh auskommentiert (wieder einsetzen: curl -fsSL https://raw.githubusercontent.com/alpe-shell/alpe/main/get.sh | bash -s -- --zurueck-start):"
+        printf '      %s\n' "${markiert[@]}"
     fi
 fi
 # E4.15a: alpe.service als Letztes anhalten – danach kann dieses Skript selbst enden (siehe oben).
