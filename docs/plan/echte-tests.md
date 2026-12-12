@@ -6,20 +6,24 @@ Mac, dann PC (0.8 Nr. 159 (1)) – und darin nach der Reihenfolge der Handgriffe
 Bericht des Nachtlaufs vom 06.12.2026 («Für die echten Tests»), ergänzt um die Entscheide in Nr. 155. In Klammern die
 Herkunft (Stück, Nummer in 0.8, Auflage).
 
-Vor jedem echten Umzug: Snapshot bzw. `alpe backup`; zuerst immer `alpe umzug --check`. Befehle für fish: ein Befehl
+Vor jedem echten Umzug: Snapshot bzw. `alpe backup`; zuerst immer der Probelauf des Umzugs – vor dem Paket mit
+`python3 ~/alpe/tools/umzug.py --check` aus dem Klon auf `phase-a` (mit `~/alpe` auf 1.0 ginge `alpe umzug` an den
+Hintergrunddienst von 1.0; KDE-VM «Ablauf zu Beginn», Mac «Vorbereitung»), nach dem Paket mit
+`/usr/bin/alpe umzug --check`. Befehle für fish: ein Befehl
 pro Zeile, Dateien einzeln nennen (ein Muster ohne Treffer bricht dort den Befehl ab), Rückgabewert mit `echo $status`.
 
-**Zählung je Rechner** (Stand Nachtlauf vom 13.12.2026, nach 0.8 Nr. 161 (16), (17)): **KDE-VM 40 Punkte** (1–30 mit 28a,
+**Zählung je Rechner** (Stand Nachtlauf vom 13.12.2026, nach 0.8 Nr. 161 (16), (17); im Nachtlauf vom 14.12.2026 nur
+ergänzt, keine Punkte dazu): **KDE-VM 40 Punkte** (1–30 mit 28a,
 dazu 31–39 «Frisches Hyprland», bis zum 13.12. Mac 27–35); **Mac 29 Punkte** (1–26 mit 5a–5f; davon 5e, 5f und 17 «für 1.1
 nicht gemessen», sie zählen nicht – also 32 Punkte, davon 29 gezählt; Punkt 24 zuletzt); **PC 18 Punkte** (1–17 mit 5a). Reihenfolge KDE-VM, dann Mac, dann
 PC (Nr. 159 (1)); startet Hyprland in der VM nicht, laufen KDE-VM 31–39 ganz am Schluss in einem zweiten Konto am PC
 (Nr. 161 (17)).
 
-## KDE-VM (CachyOS mit KDE, Snapshot «frisch» bzw. mit 1.0)
+## KDE-VM (CachyOS mit KDE, Snapshots «frisch», «mit 1.0» und «frisch mit Hyprland»)
 
 **Vorbereitung** (Berichtigung aus dem Nachtlauf vom 11.12.2026, Teil 1; P1 und P2 entschieden in 0.8 Nr. 160 (1), (2))
 
-Vor Punkt 1: zwei Snapshots – «frisch» (CachyOS mit KDE, aktualisiert, ohne Alpe und DMS; ohne `kora-icon-theme`) und
+Vor Punkt 1: zwei Snapshots für die Punkte 1–30 (den dritten, «frisch mit Hyprland», für 31–39 siehe unten) – «frisch» (CachyOS mit KDE, aktualisiert, ohne Alpe und DMS; ohne `kora-icon-theme`) und
 «mit 1.0» (vom Snapshot «frisch» aus Alpe 1.0 wie am PC: `dux-shell` und `dux-gop` aus den Paketquellen von CachyOS –
 `cachyos-extra-v3` verlangt eine CPU mit x86-64-v3 in der VM, sonst die Quelle vorher nachsehen –, Repository `~/alpe` auf
 dem Stand von 1.0, einmal angemeldet, Einstellungen geändert, eine Taste für Punkt 4, das Video der Sperre aus dem Design
@@ -27,14 +31,25 @@ und `ffmpeg` für Punkt 16). `kora-icon-theme`, `paru` und `yay` liegen in keine
 paru yay` notieren; kora erst im Durchgang selbst unmittelbar vor `pacman -U` (Punkt 6) bzw. vor Punkt 29 installieren.
 Das Paket 1.1 kommt vor G1 aus `make dist` und `makepkg` am PC (Archiv, PKGBUILD und Paket in die VM, sha256 vergleichen).
 In der VM steht `~/alpe` für die Punkte, die den Stand von 1.1 aus dem Repository brauchen (1, 2, 3, 6 «vorher», 5, 7,
-23, 28, 28a), ausdrücklich auf `phase-a` (Nr. 160 (2); 1–3 und 6 «vorher» seit Nr. 162 (2), R2 (a)). **Punkte 1, 2, 3 und
-6 «vorher»** laufen als Block vor dem Paket und vor Punkt 5 mit `python3 ~/alpe/tools/umzug.py --check` aus dem Klon (wie
-F8 am Mac): Mit `~/alpe` auf 1.0 ginge `alpe umzug` an den Hintergrunddienst von 1.0 (1.0 `tools/alpe`, letzter Zweig
-`*)`). Wie `~/alpe` auf `phase-a` kommt, steht in Punkt 5; der Snapshot, den Punkt 5 danach zurückspielt, bringt `~/alpe`
-wieder auf 1.0. Steht `~/alpe` auf `phase-a`, zählen `~/alpe` und `~/.local/bin/alpe` nicht mehr als Merkmal von 1.0; die
-VM gilt dann über die übrigen Merkmale (Drop-ins von `install.sh` an `dms.service`, Marken unter `~/.config/alpe`,
-Plugins) als Alpe 1.0 (gefolgert, `MERKMALE_10` in `tools/umzug.py`). Nach dem Paket `/usr/bin/alpe umzug --check` (ein
-`~/.local/bin/alpe` kann das Paket im PATH verdecken; gefolgert). **Eigene Durchgänge:** zu 12.1, 13, 18 und 20 kommen 27 (zweiter Durchgang
+23, 28, 28a), ausdrücklich auf `phase-a` (Nr. 160 (2); 1–3 und 6 «vorher» seit Nr. 162 (2), R2 (a)).
+
+**Ablauf zu Beginn** (Nr. 162 (2), R2 (a); wie F8 am Mac), der Reihe nach:
+(i) Snapshot «mit 1.0» laden (die Taste für Punkt 4 liegt schon darin, siehe oben).
+(ii) `~/alpe` auf `phase-a` bringen: `get.sh` von 1.0 klont `main` mit `--depth 1` (also nur einen Zweig); zuerst
+`git -C ~/alpe config --get remote.origin.fetch` notieren, dann – **ungeprüft** – je auf einer eigenen Zeile
+`git -C ~/alpe remote set-branches --add origin phase-a`, `git -C ~/alpe fetch --depth 1 origin phase-a`,
+`git -C ~/alpe switch phase-a`.
+(iii) Punkte 1, 2, 3 und 6 «vorher» mit `python3 ~/alpe/tools/umzug.py --check` aus dem Klon: Mit `~/alpe` auf 1.0 ginge
+`alpe umzug` an den Hintergrunddienst von 1.0 (1.0 `tools/alpe`, letzter Zweig `*)`), und `python3 …` macht den Aufruf
+unabhängig von Verweis und PATH. Steht `~/alpe` auf `phase-a`, zählen `~/alpe` und `~/.local/bin/alpe` nicht mehr als
+Merkmal von 1.0; die VM gilt dann über die übrigen Merkmale (Drop-ins von `install.sh` an `dms.service`, Marken unter
+`~/.config/alpe`, Plugins) als Alpe 1.0 (gefolgert, `MERKMALE_10` in `tools/umzug.py`).
+(iv) Punkt 5.
+(v) Snapshot «mit 1.0» zurückspielen – `~/alpe` steht wieder auf 1.0 (Punkt 7 braucht das).
+(vi) Weiter mit Punkt 6 «nachher» (Paket, dann `/usr/bin/alpe umzug --check`; ein `~/.local/bin/alpe` kann das Paket im
+PATH verdecken, gefolgert) und den übrigen Punkten in ihrer Reihenfolge.
+
+**Eigene Durchgänge:** zu 12.1, 13, 18 und 20 kommen 27 (zweiter Durchgang
 mit «n»), 28a (nach 28) und 30 (Weg aus der Quelle).
 
 **Für 31–39 (frisches Hyprland, 0.8 Nr. 161 (17))** ein dritter Snapshot «frisch mit Hyprland»: vom Snapshot «frisch» aus
@@ -55,7 +70,7 @@ schon); Aufräumen in Punkt 39.
 
 **Vor dem Umzug**
 
-1. Erkennung einer echten Einrichtung von 1.0 (F1.1, F1.2). `python3 ~/alpe/tools/umzug.py --check` (Vorbereitung, R2)
+1. Erkennung einer echten Einrichtung von 1.0 (F1.1, F1.2). `python3 ~/alpe/tools/umzug.py --check` (Ablauf zu Beginn, (iii))
    lesen – Schritt 1: erkannte Orte, Basisordner-Verweise, Git-Baum `~/dux-shell`; `~/alpe` steht auf `phase-a` und zählt
    nicht als Merkmal.
 2. Pakete von 1.0 aus `/var/lib/pacman/local/<name>-<Fassung>/desc` (F1.10a; im Test nachgebaut).
@@ -74,19 +89,15 @@ schon); Aufräumen in Punkt 39.
    Hinweis, nichts geändert; danach dieselben zwei Befehle vergleichen. Ebenso (F2.5) `bash ~/alpe/bootstrap.sh --check`
    – erwartet den Probelauf des Umzugs und 0 – und `bash ~/alpe/bootstrap.sh --undo --check` – erwartet die Welt von
    1.0 (Drop-in; den eigenen Dienst über `tools/backend.sh` nur, wenn `~/.local/lib/alpe/alpe` da ist) und 0, nichts
-   geändert. **Danach den Snapshot vor Punkt 5
-   zurückspielen** – `git pull` bringt `~/alpe` auf den Stand von 1.1, und `~/.local/bin/alpe` von 1.0 zeigt auf
-   `~/alpe/tools/alpe`; Punkt 7 braucht `~/alpe` auf dem Stand von 1.0. «`git pull` bringt `~/alpe` auf den Stand von
-   1.1» gilt nur, wenn `~/alpe` auf `phase-a` steht – `get.sh` von 1.0 klont `main` (P2, entschieden (a), Nr. 160 (2):
-   `~/alpe` ausdrücklich auf `phase-a`). `get.sh` von 1.0 klont mit `--depth 1` (und damit nur einen Zweig); zuerst
-   `git -C ~/alpe config --get remote.origin.fetch` notieren, dann – **ungeprüft** – je auf einer eigenen Zeile
-   `git -C ~/alpe remote set-branches --add origin phase-a`, `git -C ~/alpe fetch --depth 1 origin phase-a`,
-   `git -C ~/alpe switch phase-a`.
+   geändert. Der Stand «nach `git pull`» ist hier `~/alpe` auf `phase-a` aus Schritt (ii) des Ablaufs zu Beginn (P2,
+   entschieden (a), Nr. 160 (2); `get.sh` von 1.0 klont `main`). **Danach den Snapshot «mit 1.0» zurückspielen**
+   (Schritt (v)) – `~/.local/bin/alpe` von 1.0 zeigt auf `~/alpe/tools/alpe`, und Punkt 7 braucht `~/alpe` auf dem Stand
+   von 1.0.
 
 **Paket und Umzug**
 
 6. Paketerkennung über die echte Paketwurzel (F1.2b). Schritt 3 vor und nach `paru -S alpe-shell`: «vorher» mit
-   `python3 ~/alpe/tools/umzug.py --check` im Block vor Punkt 5 (Vorbereitung, R2), «nachher» mit
+   `python3 ~/alpe/tools/umzug.py --check` im Ablauf zu Beginn (Schritt (iii), vor Punkt 5), «nachher» mit
    `/usr/bin/alpe umzug --check`. Vor G1 (0.8 Nr. 159 (2), Nr. 160 (1)): statt `paru -S alpe-shell` `sudo pacman -U <Paket aus make dist und
    makepkg>` (nach `kora` aus dem AUR) – das lokal gebaute Paket aus Punkt 29.
 7. Der Weg über `alpe update` von 1.0 (F1.12): `~/alpe` von 1.0 auf diesen Stand bringen, `alpe update` (von 1.0), bei
@@ -134,7 +145,12 @@ schon); Aufräumen in Punkt 39.
     einem fertigen Umzug vor «aufraeumen» (nach Punkt 18) hält `alpe entfernen` **nicht** an, sondern entfernt. Es hält
     nur bei einem laufenden, wartenden oder angehaltenen Umzug an (Status weder «fertig» noch «zurückgenommen»,
     `tools/umzug.py --auskunft laeuft`; 0.8 Nr. 156 (6), Frage 7 (b)) – etwa einem Umzug, der an einem Ordner-Verweis
-    wartet: dann `echo $status` 4, nichts geändert (Berichtigung A1 der Prüfung zum Plan-Commit vom 08.12.).
+    wartet: dann `echo $status` 4, nichts geändert (Berichtigung A1 der Prüfung zum Plan-Commit vom 08.12.). Im eigenen
+    Durchgang mit `alpe entfernen` (ohne `--alles`) dazu B-11 (0.8 Nr. 162 (1)): vorher und nachher die zwei Befehle aus
+    Punkt 30 (f) für `~/.config/dms` und `~/.local/state/dms` (sha256, `ls -laiR`), erwartet gleich – und keine
+    Einstellung kommt nach `~/.config/alpe` zurück, weil auf einem von 1.0 umgezogenen Konto die älteste Sicherung keine
+    Marke trägt; `alpe entfernen --check` nennt sie mit «nicht zurückgespielt: Sicherung … – Herkunft unklar (…)» samt
+    Handgriff, und der Lauf spielt nichts zurück (`tools/entfernen.sh`, `einstellungen_zurueck`).
 
 **Rückweg**
 
@@ -145,7 +161,8 @@ schon); Aufräumen in Punkt 39.
     dms.service`, Leiste und Kürzel von 1.0 ausprobieren; die Liste am Ende mit dem Befund vergleichen. `alpe doctor` nennt
     danach «umgezogen und zurückgenommen» (Nr. 155 (1)).
 23. Erneuter Umzug nach dem Rückweg (Nr. 155 (1)): in `~/alpe` `alpe update` an einem Terminal – erwartet die Frage
-    «Erneut auf Alpe 1.1 umziehen?»; mit «N» nichts geändert, `echo $status` 1.
+    «Erneut auf Alpe 1.1 umziehen (Paket alpe-shell, dann «alpe umzug»)? [j/N]»; mit «N» die Zeile «Nicht umgezogen –
+    nichts geändert. Später: alpe umzug», `echo $status` 1.
 
 **Neuinstallation mit `get.sh` (F2; Snapshot «frisch», ohne Alpe 1.0 – ausser Punkt 26, der auf dem Snapshot mit 1.0 läuft)**
 
@@ -165,7 +182,7 @@ schon); Aufräumen in Punkt 39.
     als Repository «alpe update» dort; nach `mv ~/alpe ~/alpe.weg` den Paketbefehl (mit paru bzw. yay ein Befehl, ohne
     AUR-Helfer zuerst kora aus dem AUR) und danach `alpe umzug --check`; danach `mv ~/alpe.weg ~/alpe`. Ist `alpe-shell`
     schon installiert und liegen von 1.0 nur noch Pakete (Nr. 156 (2)): kein Halt, ein Hinweis mit `pacman -Rs --print …`.
-    `kora` darf vorher nicht installiert sein, sonst fehlt die Zeile «zuerst kora aus dem AUR».
+    `kora` darf vorher nicht installiert sein, sonst fehlt der Teil «zuerst kora-icon-theme aus dem AUR».
 27. Einrichten und Umschalten unter KDE (F2.4, Snapshot «frisch»): `bash get.sh` an einem Terminal, alle Fragen «j» –
     `get.sh` ruft nach dem Umschalten `alpe einrichten` nochmals (0.8 Nr. 156 (5), B-1 (a); nur in Attrappen geprüft,
     T7 der Prüfung zu Teil 3 vom 08.12.): danach sofort, ohne Neuanmeldung, die Tastenkürzel Meta+Q und Meta+M prüfen und
@@ -214,8 +231,9 @@ schon); Aufräumen in Punkt 39.
     `systemctl --user is-enabled plasma-plasmashell.service` notieren. Dann:
     (a) `bash get.sh --check` – erwartet den Absatz «DMS erkannt, aber kein Merkmal von Alpe 1.0» **ohne**
     `systemctl --user disable dms.service` (seit Nr. 159 (6) nur noch unter Hyprland) und mit dem Satz zu «alpe kde ein»
-    (seit Nr. 158 (3), Wortlaut seit Nr. 159 (5): schaltet es aus und hält fest, ob es eingeschaltet war; «alpe kde aus»
-    und «alpe entfernen» schalten es wieder ein, wenn es vorher eingeschaltet war, nach [Install] der Unit), keinen Halt «Alpe 1.0 ist
+    (seit Nr. 158 (3), Wortlaut seit Nr. 162 (6), B-7: schaltet es aus und hält fest, ob es eingeschaltet war; «alpe kde
+    aus» und «alpe entfernen» schalten es dann wieder ein (nach [Install] der Unit) und lassen plasmashell maskiert, wenn es
+    das vorher war – «eingeschaltet war» steht nur einmal), keinen Halt «Alpe 1.0 ist
     eingerichtet», keinen Rat zum Entfernen der Pakete; die Zeile «Merkmale von Alpe 1.0: keine». (b) `bash get.sh` an
     einem Terminal, «Alpe neben DMS installieren?» mit «j», Paket installieren (vor G1 aus dem lokalen Bau, Punkt 29,
     mit `sudo pacman -U …`; 0.8 Nr. 159 (2); `paru -S --needed alpe-shell` scheitert vor G1 (nicht im AUR), vorher `sudo pacman -U` mit
@@ -236,7 +254,13 @@ schon); Aufräumen in Punkt 39.
     --check` – erwartet «bleibt: ~/.config/dms …» und kein Anhalten von `dms.service`. (f) Zum Schluss (Nr. 158 (3),
     Nachtlauf vom 10.12.2026): `cat ~/.config/alpe/kde-vorher` – Zuordnung zu den vor (a) notierten Werten:
     `dms.service=an`, wenn `is-enabled` «enabled» (Rückgabewert 0) sagte, sonst `aus`; `plasmashell=maskiert` nur bei
-    «masked», sonst `zugelassen`; dazu `zu10=nein`. Dann `alpe entfernen` (ohne `--alles`): danach beide Abfragen wie vor
+    «masked», sonst `zugelassen`; dazu `zu10=nein`. Dann (B-11, 0.8 Nr. 162 (1): «alpe entfernen» schreibt nie in die
+    Ordner von DMS) zuerst je auf einer eigenen Zeile `find ~/.config/dms ~/.local/state/dms -type f -exec sha256sum {} +
+    > ~/dms-vorher.txt` und `ls -laiR --time-style=full-iso ~/.config/dms ~/.local/state/dms > ~/dms-vorher-ls.txt`, dann
+    `alpe entfernen --check` (nennt es Dateien unter `~/.config/dms` als zurückzuspielend, ist das ein Fehler) und
+    `alpe entfernen` (ohne `--alles`), danach dieselben zwei Befehle in `~/dms-nachher.txt` bzw. `~/dms-nachher-ls.txt` und
+    `diff ~/dms-vorher.txt ~/dms-nachher.txt` sowie `diff ~/dms-vorher-ls.txt ~/dms-nachher-ls.txt` – erwartet beide leer
+    (gleich nach sha256, Inode und Zeit). Danach beide Abfragen wie vor
     (a), `~/.config/alpe/kde-vorher` weg; nach dem Abmelden und Anmelden startet die Oberfläche wie vor Alpe (Plasma bzw.
     DMS).
 
@@ -286,10 +310,12 @@ mit `rpm -ql`, der Fedora-Zweig von `get.sh` in Punkt 36) wird damit für 1.1 ni
     – nimmt Hyprland die Namen an, und welche Taste ergibt sich?
 36. `get.sh` Schritt 4 am Terminal (P7, T33): `bash get.sh` in der Hyprland-Sitzung – erwartet die Frage von «alpe
     einrichten» (auch mit `--ja`); nach «n» fragt get.sh seit Nr. 158 (1) nicht «Jetzt einschalten?», und der Schluss nennt
-    «zuerst alpe einrichten, dann alpe-dienst systemd enable», Rückgabewert 0. Ohne Terminal (`setsid -w bash get.sh
+    unter «Noch nicht getan (später von Hand):» die Zeile «zuerst /usr/bin/alpe einrichten, dann /usr/bin/alpe-dienst
+    systemd enable», Rückgabewert 0. Ohne Terminal (`setsid -w bash get.sh
     </dev/null` – eine Umleitung von stdin allein nimmt das Terminal nicht weg, get.sh liest `/dev/tty`): nur gezeigt,
     kein Einschalten, dieselbe Folge im Schluss, Rückgabewert 1. Vor dem ersten Start von Hyprland (keine `hyprland.lua`):
-    der Schluss nennt «Hyprland einmal starten, dann: zuerst alpe einrichten, dann …». Nach «j» bei «alpe einrichten»
+    der Schluss nennt «Hyprland einmal starten (es legt ~/.config/hypr/hyprland.lua an), dann: zuerst /usr/bin/alpe
+    einrichten, dann /usr/bin/alpe-dienst systemd enable». Nach «j» bei «alpe einrichten»
     fragt get.sh «Jetzt einschalten?». Das Paket vor G1 vorher aus dem lokalen Bau (Punkt 29) mit `sudo pacman -U …`
     (Nr. 160 (1)). Später `alpe update` (sobald es ein neueres Paket gibt): fragt nicht nach Hyprland, zeigt nur den
     Probelauf und nennt «alpe einrichten» (Nr. 158 (2)).
@@ -355,7 +381,11 @@ mit `rpm -ql`, der Fedora-Zweig von `get.sh` in Punkt 36) wird damit für 1.1 ni
    des Deployers) mit `grep -rn` vergleichen; nach «j» `hyprctl configerrors`, Neustart: genau eine Shell
    (`pgrep -a qs`), `systemctl --user status alpe.service` über `hyprland-session.target`; Rückweg vor dem Merge aus dem
    Checkout mit `bash get.sh --zurueck-start` (`curl …/main/get.sh` holt bis dahin das alte get.sh ohne diese Option),
-   nach dem Merge mit `curl … | bash -s -- --zurueck-start`; dann `alpe-dienst systemd disable`. Vorher
+   nach dem Merge mit `curl … | bash -s -- --zurueck-start`; dann `alpe-dienst systemd disable`. Vor dem Rückweg
+   (Nachtlauf vom 14.12.2026, Teil 1.4a, `05268b4`): `alpe entfernen --check` lesen – es nennt unter «Hyprland: diese
+   Startzeilen hat get.sh auskommentiert» dieselben Zeilen wie der Lauf (`grep -rn` von oben) samt Rückweg; der Rückweg in
+   dieser Meldung holt `…/main/get.sh`, das vor dem Merge `--zurueck-start` nicht kennt – bis dahin den Rückweg aus dem
+   Checkout nehmen (oben). `alpe entfernen` selbst hier nicht laufen lassen. Vorher
    `ls -ld ~/.config/hypr`: ist es ein Verweis (Dotfiles), liegen Marke und `.vor-alpe-get` im Verweisziel (get.sh nennt
    es). Zusatz des Auftrags vom 13.12. (Vorschlag aus «Für den Mac» vom 12.12.): `alpe doctor dienst` lesen und die dort
    genannten Startzeilen mit denen aus `bash get.sh --check` vergleichen – beide lesen seit `d284ed6` denselben Helfer
@@ -455,10 +485,14 @@ Stand von `phase-a`, `makepkg` mit dem PKGBUILD und dem Archiv nebeneinander (wi
 
 **Vor dem Umzug**
 
-1. Erkennung (F1.1, F1.2): `alpe umzug --check` lesen (Schritt 1).
-2. `IgnorePkg` in der echten `/etc/pacman.conf` (F1.10a): `grep IgnorePkg /etc/pacman.conf`, dann in `alpe umzug
-   --check` die Zeile in Schritt 10.
-3. Pakete von 1.0 (F1.10a): `alpe umzug --check` mit `pacman -Qq dux-shell dux-gop` vergleichen.
+Punkte 1–3 laufen vor dem Paket mit `python3 <Checkout>/tools/umzug.py --check` aus einem Checkout auf `phase-a`: Am PC
+trägt `~/alpe` die laufende 1.0 (mit `BASE`, ohne `tools/umzug.py`), `alpe umzug` ginge dort an den Hintergrunddienst von
+1.0 (wie der Kopf dieser Datei und KDE-VM «Ablauf zu Beginn» (iii)).
+
+1. Erkennung (F1.1, F1.2): `python3 <Checkout>/tools/umzug.py --check` lesen (Schritt 1).
+2. `IgnorePkg` in der echten `/etc/pacman.conf` (F1.10a): `grep IgnorePkg /etc/pacman.conf`, dann in
+   `python3 <Checkout>/tools/umzug.py --check` die Zeile in Schritt 10.
+3. Pakete von 1.0 (F1.10a): `python3 <Checkout>/tools/umzug.py --check` mit `pacman -Qq dux-shell dux-gop` vergleichen.
 4. Drop-ins von 1.0 (F1.13a c, Nr. 155): wie KDE-VM Punkt 3; dazu der fremde Drop-in `kwin.conf` mit der Variable mit
    `_QT6` (Nr. 152) – er wird nur genannt.
 5. Ein echter `makepkg`-Lauf mit `check()` des PKGBUILD (Plan 10): `makepkg -f` im Paketordner (ohne `-i`), Ausgabe von
@@ -469,7 +503,8 @@ Stand von `phase-a`, `makepkg` mit dem PKGBUILD und dem Archiv nebeneinander (wi
 
 **Umzug, nach dem Umzug ohne Neustart**
 
-6. Dauer und Grösse (F1.2): `time alpe umzug` bis Schritt 3, `ls -l ~/.config/alpe/umzug-1.1/`.
+6. Dauer und Grösse (F1.2): `time /usr/bin/alpe umzug` bis Schritt 3, `ls -l ~/.config/alpe/umzug-1.1/` (mit vollem
+   Pfad: das `~/.local/bin/alpe` von 1.0 steht im PATH meist vor `/usr/bin`, gefolgert; wie im Kopf dieser Datei).
 7. 1.0 läuft weiter, obwohl der Bau bis `aufraeumen` liegt (F1.10a, gefolgert): Umzug ohne `--jetzt`, die Shell von 1.0
    bedienen (Starter, Sperre) bis zum Neustart.
 8. `palette16` unter der laufenden 1.0 (Nr. 155 (9), gemessen statt gefolgert): in 1.0 einen Farbwechsel auslösen, dann
