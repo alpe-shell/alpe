@@ -1,0 +1,35 @@
+//go:build distro_binary
+
+package main
+
+import (
+	"os"
+
+	"github.com/alpe-shell/alpe/core/internal/clipboard"
+	"github.com/alpe-shell/alpe/core/internal/log"
+)
+
+var Version = "dev"
+
+func init() {
+	authCmd.AddCommand(authSyncCmd, authResolveLockCmd, authListServicesCmd, authValidateCmd)
+	pluginsCmd.AddCommand(pluginsListCmd, pluginsUninstallCmd)
+	rootCmd.AddCommand(getCommonCommands()...)
+	rootCmd.AddCommand(authCmd)
+
+	rootCmd.SetHelpTemplate(getHelpTemplate())
+}
+
+func main() {
+	disableMemProfilingUnlessRequested()
+	clipboard.MaybeServeAndExit()
+
+	if os.Geteuid() == 0 && !isReadOnlyCommand(os.Args) && !isRootHelper(os.Args) {
+		log.Fatal("This program should not be run as root. Exiting.")
+	}
+
+	os.Args = normalizeDmenuArgv(os.Args)
+	if err := rootCmd.Execute(); err != nil {
+		log.Fatal(err)
+	}
+}

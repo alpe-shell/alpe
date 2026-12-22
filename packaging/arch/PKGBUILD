@@ -1,0 +1,92 @@
+# Alpe – Paket für Arch Linux und CachyOS
+#
+# Gebaut wird aus dem Quellarchiv von «make dist» (alpe-shell-<Version>.tar.gz, Go-Module vendort): ohne Netz, mit
+# «make build», «go test» und «make install DESTDIR». Kein conflicts/replaces: Das Paket teilt keine Datei mit dem
+# Paket von Alpe 1.0, das während des Umzugs als Rückweg installiert bleiben darf.
+#
+# _fassung folgt shell/Common/Brand.qml und benennt Tag, Quellarchiv und dessen Ordner. pkgver darf keinen Bindestrich
+# enthalten: aus «1.1.0-rc.1» wird «1.1.0rc1», das pacman vor «1.1.0» einordnet (vercmp).
+
+pkgname=alpe-shell
+_fassung=1.1.0-rc.1
+pkgver="${_fassung/-rc./rc}"
+pkgrel=1
+pkgdesc='Alpe – Desktop-Shell für Linux, massgeschneidert für die Schweiz (KDE Plasma mit KWin, Hyprland)'
+arch=(x86_64 aarch64)
+url='https://github.com/alpe-shell/alpe'
+# Vollständig aus der Dateiliste von «make install» (Einzelheiten in NOTICE). Noch
+# Ungeklärtes steht nicht im Feld. CC-BY-SA-4.0 betrifft die Klänge aus Plasma. Für die Dohle gilt der Abschnitt in
+# NOTICE, ihr Code (LogoShape.js) steht unter MIT.
+license=(MIT GPL-3.0-only Apache-2.0 BSD-2-Clause BSD-3-Clause OFL-1.1 CC-BY-3.0 CC-BY-4.0 CC-BY-SA-4.0 CC0-1.0 FTL)
+# matugen>=4.1: das ausgelieferte Design setzt matugenSourceMode «lightness», das braucht --prefer ab 4.1
+depends=('quickshell>=0.3.2' qt6-base qt6-declarative qt6-multimedia qt6-svg accountsservice python 'matugen>=4.1'
+         wireplumber breeze-icons hicolor-icon-theme kora-icon-theme sound-theme-freedesktop)
+makedepends=(go make git)
+optdepends=('python-h5py: Niederschlagsradar'
+            'ffmpeg: Standbild für Videos als Hintergrund der Sperre'
+            'kitty: Terminal im Alpe-Design'
+            'fastfetch: Systemübersicht im Alpe-Design'
+            'kwin-effects-better-blur-dx: Unschärfe unter KDE (AUR)'
+            'kwin-effect-rounded-corners: runde Ecken unter KDE (AUR)'
+            'hyprlock: Sperre unter Hyprland'
+            'plasma-workspace: Anzeige der Feststelltaste auf der KDE-Sperre'
+            'hypridle: Ruhezustand unter Hyprland'
+            'slurp: Bereich wählen für Bildschirmfotos'
+            'cava: Audio-Visualisierung'
+            'cups-pk-helper: Drucker einrichten'
+            'power-profiles-daemon: Energieprofile'
+            'networkmanager: Netzwerk'
+            'i2c-tools: Helligkeit externer Bildschirme'
+            'qt6ct: Qt-Thema'
+            'headsetcontrol: Headsets'
+            'wtype: Texteingabe für eigene Befehle und fremde Plugins (nur Hyprland)'
+            'dsearch: Dateisuche im Starter'
+            'jq: Plugin Claude Code Usage')
+# Der Dienst ist mit -s -w gebaut (Makefile); ein Debug-Paket bliebe leer.
+options=(!debug)
+# Das Archiv von «make dist» heisst wie das Paket, nicht wie der «Source code» von GitHub zum Tag.
+source=("$url/releases/download/v$_fassung/$pkgname-$_fassung.tar.gz")
+# Die Prüfsumme des veröffentlichten Archivs trägt erst die Veröffentlichung ein.
+sha256sums=('SKIP')
+
+_go_umgebung() {
+  export CGO_ENABLED=0
+  export GOFLAGS='-mod=vendor -trimpath -buildmode=pie'
+  export GOPROXY=off
+  # Caches im Bauordner, nicht im Home dessen, der baut
+  export GOCACHE="$srcdir/go-cache" GOPATH="$srcdir/go-path"
+}
+
+build() {
+  cd "$pkgname-$_fassung"
+  _go_umgebung
+  make build
+}
+
+check() {
+  cd "$pkgname-$_fassung/core"
+  _go_umgebung
+  # Die Tests des Dienstes laufen mit eigenem Home und eigenen XDG-Ordnern, nie gegen das des Bauenden.
+  local heim="$srcdir/check-home"
+  mkdir -p "$heim"
+  # Der Laufzeitordner liegt kurz unter /tmp, nicht im Bauordner: dort wird der Pfad der Unix-Sockets der dmenu-Tests
+  # zu lang (gemessen 111 Zeichen; bind braucht höchstens 107). mktemp -d legt ihn mit 0700 an; trap räumt ihn auch nach
+  # einem roten go test weg. Die Subshell hält den trap von denen
+  # fern, die makepkg selbst setzt.
+  (
+    laufzeit="$(mktemp -d /tmp/alpe-check.XXXXXX)" || exit 1
+    trap 'rm -rf "$laufzeit"' EXIT
+    env -u DBUS_SESSION_BUS_ADDRESS -u WAYLAND_DISPLAY -u DISPLAY \
+      HOME="$heim" XDG_CONFIG_HOME="$heim/.config" XDG_DATA_HOME="$heim/.local/share" XDG_STATE_HOME="$heim/.local/state" \
+      XDG_CACHE_HOME="$heim/.cache" XDG_RUNTIME_DIR="$laufzeit" \
+      go test -count=1 ./...
+  )
+}
+
+package() {
+  cd "$pkgname-$_fassung"
+  # hält «pacman -R» an, solange Alpe die Oberfläche stellt (sonst leerer Bildschirm nach der nächsten Anmeldung)
+  install -Dm644 packaging/arch/alpe-shell-entfernen.hook "$pkgdir/usr/share/libalpm/hooks/alpe-shell-entfernen.hook"
+  install -Dm755 packaging/arch/alpe-shell-entfernen.sh "$pkgdir/usr/share/libalpm/scripts/alpe-shell-entfernen"
+  make install DESTDIR="$pkgdir" PREFIX=/usr
+}

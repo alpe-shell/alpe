@@ -1,0 +1,3 @@
+[templates.alpehyprland]
+input_path = 'SHELL_DIR/matugen/templates/hypr-colors.lua'
+output_path = 'CONFIG_DIR/hypr/alpe/colors.lua'

@@ -1,0 +1,296 @@
+Alpe – Herkunft und fremde Teile
+================================
+
+Alpe steht unter der MIT-Lizenz (siehe LICENSE). Alpe ist ursprünglich ein Fork der
+Dux Modular Shell (DMS). Deren Code und die unten genannten Teile Dritter bleiben unter
+ihren eigenen Lizenzen; die Hinweise hier und in den genannten Dateien gehören zu jeder
+Weitergabe dazu.
+
+
+Dux Modular Shell (DMS)
+-----------------------
+
+Herkunft:  https://github.com/duxlabs-dev/dux-shell, Stand v2.1.2 (November 2026),
+           übernommen nach shell/ (QML, bisher quickshell/) und core/ (Go-Dienst)
+Baustein:  dux-qml-common (https://github.com/duxlabs-dev/dux-qml-common), Commit 0877466,
+           übernommen nach shell/Alpe/
+Nachträge: einzelne Korrekturen aus DMS v2.2.0 (Dezember 2026), an Alpe angepasst: PR #4569
+           (Shell-Quoting bei Themennamen, Feldcodes und Bildschirmschoner-Ordner; private Ordner
+           statt /tmp für WLAN-QR-Code und pacman-Prüfdatenbank; pprof nur lokal; daraus
+           shell/Common/DesktopExec.js), Commit f4b3051 (Wiederherstellung von Sicherungen),
+           Commit 5da9685 (Mitteilungen und Kalender: Rich-Text, Bildpfade, Links; daraus
+           shell/Common/HtmlSanitize.js), Commit e90435b und PR #4611 (Sperrbildschirm),
+           Commit 14ac5b0 (Benutzerwechsel), PR #4486 (Anzeigeeinstellungen), PR #4652
+           (Bereichswahl beim Bildschirmfoto)
+Lizenz:    MIT. Die Relizenzierung von GPL-3.0 auf MIT mit Zustimmung aller Mitwirkenden ist
+           in shell/LICENSE_CHANGE_12_11_2025.md belegt.
+
+Lizenztext der Dux Modular Shell:
+
+    MIT License
+
+    Copyright (c) 2025 Avenge Media LLC
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
+dux-qml-common steht unter derselben Lizenz, Copyright (c) 2025-2026 Avenge Media LLC.
+
+
+Teile Dritter im Code der Dux Modular Shell
+-------------------------------------------
+
+Schriften (shell/Alpe/assets/fonts/, Lizenztext jeweils im Ordner)
+  Google Sans Flex, DM Serif Display, Gochi Hand, Notable    SIL Open Font License 1.1
+  FiraCode Nerd Font (The Fira Code Project Authors)         SIL Open Font License 1.1
+  Material Symbols Rounded (Google)                          Apache License 2.0
+
+Klänge (shell/assets/sounds/)
+  plasma/        «Harmony 2», Klangthema für KDE Plasma 6, Gianmarco Gargiulo, CC-BY-SA 4.0 (LICENSE und
+                 README.md im Ordner): power-plug.ogg/.wav, power-unplug.ogg/.wav
+  Die Klänge für Lautstärke und Mitteilungen liefert Alpe nicht mit: Die Shell nimmt sie aus dem
+  installierten freedesktop-Klangthema (Paket sound-theme-freedesktop), mit dessen Lizenzen.
+
+Code
+  shell/Common/suncalc.js             BSD-2-Clause, Copyright (c) 2025 Vladimir Agafonkin
+  shell/Alpe/Common/fzf.js            BSD-3-Clause, Copyright (c) 2021, Ajit (fzf-for-js,
+                                      https://github.com/ajitid/fzf-for-js; Lizenztext im Kopf
+                                      der Datei)
+  shell/Alpe/Common/Hct.js            Apache License 2.0, Copyright 2021 Google LLC (Auszug aus
+                                      Material Color Utilities, https://github.com/material-
+                                      foundation/material-color-utilities; Angabe im Kopf der
+                                      Datei; Lizenztext shell/Alpe/Widgets/Apache-2.0.txt)
+  shell/Alpe/Widgets/MaterialShapeData.js
+                                      Apache License 2.0, Copyright 2024 The Android Open Source
+                                      Project (Formen aus AndroidX MaterialShapes; Herkunft in
+                                      MaterialShapes.NOTICE, Lizenztext Apache-2.0.txt, beide im
+                                      Ordner)
+  core/internal/highlight/            MIT, Copyright (C) 2017 Alec Thomas (COPYING im Ordner;
+                                      im Paket /usr/share/licenses/alpe-shell/core/internal/
+                                      highlight/COPYING)
+  core/pkg/ipp/                       Apache License 2.0 (LICENSE im Ordner; im Paket
+                                      /usr/share/licenses/alpe-shell/core/pkg/ipp/LICENSE).
+                                      Herkunft: go-ipp v1.6.1 (github.com/phin1x/go-ipp), ohne
+                                      adapter-socket.go. Die Datei CREDITS.MD daneben nennt
+                                      MIT-Code aus korylprince/printer-manager-cups für den
+                                      Socket-Adapter; genau dieser Teil ist nicht übernommen
+                                      (gegen v1.6.1 geprüft), es gilt nur Apache-2.0.
+  core/.mockery/testify.templ         Vorlage «testify» aus mockery v3.9.1, BSD-3-Clause,
+                                      Copyright (c) 2014, Opinionated Architecture; mit einer
+                                      Änderung (im Kopf der Datei beschrieben)
+  core/internal/proto/*               Wayland-Protokollbindungen; MIT-artige Lizenzen der
+                                      Protokollautoren, im Kopf jeder Datei
+  core/internal/matugen/sourcecolor.go
+                                      Farbwahl (scoreColors) samt Gewichtungen nach der Klasse
+                                      Score aus caelestia-cli
+                                      (https://github.com/caelestia-dots/cli, GNU GPL 3.0;
+                                      Lizenztext LICENSES/GPL-3.0-only.txt), die ihrerseits auf
+                                      Material Color Utilities zurückgeht (Google, Apache
+                                      License 2.0). Für diesen Teil gilt die GPL 3.0, nicht MIT.
+  core/internal/screenshot/stitch.go  Verfahren und Schwellenwerte zum Zusammensetzen langer
+                                      Bildschirmfotos nach mark-shot
+                                      (https://github.com/jswysnemc/mark-shot, dort wahlweise
+                                      Apache License 2.0 oder MIT), in Go neu geschrieben.
+                                      Lizenztext Apache-2.0: core/pkg/ipp/LICENSE
+
+Zeichen Dritter (shell/assets/), nur zur Bezeichnung
+  Die Zeichen gehören ihren Inhabern. Alpe benutzt sie nur, um das jeweilige Programm oder
+  Paketformat zu bezeichnen, und leitet daraus keine Verbindung zu den Inhabern ab.
+  package-sources/flatpak.svg  Zeichen von Flatpak; Herkunftsabzeichen im Starter. Pfaddaten aus
+                               Simple Icons (https://simpleicons.org), Füllfarbe = Markenfarbe
+                               nach Simple Icons. Lizenz des Zeichens: Creative Commons
+                               Namensnennung 3.0 (CC BY 3.0), © Flatpak Team,
+                               https://flatpak.org/press. (Simple Icons selbst steht unter
+                               CC0 1.0, das gilt aber nicht für jedes Zeichen darin.)
+  package-sources/nix.svg      Nix-Schneeflocke; bytegleich mit logo/nix-snowflake-colours.svg
+                               aus https://github.com/NixOS/nixos-artwork; entworfen von Simon
+                               Frankau, überarbeitet von Tim Cuthbertson; CC BY 4.0
+                               (https://creativecommons.org/licenses/by/4.0/).
+  Für AppImage zeigt der Starter kein Zeichen, sondern das Symbol «deployed_code» aus Material
+  Symbols Rounded (siehe Schriften), für Snap ebenso das Symbol «package_2». Für Hyprland
+  zeigen die Prozessliste und das Logo im Modus «compositor» (Starter-Knopf in Leiste und Dock,
+  Starter-Fläche und Punkt der Island) kein Zeichen, sondern das Symbol «team_dashboard» aus
+  derselben Schrift.
+
+Go-Abhängigkeiten (core/go.mod) werden beim Bau eingebunden und behalten ihre Lizenzen.
+Deren Lizenztexte liegen im Quellarchiv unter core/vendor/<Modul>/ und im Paket unter
+/usr/share/licenses/alpe-shell/vendor/<Modul>/; einzeln genannt sind unten unter «Go-Module im
+Programm alpe-dienst» nur die Module mit Besonderheiten (GPL, Wahl der Lizenz, fehlende
+Lizenzdatei, zusätzlicher Lizenztext).
+
+
+Go-Module im Programm alpe-dienst
+---------------------------------
+
+Die Module aus core/go.mod, deren Pakete der Dienst einbindet, werden beim Bau statisch in das
+Programm alpe-dienst gelinkt (Module, die nur Tests brauchen, nicht). Im Quellarchiv (make dist)
+liegen sie unter core/vendor/, jeweils mit den Lizenzdateien, die «go mod vendor» übernimmt, und
+den unten genannten, die make dist dazulegt. make install legt aus core/vendor/<Modul>/ alle
+Dateien, deren Name – ohne Rücksicht auf Gross- und Kleinschreibung, ohne Go-Quelltext – mit
+AUTHORS, CONTRIBUTORS, COPYLEFT, COPYING, COPYRIGHT, LEGAL, LICENSE, NOTICE oder PATENTS
+beginnt, und die von make dist dazugelegten Texte unverändert nach /usr/share/licenses/alpe-shell/vendor/
+<Modul>/. Die vier Module unten haben Besonderheiten; für alle übrigen gilt die Lizenzdatei
+im Modul.
+
+github.com/pilebones/go-udev
+  Fassung:   v0.10.0 (core/go.mod)
+  Benutzt:   core/internal/server/brightness/udev_linux.go (Paket netlink: Ereignisse des
+             Kernels zu Helligkeitsgeräten über NETLINK_KOBJECT_UEVENT)
+  Lizenz:    GNU General Public License, Version 3 (GPL-3.0-only; das Modul nennt «GNU GPL v3»
+             ohne «or later»). Lizenztext: LICENSES/GPL-3.0-only.txt (bytegleich mit der
+             Datei LICENSE des Moduls), im Paket /usr/share/licenses/alpe-shell/GPL-3.0-only.txt.
+  Folge:     Der Quelltext von Alpe steht unter der MIT-Lizenz (LICENSE), ausgenommen die hier
+             anders bezeichneten Teile. Das Programm
+             alpe-dienst als Ganzes enthält go-udev und wird deshalb unter den Bedingungen der
+             GPL-3.0 weitergegeben; der vollständige Quelltext dazu ist das Quellarchiv von Alpe.
+
+github.com/golang/freetype
+  Fassung:   v0.0.0-20170609003504-e2365dfdc4a0 (core/go.mod, indirekt)
+  Benutzt:   über github.com/fogleman/gg (Zeichnen) aus github.com/yeqown/go-qrcode/writer/standard
+             (QR-Codes), eingebunden in core/internal/qrcode/qrcode.go,
+             core/internal/server/network/manager.go und core/internal/server/network/qr_generator.go
+  Urheber:   Copyright 2010 The Freetype-Go Authors (AUTHORS des Moduls); abgeleitet von FreeType,
+             Copyright 1996-2010 David Turner, Robert Wilhelm und Werner Lemberg
+  Lizenz:    nach Wahl FreeType License (FTL) oder GPL-2.0-or-later; Alpe wählt die FreeType
+             License. Lizenztext: licenses/ftl.txt des Moduls, unverändert; im Quellarchiv
+             core/vendor/github.com/golang/freetype/licenses/ftl.txt (legt make dist dazu), im
+             Paket /usr/share/licenses/alpe-shell/FTL.txt.
+  Nennung:   alpe-dienst beruht teilweise auf der Arbeit des FreeType-Teams (The FreeType
+             Project, https://www.freetype.org). Nach dem Wortlaut, den die FTL vorschlägt:
+             «Portions of this software are copyright © 1996-2002, 2006 The FreeType Project
+             (www.freetype.org). All rights reserved.» (Jahre aus dem Kopf von ftl.txt)
+
+github.com/yeqown/reedsolomon
+  Fassung:   v1.0.0 (core/go.mod, indirekt; Fehlerkorrektur der QR-Codes)
+  Benutzt:   über github.com/yeqown/go-qrcode/v2 (MIT), eingebunden in
+             core/internal/qrcode/qrcode.go, core/internal/server/network/manager.go und
+             core/internal/server/network/qr_generator.go
+  Lizenz:    MIT, Copyright (c) 2026 yeqown; Wortlaut wie die MIT-Lizenz oben (Abschnitt Dux
+             Modular Shell), bis auf einen Tippfehler am Ursprung («aUTHORS» im Haftungssatz).
+             Die Fassung v1.0.0 enthält keine Lizenzdatei. Fundstelle: Der Autor hat
+             am 08.03.2026 die Datei LICENSE (MIT) in sein Repository gelegt, Commit
+             c5f4bc9af094852b52e593a5f964647c43028c51 auf master,
+             https://github.com/yeqown/reedsolomon/blob/master/LICENSE; der Vergleich v1.0.0...master
+             zeigt als einzige Änderung diese Datei, der Code ist also derselbe wie in v1.0.0.
+             Die Köpfe von reedsolomon.go und binary/binary.go nennen github.com/skip2/go-qrcode
+             (MIT, Copyright (c) 2014 Tom Harwood) als Vorlage.
+
+github.com/sergi/go-diff
+  Fassung:   v1.4.0 (core/go.mod, indirekt)
+  Benutzt:   über github.com/go-git/go-git/v6, eingebunden in core/internal/gitssh/gitssh.go und
+             core/internal/plugins/plugin.go (Plugins aus Git-Repositories)
+  Urheber:   Copyright (c) 2012-2016 The go-diff Authors (LICENSE, AUTHORS, CONTRIBUTORS des
+             Moduls); Go-Fassung der «Diff, Match and Patch Library» von Neil Fraser, Copyright
+             (c) 2006 Google Inc.
+  Lizenz:    MIT (LICENSE des Moduls). Die ursprüngliche Bibliothek von Google steht unter der
+             Apache License 2.0; ihren vollen Text legt das Modul als APACHE-LICENSE-2.0 bei
+             (README des Moduls, «Copyright and License»). «go mod vendor» übernimmt diese Datei
+             nicht (der Name hat keines der Präfixe oben); make dist legt sie unverändert nach
+             core/vendor/github.com/sergi/go-diff/APACHE-LICENSE-2.0, im Paket
+             /usr/share/licenses/alpe-shell/vendor/github.com/sergi/go-diff/APACHE-LICENSE-2.0.
+
+
+Alpe-eigene Teile im Shell-Code
+-------------------------------
+
+  KWin-Unterstützung (shell/Services/kwin/, shell/Services/KwinService.qml,
+  shell/Services/Toplevels.qml und Anpassungen in der Shell): vom Alpe-Maintainer
+  gegen DMS v2.1.2 geschrieben, ohne fremden Code. Teil von Alpe, MIT wie Alpe.
+
+Bilder des ausgelieferten Designs (design/kde/bilder/)
+  Dateien:   jagged-peaks-wolkenzug.mp4, wallpaper.jpg, wall.png
+  Urheber:   Copyright (c) 2026 alpemessi, wie in LICENSE; teils mit KI-Werkzeugen
+             erstellt
+  Lizenz:    CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/
+
+Standbild der Sperre (design/kde/bilder/jagged-peaks-wolkenzug.jpg)
+  Herkunft:  eigene Ableitung des eigenen Videos jagged-peaks-wolkenzug.mp4 (oben): ein Einzelbild,
+             mit ffmpeg erzeugt
+  Urheber:   wie das Video
+  Lizenz:    wie das Video, CC0 1.0 Universal
+
+alpe · Alpine chough / Alpendohle
+----------------------------------
+
+The founder and maintainer of alpe confirms that the original chough was
+generated for the project with ChatGPT, that the necessary rights to use
+and distribute the artwork are held, and that its use and distribution for
+the alpe shell, application icons, GitHub presence, documentation, website,
+product images and social preview are authorised.
+
+This statement covers the alpe bird in shell/assets/alpe-dohle*.svg, its
+wordmarks and colour variants, the app tile and the corresponding path
+data in shell/Alpe/Widgets/LogoShape.js. The code remains MIT licensed.
+This notice grants no additional licence to the artwork and makes no claim
+of exclusivity or trademark registration.
+
+Product images (docs/bilder)
+-----------------------------
+
+The images are captures of alpe 1.1.0-rc.1 in a virtual machine, taken on
+22 December 2026. The title images and the light/dark image are composed
+from these captures. Profile, events, files and music are invented. The
+covers and sample pictures are cut from the CC0 landscape described above.
+Forecast and radar data: MeteoSwiss (Open Data), Open-Meteo (CC BY 4.0).
+Radar map: Natural Earth. Game results of that day: ESPN. Team names
+identify the teams only; no team logos are shown.
+The fonts, Material Symbols and their notices are included with the shell.
+The dock and launcher show icons from kora 2.0.6 by bikass and
+contributors (https://github.com/bikass/kora), licensed under GPLv3.
+The corresponding unmodified SVG sources and licence are in docs/kora/.
+The file window shows GNOME Files with folder icons from
+adwaita-icon-theme by the GNOME Project
+(https://gitlab.gnome.org/GNOME/adwaita-icon-theme), licensed under
+LGPLv3 (https://www.gnu.org/licenses/lgpl-3.0.html) or CC BY-SA 3.0
+(https://creativecommons.org/licenses/by-sa/3.0/).
+Third-party names and icons identify their respective projects.
+
+Teile Dritter in Alpe
+---------------------
+
+  Alfa Slab One, JetBrains Mono       SIL Open Font License 1.1 (OFL-Dateien bei den Schriften)
+  Wetterdaten und Radarbilder         MeteoSchweiz Open Data, Quellenangabe «MeteoSchweiz»
+                                      in der Oberfläche
+
+Hintergrundmuster (shell/Alpe/Widgets/wallpaper-patterns/)
+  Dateien:   bank-note.svg, bubbles.svg, endless-clouds.svg, graph-paper.svg, plus.svg,
+             topography.svg, wiggle.svg (mit der Dux Modular Shell übernommen)
+  Urheber:   Steve Schoger
+  Herkunft:  Hero Patterns, https://heropatterns.com/
+             (Muster «Bank Note», «Bubbles», «Endless Clouds», «Graph Paper», «Plus»,
+             «Topography», «Wiggle»; am 24.11.2026 mit den Download-Dateien der Website
+             verglichen, https://heropatterns.com/svg/<name>.zip)
+  Lizenz:    Creative Commons Namensnennung 4.0 International (CC BY 4.0),
+             https://creativecommons.org/licenses/by/4.0/
+  Verändert: nein, bis auf einen Zeilenumbruch: graph-paper.svg ist byte-gleich mit der
+             Download-Datei von Hero Patterns; die sechs anderen tragen gegenüber ihrer
+             Download-Datei genau einen zusätzlichen Zeilenumbruch am Dateiende, sonst
+             nichts. Von Alpe sind die Dateien nicht verändert (byte-gleich mit dem Stand,
+             in dem sie mit der Dux Modular Shell 2.1.2 übernommen wurden). Die Shell
+             färbt die Muster erst zur Laufzeit ein und kachelt sie.
+
+Kartengrundlage des Radar-Tabs (plugins/alpeRadar/map-lines.png, map-water.png)
+  Herkunft:  erzeugt aus Natural Earth,
+             https://www.naturalearthdata.com/
+  Lizenz:    gemeinfrei (Public Domain); eine Nennung ist nicht verlangt.
+             Made with Natural Earth.
+
+Plugin claudeCodeUsage (plugins/claudeCodeUsage/)
+  Herkunft:  https://github.com/titeya/dms-claudecode, Version 1.3.6, angepasst für Alpe
+             (Widget-Typen, plugin.json, README; Änderungen im Kopf der Dateien vermerkt)
+  Lizenz:    MIT, Copyright (c) 2026 Nicolas Bellamy (plugins/claudeCodeUsage/LICENSE)

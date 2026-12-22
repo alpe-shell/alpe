@@ -1,0 +1,12 @@
+# Hält «pacman -R alpe-shell» an, solange Alpe für einen Benutzer die Oberfläche stellt: Ohne «alpe kde aus» bliebe
+# plasmashell abgeschaltet und nach der nächsten Anmeldung der Bildschirm leer. Aktualisierungen betrifft das nicht.
+[Trigger]
+Operation = Remove
+Type = Package
+Target = alpe-shell
+
+[Action]
+Description = Prüfen, ob Alpe noch die Oberfläche stellt …
+When = PreTransaction
+Exec = /usr/share/libalpm/scripts/alpe-shell-entfernen
+AbortOnFail

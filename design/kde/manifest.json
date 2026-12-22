@@ -1,0 +1,26 @@
+{
+  "variante": "kde",
+  "alpe": "1.0",
+  "exportiert": "2026-11-19",
+  "schriften": [
+    "AlfaSlabOne",
+    "JetBrains Mono Nerd Font Mono"
+  ],
+  "bilder": [
+    "jagged-peaks-wolkenzug.mp4",
+    "jagged-peaks-wolkenzug.jpg",
+    "wallpaper.jpg",
+    "wall.png"
+  ],
+  "programme": {
+    "kitty": [
+      "alpe-tabs.conf",
+      "alpe-theme.conf",
+      "kitty.conf"
+    ],
+    "fastfetch": [
+      "config.jsonc"
+    ]
+  },
+  "hinweise": []
+}

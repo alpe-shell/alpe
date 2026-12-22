@@ -1,0 +1,1 @@
+-- Mouse, touchpad and keyboard settings. Alpe rewrites this file from Settings.

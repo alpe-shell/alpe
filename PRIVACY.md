@@ -1,0 +1,57 @@
+# Datenschutz und lokale Kontrolle
+
+[Übersicht](README.md) · [English](PRIVACY.en.md)
+
+> **Für welchen Stand gilt das?** Für alpe 1.1.0-rc.1, den Quellcode in diesem Repository. Beschrieben ist ein neues Profil. Eine früher gespeicherte Auswahl, etwa von Liedtextanbietern, gilt nach einer Übernahme weiter.
+
+alpe speichert Einstellungen lokal. Du brauchst kein alpe-Konto, und alpe betreibt keinen eigenen Server für diese Funktionen. Onlinefunktionen fragen die Anbieter direkt an, teils auch bei geschlossenem Fenster. Der Empfänger sieht die öffentliche IP-Adresse des Anschlusses und die Angaben, die er für die Antwort benötigt.
+
+## Was in einem neuen Profil gilt
+
+| Funktion | Voreinstellung |
+|---|---|
+| Automatischer Standort | aus |
+| Standort aus der IP-Adresse schätzen | aus, eigene Zustimmung nötig |
+| Wetter | an, fragt aber erst ab, wenn ein Ort gewählt ist |
+| Liedtexte online suchen | aus, kein Anbieter gewählt |
+| Animierte Cover von Apple | aus |
+| Cover von der Adresse des Players | an, kein Schalter |
+| MeteoSchweiz, Radar und Sport | aus, bis `alpe einrichten` oder `alpe design apply` die Plugins einschaltet |
+
+## Wetter, Radar und Standort
+
+- **Fester Ort:** Unter «Wetter» in den Einstellungen suchst du deinen Ort oder gibst Koordinaten ein. Der Suchtext geht nach 500 Millisekunden Schreibpause an Nominatim von OpenStreetMap. Open-Meteo kann einen Ortsnamen in Koordinaten umwandeln. Umgekehrt können Nominatim, Photon oder BigDataCloud Koordinaten erhalten, um den Ortsnamen zu bestimmen.
+- **Automatischer Standort:** Eingeschaltet fragt alpe den Standortdienst des Systems. Die Koordinaten gehen an die Wetteranbieter und für den Ortsnamen an OpenStreetMap oder einen Ersatzdienst.
+- **Standort aus der IP-Adresse:** Nur wenn du auch das erlaubst und das System keinen Ort liefert, fragt alpe ip-api.com. Diese Verbindung ist unverschlüsselt. Für Nachtmodus und automatischen Wechsel zwischen hell und dunkel gilt ein eigener Schalter, auch er ist aus.
+- **Prognosen:** Open-Meteo erhält die Koordinaten des Orts, auch wenn MeteoSchweiz an erster Stelle steht. Die Lokalprognose von MeteoSchweiz lädt alpe als Dateien von data.geo.admin.ch, ohne deine Koordinaten zu senden. MET Norway ist aus und erhält die Koordinaten nur, wenn du es einschaltest.
+- **Radar:** Das Plugin lädt Niederschlagsbilder von MeteoSchweiz über data.geo.admin.ch.
+
+Willst du keine dieser Abfragen, schalte das Wetter aus und deaktiviere die Plugins für MeteoSchweiz und Radar.
+
+## Musik und Liedtexte
+
+Der Medienplayer liest Titelangaben aus Wiedergabeprogrammen auf deinem Gerät. Liedtexte, die der Player mitliefert oder die neben der Musikdatei liegen, kann alpe ohne Netz zeigen.
+
+Die Suche im Netz schaltest du unter «Sound & Medien» → «Medienplayer» mit «Liedtexte online suchen» ein und wählst dort mindestens einen Anbieter. Zur Wahl stehen Better Lyrics, Unison, LyricsPlus, KuGou, LRCLIB und YouTube Music, dazu Anbieter aus eigenen Plugins. Solange ein Liedtext angezeigt wird, gehen Titel, Interpret, Album und Spieldauer an die gewählten Anbieter. Das gilt auch für die Liedzeile in der Leiste.
+
+## Cover
+
+Nennt der Player eine Bildadresse im Netz, lädt alpe das Cover von dort. Fehlt sie bei einem YouTube-Video, lädt alpe das Vorschaubild anhand der Video-ID von img.youtube.com. Der fremde Server sieht dabei deine IP-Adresse. **Einen Schalter dafür gibt es in rc.1 noch nicht.**
+
+Animierte Cover sind aus. Eingeschaltet sendet alpe Interpret und Album für die Bildsuche an Apple. Die Schalter für Liedtexte betreffen nur die Texte.
+
+## Sport
+
+Das Plugin lädt Spielpläne, Resultate und Tabellen von ESPN und von der Swiss Ice Hockey Federation (data.sihf.ch und sihf.ch). Anfragen können Wettbewerb, Datum oder Spiel erkennen lassen. Mannschaftsbilder können von ESPN und TheSportsDB stammen.
+
+Mit gewählten Favoriten fragt das Plugin auch bei geschlossenem Dashboard an, je nach Spielplan. Bei gesperrtem Bildschirm ruht es nur, wenn keine Mitteilungen gewünscht sind. Deaktiviere das Plugin, um alle Abfragen zu stoppen. Lehnt data.sihf.ch den Zugang ab, folgt frühestens nach 24 Stunden ein neuer Versuch.
+
+## Weitere mitgelieferte Plugins
+
+«Claude Code Usage» ist aus, und `alpe einrichten` schaltet es nicht ein. Eingeschaltet liest es die lokalen Nutzungsdaten und die Anmeldedatei von Claude Code und fragt damit api.anthropic.com ab. Preise und Wechselkurse holt es von raw.githubusercontent.com und api.frankfurter.app.
+
+## Lokale Daten
+
+Konfiguration, Sitzungsstand und Zwischenspeicher liegen unter `~/.config/alpe`, `~/.local/state/alpe` und `~/.cache/alpe`. Zwischenablageverlauf und Bildschirmzeit können vertrauliche Angaben auf dem Gerät festhalten. Unter «Leistung» kannst du nicht benötigte Dienste ausschalten. Einige Änderungen wirken beim nächsten Start von alpe. Bereits gespeicherte Daten können erhalten bleiben.
+
+Diese Angaben betreffen die mitgelieferten Funktionen. Andere Programme und zusätzliche Plugins können eigene Anfragen senden. Ein vollständig netzfreier Betrieb ist nicht zugesichert.

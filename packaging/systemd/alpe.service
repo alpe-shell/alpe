@@ -1,0 +1,41 @@
+# Alpe – Benutzer-Unit der Shell (abgeleitet von dms.service des Ursprungs).
+# Eingeschaltet wird sie je Compositor: unter KDE «alpe kde ein» (graphical-session.target, dazu der Drop-in kde.conf),
+# unter Hyprland «alpe-dienst systemd enable» (hyprland-session.target). Nie zwei Shells gleichzeitig: Conflicts=dms.service.
+[Unit]
+Description=Alpe
+PartOf=graphical-session.target
+After=graphical-session.target dms.service
+Requisite=graphical-session.target
+Conflicts=dms.service
+# Bereit erst, wenn der Tray-Host da ist; Programme mit Tray-Symbol nach tray.target finden ihn so.
+Before=tray.target
+
+[Service]
+# «alpe start» geht per exec in «alpe-dienst … run» über (gleiche PID), sonst passte NotifyAccess=main nicht.
+Type=notify
+# Kein BusName=: Zwei Units mit demselben Busnamen laden nicht nebeneinander, und dms.service aus
+# 1.0 trägt BusName=org.freedesktop.Notifications; bei Type=notify meldet die Bereitschaft sd_notify, nicht der Bus.
+NotifyAccess=main
+# MALLOC_ARENA_MAX=2 begrenzt die Speicher-Arenen der Shell; ALPE_SHELL_ARENA=1 sagt der Shell, dass die
+# Begrenzung nur für sie gilt – Programme, die man aus ihr startet, bekommen sie nicht (SessionService.qml).
+# ALPE_DISABLE_HOT_RELOAD=1: Eine Paketaktualisierung ersetzt /usr/share/alpe/shell, während
+# die Shell läuft – sie lädt den halb ersetzten Baum nicht nach, der neue Stand gilt erst nach «alpe restart». Der
+# Drop-in von «alpe entwicklung ein» schaltet Hot Reload wieder ein.
+Environment=QS_DISABLE_CRASH_HANDLER=1 MALLOC_ARENA_MAX=2 ALPE_SHELL_ARENA=1 ALPE_DISABLE_HOT_RELOAD=1
+ExecStart=/usr/bin/alpe start --session
+# Das Startbild von KDE wartet auf die Stufe «desktop», die sonst plasmashell meldet – ohne sie bliebe es 30 s stehen und
+# hielte so lange das Abmelden auf. --auto-start=no: ein beendetes oder ausgeschaltetes KSplash nicht starten.
+ExecStartPost=/bin/sh -c "busctl --user --auto-start=no --timeout=5 --quiet call org.kde.KSplash /KSplash org.kde.KSplash setStage s desktop 2>/dev/null || :"
+ExecReload=/bin/kill -USR1 $MAINPID
+LimitNOFILE=16384:infinity
+Restart=on-failure
+# «alpe start» endet mit 78 (EX_CONFIG), solange die Einstellungen von 1.0 nicht übernommen sind: kein Neustart.
+RestartPreventExitStatus=78
+RestartForceExitStatus=TEMPFAIL
+SuccessExitStatus=TEMPFAIL
+RestartSec=1.23
+TimeoutStartSec=90s
+TimeoutStopSec=10
+
+[Install]
+WantedBy=graphical-session.target

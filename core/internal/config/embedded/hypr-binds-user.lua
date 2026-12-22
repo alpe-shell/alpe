@@ -1,0 +1,3 @@
+-- Your keybinds. Alpe never overwrites this file.
+-- Loaded after binds.lua: binding a stock key here replaces it, hl.unbind("SUPER + X") frees it.
+-- Saving in the Alpe keybind editor rewrites this file and keeps only hl.bind/hl.unbind lines.
