@@ -110,6 +110,16 @@ Singleton {
         return Qt.locale();
     }
 
+    // Alpe: Tag vor Monat, wo die Sprache es so schreibt («16. Nov.» statt «Nov. 16»).
+    function dayMonthFormat() {
+        const numeric = locale().dateFormat(Locale.ShortFormat);
+        const day = numeric.indexOf("d");
+        const month = numeric.indexOf("M");
+        if (day < 0 || month < 0 || day > month)
+            return "MMM d";
+        return numeric.indexOf("d.") >= 0 ? "d. MMM" : "d MMM";
+    }
+
     function _loadPresentLocales() {
         if (Object.keys(presentLocales).length > 1) {
             return; // already loaded

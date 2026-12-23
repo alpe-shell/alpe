@@ -843,7 +843,7 @@ Item {
                     "U": 2
                 });
 
-                log.debug("FilePicker: Launching", script, filePath);
+                log.debug("FilePicker: Launching", script);
 
                 Quickshell.execDetached({
                     command: ["sh", "-c", script, "sh", filePath, "file://" + filePath]
@@ -864,7 +864,7 @@ Item {
         }
 
         function onAppPickerRequested(data) {
-            root.log.debug("App picker requested with data:", JSON.stringify(data));
+            root.log.debug("App picker requested:", data?.requestType ?? "", data?.mimeType ?? "");
 
             if (!data || !data.target) {
                 root.log.warn("Invalid app picker request data");

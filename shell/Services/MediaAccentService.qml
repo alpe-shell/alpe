@@ -46,7 +46,6 @@ Singleton {
         const surface = Theme.withAlpha(Theme.cardSurface, 1);
         return [surface].concat(TrackArtService.artwork.colors.map(art => Theme.blend(Theme.withAlpha(art, 1), surface, lyricsTint.a)));
     }
-    readonly property var lyricsBackgrounds: lyricsLive ? backdropColors : []
     readonly property color readableHighlight: _readableColor(highlight, backdropColors)
 
     readonly property color accentContainer: _container(Theme.primaryContainer, Theme.isLightMode ? 0.3 : 0.55, Theme.isLightMode ? 0.9 : 0.42, 1.25)
@@ -165,7 +164,7 @@ Singleton {
 
     // Blending toward onSurface desaturates into the onSurfaceVariant lyric text, so shift tone in HCT instead.
     function _readableLyricColor(color) {
-        return _readableColor(color, lyricsBackgrounds);
+        return _readableColor(color, backdropColors);
     }
 
     function _readableColor(color, backgrounds) {

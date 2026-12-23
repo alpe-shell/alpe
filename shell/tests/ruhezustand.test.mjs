@@ -50,6 +50,72 @@ test("Die Helligkeit wird nach der Sperre sofort nachgelesen", () => {
     assert.equal(read_, 1);
 });
 
+test("Der Video-Hintergrund steht auch hinter der Sperre von KDE", () => {
+    const idle = read("shell/Services/IdleService.qml");
+    const locked = expression(idle, "sessionLocked"), hidden = expression(idle, "desktopHidden");
+    const play = expression(read("shell/Modules/WallpaperBackground.qml"), "videoShouldPlay");
+    const value = (isKwin, isShellLocked, lockedHint, monitorsOff, fullscreenOnScreen = false) => {
+        const sessionLocked = locked.runInNewContext({ isShellLocked, CompositorService: { isKwin }, SessionService: { lockedHint } });
+        const desktopHidden = hidden.runInNewContext({ sessionLocked, monitorsOff });
+        return play.runInNewContext({ isVideoSource: true, wallpaperWindow: { visible: true }, fullscreenOnScreen, IdleService: { isShellLocked, sessionLocked, desktopHidden, monitorsOff } });
+    };
+    assert.equal(value(true, false, false, false), true, "KWin, frei");
+    assert.equal(value(true, false, true, false), false, "KWin, von KDE gesperrt");
+    assert.equal(value(false, true, false, false), false, "Hyprland, von der Shell gesperrt");
+    assert.equal(value(true, false, false, true), false, "Bildschirm aus");
+    assert.equal(value(true, false, false, false, true), false, "Vollbild davor");
+});
+
+test("Hinter der Sperre von KDE hängt der Bildwächter den Hintergrund nicht neu ein, danach wacht er wieder", () => {
+    const source = read("shell/Modules/WallpaperBackground.qml");
+    const watch = source.match(/id: wedgeWatchdog\n[\s\S]*?\n( *)onTriggered: (\{\n[\s\S]*?^\1\})/m);
+    assert.ok(watch, "wedgeWatchdog");
+    const attached = sessionLocked => {
+        let count = 0;
+        const context = {
+            root: { backingWindow: {}, _wedgeBounced: false }, wallpaperWindow: { visible: true }, modelData: { name: "A" }, log: { warn: () => {} },
+            IdleService: { isShellLocked: false, sessionLocked }, surfaceReattach: { restart: () => count++ }
+        };
+        vm.runInNewContext("(() => " + watch[2] + ")()", context);
+        return count;
+    };
+    assert.deepEqual([attached(false), attached(true)], [1, 0]);
+    const unlock = source.match(/^( *)onIdleSessionLockedChanged: (\{\n[\s\S]*?^\1\})/m);
+    assert.ok(unlock, "onIdleSessionLockedChanged");
+    let armed = 0;
+    for (const idleSessionLocked of [true, false])
+        vm.runInNewContext("(() => " + unlock[2] + ")()", { idleSessionLocked, invalidate: () => armed++ });
+    assert.equal(armed, 1);
+});
+
+test("Das Headset ruht hinter der Sperre und wird danach nur bei altem Stand abgefragt", () => {
+    const source = read("shell/Services/HeadsetService.qml");
+    const polling = expression(source, "polling");
+    const value = resting => polling.runInNewContext({ wanted: true, toolMissing: false, watching: false, resting });
+    assert.deepEqual([value(false), value(true)], [true, false]);
+    const handler = source.match(/^( *)onPollingChanged: (\{\n[\s\S]*?^\1\})/m);
+    assert.ok(handler, "onPollingChanged");
+    let refreshed = 0;
+    const context = vm.createContext({ Date: { now: () => 500000 }, pollInterval: 60000, refresh: () => refreshed++ });
+    for (const [on, lastUpdated, want] of [[true, 0, 0], [true, 480000, 0], [false, 100000, 0], [true, 100000, 1]]) {
+        refreshed = 0;
+        Object.assign(context, { polling: on, lastUpdated });
+        vm.runInContext("(() => " + handler[2] + ")()", context);
+        assert.equal(refreshed, want, `${on} ${lastUpdated}`);
+    }
+});
+
+test("Beim Start wartet die Headset-Abfrage, bis die Oberfläche steht; später eingeschaltet kommt sie sofort", () => {
+    const handler = read("shell/Services/HeadsetService.qml").match(/^( *)onWantedChanged: (\{\n[\s\S]*?^\1\})/m);
+    assert.ok(handler, "onWantedChanged");
+    let refreshed = 0;
+    for (const [created, want] of [[false, 0], [true, 1]]) {
+        refreshed = 0;
+        vm.runInNewContext("(() => " + handler[2] + ")()", { wanted: true, created, refresh: () => refreshed++ });
+        assert.equal(refreshed, want);
+    }
+});
+
 // Zwei Leisten, ein PluginService
 function usageWidgets() {
     const source = read("plugins/claudeCodeUsage/ClaudeCodeUsageWidget.qml");

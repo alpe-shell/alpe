@@ -18,7 +18,7 @@ DashCardComponent {
             return loadFailed ? I18n.trFor(pluginId, "Ligen nicht verfügbar") : "";
         if (!enabledIds.length || waiting)
             return "";
-        const outdated = loadFailed || dayData?.stale;
+        const outdated = loadFailed || dayData?.stale || picks.some(m => m.status === "old");
         if (outdated && picks.length)
             return I18n.trFor(pluginId, "Letzter Stand · Aktualisierung fehlgeschlagen");
         if (outdated || (dayData?.sourceErrors && !picks.length))
@@ -40,7 +40,7 @@ DashCardComponent {
             for (const m of league.matches)
                 all.push(m);
         }
-        const rank = m => (S.isFavoriteMatch(m, favorites) ? 0 : 3) + (m.status === "live" ? 0 : m.status === "pre" ? 1 : 2);
+        const rank = m => (S.isFavoriteMatch(m, favorites) ? 0 : 3) + (m.status === "live" || m.status === "old" ? 0 : m.status === "pre" ? 1 : 2);
         return all.sort((a, b) => rank(a) - rank(b) || (a.start < b.start ? -1 : 1));
     }
     readonly property int rowLimit: Math.max(1, Math.floor((height - 2 * pad - 30) / 30))
@@ -269,7 +269,9 @@ DashCardComponent {
     }
 
     function planNext(data) {
-        pace.answered(picks.filter((m, i) => i < rows || S.isFavoriteMatch(m, favorites)), loadFailed ? "source" : data?.failure, !!data?.errors?.length);
+        if (loadFailed)
+            dayData = S.aged(dayData, Date.now());
+        pace.answered(picks.filter((m, i) => i < rows || S.isFavoriteMatch(m, favorites)), loadFailed ? "source" : data?.failure, !!data?.errors?.length, data?.retry ?? 0);
     }
 
     SportQuery {
@@ -297,10 +299,13 @@ DashCardComponent {
             }
             const ids = args[2].split(",");
             // Bei leerer Auswahl liefert der Helfer die Standardligen. Diese gehören nicht in die Anzeige.
+            // Ein dauerhaft geschlossener Anbieter zählt nur, wenn er der einzige ist: sonst stünde der Hinweis jeden Tag da.
+            const problems = S.sourceProblems(data, true);
             root.dayData = args[2] ? {
                 leagues: list.filter(l => ids.includes(l.id)),
-                stale: data.stale,
-                sourceErrors: !!data.errors?.length,
+                updated: data.updated,
+                stale: data.stale || problems.some(p => !!p.since),
+                sourceErrors: !!data.errors?.length || problems.length > 0 || data.refused === true,
                 missingGroups: ids.some(id => !list.some(l => l.id === id))
             } : null;
             root.planNext(data);

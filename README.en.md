@@ -11,7 +11,7 @@ alpe puts a quiet interface on top of KDE Plasma: a slim bar, a dock, and a dash
 
 [Deutsch](README.md) · English
 
-> **Status: release candidate.** This repository contains version 1.1.0-rc.1. It is meant for trying out and is not a stable release yet. Downloads: [Releases](https://github.com/alpe-shell/alpe/releases) · [Guide](docs/installation.en.md) · [Known limitations](docs/bekannte-grenzen.md#english)
+> **Status: release candidate.** This repository contains version 1.1.0-rc.2. It is meant for trying out and is not a stable release yet. Downloads: [Releases](https://github.com/alpe-shell/alpe/releases) · [Guide](docs/installation.en.md) · [Known limitations](docs/bekannte-grenzen.md#english)
 
 ## The desktop
 
@@ -92,7 +92,7 @@ alpe is meant to use little power. This has not yet been measured on physical de
 - KDE Plasma 6.8 with KWin on Wayland
 - preferably a new installation, with no earlier version of alpe
 
-This combination has been tested in a virtual machine. A first personal trial on physical hardware, with CachyOS, KDE Plasma, Wayland and two displays, was successful, and everyday testing is under way. Hyprland, Fedora, Fedora Asahi Remix and ARM (aarch64) are not cleared for rc.1. Moving from alpe 1.0 is experimental.
+rc.2 has been tested in a virtual machine only. So far, only rc.1 has run on physical hardware: a first personal trial with CachyOS, KDE Plasma, Wayland and two displays was successful. Hyprland, Fedora, Fedora Asahi Remix and ARM (aarch64) are not cleared for rc.2. Moving from alpe 1.0 is experimental.
 
 ## Installation and first steps
 
@@ -118,15 +118,15 @@ The commands are in German: *einrichten* means set up, *ein* on, *aus* off, *jet
 | Remove alpe | `alpe entfernen` first, then the package |
 | Check its state | `alpe doctor` |
 
-Run `alpe entfernen` inside the graphical session. From a text console, rc.1 leaves Plasma switched off afterwards. Use `alpe kde aus --jetzt` there, while the package is still installed.
+From rc.1 to rc.2, `alpe restart` is enough after installing the package. Since rc.2, `alpe entfernen` also works from a text console or over SSH. There, rc.1 leaves Plasma switched off afterwards. `alpe kde aus --jetzt` then helps, while the package is still installed.
 
 ## Known limitations
 
-- Everyday testing is under way. Batteries, suspend and screen readers have not been tested.
+- rc.2 has not run on physical hardware yet. Batteries, suspend and screen readers were not tested with rc.1 either.
 - Plugins written for alpe 1.0 or Dux Modular Shell need [changes](docs/plugins-anpassen.md) (in German) before they load.
-- The sport and radar plugins, the lock screen’s password field, some theme names and a few weather labels are still in German.
-- The design locks the screen once after every login. You can turn this off in Settings.
-- At very large text sizes, some launcher rows overlap and the system monitor loses columns.
+- The sport and radar plugins, several settings pages, the lock screen’s password field, some theme names and a few weather labels are still in German.
+- After an automatic login, the design locks the screen once. You can turn this off in Settings.
+- At very large text sizes, the system monitor loses columns.
 - Displays are still arranged in Plasma’s System Settings.
 
 The full list: [Known limitations](docs/bekannte-grenzen.md#english).

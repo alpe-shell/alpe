@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -408,10 +409,15 @@ func exchangeFortinetSAMLSession(ctx context.Context, host string, port int, ses
 		return "", fmt.Errorf("failed to create cookie jar: %w", err)
 	}
 
+	// Ohne Wiederverwendung der Verbindung: Schickt das Gateway nach der Antwort noch etwas, schreibt
+	// net/http den Anfang davon sonst selbst im Wortlaut ins Protokoll.
 	client := &http.Client{
-		Jar:       jar,
-		Timeout:   30 * time.Second,
-		Transport: &http.Transport{TLSClientConfig: pinnedTLSConfig(host, certPin)},
+		Jar:     jar,
+		Timeout: 30 * time.Second,
+		Transport: &http.Transport{
+			TLSClientConfig:   pinnedTLSConfig(host, certPin),
+			DisableKeepAlives: true,
+		},
 	}
 	defer client.CloseIdleConnections()
 
@@ -420,14 +426,14 @@ func exchangeFortinetSAMLSession(ctx context.Context, host string, port int, ses
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return "", fmt.Errorf("failed to build token request: %w", err)
+		return "", fmt.Errorf("failed to build token request: %w", withoutURL(err))
 	}
 	req.Header.Set("User-Agent", fortinetUserAgent)
 	req.Header.Set("Accept", "*/*")
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("failed to exchange SAML session for a cookie: %w", err)
+		return "", fmt.Errorf("failed to exchange SAML session for a cookie: %w", withoutAnswer(withoutURL(err)))
 	}
 	defer resp.Body.Close()
 
@@ -443,6 +449,36 @@ func exchangeFortinetSAMLSession(ctx context.Context, host string, port int, ses
 	}
 	return "", errFortinetSAMLNoCookie
 }
+
+// withoutURL nimmt die Adresse aus einem Fehler von net/http: Sie enthält die Sitzungsnummer
+// der Anmeldung, und der Fehler landet im Protokoll und in der Oberfläche.
+func withoutURL(err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		return urlErr.Err
+	}
+	return err
+}
+
+// withoutAnswer lässt nur Fehler durch, deren Text nicht aus der Antwort stammt: Netz, Frist,
+// Abbruch, Verbindungsende und Zertifikat. Jeder andere kann eine unlesbare Kopfzeile des
+// Gateways im Wortlaut enthalten, samt Cookie oder Sitzungsnummer.
+func withoutAnswer(err error) error {
+	var netErr net.Error
+	var certErr *tls.CertificateVerificationError
+	var pinErr *gatewayCertError
+	if errors.As(err, &netErr) || errors.As(err, &certErr) || errors.As(err, &pinErr) ||
+		errors.Is(err, context.Canceled) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return err
+	}
+	return errors.New("unreadable answer from the gateway")
+}
+
+// gatewayCertError: Das Zertifikat des Gateways passt nicht zum hinterlegten Fingerabdruck.
+type gatewayCertError struct{ err error }
+
+func (e *gatewayCertError) Error() string { return e.err.Error() }
+func (e *gatewayCertError) Unwrap() error { return e.err }
 
 func findSVPNCookie(cookies []*http.Cookie) string {
 	for _, cookie := range cookies {
@@ -510,14 +546,14 @@ func pinnedTLSConfig(host, pin string) *tls.Config {
 		InsecureSkipVerify: true,
 		VerifyPeerCertificate: func(rawCerts [][]byte, _ [][]*x509.Certificate) error {
 			if len(rawCerts) == 0 {
-				return errors.New("VPN gateway presented no certificate")
+				return &gatewayCertError{errors.New("VPN gateway presented no certificate")}
 			}
 			cert, err := x509.ParseCertificate(rawCerts[0])
 			if err != nil {
-				return fmt.Errorf("failed to parse gateway certificate: %w", err)
+				return &gatewayCertError{fmt.Errorf("failed to parse gateway certificate: %w", err)}
 			}
 			if certificatePin(cert) != pin {
-				return errors.New("VPN gateway certificate does not match the trusted fingerprint")
+				return &gatewayCertError{errors.New("VPN gateway certificate does not match the trusted fingerprint")}
 			}
 			return nil
 		},

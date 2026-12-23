@@ -26,6 +26,8 @@ Singleton {
     property bool pluginDirectoryExists: false
     // Mit dem Paket ausgelieferte Plugins.
     property string systemPluginDirectory: "/usr/share/alpe/plugins"
+    // Anleitung zum Anpassen alter Plugins, im Paket mitgeliefert (docs/plugins-anpassen.md).
+    readonly property string pluginGuidePath: "/usr/share/doc/alpe-shell/plugins-anpassen.md"
 
     property var knownManifests: ({})
     property var pathToPluginId: ({})
@@ -422,6 +424,8 @@ Singleton {
         if (shouldReplace) {
             if (existing && existing.loaded && existing.source !== sourceTag) {
                 unloadPlugin(manifest.id);
+                // Alpe: Sonst gälte die eigene Fassung als geladen und fehlte, sobald die mitgelieferte zuerst gelesen wird.
+                info.loaded = isPluginLoaded(manifest.id);
             }
             const newMap = Object.assign({}, availablePlugins);
             newMap[manifest.id] = info;
@@ -481,6 +485,32 @@ Singleton {
         return true;
     }
 
+    // Titel und Einzelheiten zu einer Fehlermeldung von Qt. Die Karte eines Plugins zeigt nur die ersten zwei Zeilen;
+    // bei einem alten Plugin steht darum die Erklärung vorn und die Meldung von Qt darunter.
+    function _describeLoadError(error) {
+        const oldName = _oldNameInError(error);
+        if (oldName)
+            return {
+                title: I18n.tr("Written for an older Alpe ('%1'). Guide: %2", "plugin load error, two short lines; %1 is a QML type or module name that no longer exists, %2 the path of the guide").arg(oldName).arg(root.pluginGuidePath),
+                details: error
+            };
+        // Qt also says this when a file was added after the running shell first listed the plugin directory.
+        const details = error.includes("File name case mismatch") ? I18n.tr("A plugin file was added or renamed while the shell was running. Restart Alpe to load it. If the plugin was not updated, check that its imports match the file name capitalization.", "plugin load error hint shown under Qt's 'File name case mismatch' error") : "";
+        return {
+            title: error,
+            details: details
+        };
+    }
+
+    // alpe-namen-ausnahme: umzug-ende
+    // Der erste Name aus Alpe 1.0 bzw. der Dux Modular Shell in einer Fehlermeldung von Qt, sonst "". Die Ursache steht
+    // oft erst in einer Folgezeile («Type X unavailable», darunter «DankIcon is not a type»).
+    function _oldNameInError(error) {
+        const match = /module "(qs\.(?:DCommon(?:\.\w+)*|Modules\.DDash))" is not installed|\b(Dank[A-Z]\w*|D(?!Bus)[A-Z][a-z]\w*) is not a type/.exec(error);
+        return match ? match[1] || match[2] : "";
+    }
+    // alpe-namen-ausnahme: umzug-ende
+
     function loadPlugin(pluginId, bustCache) {
         const plugin = availablePlugins[pluginId];
         if (!plugin) {
@@ -537,11 +567,7 @@ Singleton {
                     _destroyComponents(Object.values(comps));
                     // Qt caches the failure per URL, so the next attempt needs a new revision.
                     _invalidatePluginComponents(pluginId);
-                    // Qt also says this when a file was added after the running shell first listed the plugin directory.
-                    _setLoadError(pluginId, {
-                        title: error,
-                        details: error.includes("File name case mismatch") ? I18n.tr("A plugin file was added or renamed while the shell was running. Restart Alpe to load it. If the plugin was not updated, check that its imports match the file name capitalization.", "plugin load error hint shown under Qt's 'File name case mismatch' error") : ""
-                    });
+                    _setLoadError(pluginId, _describeLoadError(error));
                     pluginLoadFailed(pluginId, error);
                     return false;
                 }

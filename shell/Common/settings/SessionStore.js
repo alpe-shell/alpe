@@ -59,7 +59,7 @@ function migrateToVersion(obj, targetVersion, settingsData) {
                 var settingsWeatherLocation = settingsData._legacyWeatherLocation;
                 if (settingsWeatherLocation && settingsWeatherLocation !== "New York, NY") {
                     session.weatherLocation = settingsWeatherLocation;
-                    console.info("SessionData: Migrated weatherLocation:", settingsWeatherLocation);
+                    console.info("SessionData: Migrated weatherLocation");
                 }
             }
 
@@ -67,7 +67,7 @@ function migrateToVersion(obj, targetVersion, settingsData) {
                 var settingsWeatherCoordinates = settingsData._legacyWeatherCoordinates;
                 if (settingsWeatherCoordinates && settingsWeatherCoordinates !== "40.7128,-74.0060") {
                     session.weatherCoordinates = settingsWeatherCoordinates;
-                    console.info("SessionData: Migrated weatherCoordinates:", settingsWeatherCoordinates);
+                    console.info("SessionData: Migrated weatherCoordinates");
                 }
             }
         }

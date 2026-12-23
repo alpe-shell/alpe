@@ -28,6 +28,7 @@ PluginComponent {
 
     property var leagues: S.shared.leagues
     property var known: []
+    property string knownAt: ""              // Zeitpunkt dieser Daten
     property string published: ""
     readonly property var enabledIds: S.ordered(leagues, pluginData.order).filter(l => {
         const stored = DashRegistry.storedOptions ? DashRegistry.storedOptions("plugin_alpeSport") : {};
@@ -108,9 +109,13 @@ PluginComponent {
             const broken = !answer || !!answer.error;
             if (!broken) {
                 root.known = Array.from(answer.matches ?? []);
-                root.publish(root.wanted ? root.known : []);
+                root.knownAt = answer.updated ?? "";
+            } else {
+                // Ohne Antwort läuft in der Leiste kein alter Livestand weiter.
+                root.known = root.known.map(m => S.agedMatch(m, root.knownAt, Date.now()));
             }
-            pace.answered(root.known, broken ? "source" : answer.failure, (answer?.errors?.length ?? 0) > 0);
+            root.publish(root.wanted ? root.known : []);
+            pace.answered(root.known, broken ? "source" : answer.failure, (answer?.errors?.length ?? 0) > 0, answer?.retry ?? 0);
         }
     }
 }

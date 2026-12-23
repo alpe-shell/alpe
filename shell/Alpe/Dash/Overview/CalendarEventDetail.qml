@@ -101,7 +101,7 @@ Column {
     function _timeText() {
         if (!eventData)
             return "";
-        const dateStr = Qt.formatDate(eventData.start, "ddd, MMM d");
+        const dateStr = eventData.start.toLocaleDateString(I18n.locale(), "ddd, " + I18n.dayMonthFormat());
         if (eventData.allDay)
             return I18n.tr("All day") + " · " + dateStr;
         const fmt = SettingsData.use24HourClock ? "HH:mm" : "h:mm AP";

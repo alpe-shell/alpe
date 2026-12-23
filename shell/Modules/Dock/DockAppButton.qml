@@ -4,10 +4,12 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.Alpe.Widgets
+import "../SurfaceWidgets/ApplicationModel.js" as ApplicationModel
 
 Item {
     id: root
     required property var options
+    readonly property string coreThemeIcon: ApplicationModel.themedCoreIcon(appData?.isCoreApp ? appData.coreAppData : null, name => Paths.themedIconPath(name))
     property color labelInk: Theme.surfaceText
     // Ersatzbuchstabe einer App ohne Symbol: Tinte der Trägerfläche samt der leichten Kachel; Vorgabe wie die
     // übrige Beschriftung.
@@ -480,7 +482,7 @@ Item {
 
                 anchors.centerIn: parent
                 iconSize: root.actualIconSize
-                iconValue: root.appData && root.appData.isCoreApp && root.appData.coreAppData ? (root.appData.coreAppData.icon || "") : ""
+                iconValue: root.appData && root.appData.isCoreApp && root.appData.coreAppData && root.coreThemeIcon === "" ? (root.appData.coreAppData.icon || "") : ""
                 colorOverride: root.effectiveCoreIconColor
                 brightnessOverride: root.effectiveCoreIconBrightness
                 contrastOverride: root.effectiveCoreIconContrast
@@ -503,7 +505,7 @@ Item {
                         return "";
                     }
                     if (root.appData.isCoreApp && root.appData.coreAppData) {
-                        return "";
+                        return root.coreThemeIcon;
                     }
                     return Paths.getAppIcon(root.appData.appId, root.cachedDesktopEntry);
                 }

@@ -20,13 +20,16 @@ Quellen (ohne Schluessel, nicht offiziell dokumentiert):
   - Swiss Ice Hockey Federation (data.sihf.ch): National League
 
 Alle Zeiten gehen als UTC (ISO 8601) hinaus; die Oberflaeche zeigt sie in Ortszeit. Antworten
-werden unter ~/.cache/alpe/sport zwischengespeichert, Vereinslogos dauerhaft. Faellt eine Quelle
-aus, liefert das Programm den letzten Stand und meldet den Fehler in "errors".
+werden unter ~/.cache/alpe/sport zwischengespeichert, Vereinslogos dauerhaft. Fällt eine Quelle
+aus, liefert das Programm den letzten Stand und meldet den Fehler in "errors". Was die Oberfläche
+dazu sagt, steht je Anbieter in "problems": Art, Satz und Zeitpunkt der gezeigten Daten.
 Nur Python-Standardbibliothek.
 """
 
+import email.utils
 import hashlib
 import html.parser
+import http.client
 import json
 import os
 import re
@@ -53,7 +56,9 @@ def _ipv4_first(*args, **kwargs):
 socket.getaddrinfo = _ipv4_first
 
 USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) Alpe-Shell sport plugin"
-HTTP_TIMEOUT = 12
+HTTP_TIMEOUT = 12        # Sekunden ohne ein einziges Byte
+HTTP_TOTAL = 30          # Sekunden für die ganze Antwort
+HTTP_MAX = 20 * 1024 * 1024
 ESPN = "https://site.api.espn.com/apis/site/v2/sports/"
 ESPN_STANDINGS = "https://site.api.espn.com/apis/v2/sports/"
 SIHF = "https://data.sihf.ch/Statistic/api/cms/"
@@ -81,6 +86,8 @@ LEAGUES = [
     ("sui.1", "Super League", "SL", "soccer", "espn", "soccer/sui.1", "league", "Schweiz", False),
 ]
 LEAGUE = {row[0]: dict(zip(("id", "name", "short", "sport", "source", "path", "kind", "country", "default"), row)) for row in LEAGUES}
+
+SOURCE_HOSTS = {"sihf": "data.sihf.ch", "sihf-nati": "www.sihf.ch", "espn": "site.api.espn.com", "espn-team": "site.api.espn.com"}
 
 # National League: keine Logos in der Schnittstelle. Kuerzel und Vereinsfarben fuer das Abzeichen.
 HOCKEY_TEAMS = {
@@ -139,9 +146,27 @@ def _key(text):
 
 
 def http_get(url):
+    """Eine Antwort holen. Eine Quelle, die nur tröpfelt, abbricht oder kein HTTP spricht, gilt als nicht erreicht."""
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json, */*"})
-    with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT) as response:
-        return response.read()
+    ends = time.monotonic() + HTTP_TOTAL
+    try:
+        with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT) as response:
+            parts, size = [], 0
+            while True:
+                part = response.read1(65536)
+                if not part:
+                    break
+                parts.append(part)
+                size += len(part)
+                if size > HTTP_MAX:
+                    raise urllib.error.URLError("Antwort zu gross")
+                if time.monotonic() > ends:
+                    raise urllib.error.URLError("Zeitüberschreitung")
+            if response.length:
+                raise urllib.error.URLError("Antwort unvollständig")
+            return b"".join(parts)
+    except http.client.HTTPException as error:
+        raise urllib.error.URLError("ungültige Antwort (%s)" % type(error).__name__) from None
 
 
 def _write_atomic(path, payload):
@@ -171,76 +196,317 @@ class HostDown(OSError):
 
 
 class SourceClosed(HostDown):
-    """Der Anbieter hat den Zugang geschlossen. Das ist kein Fehler und kein veralteter Stand."""
+    """Der Anbieter lehnt die Verbindung ab (403, 451). Das ist kein Fehler von alpe."""
 
 
-CLOSING_HOSTS = ("data.sihf.ch",)        # 403 heisst hier: öffentlicher Zugang geschlossen
-CLOSED_FOR = 24 * 3600                   # so lange keine Abfrage dorthin, danach genau ein Versuch
+class SourceBusy(HostDown):
+    """Der Anbieter hat um eine Pause gebeten (429, oder Retry-After bei einer Störung)."""
+
+
+class Resting(OSError):
+    """Diese eine Adresse fehlte wiederholt, war fremd oder wurde abgelehnt; vorerst kein weiterer Versuch."""
+
+
+PROVIDERS = {"site.api.espn.com": "ESPN", "site.web.api.espn.com": "ESPN", "a.espncdn.com": "ESPN",
+             "data.sihf.ch": "Swiss Ice Hockey", "www.sihf.ch": "Swiss Ice Hockey", "r2.thesportsdb.com": "TheSportsDB"}
+
+# Ein einzelner Ausrutscher legt nichts für Stunden still: Erst wer sich wiederholt, ruht länger (growing). Obergrenzen:
+# data.sihf.ch nennt als Grund den geschlossenen öffentlichen Zugang; das ändert sich nicht von Stunde zu Stunde. Sonst
+# hängt eine Ablehnung oft am Netz (VPN, Standort), und ein Wechsel des VPN-Servers ist von hier aus nicht immer zu erkennen.
+CLOSED_FOR = {"data.sihf.ch": 24 * 3600}
+CLOSED_SHORT = 3600
+FIRST_REST = 300         # erste Ruhe; danach verdoppelt sie sich bis zur Obergrenze
+REPEAT_GAP = 20          # Fehler innert so vieler Sekunden sind derselbe (Dienst, Karte und Tab fragen zugleich)
+GOOD_RECENT = 300        # hat der Anbieter eben noch geantwortet, betrifft eine Ablehnung nur diese Adresse
+GOOD_DAY = 86400         # data.sihf.ch: bis so lange nach einer guten Antwort gilt eine Ablehnung zuerst als Ausrutscher
+MANY_REFUSED = 3         # so viele abgelehnte Adressen nacheinander: Der Anbieter lehnt als Ganzes ab
+CONFIRMED = 99           # Zähler einer Ablehnung, die als bestätigt gilt
+MANUAL_GAP = 300         # «Aktualisieren» darf früher fragen, ausser bei Anbietern in CLOSED_FOR
+PAUSE = 300              # 429 ohne Retry-After
+PAUSE_MAX = 24 * 3600
 CLOSED_TEXT = "Der Verband hat den öffentlichen Zugang zu diesen Daten geschlossen."
+REST_FOR = {"missing": 6 * 3600, "format": 3600, "partial": CLOSED_SHORT}    # Obergrenzen je Adresse
+# So lange bleibt der letzte Stand sichtbar, wenn die Quelle nicht antwortet. Live-Stände: LIVE_KEEP.
+KEEP = {"detail": 2 * 86400, "matches": 7 * 86400, "table": 7 * 86400, "stats": 14 * 86400, "player": 30 * 86400}
 
 
-def open_get(url):
-    """http_get, das eine Sperre des Anbieters achtet. Der Merker gilt für alle Aufrufe und übersteht
-    Neustart, «Aktualisieren» und das Leeren des Zwischenspeichers."""
+def provider(host):
+    return PROVIDERS.get(host, host)
+
+
+def refusal_text(host):
+    if host in CLOSED_FOR:
+        return CLOSED_TEXT
+    return "%s lehnt die Verbindung ab, möglicherweise wegen eines VPN oder des Standorts." % provider(host)
+
+
+PROBLEM_TEXTS = {
+    "busy": "%s bittet um eine Pause.", "offline": "Keine Verbindung zu %s.", "down": "%s ist gestört.",
+    "missing": "%s liefert einen Teil der Daten nicht.", "format": "%s antwortet in einem unbekannten Format.",
+    "partial": "%s lehnt einen Teil der Abfragen ab.",
+}
+
+
+def growing(count, limit):
+    """Ruhe nach `count` Fehlern in Folge: 5, 10, 20 … Minuten, höchstens `limit`."""
+    return min(limit, FIRST_REST * 2 ** min(20, max(0, count - 1)))
+
+
+def network():
+    """Kennung der Verbindung, über die Abfragen gerade hinausgehen; nur zum Vergleich, "" ohne Verbindung.
+    connect() auf einem UDP-Socket verschickt nichts: Der Kern wählt nur den Weg und damit die eigene Adresse."""
+    for family, target in ((socket.AF_INET, "192.0.2.1"), (socket.AF_INET6, "2001:db8::1")):
+        try:
+            with socket.socket(family, socket.SOCK_DGRAM) as probe:
+                probe.connect((target, 9))
+                own = probe.getsockname()[0]
+        except OSError:
+            continue
+        try:
+            with open("/proc/net/route", encoding="ascii") as handle:
+                routes = [line.split()[:3] for line in handle]
+        except (OSError, ValueError):
+            routes = []
+        return _key(repr([own] + sorted(r for r in routes if len(r) == 3 and r[1] == "00000000")))[:16]
+    return ""
+
+
+def closed_path(host):
+    return cache_path("gesperrt-" + host)
+
+
+def pause_path(host):
+    return cache_path("pause-" + host)
+
+
+def read_mark(text):
+    """Merker einer Ablehnung: t Zeitpunkt, n Netz, m letzter Versuch von Hand, c Ablehnungen in Folge. 1.1.0-rc.1 kannte
+    nur den Zeitpunkt; dort galt jede Ablehnung als bestätigt."""
+    try:
+        mark = json.loads(text)
+        if not isinstance(mark, dict):
+            mark = {"t": mark}
+        return {"t": float(mark.get("t") or 0), "n": str(mark.get("n") or ""), "m": float(mark.get("m") or 0),
+                "c": max(1, min(CONFIRMED, int(mark.get("c") or CONFIRMED)))}
+    except (ValueError, TypeError, OverflowError):
+        return {"t": 0.0, "n": "", "m": 0.0, "c": 0}
+
+
+def closed_wait(host, mark):
+    return growing(mark["c"], CLOSED_FOR.get(host, CLOSED_SHORT))
+
+
+def other_network(here, there):
+    """Ohne Verbindung und bei Merkern ohne Netz gilt nichts als gewechselt."""
+    return bool(here and there and here != there)
+
+
+def may_ask(host, mark, manual=False):
+    now = time.time()
+    if not 0 <= now - mark["t"] < closed_wait(host, mark):
+        return True
+    if other_network(network(), mark["n"]):
+        return True                                      # anderes Netz: genau ein neuer Versuch
+    return manual and host not in CLOSED_FOR and not 0 <= now - mark["m"] < MANUAL_GAP
+
+
+def close_host(host, here, by_hand=0.0, handle=None, mark=None):
+    """Hält fest, dass der Anbieter im Netz `here` ablehnt. `handle`, `mark`: bestehender Merker, gesperrt und gelesen."""
+    if mark and mark["c"] and not other_network(here, mark["n"]):
+        # Anfragen, die zugleich unterwegs waren, bringen zusammen eine Ablehnung.
+        count = mark["c"] if 0 <= time.time() - mark["t"] < REPEAT_GAP else min(CONFIRMED, mark["c"] + 1)
+    else:
+        count = 1 if host not in CLOSED_FOR or good_age(host) < GOOD_DAY else CONFIRMED
+    mark = {"t": time.time(), "n": here, "m": by_hand, "c": count}
+    if handle:
+        handle.seek(0)
+        handle.write(json.dumps(mark))
+        handle.truncate()
+    else:
+        _note(closed_path(host), json.dumps(mark))
+    log("Verbindung abgelehnt, nächster Versuch in %d min: %s" % (closed_wait(host, mark) // 60, host))
+    return SourceClosed(refusal_text(host))
+
+
+def good_path(host):
+    return cache_path("gut-" + host)
+
+
+def good_age(host):
+    """Sekunden seit der letzten guten Antwort des Anbieters, auf eine Minute genau."""
+    try:
+        with open(good_path(host), encoding="utf-8") as handle:
+            age = time.time() - float(handle.read())
+    except (OSError, ValueError):
+        return float("inf")
+    return age if age >= 0 else float("inf")
+
+
+def note_good(host):
+    if good_age(host) > 60 and os.path.isdir(cache_path()):          # «alpe doctor» legt nichts an
+        _note(good_path(host), repr(time.time()))
+
+
+def down_path(host):
+    return cache_path("http", _key(host) + ".down")
+
+
+def note_down(host, kind):
+    """Anbieter ohne Antwort oder gestört: Die nächste Abfrage schickt zuerst eine einzelne Probe."""
+    if os.path.isdir(cache_path("http")):
+        _note(down_path(host), json.dumps({"t": time.time(), "kind": kind}))
+
+
+def failed_since(host, since):
+    """Art der Störung, die ein anderer Prozess seit `since` gesehen hat, sonst leer."""
+    try:
+        with open(down_path(host), encoding="utf-8") as handle:
+            note = json.load(handle)
+        return note["kind"] if note["kind"] in ("offline", "down") and since <= note["t"] <= time.time() else ""
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+
+
+def closed_mark(host):
+    try:
+        with open(closed_path(host), encoding="utf-8") as handle:
+            return read_mark(handle.read())
+    except (OSError, ValueError):
+        return None
+
+
+def paused(host):
+    """Restliche Sekunden der Pause, um die der Anbieter gebeten hat. Beginn und Dauer: Ein Beginn in der Zukunft
+    (Uhr zurückgestellt) gilt nicht."""
+    try:
+        with open(pause_path(host), encoding="utf-8") as handle:
+            note = json.load(handle)
+        age, wait = time.time() - note["t"], min(PAUSE_MAX, note["d"])
+        return wait - age if 0 <= age < wait else 0
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0
+
+
+def retry_after(error):
+    """Sekunden bis zum nächsten Versuch nach 429 oder einer Störung; 0, wenn der Anbieter nichts verlangt."""
+    code = getattr(error, "code", None)
+    if code != 429 and not (code or 0) >= 500:
+        return 0
+    text = str((getattr(error, "headers", None) or {}).get("Retry-After") or "").strip()
+    wait = None
+    if text.isdigit():
+        wait = int(text[:9])
+    elif text:
+        try:
+            wait = email.utils.parsedate_to_datetime(text).timestamp() - time.time()
+        except (ValueError, TypeError, OverflowError):
+            pass
+    if wait is None:
+        return PAUSE if code == 429 else 0
+    return max(60, min(PAUSE_MAX, wait))
+
+
+def _note(path, text):
+    try:
+        cache_dir()
+        _write_atomic(path, text.encode())
+    except OSError:
+        pass
+
+
+def open_get(url, manual=False, single=lambda: False):
+    """http_get, das Ablehnung (403, 451) und Pausen des Anbieters achtet. Die Merker gelten für alle Aufrufe und
+    überstehen Neustart und das Leeren des Zwischenspeichers. `single`: Betrifft eine Ablehnung nur diese Adresse?
+    Gefragt wird erst, wenn sie eintrifft; bis dahin kann der Anbieter anderswo geantwortet haben."""
     import fcntl
     host = urllib.parse.urlparse(url).netloc
-    if host not in CLOSING_HOSTS:
-        return http_get(url)
-    path = cache_path("gesperrt-" + host)    # «alpe doctor» fragt auch: ohne Sperre nichts anlegen
-    since = None
-
-    def note(moment):
+    if paused(host):
+        raise SourceBusy(PROBLEM_TEXTS["busy"] % provider(host))
+    path = closed_path(host)                 # «alpe doctor» fragt auch: ohne Ablehnung nichts anlegen
+    since, waited = time.time(), False
+    for _ in range(3):
         try:
-            cache_dir()
-            _write_atomic(path, repr(moment).encode())
+            handle = open(path, "r+", encoding="utf-8", errors="replace")
         except OSError:
-            pass
-
-    try:
-        with open(path, "r+", encoding="utf-8") as handle:
-            fcntl.flock(handle, fcntl.LOCK_EX)
+            break
+        with handle:
+            # Den einen Versuch macht, wer die Sperre hat. Dienst, Karte und Tab warten so lange und erfahren sein Ergebnis.
             try:
-                since = float(handle.read())
-            except ValueError:
-                since = 0.0
-            if 0 <= time.time() - since < CLOSED_FOR:
-                raise SourceClosed(CLOSED_TEXT)
-            handle.seek(0)
-            handle.write(repr(time.time()))              # den einen Versuch für sich beanspruchen
-            handle.truncate()
-    except SourceClosed:
-        raise
-    except OSError:
-        pass
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                waited = True
+                fcntl.flock(handle, fcntl.LOCK_EX)
+            try:
+                current = os.path.samestat(os.fstat(handle.fileno()), os.stat(path))
+            except OSError:
+                break                                    # inzwischen wieder offen
+            if not current:
+                continue
+            mark = read_mark(handle.read())
+            if not may_ask(host, mark, manual):
+                raise SourceClosed(refusal_text(host))
+            if paused(host):
+                raise SourceBusy(PROBLEM_TEXTS["busy"] % provider(host))
+            # Bekam der Versuch, auf den wir gewartet haben, keine Antwort, gilt das auch hier: Sonst warteten Dienst, Karte
+            # und Tab nacheinander je eine volle Zeitgrenze ab.
+            kind = failed_since(host, since) if waited else ""
+            if kind:
+                error = HostDown("keine Antwort")
+                error.kind = kind
+                raise error
+            return _ask(url, host, single, time.time() if manual else mark["m"], handle, mark)
+    return _ask(url, host, single, time.time() if manual else 0.0)
+
+
+def _ask(url, host, single, by_hand, handle=None, mark=None):
+    """Die eine Anfrage; hält fest, wie der Anbieter geantwortet hat. `handle`: offener, gesperrter Merker mit Inhalt `mark`."""
+    reopened = False
+    here = network()                         # vor der Anfrage: Die Antwort gilt für dieses Netz, auch wenn es inzwischen wechselt
     try:
         payload = http_get(url)
+        reopened = True
+        note_good(host)
+        return payload
     except (urllib.error.URLError, OSError) as error:
-        if getattr(error, "code", None) == 403:
-            note(time.time())
-            log("Zugang geschlossen (403), nächster Versuch in 24 Stunden: %s" % host)
-            raise SourceClosed(CLOSED_TEXT) from None
-        if since is not None:
-            note(since)                                  # nicht angekommen: der Versuch bleibt offen
+        code = getattr(error, "code", None)
+        if code in (403, 451):
+            if not single() and (handle or good_age(host) >= GOOD_RECENT):
+                raise close_host(host, here, by_hand, handle, mark) from None
+            error.net = here
+            raise                                        # nur diese Adresse, siehe Fetcher.rest
+        wait = retry_after(error)
+        if wait:
+            _note(pause_path(host), json.dumps({"t": time.time(), "d": wait}))
+        if code is None or code == 429 or code >= 500:
+            note_down(host, "offline" if code is None else "busy" if code == 429 else "down")
+        # Ohne Antwort oder bei einer Störung bleibt der Merker, wie er war: Der Versuch bleibt offen.
+        reopened = code is not None and code != 429 and code < 500
         raise
-    try:
-        os.unlink(path)
-    except OSError:
-        pass
-    return payload
+    finally:
+        if reopened:
+            for old in (closed_path(host), pause_path(host)):
+                try:
+                    os.unlink(old)
+                except OSError:
+                    pass
 
 
 class Fetcher:
     """JSON holen mit Zwischenspeicher. Bei einem Fehler gilt der letzte Stand (stale).
 
     Fällt eine Quelle ganz aus (keine Verbindung, 429 oder 5xx), fragt derselbe Lauf sie nicht weiter an. Der nächste
-    Lauf schickt zuerst eine einzelne Probe statt aller Anfragen zugleich."""
+    Lauf schickt zuerst eine einzelne Probe statt aller Anfragen zugleich. Lehnt sie ab (403, 451), ruht sie nach
+    open_get; fehlt eine Adresse wiederholt, ist ihr Format fremd oder wird nur sie abgelehnt, ruht nur diese (rest)."""
 
     def __init__(self, fresh=False):
         self.errors = []
         self.stale = False
         self.fresh = fresh               # «Aktualisieren»: nur ganz junge Antworten gelten noch
-        self.answered = self.refused = self.closed = False
+        self.answered = self.refused = self.served = False
         self.down = {}
+        self.good = set()                # Anbieter, die in diesem Lauf geantwortet haben
+        self.refusals = {}               # Anbieter -> einzeln abgelehnte Adressen seit seiner letzten guten Antwort
+        self.problems = {}               # (Hinweis, Art) -> {host, text, since, wait}
         self.probe = threading.Lock()
 
     @property
@@ -250,76 +516,239 @@ class Fetcher:
             return ""
         return "source" if self.refused else "offline"
 
-    def download(self, url):
-        host = urllib.parse.urlparse(url).netloc
-        marker = os.path.join(cache_dir("http"), _key(host) + ".down")
-        if os.path.exists(marker):
-            with self.probe:
-                if os.path.exists(marker):
-                    return self._attempt(url, host, marker)
-        return self._attempt(url, host, marker)
+    @property
+    def closed(self):
+        """Der Hinweis zu einer Ablehnung, sonst leer."""
+        return " ".join(p["text"] for kind, p in self._shown() if kind in ("refused", "partial"))
 
-    def _attempt(self, url, host, marker):
+    def _shown(self):
+        """[(Art, Störung)]; lehnt ein Anbieter ganz ab, sagt «einen Teil» nichts mehr."""
+        closed = {p["host"] for (_, kind), p in self.problems.items() if kind == "refused"}
+        return [(kind, p) for (_, kind), p in sorted(self.problems.items()) if kind != "partial" or p["host"] not in closed]
+
+    def outcome(self):
+        """Was die Oberfläche über die Quellen wissen muss, gleich für alle Befehle."""
+        listed = [{"provider": provider(p["host"]), "kind": "refused" if kind == "partial" else kind, "text": p["text"],
+                   "since": iso_stamp(p["since"]), "lasting": kind == "refused" and p["host"] in CLOSED_FOR}
+                  for kind, p in self._shown()]
+        since = [p["since"] for p in self.problems.values() if p["since"]]
+        nothing_new = since and not self.answered and not self.served
+        waits = [w for w in (p["wait"] or self._wait(p["host"], kind) for kind, p in self._shown()) if w > 0]
+        return {"updated": iso_stamp(min(since) if nothing_new else time.time()), "stale": self.stale,
+                "errors": self.errors[:4], "failure": self.failure, "problems": listed,
+                "refused": bool(self.closed) and not self.answered and not self.served,
+                "retry": int(min(waits)) + 1 if waits else 0}
+
+    def _wait(self, host, kind):
+        if kind == "busy":
+            return paused(host)
+        mark = closed_mark(host) if kind == "refused" else None
+        return mark["t"] + closed_wait(host, mark) - time.time() if mark else 0
+
+    def _said(self, host, kind):
+        # Ein Anbieter kann mehrere Server haben: derselbe Satz steht nur einmal da.
+        return refusal_text(host) if kind == "refused" else PROBLEM_TEXTS[kind] % provider(host), kind
+
+    def problem(self, host, kind, since=None, wait=0):
+        """wait: Sekunden, die eine einzeln abgelehnte Adresse noch ruht."""
+        said = self._said(host, kind)
+        entry = self.problems.setdefault(said, {"host": host, "text": said[0], "since": None, "wait": 0})
+        entry["wait"] = min(entry["wait"] or wait, wait or entry["wait"])
+        if since and (entry["since"] is None or since < entry["since"]):
+            entry["since"] = since
+
+    def download(self, url, known_refused=False):
+        """known_refused: Diese Adresse wurde schon einzeln abgelehnt; das sagt nichts über den Anbieter."""
+        host = urllib.parse.urlparse(url).netloc
+        doubtful = lambda: os.path.exists(down_path(host)) or os.path.exists(closed_path(host))
+        if doubtful():
+            with self.probe:
+                if doubtful():
+                    return self._attempt(url, host, known_refused)
+        return self._attempt(url, host, known_refused)
+
+    def _attempt(self, url, host, known_refused):
         if host in self.down:
-            raise HostDown(self.down[host])
+            raise self.down[host]
         try:
-            payload = open_get(url)
-        except SourceClosed:
-            self.closed = True
+            payload = open_get(url, manual=self.fresh, single=lambda: known_refused or host in self.good)
+        except SourceClosed as error:
+            self.down[host] = error
             raise
         except (urllib.error.URLError, OSError) as error:
             code = getattr(error, "code", None)
-            self.refused = self.refused or code is not None
-            if code is None or code == 429 or code >= 500:
-                self.down[host] = str(getattr(error, "reason", error))
-                try:
-                    open(marker, "w").close()
-                except OSError:
-                    pass
+            if code in (403, 451) and not known_refused:
+                self.refusals[host] = self.refusals.get(host, 0) + 1
+                if self.refusals[host] >= MANY_REFUSED:
+                    self.down[host] = close_host(host, error.net, time.time() if self.fresh else 0.0, mark=closed_mark(host))
+                    self.problem(host, "refused")
+                    raise                                # auch diese Adresse bekommt ihren eigenen Merker (rest)
+            busy = isinstance(error, SourceBusy) or code == 429
+            self.refused = self.refused or busy or code is not None
+            if busy or code is None or code >= 500:
+                reason = str(getattr(error, "reason", error))
+                self.down[host] = SourceBusy(reason) if busy else HostDown(reason)
+                self.down[host].kind = "busy" if busy else getattr(error, "kind", None) or ("offline" if code is None else "down")
             raise
         self.answered = True
+        self.good.add(host)
+        self.refusals.pop(host, None)
+        self.down.pop(host, None)
         try:
-            os.unlink(marker)
+            os.unlink(down_path(host))
         except OSError:
             pass
         return payload
 
     def failed(self, url, error, seconds):
-        if isinstance(error, HostDown):
-            return
-        self.errors.append("%s: %s" % (urllib.parse.urlparse(url).netloc, getattr(error, "reason", error)))
-        log("Fehler nach %.1f s: %s %s" % (seconds, getattr(error, "reason", error), url))
+        """Fehler festhalten, je Anbieter und Art einmal; liefert die Art."""
+        host = urllib.parse.urlparse(url).netloc
+        if isinstance(error, SourceClosed):
+            self.problem(host, "refused")
+            return "refused"
+        code = getattr(error, "code", None)
+        kind = getattr(error, "kind", None) or ("partial" if code in (403, 451) else getattr(self.down.get(host), "kind", None)) or \
+            ("missing" if code is not None else "format" if isinstance(error, ValueError) else "offline")
+        if kind == "partial":                            # wie eine Ablehnung kein Fehler von alpe
+            self.problem(host, kind)
+            return kind
+        known = self._said(host, kind) in self.problems
+        self.problem(host, kind)
+        if known and isinstance(error, HostDown):
+            return kind
+        self.errors.append("%s: %s" % (host, getattr(error, "reason", error)))
+        if not isinstance(error, (HostDown, Resting)):
+            log("Fehler nach %.1f s: %s %s" % (seconds, getattr(error, "reason", error), url))
+        return kind
 
-    def json(self, url, max_age):
-        """max_age: Sekunden, oder eine Funktion der gespeicherten Antwort (Spiellage)."""
+    def broken(self, league_id, error):
+        """Unerwartete Daten eines Wettbewerbs: Die übrigen laufen weiter."""
+        host = SOURCE_HOSTS[LEAGUE[league_id]["source"]]
+        self.refused = True
+        self.problem(host, "format")
+        self.errors.append("%s: unbekanntes Format (%s)" % (host, league_id))
+        log("Unbekanntes Format bei %s: %s: %s" % (league_id, type(error).__name__, error))
+
+    @staticmethod
+    def _rest_note(path):
+        """Merker einer Adresse: t letzter Fehler, kind Art, c Fehler in Folge, n Netz einer Ablehnung, wait Ruhe."""
+        try:
+            with open(path, encoding="utf-8") as handle:
+                note = json.load(handle)
+            kind, count = note["kind"], max(1, min(CONFIRMED, int(note.get("c") or 1)))
+            # Fehlt eine Adresse oder ist ihr Format fremd, ruht sie erst ab dem zweiten Mal; vorher genügt der übliche Takt.
+            wait = growing(count, REST_FOR[kind]) if kind == "partial" else growing(count - 1, REST_FOR[kind]) if count > 1 else 0
+            return {"t": float(note["t"]), "kind": kind, "c": count, "n": str(note.get("n") or ""), "wait": wait,
+                    "reason": str(note.get("reason") or "")}
+        except (OSError, ValueError, KeyError, TypeError, OverflowError, AttributeError):
+            return None
+
+    def rest(self, url, path, kind, error):
+        """Zählt die Fehler dieser Adresse, die nicht am Anbieter liegen; ein Erfolg löscht die Zählung (recovered)."""
+        code = getattr(error, "code", None)
+        if kind not in REST_FOR or isinstance(error, Resting) or (kind == "missing" and code not in (404, 410)):
+            return
+        now, here = time.time(), getattr(error, "net", "")
+        note = self._rest_note(path)
+        if note and note["kind"] == "partial" and other_network(here, note["n"]):
+            note = None
+        count = min(CONFIRMED, note["c"] + 1) if note else 1
+        if note and note["kind"] == kind and 0 <= now - note["t"] < REPEAT_GAP:
+            count = note["c"]                            # derselbe Aussetzer, von einem anderen Aufruf gesehen
+        else:
+            _note(path, json.dumps({"t": now, "kind": kind, "c": count, "n": here, "reason": str(getattr(error, "reason", error))}))
+        if kind == "partial":
+            self.problem(urllib.parse.urlparse(url).netloc, kind, wait=growing(count, REST_FOR[kind]))
+
+    @staticmethod
+    def recovered(path):
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+    def check_rest(self, url, path, playing=False):
+        """Wirft Resting, solange die Adresse ruht. Sonst: Wurde zuletzt nur sie abgelehnt, während der Anbieter sonst
+        antwortete? `playing`: Nach dem letzten guten Stand läuft ein Spiel oder beginnt bald; dann ist die Ruhe kurz."""
+        note, host = self._rest_note(path), urllib.parse.urlparse(url).netloc
+        if not note or (note["kind"] == "partial" and other_network(network(), note["n"])):
+            return False
+        age = time.time() - note["t"]
+        short = self.fresh or (playing and note["kind"] in ("missing", "format"))
+        wait = min(note["wait"], FIRST_REST) if short else note["wait"]
+        if not 0 <= age < wait:
+            return note["kind"] == "partial" and good_age(host) < age + 60       # good_age ist auf eine Minute genau
+        self.refused = True
+        error = Resting(note["reason"])
+        error.kind = note["kind"]
+        if error.kind == "partial":
+            self.problem(host, "partial", wait=note["wait"] - age)
+        raise error
+
+    def json(self, url, max_age, keep=KEEP["matches"], known=(), usual=()):
+        """max_age: Sekunden, oder eine Funktion der gespeicherten Antwort (Spiellage).
+        keep: so lange bleibt der letzte Stand sichtbar, wenn die Quelle nicht antwortet; er trägt dann «_stand».
+        known: Eines dieser Felder hat jede echte Antwort, sonst ist das Format fremd.
+        usual: Eines dieser Felder hat jede Antwort mit Inhalt. Ohne sie ist die Antwort leer (etwa keine Tabelle bei einem
+        Cup), aber fremd, wenn sie wie eine Fehlermeldung aussieht oder einen Stand mit Inhalt ersetzen würde."""
         path = os.path.join(cache_dir("http"), _key(url) + ".json")
-        cached = None
+        cached, playing = None, False
         try:
             with open(path) as handle:
                 cached = json.load(handle)
+            if not isinstance(cached["data"], dict):
+                raise TypeError("kein Objekt")
             limit = FRESH_AGE if self.fresh else max_age(cached["data"]) if callable(max_age) else max_age
-            if time.time() - cached.get("t", 0) < limit:
+            if 0 <= time.time() - cached["t"] < limit:
+                self.served = True
                 return cached["data"]
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            playing = limit < FIRST_REST                 # so kurz gilt eine Antwort nur bei solchen Spielen (answer_age)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
             cached = None
         started = time.time()
+        rest = path + ".ruht"
         try:
-            data = json.loads(self.download(url).decode("utf-8"))
+            data = json.loads(self.download(url, self.check_rest(url, rest, playing)).decode("utf-8"))
             if time.time() - started > 5:
                 log("langsam %.1f s %s" % (time.time() - started, url))
-        except SourceClosed:
-            return None
+            if not isinstance(data, dict) or (known and not any(key in data for key in known)):
+                raise ValueError("unbekanntes Format")
+            if usual and not any(key in data for key in usual):
+                had = cached and time.time() - cached["t"] < keep and any(key in cached["data"] for key in usual)
+                if had or any(key in data for key in ("code", "error", "message")):
+                    raise ValueError("unbekanntes Format")
+            if callable(max_age):
+                try:
+                    max_age(data)                        # liest alle Spiele: erst dann ersetzt sie den letzten Stand
+                except (TypeError, KeyError, AttributeError, IndexError) as error:
+                    raise ValueError("unbekanntes Format (%s)" % error) from None
         except (urllib.error.URLError, OSError, ValueError) as error:
-            self.failed(url, error, time.time() - started)
-            if cached is not None:
-                self.stale = True
-                return cached.get("data")
-            return None
+            kind = self.failed(url, error, time.time() - started)
+            self.rest(url, rest, kind, error)
+            if cached is None or not time.time() - cached["t"] < keep:       # aus der Zukunft: Die Uhr sprang zurück
+                return None
+            self.stale = self.stale or kind not in ("refused", "partial")
+            self.problem(urllib.parse.urlparse(url).netloc, kind, cached["t"])
+            return dict(cached["data"], _stand=cached["t"])
         try:
             _write_atomic(path, json.dumps({"t": time.time(), "data": data}).encode())
         except OSError:
             pass
+        self.recovered(rest)
         return data
+
+
+LIVE_KEEP = 300          # ein Live-Stand, der älter ist, gilt nicht mehr als laufend
+
+
+def settle(match, data):
+    """Aus einem alten Stand (Fetcher.json) kein laufendes Spiel zeigen: Resultat ja, aber mit seinem Zeitpunkt."""
+    stand = data.get("_stand")
+    if stand and match["status"] == "live" and abs(time.time() - stand) > LIVE_KEEP:
+        moment = datetime.fromtimestamp(stand)
+        same_day = moment.date() == datetime.fromtimestamp(time.time()).date()
+        match["status"], match["label"] = "old", "Stand " + moment.strftime("%H:%M" if same_day else "%d.%m.")
+    return match
 
 
 def logo_url(href):
@@ -427,6 +856,10 @@ def parse_time(text):
 
 def iso(value):
     return value.strftime("%Y-%m-%dT%H:%M:%SZ") if value else ""
+
+
+def iso_stamp(moment):
+    return iso(datetime.fromtimestamp(moment, timezone.utc)) if moment else ""
 
 
 def local_date(value):
@@ -616,16 +1049,33 @@ def espn_keys(first, last, by_month=False):
     return keys
 
 
+def readable(rows, read):
+    """Alle lesbaren Zeilen; eine kaputte Zeile kostet nur sich selbst. Ist keine lesbar, ist das Format fremd."""
+    out, failed = [], None
+    for row in rows:
+        try:
+            out.append(read(row))
+        except (TypeError, KeyError, AttributeError, IndexError, ValueError) as error:
+            failed = error
+    if failed is not None and not out:
+        raise ValueError("unbekanntes Format (%s)" % failed)
+    return out
+
+
+def espn_events(data, league_id):
+    """[(Ereignis, Spiel)] einer Antwort von ESPN."""
+    return readable(data.get("events") or [], lambda event: (event, settle(espn_match(event, league_id), data)))
+
+
 def espn_scoreboard(fetch, league_id, keys, max_age):
     path = LEAGUE[league_id]["path"]
     urls = ["%s%s/scoreboard?dates=%s" % (ESPN, path, key) for key in keys]
-    age = lambda data: answer_age([espn_match(e, league_id) for e in data.get("events") or []], max_age)
+    age = lambda data: answer_age([match for _, match in espn_events(data, league_id)], max_age)
     with ThreadPoolExecutor(max_workers=6) as pool:
-        pages = list(pool.map(lambda url: fetch.json(url, age) or {}, urls))
+        pages = list(pool.map(lambda url: fetch.json(url, age, known=("events", "leagues")) or {}, urls))
     matches, seen, logo = [], set(), ""
     for data in pages:
-        for event in data.get("events") or []:
-            match = espn_match(event, league_id)
+        for _, match in espn_events(data, league_id):
             if match["id"] and match["id"] not in seen:
                 seen.add(match["id"])
                 matches.append(match)
@@ -725,13 +1175,15 @@ def sihf_results(fetch, first, last, max_age):
         "filterQuery": "%d/%s-%s" % (season, first.strftime("%d.%m.%Y"), last.strftime("%d.%m.%Y")),
         "orderBy": "date", "orderByDescending": "false", "language": "de",
     })
-    return sihf_matches(fetch.json(SIHF + "cache300?" + query, lambda data: answer_age(sihf_matches(data), max_age)) or {})
+    return sihf_matches(fetch.json(SIHF + "cache300?" + query, lambda data: answer_age(sihf_matches(data), max_age),
+                                   known=("data", "header")) or {})
 
 
 def sihf_matches(data):
     columns = sihf_columns(data)
-    rows = [sihf_row(columns, row) for row in data.get("data") or []]
-    return [hockey_match(cells) for cells in rows if isinstance(cells.get("homeTeam"), dict)]
+    rows = readable(data.get("data") or [], lambda row: sihf_row(columns, row))
+    return readable([cells for cells in rows if isinstance(cells.get("homeTeam"), dict)],
+                    lambda cells: settle(hockey_match(cells), data))
 
 
 def sihf_standing(fetch, day, max_age):
@@ -740,7 +1192,7 @@ def sihf_standing(fetch, day, max_age):
         "alias": "standing", "searchQuery": "1//1", "filterBy": "Season",
         "filterQuery": str(season), "language": "de",
     })
-    data = fetch.json(SIHF + "cache300?" + query, max_age) or {}
+    data = fetch.json(SIHF + "cache300?" + query, max_age, usual=("data", "header")) or {}
     names = ["rank", "team", "gamesPlayed", "points", "pointsQuotient", "gamesWonInTime", "gamesWonExtraTime",
              "gamesWonPenalty", "gamesLostPenalty", "gamesLostExtraTime", "gamesLostInTime", "goalsFor",
              "goalsAgainst", "goalsDifference", "streak"]
@@ -825,7 +1277,7 @@ def espn_stats(entry):
 
 def espn_standings(fetch, league_id, max_age):
     league = LEAGUE[league_id]
-    data = fetch.json(ESPN_STANDINGS + league["path"] + "/standings", max_age) or {}
+    data = fetch.json(ESPN_STANDINGS + league["path"] + "/standings", max_age, usual=("children", "standings")) or {}
     children = data.get("children") or ([data] if data.get("standings") else [])
     groups = []
     teams = []
@@ -930,15 +1382,14 @@ def espn_national(fetch, team_id, first, last, max_age):
     years = sorted({first.year, last.year, today().year + 1})
     urls = ["%ssoccer/all/teams/%s/schedule?season=%d" % (ESPN, team_id, year) for year in years]
     urls += ["%ssoccer/all/teams/%s/schedule?season=%d&fixture=true" % (ESPN, team_id, year) for year in years]
-    age = lambda data: answer_age([espn_match(e, "sui.nt") for e in data.get("events") or []], max_age)
+    age = lambda data: answer_age([match for _, match in espn_events(data, "sui.nt")], max_age)
     with ThreadPoolExecutor(max_workers=6) as pool:
-        pages = list(pool.map(lambda url: fetch.json(url, age) or {}, urls))
+        pages = list(pool.map(lambda url: fetch.json(url, age, known=("events", "team", "season")) or {}, urls))
     matches, seen = [], set()
     for data in pages:
-        for event in data.get("events") or []:
+        for event, match in espn_events(data, "sui.nt"):
             league = event.get("league") or {}
             slug = league.get("slug") or ""
-            match = espn_match(event, "sui.nt")
             if not match["id"] or not slug or match["id"] in seen:
                 continue
             seen.add(match["id"])
@@ -991,6 +1442,12 @@ def country_team(name):
     }
 
 
+def nati_rows(text):
+    parser = _Table()
+    parser.feed(text)
+    return [row for row in parser.rows if len(row) >= 6 and re.match(r"\d\d\.\d\d\.\d{4}$", row[0])]
+
+
 def sihf_national(fetch, first, last, max_age):
     """Herren-Nationalteam (Eishockey): Resultate und Programm von sihf.ch. Die Statistik-Schnittstelle
     führt die Länderspiele nicht; die Seite liefert Datum, Turnier, Ort und Resultat, aber keine
@@ -998,29 +1455,36 @@ def sihf_national(fetch, first, last, max_age):
     key = os.path.join(cache_dir("http"), _key(SIHF_NATI_PAGE) + ".html")
     text = None
     try:
-        if time.time() - os.path.getmtime(key) < (FRESH_AGE if fetch.fresh else max_age):
+        if 0 <= time.time() - os.path.getmtime(key) < (FRESH_AGE if fetch.fresh else max_age):
             text = open(key, encoding="utf-8").read()
-    except OSError:
+            fetch.served = True
+    except (OSError, ValueError):
         pass
     if text is None:
         started = time.time()
         try:
-            text = fetch.download(SIHF_NATI_PAGE).decode("utf-8", "replace")
-            _write_atomic(key, text.encode("utf-8"))
-        except (urllib.error.URLError, OSError) as error:
-            fetch.failed(SIHF_NATI_PAGE, error, time.time() - started)
+            single = fetch.check_rest(SIHF_NATI_PAGE, key + ".ruht")
+            page = fetch.download(SIHF_NATI_PAGE, single).decode("utf-8", "replace")
+            if "<table" not in page.lower():
+                raise ValueError("unbekanntes Format")   # den letzten guten Stand nicht überschreiben
+            fetch.recovered(key + ".ruht")
+            _write_atomic(key, page.encode("utf-8"))
+            text = page
+        except (urllib.error.URLError, OSError, ValueError) as error:
+            kind = fetch.failed(SIHF_NATI_PAGE, error, time.time() - started)
+            fetch.rest(SIHF_NATI_PAGE, key + ".ruht", kind, error)
             try:
+                stand = os.path.getmtime(key)
+                if time.time() - stand > KEEP["matches"]:
+                    return []
                 text = open(key, encoding="utf-8").read()
-                fetch.stale = True
-            except OSError:
+            except (OSError, ValueError):
                 return []
-    parser = _Table()
-    parser.feed(text)
+            fetch.stale = fetch.stale or kind not in ("refused", "partial")
+            fetch.problem(urllib.parse.urlparse(SIHF_NATI_PAGE).netloc, kind, stand)
     now = today()
     matches = []
-    for row in parser.rows:
-        if len(row) < 6 or not re.match(r"\d\d\.\d\d\.\d{4}$", row[0]):
-            continue
+    for row in nati_rows(text):
         try:
             day = datetime.strptime(row[0], "%d.%m.%Y").date()
         except ValueError:
@@ -1069,6 +1533,15 @@ def league_day(fetch, league_id, day, age=None):
     return matches, logo
 
 
+def guarded(fetch, league_id, action, empty):
+    """Unerwartete Daten eines Wettbewerbs treffen nur diesen Wettbewerb, nie die ganze Antwort."""
+    try:
+        return action()
+    except Exception as error:                     # welche Ausnahme fremde Daten auslösen, ist offen
+        fetch.broken(league_id, error)
+        return empty
+
+
 def command_leagues():
     return {"leagues": [dict(league_info(row[0]), default=row[8]) for row in LEAGUES]}
 
@@ -1077,7 +1550,7 @@ def command_day(day, league_ids, fresh=False):
     fetch = Fetcher(fresh)
     ids = [i for i in league_ids if i in LEAGUE] or [row[0] for row in LEAGUES if row[8]]
     with ThreadPoolExecutor(max_workers=8) as pool:
-        results = list(pool.map(lambda i: (i, league_day(fetch, i, day)), ids))
+        results = list(pool.map(lambda i: (i, guarded(fetch, i, lambda: league_day(fetch, i, day), ([], ""))), ids))
     leagues = []
     logo_holders = []
     for league_id, (matches, logo) in results:
@@ -1092,12 +1565,9 @@ def command_day(day, league_ids, fresh=False):
     fetch_logos(logo_holders)
     return {
         "date": day.isoformat(),
-        "updated": iso(datetime.now(timezone.utc)),
         "leagues": leagues,
         "live": sum(1 for l in leagues for m in l["matches"] if m["status"] == "live"),
-        "stale": fetch.stale,
-        "errors": fetch.errors[:4],
-        "failure": fetch.failure,
+        **fetch.outcome(),
     }
 
 
@@ -1115,20 +1585,21 @@ def command_league(league_id, fresh=False):
         first, last = now - timedelta(days=2), now + timedelta(days=5)
     else:
         first, last = now - timedelta(days=42), now + timedelta(days=21)
-    logo = ""
+    logo, table = "", None
+    safe = lambda action, empty: guarded(fetch, league_id, action, empty)
     if league["source"] == "sihf":
-        matches = sihf_results(fetch, first, last, 120)
-        table, teams = sihf_standing(fetch, now, 300), []
+        matches = safe(lambda: sihf_results(fetch, first, last, 120), [])
+        table = safe(lambda: sihf_standing(fetch, now, 300), None)
     elif league["source"] == "sihf-nati":
-        matches, table = sihf_national(fetch, first, last, 1800), None
+        matches = safe(lambda: sihf_national(fetch, first, last, 1800), [])
     elif league["source"] == "espn-team":
-        matches, table = espn_national(fetch, league["path"], first, last, 600), None
+        matches = safe(lambda: espn_national(fetch, league["path"], first, last, 600), [])
     else:
         # NBA: einzelne Tage (ein Monat waeren ueber 2 MB), sonst ganze Monate
         keys = espn_keys(first, last, by_month=league["sport"] != "basketball")
-        matches, logo = espn_scoreboard(fetch, league_id, keys, 120)
+        matches, logo = safe(lambda: espn_scoreboard(fetch, league_id, keys, 120), ([], ""))
         matches = [m for m in matches if first <= (local_date(parse_time(m["start"])) or first) <= last]
-        table, teams = espn_standings(fetch, league_id, 600)
+        table, _ = safe(lambda: espn_standings(fetch, league_id, 600), (None, []))
     if league["sport"] != "basketball" and table:
         add_form(table, matches)
     matches.sort(key=lambda m: (m["start"], m["home"]["name"]))
@@ -1142,11 +1613,8 @@ def command_league(league_id, fresh=False):
         "league": info,
         "matches": matches,
         "table": table,
-        "updated": iso(datetime.now(timezone.utc)),
-        "closed": CLOSED_TEXT if fetch.closed else "",
-        "stale": fetch.stale,
-        "errors": fetch.errors[:4],
-        "failure": fetch.failure,
+        "closed": fetch.closed,
+        **fetch.outcome(),
     }
 
 
@@ -1474,13 +1942,13 @@ def espn_detail(fetch, league_id, game_id):
     if "~" in game_id:                              # Nationalteam: "<wettbewerb>~<spiel>"
         slug, game_id = game_id.split("~", 1)
         path = "soccer/" + slug
-    data = fetch.json("%s%s/summary?event=%s" % (ESPN, path, urllib.parse.quote(game_id)), 20)
+    data = fetch.json("%s%s/summary?event=%s" % (ESPN, path, urllib.parse.quote(game_id)), 20, KEEP["detail"], usual=("header",))
     if not data:
         return None
     header = data.get("header") or {}
     comp = (header.get("competitions") or [{}])[0]
     event = {"id": header.get("id") or game_id, "date": comp.get("date"), "status": comp.get("status")}
-    match = espn_match(event, league_id, comp)
+    match = settle(espn_match(event, league_id, comp), data)
     home, away = match["home"], match["away"]
     labels = ("1. HZ", "2. HZ", "Verl. 1", "Verl. 2") if league["sport"] == "soccer" else ("Q1", "Q2", "Q3", "Q4")
     lines = {"home": [], "away": []}
@@ -1526,7 +1994,7 @@ def espn_detail(fetch, league_id, game_id):
 
 def sihf_detail(fetch, game_id):
     query = urllib.parse.urlencode({"alias": "gameDetail", "searchQuery": game_id, "language": "de"})
-    data = fetch.json(SIHF + "gameoverview?" + query, 20)
+    data = fetch.json(SIHF + "gameoverview?" + query, 20, KEEP["detail"], usual=("details",))
     if not data or "details" not in data:
         return None
     details = data.get("details") or {}
@@ -1541,7 +2009,7 @@ def sihf_detail(fetch, game_id):
              "score": {"homeTeam": result.get("homeTeam"), "awayTeam": result.get("awayTeam")},
              "status": data.get("status") or {}, "decision": decision, "details": {"gameId": data.get("gameId", game_id)},
              "broadcasts": data.get("broadcasts") or {}}
-    match = hockey_match(cells)
+    match = settle(hockey_match(cells), data)
     home_id, away_id = match["home"]["id"], match["away"]["id"]
     side_of = lambda team_id: "home" if str(team_id) == home_id else "away" if str(team_id) == away_id else ""
     name_of = lambda licence: surname((players.get(licence) or {}).get("fullName", ""))
@@ -1677,17 +2145,14 @@ def command_match(league_id, game_id):
         return {"error": "unbekannter Wettbewerb: %s" % league_id}
     fetch = Fetcher()
     if LEAGUE[league_id]["source"] == "sihf":
-        detail = sihf_detail(fetch, game_id)
+        detail = guarded(fetch, league_id, lambda: sihf_detail(fetch, game_id), None)
     elif LEAGUE[league_id]["source"] == "sihf-nati":
         return {"error": "Für Länderspiele im Eishockey gibt es keine Spieldetails."}
     else:
-        detail = espn_detail(fetch, league_id, game_id)
+        detail = guarded(fetch, league_id, lambda: espn_detail(fetch, league_id, game_id), None)
     if detail is None:
-        return {"error": CLOSED_TEXT if fetch.closed else "Spieldetails nicht erreichbar", "errors": fetch.errors[:4]}
-    detail["league"] = league_info(league_id)
-    detail["updated"] = iso(datetime.now(timezone.utc))
-    detail["stale"] = fetch.stale
-    detail["errors"] = fetch.errors[:4]
+        return {"error": fetch.closed or "Spieldetails nicht erreichbar", "errors": fetch.errors[:4]}
+    detail.update(league=league_info(league_id), **fetch.outcome())
     return detail
 
 
@@ -1742,7 +2207,7 @@ def stat_team(team, sport_path=""):
 
 
 def espn_soccer_leaders(fetch, league):
-    data = fetch.json(ESPN + league["path"] + "/statistics", 3600) or {}
+    data = fetch.json(ESPN + league["path"] + "/statistics", 3600, KEEP["stats"], usual=("stats",)) or {}
     categories = []
     for category in data.get("stats") or []:
         rows = []
@@ -1770,7 +2235,7 @@ def espn_nba_leaders(fetch):
         key, title, sort, group, field = spec
         url = ESPN_WEB + "basketball/nba/statistics/byathlete?" + urllib.parse.urlencode(
             {"limit": 10, "sort": sort + ":desc", "category": group})
-        data = fetch.json(url, 3600) or {}
+        data = fetch.json(url, 3600, KEEP["stats"], usual=("athletes", "categories")) or {}
         names = {c.get("name"): c.get("names") or [] for c in data.get("categories") or []}
         index = (names.get(group) or []).index(field) if field in (names.get(group) or []) else -1
         rows = []
@@ -1805,7 +2270,7 @@ def sihf_players(fetch, season, goalies=False):
         "filterQuery": str(season), "orderBy": "points", "orderByDescending": "true",
         "take": "100" if goalies else "600", "language": "de",
     })
-    return sihf_named(fetch.json(SIHF + "cache300?" + query, 1800) or {})
+    return sihf_named(fetch.json(SIHF + "cache300?" + query, 1800, KEEP["stats"], usual=("data", "header")) or {})
 
 
 def sihf_stat_team(cell):
@@ -1850,17 +2315,17 @@ def command_stats(league_id):
         return {"error": "unbekannter Wettbewerb: %s" % league_id}
     league = LEAGUE[league_id]
     fetch = Fetcher()
+    safe = lambda action: guarded(fetch, league_id, action, [])
     if league["source"] == "sihf":
-        categories = sihf_leaders(fetch, season_for(today()))
+        categories = safe(lambda: sihf_leaders(fetch, season_for(today())))
     elif league["source"] == "espn" and league["sport"] == "basketball":
-        categories = espn_nba_leaders(fetch)
+        categories = safe(lambda: espn_nba_leaders(fetch))
     elif league["source"] == "espn":
-        categories = espn_soccer_leaders(fetch, league)
+        categories = safe(lambda: espn_soccer_leaders(fetch, league))
     else:
         categories = []
     fetch_logos([row["team"] for c in categories for row in c["rows"]])
-    return {"league": league_info(league_id), "categories": categories, "updated": iso(datetime.now(timezone.utc)),
-            "closed": CLOSED_TEXT if fetch.closed else "", "stale": fetch.stale, "errors": fetch.errors[:4]}
+    return {"league": league_info(league_id), "categories": categories, "closed": fetch.closed, **fetch.outcome()}
 
 
 def same_person(a, b):
@@ -1904,8 +2369,9 @@ def espn_player(fetch, league, athlete_id):
     sport_path = league["path"]
     if league["source"] == "espn-team":
         sport_path = "soccer/all"
-    bio = (fetch.json(ESPN_WEB + sport_path + "/athletes/" + urllib.parse.quote(athlete_id), 86400) or {}).get("athlete") or {}
-    overview = fetch.json(ESPN_WEB + sport_path + "/athletes/" + urllib.parse.quote(athlete_id) + "/overview", 1800) or {}
+    page = ESPN_WEB + sport_path + "/athletes/" + urllib.parse.quote(athlete_id)
+    bio = (fetch.json(page, 86400, KEEP["player"], usual=("athlete",)) or {}).get("athlete") or {}
+    overview = fetch.json(page + "/overview", 1800, KEEP["stats"], usual=("statistics",)) or {}
     stats = overview.get("statistics") or {}
     names = stats.get("names") or []
     labels = stats.get("labels") or []
@@ -1937,16 +2403,15 @@ def command_player(league_id, player_id):
     if league["sport"] == "hockey":
         result = sihf_player(fetch, player_id) if league["source"] == "sihf" else None
         if result is None and league["source"] == "sihf":
-            return {"error": CLOSED_TEXT if fetch.closed else "Keine Saisonwerte für %s gefunden" % player_id, "errors": fetch.errors[:4]}
+            return {"error": fetch.closed or "Keine Saisonwerte für %s gefunden" % player_id, "errors": fetch.errors[:4]}
         if result is None:
             return {"error": "Für Länderspiele im Eishockey gibt es keine Spielerwerte."}
     else:
         result = espn_player(fetch, league, player_id)
     if result is None:
-        return {"error": "Spielerwerte nicht erreichbar", "errors": fetch.errors[:4]}
+        return {"error": fetch.closed or "Spielerwerte nicht erreichbar", "errors": fetch.errors[:4]}
     fetch_logos([result["player"]["team"]])
-    result.update({"league": league_info(league_id), "updated": iso(datetime.now(timezone.utc)),
-                   "stale": fetch.stale, "errors": fetch.errors[:4]})
+    result.update(league=league_info(league_id), **fetch.outcome())
     return result
 
 
@@ -2043,9 +2508,9 @@ def command_watch(favorites, league_ids, kinds, dry=False):
     try:
         with open(path, encoding="utf-8") as handle:
             state = json.load(handle)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         state = {}
-    if state.get("day") != day.isoformat():
+    if not isinstance(state, dict) or state.get("day") != day.isoformat():
         state = {"day": day.isoformat(), "matches": {}, "plan": {}, "planned": 0, "leagues": []}
     favorites = set(favorites)
     sports = {f.split(":", 1)[0] for f in favorites}
@@ -2057,15 +2522,20 @@ def command_watch(favorites, league_ids, kinds, dry=False):
 
     fresh = {}
     planned = state.get("favorites") == sorted(favorites) and sorted(state.get("leagues", [])) == sorted(ids)
-    if not planned or time.time() - state.get("planned", 0) > PLAN_KEEP:
+    # Lehnte ein Anbieter ab, fehlen seine Spiele im Plan: neu planen, sobald er wieder gefragt werden darf.
+    again = lambda host: may_ask(host, closed_mark(host) or read_mark(""))
+    if not planned or not 0 <= time.time() - state.get("planned", 0) <= PLAN_KEEP or any(again(h) for h in state.get("refused", [])):
         with ThreadPoolExecutor(max_workers=8) as pool:
-            for league_id, (found, _) in pool.map(lambda i: (i, league_day(fetch, i, day, PLAN_AGE)), ids):
+            for league_id, (found, _) in pool.map(
+                    lambda i: (i, guarded(fetch, i, lambda: league_day(fetch, i, day, PLAN_AGE), ([], ""))), ids):
                 fresh[league_id] = found
+        state["refused"] = sorted({p["host"] for (_, kind), p in fetch.problems.items() if kind == "refused"})
         state["plan"] = {i: [m["id"] for m in found if is_favorite(m)] for i, found in fresh.items()}
         state["plan"] = {i: v for i, v in state["plan"].items() if v}
         state["leagues"], state["favorites"] = ids, sorted(favorites)
         # Ein lückenhafter Plan gilt nur kurz, einer ganz ohne Antwort gar nicht.
-        state["planned"] = 0 if fetch.failure else time.time() - (PLAN_KEEP - PLAN_AGE if fetch.errors else 0)
+        gaps = fetch.errors or any(kind == "partial" for _, kind in fetch.problems)
+        state["planned"] = 0 if fetch.failure else time.time() - (PLAN_KEEP - FIRST_REST if gaps else 0)
 
     def hot(league_id):
         for match_id in state["plan"].get(league_id, []):
@@ -2082,7 +2552,7 @@ def command_watch(favorites, league_ids, kinds, dry=False):
         heat = hot(league_id)
         if league_id in fresh and not heat:
             return fresh[league_id]
-        return league_day(fetch, league_id, day, HOT_AGE if heat else PLAN_AGE)[0]
+        return guarded(fetch, league_id, lambda: league_day(fetch, league_id, day, HOT_AGE if heat else PLAN_AGE), ([], ""))[0]
 
     matches = []
     with ThreadPoolExecutor(max_workers=8) as pool:
@@ -2094,6 +2564,8 @@ def command_watch(favorites, league_ids, kinds, dry=False):
     events = []
     for match in matches:
         key = "%s/%s" % (match["league"], match["id"])
+        if match["status"] == "old":
+            continue                               # alter Stand: der letzte echte bleibt gemerkt, damit der Schluss noch kommt
         for event in watch_events(state["matches"].get(key), match):
             title, body, icon = event_text(event["kind"], event["side"], match)
             event.update({"match": key, "title": title, "body": body})
@@ -2109,8 +2581,7 @@ def command_watch(favorites, league_ids, kinds, dry=False):
 
     matches.sort(key=lambda m: (m["status"] != "live", m["status"] == "post", m["start"] or ""))
     # Wann die nächste Abfrage lohnt, entscheidet die Oberfläche (sport.js, nextPoll).
-    return {"matches": matches, "events": events, "hot": any(hot(i) for i in state["plan"]),
-            "updated": iso(now), "stale": fetch.stale, "errors": fetch.errors[:4], "failure": fetch.failure}
+    return {"matches": matches, "events": events, "hot": any(hot(i) for i in state["plan"]), **fetch.outcome()}
 
 
 # ---------------------------------------------------------------------------- Zwischenspeicher
@@ -2158,19 +2629,28 @@ def command_selftest():
         ("Logo National League", TSDB % HOCKEY_LOGOS[min(HOCKEY_LOGOS)]),
         ("ESPN Spieldetail", ESPN + "soccer/ger.1/summary?event=401884740"),
     ]
-    out = []
+    out, good, refused, notes = [], set(), [], []
     for name, url in checks:
         started = time.time()
+        host = urllib.parse.urlparse(url).netloc
         try:
-            size = len(open_get(url))
+            size = len(open_get(url, manual=True, single=lambda: host in good))
+            good.add(host)
             out.append({"name": name, "ok": True, "ms": int((time.time() - started) * 1000), "bytes": size})
-        except SourceClosed:
-            out.append({"name": name, "ok": False, "closed": True, "ms": int((time.time() - started) * 1000),
-                        "error": "gesperrt durch den Anbieter", "url": url})
         except (urllib.error.URLError, OSError) as error:
-            out.append({"name": name, "ok": False, "ms": int((time.time() - started) * 1000),
-                        "error": str(getattr(error, "reason", error)), "url": url})
-    return {"checks": out}
+            entry = {"name": name, "ok": False, "ms": int((time.time() - started) * 1000),
+                     "error": str(getattr(error, "reason", error)), "url": url}
+            if isinstance(error, SourceClosed) or getattr(error, "code", None) in (403, 451):
+                entry.update({"closed": True, "error": "%s durch den Anbieter" % ("gesperrt" if host in CLOSED_FOR else "abgelehnt")})
+                if host not in refused:
+                    refused.append(host)
+            out.append(entry)
+    for host in refused:
+        note = PROBLEM_TEXTS["partial"] % provider(host) if host in good else refusal_text(host)
+        note = "%s: %s" % (provider(host), note) if note == CLOSED_TEXT else note
+        if note not in notes:
+            notes.append(note)
+    return {"checks": out, "notes": notes}
 
 
 # ---------------------------------------------------------------------------- Aufruf
@@ -2190,6 +2670,8 @@ def main(argv):
                 for c in result["checks"]:
                     print("%-24s %s  %5d ms  %s" % (c["name"], "ok    " if c["ok"] else "zu    " if c.get("closed") else "FEHLER",
                                                      c["ms"], "%d KB" % (c["bytes"] // 1024) if c["ok"] else c["error"]))
+                for note in result["notes"]:
+                    print(note + " Die übrigen Wettbewerbe laufen weiter.")
                 return 0 if all(c["ok"] or c.get("closed") for c in result["checks"]) else 1
         elif command == "day":
             day = today()

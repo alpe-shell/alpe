@@ -20,7 +20,8 @@ Singleton {
     readonly property real tileMinHeight: tileGap + Theme.spacingXS * 2 + gridIconSize + Theme.spacingS + tileLabelBlockHeight
     // Grid cells follow the list pitch so every density fits the same whole rows
     readonly property real gridDensityScale: (rowHeight + rowGap) / (Theme.listItemHeight + Theme.groupedListGap)
-    readonly property real pillHeight: Theme.fieldHeightLarge
+    // Das Suchfeld wächst mit grosser Schrift, sonst schneidet es den Suchtext unten ab
+    readonly property real pillHeight: Math.max(Theme.fieldHeightLarge, Math.ceil(rowTitleMetrics.height) + Theme.spacingS * 2)
     readonly property real sectionHeight: Math.max(Theme.buttonHeightXXS, Theme.buttonHeightXS + Theme.densityStepS)
     readonly property real resultsGap: Theme.spacingXS
     readonly property real sectionBand: sectionHeight + resultsGap

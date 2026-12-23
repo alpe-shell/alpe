@@ -56,6 +56,8 @@ Singleton {
         id: cavaProcess
 
         running: root.cavaAvailable && (root.refCount > 0 || lingerTimer.running)
+        // cava 1.0 bleibt beim Beenden mit PipeWire hängen und hielte jeden Neustart der Shell und das Abmelden 10 s auf:
+        // timeout (ohne Zeitgrenze) reicht SIGTERM weiter und beendet cava nach einer halben Sekunde ganz.
         // cava asks for 512 frames, which drags the graph quantum down on spawn and back up on exit, audible on some hardware (#810)
         environment: ({
                 "PIPEWIRE_LATENCY": "2400/48000",
@@ -85,7 +87,7 @@ gravity=95
 ignore=2
 monstercat=1.5
 CAVACONF
-exec cava -p ${root._confPath} < /dev/null`]
+exec timeout -k 0.5 0 cava -p ${root._confPath} < /dev/null`]
 
         onRunningChanged: {
             if (!running) {

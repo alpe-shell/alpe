@@ -80,16 +80,21 @@ dienst:
 	@mkdir -p $(BUILD_ABS)
 	cd core && CGO_ENABLED=0 $(GO) build -trimpath -buildvcs=false -ldflags '$(LDFLAGS)' -o $(BUILD_ABS)/alpe-dienst ./cmd/alpe-dienst
 	@echo "gebaut: $(BUILD)/alpe-dienst $(VERSION) (ohne eingebettete Oberfläche)"
-	$(MAKE) --no-print-directory vervollstaendigung
+	$(KOMPL_ERZEUGEN)
 
 # Shell-Vervollständigungen für alpe-dienst, aus dem gebauten Dienst erzeugt (cobra «completion»; schreibt nichts
 # ins Home). Im Paket: bash-completion, zsh site-functions, fish vendor_completions.d.
+# «dienst» erzeugt sie mit denselben Befehlen und ruft dafür nicht nochmals make auf: Zeilen mit $(MAKE) laufen auch unter
+# «make -n», der Dienst entsteht dabei aber nie – «dienst» und «vervollstaendigung» riefen sich endlos gegenseitig auf.
 KOMPL := $(BUILD_ABS)/completions
+define KOMPL_ERZEUGEN
+@mkdir -p $(KOMPL)
+$(BUILD_ABS)/alpe-dienst completion bash > $(KOMPL)/alpe-dienst.bash
+$(BUILD_ABS)/alpe-dienst completion zsh > $(KOMPL)/_alpe-dienst
+$(BUILD_ABS)/alpe-dienst completion fish > $(KOMPL)/alpe-dienst.fish
+endef
 vervollstaendigung: $(BUILD_ABS)/alpe-dienst
-	@mkdir -p $(KOMPL)
-	$(BUILD_ABS)/alpe-dienst completion bash > $(KOMPL)/alpe-dienst.bash
-	$(BUILD_ABS)/alpe-dienst completion zsh > $(KOMPL)/_alpe-dienst
-	$(BUILD_ABS)/alpe-dienst completion fish > $(KOMPL)/alpe-dienst.fish
+	$(KOMPL_ERZEUGEN)
 
 $(KOMPL)/alpe-dienst.fish:
 	$(MAKE) --no-print-directory vervollstaendigung
@@ -109,7 +114,7 @@ sperrpaket:
 	@grep -q '"Version": "$(VERSION)"' $(SPERR).neu/metadata.json || { echo "Version in metadata.json nicht gesetzt"; exit 1; }
 	# Marke: eine eigene Datei, metadata.json bleibt, wie es ist. «install» erkennt daran
 	# ein Sperrpaket von 1.1; eine Kopie ohne Marke stammt aus «lockscreen.sh install» von 1.0.
-	printf 'Alpe %s – zusammengesetzt von «make sperrpaket» (Plan 0.8 Nr. 139 (2))\n' '$(VERSION)' > $(SPERR).neu/$(SPERR_MARKE)
+	printf 'Alpe %s – zusammengesetzt von «make sperrpaket»\n' '$(VERSION)' > $(SPERR).neu/$(SPERR_MARKE)
 	# erst vollständig, dann an seinen Ort – ein abgebrochener Zusammenbau gilt für «install» nicht als fertig
 	mv $(SPERR).neu $(SPERR)
 	@echo "zusammengesetzt: $(BUILD)/plasma/org.alpe.desktop $(VERSION)"
@@ -182,6 +187,10 @@ install: $(BUILD_ABS)/alpe-dienst $(SPERR)/$(SPERR_MARKE) $(KOMPL)/alpe-dienst.f
 	install -d $(DESTDIR)$(PREFIX)/lib/systemd/user $(DESTDIR)$(PREFIX)/share/applications
 	sed 's#/usr/bin/#$(PREFIX)/bin/#g' packaging/systemd/alpe.service > $(DESTDIR)$(PREFIX)/lib/systemd/user/alpe.service
 	chmod 644 $(DESTDIR)$(PREFIX)/lib/systemd/user/alpe.service
+	# «Nach der Anmeldung sperren»: vor dem Start von KWin (shell/scripts/alpe-startsperre.sh); timeout kommt aus /usr/bin
+	install -d $(DESTDIR)$(PREFIX)/lib/systemd/user/plasma-kwin_wayland.service.d
+	sed 's#/usr/share/alpe/#$(PREFIX)/share/alpe/#g' packaging/systemd/plasma-kwin_wayland.service.d/50-alpe.conf > $(DESTDIR)$(PREFIX)/lib/systemd/user/plasma-kwin_wayland.service.d/50-alpe.conf
+	chmod 644 $(DESTDIR)$(PREFIX)/lib/systemd/user/plasma-kwin_wayland.service.d/50-alpe.conf
 	for d in io.github.alpe_shell.Alpe io.github.alpe_shell.Alpe.Notepad alpe-open; do \
 		sed -e 's#/usr/share/alpe/#$(PREFIX)/share/alpe/#g' -e 's#/usr/bin/#$(PREFIX)/bin/#g' packaging/desktop/$$d.desktop > $(DESTDIR)$(PREFIX)/share/applications/$$d.desktop \
 			&& chmod 644 $(DESTDIR)$(PREFIX)/share/applications/$$d.desktop || exit 1; \

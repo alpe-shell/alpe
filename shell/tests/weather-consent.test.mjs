@@ -162,6 +162,26 @@ test("Nach Fehlern wachsen die Abstände bis zur Obergrenze, und der letzte Stan
     assert.deepEqual([context.failures, context.refreshFailed, context.retryTimer.running], [0, false, false]);
 });
 
+test("Kommt das Netz kurz nach einem Fehlschlag zurück, wird der Abruf aufgeschoben statt vergessen", () => {
+    const { context, sent } = service(place);
+    context.forceRefresh();
+    sent.at(-1).callback({ error: "timeout" });
+    // Rückkehr des Netzes nach 13 s: Der Zeitgeber läuft 5 s später ab, noch innerhalb der Mindestpause.
+    context.now += 18000;
+    context.retryTimer.stop();
+    context.fetchWeather();
+    assert.equal(sent.length, 1);
+    assert.deepEqual([context.retryTimer.running, context.retryTimer.interval], [true, 12000]);
+    context.now += context.retryTimer.interval;
+    context.retryTimer.stop();
+    context.fetchWeather();
+    assert.equal(sent.length, 2);
+    sent.at(-1).callback({ result: { forecast: {} } });
+    context.now += 1000;
+    context.fetchWeather();
+    assert.deepEqual([sent.length, context.retryTimer.running], [2, false], "Ohne Fehlschlag wird nichts aufgeschoben");
+});
+
 test("Eine gescheiterte Ortung zählt einmal", () => {
     const { context } = service({ useAutoLocation: true, weatherIpLocation: true });
     context.acceptIpLocation("");

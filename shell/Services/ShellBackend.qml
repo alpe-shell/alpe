@@ -29,6 +29,8 @@ Singleton {
     property var pendingRequests: ({})
     property var requestTimeouts: ({})
     property var clipboardRequestIds: ({})
+    // Diese Ereignisse tragen Kopplungscodes, Anmeldefragen oder Webadressen; im Protokoll steht nur ihr Name.
+    readonly property var privateServices: ["bluetooth.pairing", "network.credentials", "browser.open_requested"]
     property int requestIdCounter: 0
     property bool shownOutdatedError: false
 
@@ -105,14 +107,15 @@ Singleton {
                 try {
                     response = JSON.parse(line);
                 } catch (e) {
-                    log.warn("Failed to parse request response:", line.substring(0, 100));
+                    log.warn("Failed to parse request response, length:", line.length);
                     return;
                 }
                 const isClipboard = clipboardRequestIds[response.id];
                 if (isClipboard)
                     delete clipboardRequestIds[response.id];
                 else
-                    log.debug("Request socket <<", line);
+                    // Nie der Inhalt: Antworten tragen auch Passwörter, etwa das des Hotspots.
+                    log.debug("Request socket << id=" + response.id, "length=" + line.length, response.error ? "error=" + response.error : "ok");
                 handleResponse(response);
             }
         }
@@ -142,10 +145,13 @@ Singleton {
                 try {
                     response = JSON.parse(line);
                 } catch (e) {
-                    log.warn("Failed to parse subscription event:", line.substring(0, 100));
+                    log.warn("Failed to parse subscription event, length:", line.length);
                     return;
                 }
-                if (!line.includes("clipboard"))
+                const service = response.result?.service ?? "";
+                if (root.privateServices.includes(service))
+                    root.log.debug("Subscribe socket <<", service);
+                else if (!line.includes("clipboard"))
                     log.debug("Subscribe socket <<", line);
                 handleSubscriptionEvent(response);
             }

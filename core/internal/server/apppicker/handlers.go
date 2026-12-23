@@ -16,7 +16,8 @@ func HandleRequest(conn *ipc.ConnWriter, req ipc.Request, manager *Manager) {
 }
 
 func handleOpen(conn *ipc.ConnWriter, req ipc.Request, manager *Manager) {
-	log.Infof("AppPicker: Received %s request with params: %+v", req.Method, req.Params)
+	// Das Ziel steht nie im Protokoll: Webadressen tragen oft Anmelde- oder Rücksetz-Token, Pfade Persönliches.
+	log.Infof("AppPicker: Received %s request", req.Method)
 
 	target, ok := req.Get[string]("target")
 	if !ok {
@@ -43,7 +44,7 @@ func handleOpen(conn *ipc.ConnWriter, req ipc.Request, manager *Manager) {
 		}
 	}
 
-	log.Infof("AppPicker: Broadcasting event: %+v", event)
+	log.Infof("AppPicker: Broadcasting event: type=%q, mime=%q, categories=%q", event.RequestType, event.MimeType, event.Categories)
 	manager.RequestOpen(event)
 	conn.Respond(req.ID, "ok")
 	log.Infof("AppPicker: Request handled successfully")

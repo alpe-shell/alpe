@@ -99,8 +99,11 @@ Singleton {
         _warned = warned;
     }
 
+    // Beim Erzeugen wechselt «wanted» schon einmal; die erste Abfrage gehört dann dem Timer «startup».
+    property bool created: false
+
     onWantedChanged: {
-        if (wanted)
+        if (wanted && created)
             refresh();
     }
 
@@ -110,6 +113,9 @@ Singleton {
     }
 
     Component.onCompleted: {
+        // Erst hier: IdleService → BatteryService → HeadsetService wäre sonst ein Kreis beim Erzeugen.
+        created = true;
+        resting = Qt.binding(() => IdleService.desktopHidden);
         if (wanted)
             startup.start();
     }
@@ -121,10 +127,20 @@ Singleton {
         onTriggered: root.refresh()
     }
 
+    // Eine Warnung sähe hinter der Sperre niemand; nach dem Entsperren kommt sie mit frischem Stand.
+    property bool resting: false
+    readonly property bool polling: wanted && !(toolMissing && !watching) && !resting
+    readonly property int pollInterval: watching ? 30000 : Math.max(30, SettingsData.headsetBatteryInterval) * 1000
+
+    onPollingChanged: {
+        if (polling && lastUpdated > 0 && Date.now() - lastUpdated > pollInterval)
+            refresh();
+    }
+
     Timer {
-        interval: root.watching ? 30000 : Math.max(30, SettingsData.headsetBatteryInterval) * 1000
+        interval: root.pollInterval
         repeat: true
-        running: root.wanted && !(root.toolMissing && !root.watching)
+        running: root.polling
         onTriggered: root.refresh()
     }
 

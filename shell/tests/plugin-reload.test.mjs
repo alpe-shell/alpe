@@ -5,6 +5,13 @@ import test from "node:test";
 
 const source = readFileSync(new URL("../Services/PluginService.qml", import.meta.url), "utf8");
 
+// Like Qt's arg(): replaces the lowest placeholder left and can be chained.
+function translated(text) {
+    return Object.assign(new String(text), {
+        arg: value => translated(text.replace(text.includes("%1") ? "%1" : "%2", value))
+    });
+}
+
 function service({ enabled = true, type = "widget" } = {}) {
     const compiled = new Map();
     const files = new Map();
@@ -27,7 +34,7 @@ function service({ enabled = true, type = "widget" } = {}) {
         ShellBackend: { installedPlugins: [] },
         Brand: { version: "1.1", upstreamVersion: "2.1.2" },
         Component: { Error: 3, PreferSynchronous: 0 },
-        I18n: { tr: text => Object.assign(new String(text), { arg: value => text.replace("%1", value) }) },
+        I18n: { tr: text => translated(text) },
         ToastService: { showError() {} },
         // Like Qt's type loader, a URL keeps whatever it first compiled to, errors included.
         Qt: { createComponent(url) {
@@ -222,6 +229,57 @@ test("a stale directory listing explains that the shell needs a restart", () => 
         assert.match(String(errors.at(-1).details), details);
     }
 });
+
+// alpe-namen-ausnahme: umzug-ende
+test("a plugin written for an older version is told which name is gone and where the guide is", () => {
+    const cases = [
+        ["Tab.qml:6:1: module \"qs.Modules.DDash\" is not installed", "qs.Modules.DDash"],
+        ["Main.qml:9:1: module \"qs.DCommon.Widgets\" is not installed", "qs.DCommon.Widgets"],
+        // The first line names only the plugin's own file; the cause follows below it.
+        ["Main.qml:37:9: Type HueIcon unavailable\nHueIcon.qml:5:1: DankIcon is not a type", "DankIcon"],
+        ["Main.qml:12:5: DButton is not a type", "DButton"],
+        ["Main.qml:12:5: DropArea is not a type", ""],
+        ["Main.qml:12:5: DBusMenu is not a type", ""],
+        ["Main.qml:12:5: DNSCard is not a type", ""],
+        ["Main.qml:3:1: module \"qs.Weather\" is not installed", ""]
+    ];
+    for (const [message, name] of cases) {
+        const { context, files } = service({ enabled: false });
+        const errors = [];
+        context._setLoadError = (id, error) => errors.push(error);
+        context.pluginGuidePath = "/doc/guide.md";
+        files.set("file:///plugins/fixture/Widget.qml", new Error(message));
+        assert.equal(context.loadPlugin("fixture"), false);
+        const { title, details } = errors.at(-1);
+        // The plugin card shows only the first two lines, so the explanation comes before Qt's own message.
+        if (name)
+            assert.ok(String(title).includes(`'${name}'`) && String(title).includes("/doc/guide.md"), String(title));
+        else
+            assert.equal(title, message);
+        assert.equal(String(details), name ? message : "");
+    }
+});
+
+test("an enabled plugin that failed to load stays in the default plugin list", () => {
+    const header = readFileSync(new URL("../Modules/Settings/PluginsHubHeader.qml", import.meta.url), "utf8");
+    const filter = header.match(/filteredPlugins: plugins\.filter\((row => \{[\s\S]*?\n    \})\)/)[1];
+    const shown = index => {
+        const keep = vm.runInNewContext(`(${filter})`, {
+            filterIndex: index,
+            searchQuery: "",
+            PluginService: {
+                loadedPlugins: { good: {} },
+                pluginLoadErrors: { old: { title: "x", details: "" } },
+                availablePlugins: {}
+            }
+        });
+        return ["good", "old", "off"].filter(id => keep({ pluginId: id, text: id }));
+    };
+    assert.deepEqual(shown(0), ["good", "old", "off"]);
+    assert.deepEqual(shown(1), ["good", "old"]);
+    assert.deepEqual(shown(2), ["old", "off"]);
+});
+// alpe-namen-ausnahme: umzug-ende
 
 test("requires_alpe is checked against the Alpe version in Brand, not the upstream base", () => {
     const { context } = service();

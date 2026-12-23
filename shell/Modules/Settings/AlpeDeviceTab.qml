@@ -285,7 +285,7 @@ Item {
 
             SettingsSliderRow {
                 text: "Laden bis"
-                description: "Der Akku lädt nur bis hier und hält den Stand am Netzteil; das schont ihn, wenn das MacBook meist angeschlossen ist. Gerade eingestellt: " + root.chargeNow + " %" + (root.chargePersistent ? ", beim Start wiederhergestellt." : root.chargeNow < 100 ? ", aber nicht nach einem Neustart." : ".")
+                description: "Der Akku lädt nur bis hier und hält den Stand am Netzteil; das schont ihn, wenn das Gerät meist angeschlossen ist. Gerade eingestellt: " + root.chargeNow + " %" + (root.chargePersistent ? ", beim Start wiederhergestellt." : root.chargeNow < 100 ? ", aber nicht nach einem Neustart." : ".")
                 unit: "%"
                 minimum: 50
                 maximum: 100

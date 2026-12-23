@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/alpe-shell/alpe/core/internal/log"
 )
@@ -70,21 +72,25 @@ func (b *NetworkManagerBackend) runGlobalProtectSAMLAuth(ctx context.Context, ga
 		return nil, fmt.Errorf("GP SAML auth: failed to start gp-saml-gui: %w", err)
 	}
 
+	// gp-saml-gui schreibt das Anmelde-Cookie auf beide Ausgaben. Keine davon gehört ins
+	// Protokoll oder in eine Fehlermeldung; übrig bleibt höchstens eine Zeile mit dem Grund.
+	reasonCh := make(chan string, 1)
 	go func() {
+		reason := ""
 		scanner := bufio.NewScanner(stderr)
 		for scanner.Scan() {
-			log.Debugf("[GP-SAML] gp-saml-gui: %s", scanner.Text())
+			if r := gpSamlFailureReason(scanner.Text()); r != "" {
+				reason = r
+			}
 		}
+		reasonCh <- reason
 	}()
 
 	result := &openConnectAuthResult{Host: gateway}
-	var allOutput []string
 
 	scanner := bufio.NewScanner(stdout)
 	for scanner.Scan() {
 		line := scanner.Text()
-		allOutput = append(allOutput, line)
-		log.Infof("[GP-SAML] stdout: %s", line)
 
 		switch {
 		case strings.HasPrefix(line, "COOKIE="):
@@ -100,12 +106,28 @@ func (b *NetworkManagerBackend) runGlobalProtectSAMLAuth(ctx context.Context, ga
 		}
 	}
 
-	if err := cmd.Wait(); err != nil {
+	// Wait schliesst die Leitungen; vorher zu Ende lesen. Ein Kindprozess des Browsers kann
+	// stderr offen halten, deshalb nur kurz warten.
+	reason, gelesen := "", false
+	select {
+	case reason = <-reasonCh:
+		gelesen = true
+	case <-time.After(2 * time.Second):
+	}
+
+	err = cmd.Wait()
+	if !gelesen {
+		reason = <-reasonCh // die Leitung ist zu, das Lesen endet
+	}
+	if err != nil {
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("GP SAML auth timed out or was cancelled: %w", ctx.Err())
 		}
 		if result.Cookie == "" {
-			return nil, fmt.Errorf("GP SAML auth failed: %w (output: %s)", err, strings.Join(allOutput, "\n"))
+			if reason != "" {
+				return nil, fmt.Errorf("GP SAML auth failed: %w (%s)", err, reason)
+			}
+			return nil, fmt.Errorf("GP SAML auth failed: %w", err)
 		}
 		log.Warnf("[GP-SAML] gp-saml-gui exited with error but cookie was captured: %v", err)
 	}
@@ -126,9 +148,43 @@ func (b *NetworkManagerBackend) runGlobalProtectSAMLAuth(ctx context.Context, ga
 	result.Host = ocResult.Host
 	result.Fingerprint = ocResult.Fingerprint
 
-	log.Infof("[GP-SAML] Authentication successful: user=%s, host=%s, cookie_len=%d, has_fingerprint=%v",
-		result.User, result.Host, len(result.Cookie), result.Fingerprint != "")
+	log.Infof("[GP-SAML] Authentication successful: has_user=%v, host=%s, cookie_len=%d, has_fingerprint=%v",
+		result.User != "", result.Host, len(result.Cookie), result.Fingerprint != "")
 	return result, nil
+}
+
+var (
+	gpSamlErrorLine = regexp.MustCompile(`^(ERROR\b|gp-saml-gui: error:|[A-Za-z_][\w.]*(Error|Exception|Timeout):)`)
+	// Wo in einer Fehlerzeile ein Geheimnis stehen kann: Werte nach =, Abfrage und Anker einer
+	// Adresse, Text in Anführungszeichen, lange Zeichenfolgen
+	gpSamlValue = regexp.MustCompile(`[?#=]\s*('[^']*('|$)|"[^"]*("|$)|\S*)|'[^']*('|$)|"[^"]*("|$)|[A-Za-z0-9+/_-]{24,}`)
+	// Feste Sätze von gp-saml-gui, die «cookie» nennen, aber keinen Wert enthalten. Was danach kommt, fällt weg.
+	gpSamlKnownReasons = []string{
+		"Login window closed without producing SAML cookies.",
+		"Login window closed by user.",
+		"Didn't get an expected cookie.",
+	}
+)
+
+// gpSamlFailureReason gibt eine Zeile nur zurück, wenn sie als Fehlerzeile erkennbar ist und
+// kein Cookie nennt. Werte darin werden durch «…» ersetzt.
+func gpSamlFailureReason(line string) string {
+	line = strings.TrimSpace(line)
+	// Zwei der Sätze gibt gp-saml-gui über argparse aus, mit diesem Vorsatz
+	satz := strings.TrimPrefix(line, "gp-saml-gui: error: ")
+	for _, known := range gpSamlKnownReasons {
+		if strings.HasPrefix(satz, known) {
+			return known
+		}
+	}
+	if !gpSamlErrorLine.MatchString(line) || strings.Contains(strings.ToLower(line), "cookie") {
+		return ""
+	}
+	line = gpSamlValue.ReplaceAllString(line, "…")
+	if r := []rune(line); len(r) > 200 {
+		line = string(r[:200]) + "…"
+	}
+	return line
 }
 
 func convertGPPreloginCookie(ctx context.Context, gateway, preloginCookie, user string) (*openConnectAuthResult, error) {

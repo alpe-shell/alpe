@@ -58,6 +58,14 @@ function clock(iso) {
     return pad(d.getHours()) + ":" + pad(d.getMinutes());
 }
 
+// Zeitpunkt eines Datenstands: heute nur die Uhrzeit, sonst mit Datum («21.12., 18:30»)
+function stamp(iso, now) {
+    const d = new Date(iso);
+    if (!iso || isNaN(d.getTime()))
+        return "";
+    return (dayDiff(d, new Date(now)) === 0 ? "" : pad(d.getDate()) + "." + pad(d.getMonth() + 1) + "., ") + clock(iso);
+}
+
 function startDay(match) {
     return match && match.start ? midnight(new Date(match.start)) : null;
 }
@@ -72,10 +80,11 @@ const shared = {
     "leagues": []
 };
 
-// live · due (beginnt in zehn Minuten oder sollte laufen) · later · open (verschoben, ohne Zeit) · done
+// live · old (lief beim letzten Stand) · due (beginnt in zehn Minuten oder sollte laufen) · later
+// · open (verschoben, ohne Zeit) · done
 function phase(match, now) {
-    if (match.status === "live")
-        return "live";
+    if (match.status === "live" || match.status === "old")
+        return match.status;
     if (match.status === "post" || match.status === "canceled")
         return "done";
     const start = match.status === "pre" && !match.timeUnknown ? Date.parse(match.start) : NaN;
@@ -93,6 +102,9 @@ function nextPoll(matches, now, liveMs) {
         switch (phase(match, now)) {
         case "live":
             return liveMs;
+        case "old":
+            wait = Math.min(wait, 5 * MINUTE);
+            break;
         case "due":
             // Bis zum Beginn warten, danach jede Minute nachsehen; bleibt der Beginn aus, seltener.
             wait = Math.min(wait, left > 0 ? left : left > -30 * MINUTE ? MINUTE : left > -3 * HOUR ? 5 * MINUTE : 30 * MINUTE);
@@ -113,6 +125,63 @@ function nextPoll(matches, now, liveMs) {
 function retryDelay(failures, offline, live) {
     const wait = (offline ? 1 : 2) * MINUTE * Math.pow(2, Math.min(10, Math.max(0, failures - 1)));
     return Math.min(wait, live ? 5 * MINUTE : 30 * MINUTE);
+}
+
+// ---------------------------------------------------------------- Zustand der Quellen
+// Wie LIVE_KEEP im Hilfsprogramm: Danach gilt ein Livestand nicht mehr als laufend.
+const LIVE_KEEP = 5 * MINUTE;
+
+// Das Hilfsprogramm beschriftet alte Livestände selbst. Bleibt seine Antwort aus, übernimmt das die
+// Oberfläche: Resultat ja, aber mit seinem Zeitpunkt und nicht mehr als laufend.
+function agedMatch(match, updated, now) {
+    // Ein Stand aus der Zukunft (Uhr zurückgestellt) sagt ebenso wenig über das laufende Spiel.
+    if (!match || match.status !== "live" || !(Math.abs(now - Date.parse(updated)) > LIVE_KEEP))
+        return match;
+    const text = stamp(updated, now);
+    return Object.assign({}, match, {
+        "status": "old",
+        "label": "Stand " + (text.indexOf(",") > 0 ? text.split(",")[0] : text)
+    });
+}
+
+// Dasselbe für eine ganze Antwort (Tag, Wettbewerb oder Spieldetail); ohne Änderung dasselbe Objekt.
+function aged(data, now) {
+    if (!data || !data.updated)
+        return data;
+    let changed = false;
+    const one = match => {
+        const next = agedMatch(match, data.updated, now);
+        changed = changed || next !== match;
+        return next;
+    };
+    const out = Object.assign({}, data);
+    if (data.match)
+        out.match = one(data.match);
+    if (data.matches)
+        out.matches = Array.from(data.matches).map(one);
+    if (data.leagues)
+        out.leagues = Array.from(data.leagues).map(league => Object.assign({}, league, {
+                "matches": Array.from(league.matches || []).map(one)
+            }));
+    return changed ? out : data;
+}
+
+// Was zu den Quellen zu sagen ist. «lasting»: Der Anbieter hat den Zugang geschlossen; das steht beim
+// Wettbewerb und in einer leeren Tagesansicht, nicht jeden Tag über den Spielen der anderen (overview).
+function sourceProblems(data, overview) {
+    const list = Array.from((data && data.problems) || []);
+    return overview ? list.filter(p => !p.lasting) : list;
+}
+
+// Ein Satz je Anbieter, dazu der Zeitpunkt der gezeigten Daten, wenn sie von früher sind.
+function problemText(data, now, overview) {
+    return sourceProblems(data, overview).map(p => p.text + (p.since ? " Stand " + stamp(p.since, now) + "." : "")).join(" ");
+}
+
+// Eine Ablehnung ist kein Fehler von alpe und steht deshalb nicht in der Fehlerfarbe.
+function onlyRefused(data, overview) {
+    const list = sourceProblems(data, overview);
+    return list.length > 0 && list.every(p => p.kind === "refused");
 }
 
 // Vorschau in der Leiste: ab drei Stunden vor Beginn bis 30 Minuten danach
@@ -139,7 +208,7 @@ function upcomingChange(matches, now) {
 }
 
 function hasScore(match) {
-    return match && (match.status === "live" || match.status === "post") && match.home.score !== "" && match.away.score !== "";
+    return match && (match.status === "live" || match.status === "old" || match.status === "post") &&match.home.score !== "" && match.away.score !== "";
 }
 
 // Mittelteil einer Zeile: Spielstand oder Anstosszeit
@@ -168,7 +237,7 @@ function statusText(match) {
 
 // Kurzform fuer die schmale Statusspalte
 function shortLabel(label) {
-    return (label || "").replace(/(\d)\. Drittel/, "$1. Dr.").replace("Verlängerung", "Verl.").replace("Penaltyschiessen", "Pen.").replace("Unterbrochen", "Unterbr.");
+    return (label || "").replace(/(\d)\. Drittel/, "$1. Dr.").replace("Verlängerung", "Verl.").replace("Penaltyschiessen", "Pen.").replace("Unterbrochen", "Unterbr.").replace(/^Stand /, "St. ");
 }
 
 function penaltiesText(match) {

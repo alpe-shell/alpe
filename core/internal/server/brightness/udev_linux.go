@@ -12,6 +12,7 @@ import (
 
 	"github.com/alpe-shell/alpe/core/internal/log"
 	"github.com/pilebones/go-udev/netlink"
+	"golang.org/x/sys/unix"
 )
 
 const (
@@ -20,6 +21,7 @@ const (
 	udevBaseDelay    = 2 * time.Second
 	udevMaxDelay     = 60 * time.Second
 	udevStableUptime = time.Minute
+	udevReadTimeout  = 10 * time.Second
 )
 
 var errUdevStreamClosed = errors.New("event stream closed")
@@ -87,9 +89,23 @@ func (m *UdevMonitor) run(manager *Manager) {
 	}
 }
 
-func (m *UdevMonitor) monitorLoop(manager *Manager, matcher *netlink.RuleDefinitions) error {
+// connectUdev opens the event socket. go-udev wakes up five times per second only to notice a
+// cancelled context; nobody waits for that here, so the receive may sleep much longer.
+func connectUdev() (*netlink.UEventConn, error) {
 	conn := &netlink.UEventConn{ReceiveBufferSize: udevRecvBufSize}
 	if err := conn.Connect(netlink.UdevEvent); err != nil {
+		return nil, err
+	}
+	timeout := unix.NsecToTimeval(udevReadTimeout.Nanoseconds())
+	if err := unix.SetsockoptTimeval(conn.Fd, unix.SOL_SOCKET, unix.SO_RCVTIMEO, &timeout); err != nil {
+		log.Debugf("Udev receive timeout unchanged: %v", err)
+	}
+	return conn, nil
+}
+
+func (m *UdevMonitor) monitorLoop(manager *Manager, matcher *netlink.RuleDefinitions) error {
+	conn, err := connectUdev()
+	if err != nil {
 		return err
 	}
 

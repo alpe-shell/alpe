@@ -859,6 +859,11 @@ Singleton {
 
         const now = Date.now();
         if (!moved && now - root.lastFetchTime < root.minFetchInterval) {
+            // Nach einem Fehlschlag nur aufschieben: Kommt das Netz kurz danach zurück, fiele der Abruf sonst bis zum nächsten Takt aus.
+            if (root.failures > 0 && !retryTimer.running) {
+                retryTimer.interval = Math.min(root.minFetchInterval, root.lastFetchTime + root.minFetchInterval - now);
+                retryTimer.restart();
+            }
             return;
         }
 

@@ -6,6 +6,17 @@ function windowIdentity(toplevel, appId, coreApps) {
     return { appId: core?.builtInPluginId ?? appId, coreAppData: core, isCoreApp: core !== null };
 }
 
+// Symbol eines eigenen Fensters aus dem eingestellten Symbolsatz (LOOKUP: Name -> Pfad oder ""); "" heisst: das eigene
+// Symbol mit der Dohle nehmen. Die Dohle allein trägt im Dock schon der Starter.
+function themedCoreIcon(coreAppData, lookup) {
+    for (const name of coreAppData?.themeIcons ?? []) {
+        const path = lookup(name);
+        if (path)
+            return path;
+    }
+    return "";
+}
+
 function pinnedItem(appId, coreAppData, isRunning) {
     return {
         uniqueKey: "pinned_" + appId, type: "pinned", appId, toplevel: null,

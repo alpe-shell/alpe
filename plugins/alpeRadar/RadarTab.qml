@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Effects
 import Quickshell.Io
 import qs.Common
+import qs.Services
 import qs.Alpe.Widgets
 import qs.Modules.Plugins
 import qs.Alpe.Dash
@@ -52,15 +53,22 @@ DashTabComponent {
     focusTarget: playButton
     implicitHeight: Math.max(DashMetrics.tabMinHeight, content.implicitHeight + Theme.spacingM * 2)
 
+    // Letzter gelungener Abruf; kurzes Schliessen und Öffnen fragt nicht erneut, nach einem Fehlschlag schon.
+    property real lastSuccess: 0
+
     onLiveChanged: {
-        if (live)
+        nowMs = Date.now();
+        if (live && (failure !== "" || Math.abs(nowMs - lastSuccess) >= 60000))
             refresh();
     }
+    // Mit anderer Bilderzahl oder Hochrechnung ist der geladene Film veraltet, auch wenn die Karte gerade zu ist.
     onFrameCountChanged: {
+        lastSuccess = 0;
         if (live)
             refresh();
     }
     onAheadMinutesChanged: {
+        lastSuccess = 0;
         if (live)
             refresh();
     }
@@ -162,6 +170,7 @@ DashTabComponent {
             current = Math.max(0, nowIndex);
         loaded = true;
         nowMs = Date.now();
+        lastSuccess = nowMs;
     }
 
     function step(delta) {
@@ -244,6 +253,27 @@ DashTabComponent {
 
         stdout: StdioCollector {
             onStreamFinished: root.receive(text)
+        }
+    }
+
+    // Kommt das Netz zurück, nicht erst den nächsten Takt abwarten.
+    Connections {
+        target: NetworkService
+        enabled: root.live && root.failure !== ""
+
+        function onNetworkStatusChanged() {
+            if (NetworkService.networkStatus !== "disconnected")
+                reconnected.restart();
+        }
+    }
+
+    Timer {
+        id: reconnected
+
+        interval: 3000
+        onTriggered: {
+            if (root.live && root.failure !== "")
+                root.refresh();
         }
     }
 
@@ -693,7 +723,8 @@ DashTabComponent {
                 width: Math.min(implicitWidth, parent.width)
                 height: forecastSource.implicitHeight
                 horizontalAlignment: Text.AlignRight
-                text: root.onForecast ? forecastSource.text : I18n.trFor(root.pluginId, "Quelle: MeteoSchweiz")
+                // Ein ausgefallener Bereich ist grau gezeichnet; ohne Hinweis läse man ihn als Niederschlag.
+                text: root.onForecast ? forecastSource.text : root.frames[root.current]?.gaps === true ? I18n.trFor(root.pluginId, "Grau: keine Messung · MeteoSchweiz") : I18n.trFor(root.pluginId, "Quelle: MeteoSchweiz")
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.surfaceVariantText
             }

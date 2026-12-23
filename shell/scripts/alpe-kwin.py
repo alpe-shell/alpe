@@ -595,11 +595,15 @@ def shortcut_new(data):
     return {"ok": bool(ok), "component": component, "error": "" if ok else "kglobalaccel lehnt ab"}
 
 
+def unregister(component, action):
+    return busctl("call", "org.kde.kglobalaccel", "/kglobalaccel", "org.kde.KGlobalAccel", "unregister", "ss", component, action)
+
+
 def shortcut_remove(data):
     component, action = data.get("component", ""), data.get("action", "_launch")
     set_keys(component, action, component, action, [])
     if component.endswith(".desktop"):
-        busctl("call", "org.kde.kglobalaccel", "/kglobalaccel", "org.kde.KGlobalAccel", "unregister", "ss", component, action)
+        unregister(component, action)
     # Nur eigene Befehle (net.local.*) samt Datei löschen, nie Desktop-Dateien von Programmen.
     removed = False
     if component.startswith(CUSTOM_PREFIX) and component.endswith(".desktop") and "/" not in component:

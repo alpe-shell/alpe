@@ -147,7 +147,7 @@ images_check() {
         fi
     done < <(image_paths)
     if [ "$missing" -gt 0 ]; then
-        say "   (ohne sie bleibt die Stelle leer; vom MacBook holen, etwa: scp -r macbook:Pictures/Hyprlock ~/Pictures/)"
+        say "   (ohne sie bleibt die Stelle leer; Bilder an diese Orte legen oder im Layout andere wählen)"
     else
         say "   alle Bilder des Layouts vorhanden"
     fi
@@ -232,7 +232,7 @@ install)
         style="$("$KREADCONFIG" --file kscreenlockerrc --group Greeter --group LnF --group General --key Style 2>/dev/null)"
         if [ -z "$style" ] || [ "$style" = klar ]; then
             "$KWRITECONFIG" --file kscreenlockerrc --group Greeter --group LnF --group General --key Style hyprlock
-            say "   Stil auf «hyprlock» (wie am MacBook) gestellt; zurück: Einstellungen → Sperrbildschirm → Stil"
+            say "   Stil auf «hyprlock» gestellt; zurück: Einstellungen → Sperrbildschirm → Stil"
         fi
         mkdir -p "$(dirname "$marker")" && touch "$marker"
     fi

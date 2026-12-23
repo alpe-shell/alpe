@@ -2221,7 +2221,7 @@ def befehl_neu(zeile):
     neu = zeile
     if "dms://" in neu:
         # entfällt in 1.1 – die ganze Zeile bleibt, auch ein «dms open» darin
-        return zeile, ["«dms://…» entfällt (0.8 Nr. 14) – Zeile bleibt: %s" % zeile.strip()]
+        return zeile, ["«dms://…» entfällt – Zeile bleibt: %s" % zeile.strip()]
     # der Befehl «dms», auch mit Pfad (/usr/bin/dms, ~/.local/bin/dms, $HOME/…/dms), nie als Teil eines Namens
     b = r'(?<![\w.\-/~$])(?:(?:~|\$HOME)?/(?:[\w.\-]+/)*)?dms'
     neu = re.sub(b + r'\s+(run|restart)\b', lambda m: "alpe " + ("start" if m.group(1) == "run" else "restart"), neu)
@@ -2914,7 +2914,7 @@ def hypr_befund():
                 q = os.path.join(ort, name)
                 if not ist_geschuetzt(q):                 # Sicherungen in hypr/dms/ (etwa *.vor-umzug) bleiben, wo sie sind
                     paare.append((q, os.path.normpath(os.path.join(ziel_ort, name))))
-    hinweise += ["Ordner-Verweis ~/%s: nicht kopiert (N6)" % o for o in ordner_verweise]
+    hinweise += ["Ordner-Verweis ~/%s: nicht kopiert" % o for o in ordner_verweise]
     # was in hypr/alpe/ danach liegt – Verweise werden nur dorthin umgeschrieben
     inhalt = {os.path.relpath(z, HYPR_NEU) for _q, z in paare}
     if os.path.isdir(HYPR_NEU) and not os.path.islink(HYPR_NEU):
@@ -3946,6 +3946,13 @@ def dropin_inhalt():
     return m.group(1) + "\n"                                # wie «printf '%s\n'» in kde-sitzung.sh
 
 
+def dropin_eigen(text):
+    """kde.conf mit genau diesem Inhalt; die Kopfzeile darf auch genau die von 1.1.0-rc.1 sein: Ein mit rc.1
+    begonnener Umzug muss sich fortsetzen und zurücknehmen lassen."""
+    neu = dropin_inhalt()
+    return text in (neu, neu.replace("(Alpe)\n", "(Alpe, Plan 2.2)\n", 1))
+
+
 def dienste_befund():
     """Nur lesend: wants-Verweise auf dms.service, Drop-ins der Unit von 1.0 samt Einordnung ihrer Zeilen."""
     wants, dropins = [], []
@@ -4140,7 +4147,7 @@ def dienste_aus(ctx):
         if plan["kde_ordner_neu"] and not os.path.isdir(os.path.dirname(KDE_CONF)):
             os.mkdir(os.path.dirname(KDE_CONF))
         inhalt = dropin_inhalt().encode("utf-8")
-        if not _datei_exklusiv(KDE_CONF, inhalt) and _lies(KDE_CONF).encode("utf-8") != inhalt:
+        if not _datei_exklusiv(KDE_CONF, inhalt) and not dropin_eigen(_lies(KDE_CONF)):
             raise SchrittFehler("~/%s entstand zwischen Planen und Anlegen mit anderem Inhalt – nicht überschrieben"
                                 % rel(KDE_CONF))
         plan["kde_conf"] = "angelegt"
@@ -4191,7 +4198,7 @@ def dienste_zurueck(ctx):
     archiv = os.path.join(ctx["ordner"], "sicherung.tar.gz")
     _eigene_reste(KDE_CONF)                                # Temp-Rest eines abgebrochenen Hinwegs
     if plan.get("kde_conf") in ("angelegt", "anlegen"):    # «anlegen»: Abbruch nach dem Anlegen, vor dem Vermerk
-        if os.path.isfile(KDE_CONF) and not os.path.islink(KDE_CONF) and _lies(KDE_CONF) == dropin_inhalt():
+        if os.path.isfile(KDE_CONF) and not os.path.islink(KDE_CONF) and dropin_eigen(_lies(KDE_CONF)):
             os.remove(KDE_CONF)
             abbruchstelle("nach dem Entfernen von kde.conf")
             print("    ~/%s entfernt (vom Umzug angelegt)" % rel(KDE_CONF))

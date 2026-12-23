@@ -572,7 +572,7 @@
   {
     "term": "%1m ago",
     "context": "%1m ago",
-    "reference": "Modules/Notifications/Center/HistoryNotificationCard.qml",
+    "reference": "Modules/Notifications/Center/HistoryNotificationCard.qml, Services/NotificationService.qml",
     "comment": "notification relative time, %1 is a number of minutes"
   },
   {
@@ -14886,6 +14886,12 @@
     "comment": ""
   },
   {
+    "term": "Search failed. Check your network connection.",
+    "context": "Search failed. Check your network connection.",
+    "reference": "Alpe/Widgets/AlpeLocationSearch.qml",
+    "comment": "Location search could not reach the server"
+  },
+  {
     "term": "Search for a location...",
     "context": "Search for a location...",
     "reference": "Alpe/Widgets/AlpeLocationSearch.qml",
@@ -19248,6 +19254,12 @@
     "comment": "disk write cache mode"
   },
   {
+    "term": "Written for an older Alpe ('%1'). Guide: %2",
+    "context": "Written for an older Alpe ('%1'). Guide: %2",
+    "reference": "Services/PluginService.qml",
+    "comment": "plugin load error, two short lines; %1 is a QML type or module name that no longer exists, %2 the path of the guide"
+  },
+  {
     "term": "Written total",
     "context": "Written total",
     "reference": "Modules/ProcessList/DiskPane.qml, Modules/ProcessList/DriveCard.qml, Modules/ProcessList/ProcessDetailStrip.qml",
@@ -19568,7 +19580,7 @@
   {
     "term": "now",
     "context": "now",
-    "reference": "Modules/Bar/Popouts/BatteryHistoryChart.qml, Modules/Notifications/Center/HistoryNotificationCard.qml, Modules/ProcessList/ChartCard.qml",
+    "reference": "Modules/Bar/Popouts/BatteryHistoryChart.qml, Modules/Notifications/Center/HistoryNotificationCard.qml, Modules/ProcessList/ChartCard.qml, Services/NotificationService.qml",
     "comment": "relative timestamp for the current moment"
   },
   {

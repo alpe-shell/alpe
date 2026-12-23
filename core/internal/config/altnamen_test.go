@@ -42,7 +42,7 @@ func TestStartupBlockWithoutMarkersIsUntouched(t *testing.T) {
 func TestEmbeddedHyprlandConfigUsesCurrentNames(t *testing.T) {
 	assert.Contains(t, HyprlandLuaConfig, hyprlandStartupBegin)
 	assert.Contains(t, HyprlandLuaConfig, hyprlandStartupEnd)
-	assert.Contains(t, HyprlandLuaConfig, `namespace = "^alpe:.*"`, "Layer-Namensraum der Shell (D7.7a2)")
+	assert.Contains(t, HyprlandLuaConfig, `namespace = "^alpe:.*"`, "Layer-Namensraum der Shell")
 	assert.Contains(t, BindsLuaConfig, `hl.dsp.event("alpe:geometry")`, "die Shell hört auf alpe:geometry")
 	for name, content := range map[string]string{"hyprland.lua": HyprlandLuaConfig, "binds.lua": BindsLuaConfig, "binds-user.lua": BindsUserLuaConfig} {
 		assert.NotContains(t, content, "dms ", name)

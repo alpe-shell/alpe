@@ -19,7 +19,7 @@ AlpeModal {
     property string passkeyInput: ""
 
     function show(pairingData) {
-        log.debug("BluetoothPairingModal.show() called:", JSON.stringify(pairingData));
+        log.debug("BluetoothPairingModal.show() called:", pairingData.requestType);
         token = pairingData.token || "";
         deviceName = pairingData.deviceName || "";
         deviceAddress = pairingData.deviceAddr || "";

@@ -57,6 +57,8 @@ SCALE = (
     (40.0, (235, 55, 45, 235)),
     (70.0, (190, 45, 175, 240)),
 )
+GAP = (128, 128, 128, 110)     # Zellen ohne Messung
+GAP_SHARE = 0.01               # ab diesem Anteil des Ausschnitts gilt es als Ausfall
 
 
 def cache_dir():
@@ -95,7 +97,7 @@ def write_png(path, rgba):
 
 
 def read_rate(source):
-    """HDF5 -> Niederschlagsrate in mm/h auf dem ganzen Radarraster, Luecken als 0."""
+    """HDF5 -> Niederschlagsrate in mm/h auf dem ganzen Radarraster, Luecken als NaN."""
     import h5py
     import numpy
 
@@ -108,22 +110,41 @@ def read_rate(source):
         what = handle["dataset1/data1/what"].attrs
         gain, offset = float(what["gain"]), float(what["offset"])
         rate = handle["dataset1/data1/data"][()].astype("float32") * gain + offset
-    return numpy.nan_to_num(rate, nan=0.0, posinf=0.0, neginf=0.0)
+    rate[~numpy.isfinite(rate)] = numpy.nan
+    return rate
+
+
+def visible(rate):
+    """Der Teil des Rasters im Ausschnitt EXTENT."""
+    left = (EXTENT[0] - GRID_WEST) // 1000
+    right = (EXTENT[2] - GRID_WEST) // 1000
+    top = (GRID_NORTH - EXTENT[3]) // 1000
+    bottom = (GRID_NORTH - EXTENT[1]) // 1000
+    return rate[top:bottom, left:right]
+
+
+def has_gaps(rate):
+    """Einzelne fehlende Zellen sind ueblich; gemeldet wird erst ein groesserer Ausfall."""
+    import numpy
+
+    return bool(numpy.isnan(rate).mean() >= GAP_SHARE)
+
+
+def gap_mark(target):
+    """Leere Datei neben dem PNG: Dieses Bild hat Ausfaelle."""
+    return target[:-4] + ".gap"
 
 
 def paint(rate, target):
     """Raster in mm/h -> PNG des Ausschnitts EXTENT. Gibt den Anteil nasser Zellen zurueck."""
     import numpy
 
-    left = (EXTENT[0] - GRID_WEST) // 1000
-    right = (EXTENT[2] - GRID_WEST) // 1000
-    top = (GRID_NORTH - EXTENT[3]) // 1000
-    bottom = (GRID_NORTH - EXTENT[1]) // 1000
-    rate = rate[top:bottom, left:right]
-
+    rate = visible(rate)
     image = numpy.zeros(rate.shape + (4,), dtype=numpy.uint8)
     for limit, colour in SCALE:           # aufsteigend: die hoechste zutreffende Stufe gewinnt
         image[rate >= limit] = colour
+    if has_gaps(rate):                    # ohne Messung ist es nicht trocken, sondern unbekannt
+        image[numpy.isnan(rate)] = GAP
     write_png(target, image)
     return float((rate >= SCALE[0][0]).mean())
 
@@ -133,10 +154,15 @@ def render(source, target, raw=None):
     import numpy
 
     rate = read_rate(source)
-    if raw:
+    if raw:                               # fuer die Bewegung zaehlt eine Luecke als trocken
         temporary = "%s.%d.tmp.npz" % (raw, os.getpid())
-        numpy.savez_compressed(temporary, rate=numpy.minimum(rate * 100, 65535).astype("uint16"))
+        numpy.savez_compressed(temporary, rate=numpy.minimum(numpy.nan_to_num(rate) * 100, 65535).astype("uint16"))
         os.replace(temporary, raw)
+    if has_gaps(visible(rate)):           # Marke vor dem Bild: Ein Bild ohne Marke gilt als vollstaendig
+        with open(gap_mark(target), "wb"):
+            pass
+    elif os.path.exists(gap_mark(target)):  # vollstaendig nachgeliefert
+        os.unlink(gap_mark(target))
     return paint(rate, target)
 
 
@@ -256,8 +282,12 @@ def extrapolate(folder, times, ahead):
     raw = lambda at: os.path.join(folder, "raw-%s.npz" % at.strftime("%Y%m%d%H%M"))
     if not os.path.exists(raw(last)):
         return []
-    earlier = next((last - timedelta(minutes=gap) for gap in MOTION_BASE
-                    if os.path.exists(raw(last - timedelta(minutes=gap)))), None)
+
+    def usable(at):                       # eine Luecke zaehlte als trocken und verfaelschte die Bewegung
+        image = os.path.join(folder, at.strftime("%Y%m%d%H%M") + ".png")
+        return os.path.exists(raw(at)) and not os.path.exists(gap_mark(image))
+
+    earlier = next((at for at in (last - timedelta(minutes=gap) for gap in MOTION_BASE) if usable(at)), None)
     if earlier is None:
         return []
     base = last.strftime("%Y%m%d%H%M")
@@ -348,12 +378,14 @@ def update(count, ahead=0):
     for at, _ in frames[-count:]:
         target = os.path.join(folder, at.strftime("%Y%m%d%H%M") + ".png")
         if os.path.exists(target):
-            listed.append({"time": at.strftime("%Y-%m-%dT%H:%M:00Z"), "path": target, "forecast": False})
+            listed.append({"time": at.strftime("%Y-%m-%dT%H:%M:00Z"), "path": target, "forecast": False,
+                           "gaps": os.path.exists(gap_mark(target))})
     if not listed:
         raise RuntimeError("kein Bild umgerechnet: " + "; ".join(errors[:3]))
 
     projected = []
-    if ahead and listed[-1]["time"] == frames[-1][0].strftime("%Y-%m-%dT%H:%M:00Z"):
+    # Aus einem Bild mit Ausfaellen laesst sich nichts weiterschieben: Die Luecke saehe trocken aus.
+    if ahead and not listed[-1]["gaps"] and listed[-1]["time"] == frames[-1][0].strftime("%Y-%m-%dT%H:%M:00Z"):
         try:
             projected = extrapolate(folder, [at for at, _ in frames], ahead)
         except Exception as error:
@@ -371,7 +403,9 @@ def update(count, ahead=0):
                 pass
 
     names = sorted(name for name in os.listdir(folder) if name.endswith(".png") and name[:-4].isdigit())
-    for name in names[:-KEEP]:
+    kept = {name[:-4] for name in names[-KEEP:]}
+    marks = [name for name in os.listdir(folder) if name.endswith(".gap") and name[:-4] not in kept]
+    for name in names[:-KEEP] + marks:
         try:
             os.unlink(os.path.join(folder, name))
         except OSError:

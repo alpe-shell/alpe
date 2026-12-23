@@ -1,6 +1,7 @@
 package network
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -8,10 +9,12 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"io"
+	stdlog "log"
 	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -362,6 +365,98 @@ func TestExchangeFortinetSAMLSession(t *testing.T) {
 
 		_, err := exchangeFortinetSAMLSession(context.Background(), host, port, "session-42", otherPin)
 		assert.ErrorContains(t, err, "does not match the trusted fingerprint")
+		assert.NotContains(t, err.Error(), "session-42")
+	})
+
+	t.Run("keeps the session out of an unreadable redirect", func(t *testing.T) {
+		host, port, cert := newGateway(t, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Location", "https://%zz/?id=session-42")
+			w.WriteHeader(http.StatusFound)
+		})
+
+		_, err := exchangeFortinetSAMLSession(context.Background(), host, port, "session-42", certificatePin(cert))
+		assert.ErrorContains(t, err, "unreadable answer")
+		assert.NotContains(t, err.Error(), "session-42")
+	})
+
+	// Antworten eines fehlerhaften Gateways, die net/http im Wortlaut in seinen Fehler schreibt
+	for name, answer := range map[string]string{
+		"header without colon":     "HTTP/1.1 200 OK\r\nSet-Cookie SVPNCOOKIE=geheim; path=/\r\n\r\n",
+		"missing status line":      "SVPNCOOKIE=geheim; path=/\r\n\r\n",
+		"cookie as status code":    "HTTP/1.1 SVPNCOOKIE=geheim\r\n\r\n",
+		"line break in the cookie": "HTTP/1.1 200 OK\r\nSet-Cookie: SVPNCOOKIE=\r\ngeheim; path=/\r\n\r\n",
+		"session in lower case":    "HTTP/1.1 302 Found\r\nLocation: https://%zz/?id=geheim%2fb%3d\r\n\r\n",
+	} {
+		t.Run("keeps secrets out of an unreadable answer: "+name, func(t *testing.T) {
+			host, port, cert := newGateway(t, func(w http.ResponseWriter, r *http.Request) {
+				conn, _, err := w.(http.Hijacker).Hijack()
+				if err != nil {
+					return
+				}
+				defer conn.Close()
+				_, _ = conn.Write([]byte(answer))
+			})
+
+			_, err := exchangeFortinetSAMLSession(context.Background(), host, port, "geheim/b=", certificatePin(cert))
+			assert.ErrorContains(t, err, "unreadable answer")
+			assert.NotContains(t, err.Error(), "geheim")
+		})
+	}
+
+	// Schickt das Gateway nach der Antwort noch etwas, schreibt net/http den Anfang davon selbst ins
+	// Standardprotokoll, sobald die Verbindung zur Wiederverwendung bereitliegt.
+	t.Run("keeps bytes after the answer out of the standard log", func(t *testing.T) {
+		var protokoll bytes.Buffer
+		stdlog.SetOutput(&protokoll)
+		defer stdlog.SetOutput(os.Stderr)
+
+		for range 10 {
+			host, port, cert := newGateway(t, func(w http.ResponseWriter, r *http.Request) {
+				conn, _, err := w.(http.Hijacker).Hijack()
+				if err != nil {
+					return
+				}
+				defer conn.Close()
+				_, _ = conn.Write([]byte("HTTP/1.1 200 OK\r\nSet-Cookie: SVPNCOOKIE=gut\r\nContent-Length: 0\r\n\r\nSVPNCOOKIE=geheim"))
+				time.Sleep(20 * time.Millisecond)
+			})
+			cookie, err := exchangeFortinetSAMLSession(context.Background(), host, port, "session-42", certificatePin(cert))
+			assert.NoError(t, err)
+			assert.Equal(t, "gut", cookie)
+			time.Sleep(30 * time.Millisecond)
+		}
+		stdlog.SetOutput(os.Stderr)
+		assert.NotContains(t, protokoll.String(), "geheim")
+	})
+
+	t.Run("names an unknown certificate, a refused connection and a cancelled login", func(t *testing.T) {
+		host, port, cert := newGateway(t, func(w http.ResponseWriter, r *http.Request) {})
+
+		_, err := exchangeFortinetSAMLSession(context.Background(), host, port, "session-42", "")
+		assert.ErrorContains(t, err, "certificate")
+
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		_, err = exchangeFortinetSAMLSession(ctx, host, port, "session-42", certificatePin(cert))
+		assert.ErrorIs(t, err, context.Canceled)
+
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		require.NoError(t, err)
+		closed := listener.Addr().(*net.TCPAddr).Port
+		require.NoError(t, listener.Close())
+		_, err = exchangeFortinetSAMLSession(context.Background(), "127.0.0.1", closed, "session-42", "")
+		assert.ErrorContains(t, err, "connection refused")
+	})
+
+	t.Run("keeps the session out of a connection error", func(t *testing.T) {
+		host, port, cert := newGateway(t, func(w http.ResponseWriter, r *http.Request) {
+			panic(http.ErrAbortHandler)
+		})
+
+		_, err := exchangeFortinetSAMLSession(context.Background(), host, port, "session-42", certificatePin(cert))
+		require.Error(t, err)
+		assert.ErrorContains(t, err, "EOF")
+		assert.NotContains(t, err.Error(), "session-42")
 	})
 }
 

@@ -148,6 +148,9 @@ Freiwillig: die Beschreibung «from DMS» anpassen und `"requires_alpe": ">=1.1"
 neuere Fassung des Plugins einen der drei Einträge, gelten die Zeilen aus dem Abschnitt zu
 calculator.
 
+Das Plugin sucht `openhue` und `jq` mit dem Programm `which`. Bleibt es bei «Pairing…» stehen, obwohl beide da sind, fehlt
+meist `which` (`command -v which` gibt dann nichts aus): das Paket `which` installieren.
+
 ### sathiAi (Shinda Singh)
 
 Benutzt `qs.DCommon.Widgets` mit `DActionButton`, `DTextField`, `DDropdown`, `DButton`,
@@ -179,6 +182,10 @@ sed -i -E 's/\["dms", /["alpe-dienst", /' ~/.config/alpe/plugins/sathiAi/**.qml
 in `ui/ChatBottomBar.qml` und `ui/EmptyChatState.qml`); die Seite `plugins` heisst in 1.1 gleich.
 Die erste Zeile ersetzt den Import und kann darum gefahrlos zweimal laufen.
 
+Beginnt eine Antwort mit «-» (etwa eine Liste), liest `notify` sie als Option, und der Hinweis bleibt aus; das war schon
+unter 1.0 so. Wer es beheben will, ordnet den Aufruf in `Sathi.qml` um: zuerst `"--icon"` mit dem Pfad, dann `"--"`,
+dann Titel und Text.
+
 `plugin.json`: **keine Änderung nötig.** Die Datei von sathiAi 1.26.46 enthält weder
 `requires_dms` noch eine Fähigkeit `dankbar-widget` noch `"requires"` (zusätzlich zu den üblichen
 Feldern nur `"dependencies": []`). Freiwillig: `"requires_alpe": ">=1.1"` ergänzen. Der Eintrag
@@ -203,16 +210,25 @@ Nur dann:
 ```
 mkdir -p ~/.config/alpe/plugins
 cp -r ~/.config/dms/plugins/calculator ~/.config/alpe/plugins/calculator
-sed -i -E 's/\["dms", "cl", "copy"/["alpe-dienst", "cl", "copy"/' ~/.config/alpe/plugins/calculator/CalculatorLauncher.qml
+sed -i -E 's/\["dms", "cl", "copy"/["alpe-dienst", "cl", "copy", "--"/' ~/.config/alpe/plugins/calculator/CalculatorLauncher.qml
 sed -i -E 's/"requires_dms": "[^"]*"/"requires_alpe": ">=1.1"/' ~/.config/alpe/plugins/calculator/plugin.json
 sed -i -E 's/"requires": \["dms"\]/"requires": ["alpe-dienst"]/' ~/.config/alpe/plugins/calculator/plugin.json
 ```
 
-**Hinweis zum Verlauf:** Das Protokoll meldet beim ersten Start «Read of
-~/.config/alpe/plugins/calculator_history.json failed». Das Plugin legt seinen Verlauf im
-Sammelordner der Plugins ab statt im eigenen Ordner (`pluginDirectory`); gibt es die Datei noch
-nicht, meldet Quickshell das Lesen als gescheitert, und das Plugin beginnt mit leerem Verlauf.
-Unter 1.0 ist es gleich – kein Fehler von Alpe, nichts anzupassen.
+Das `"--"` in der dritten Zeile trennt die Optionen vom Text. Ohne es liest das Programm ein negatives Ergebnis («-7»)
+als Option und kopiert nichts.
+
+**Hinweis zum Verlauf:** Ist in den Einstellungen des Plugins das Speichern des Verlaufs eingeschaltet, meldet das
+Protokoll beim ersten Start «Read of ~/.config/alpe/plugins/calculator_history.json failed». Das Plugin legt seinen
+Verlauf im Sammelordner der Plugins ab statt im eigenen Ordner; gibt es die Datei noch nicht, meldet Quickshell das
+Lesen als gescheitert, und das Plugin beginnt mit leerem Verlauf. Das ist kein Fehler. Der Umzug kopiert den Ordner
+`plugins/` nicht, also auch diese Datei nicht. Wer den alten Verlauf behalten will, kopiert ihn selbst (nur, wenn die
+erste Zeile die Datei nennt):
+
+```
+ls ~/.config/dms/plugins/calculator_history.json
+cp ~/.config/dms/plugins/calculator_history.json ~/.config/alpe/plugins/calculator_history.json
+```
 
 Gibst du die angepasste Fassung weiter (auch, wenn du ein Repository damit veröffentlichst),
 verlangt die AGPL (§ 5 a) gut sichtbare Hinweise, dass du sie geändert hast, mit einem Datum. Eine
@@ -235,8 +251,179 @@ Was ein Plugin für Alpe 1.1 braucht:
 - **Eine Fassung für beide geht nicht:** Die Typen heissen in 1.0 und 1.1 verschieden, ein Plugin lädt nur in einer
   der beiden. Wer beide bedienen will, führt zwei Fassungen (etwa zwei Zweige oder zwei Releases) und sagt in der
   Beschreibung, welche wofür ist.
-- **Prüfen:** die Befehle aus «Prüfen» unten auf den eigenen Ordner, dann unter 1.1 das Plugin unter «Plugins»
-  einschalten und das Protokoll ansehen (`alpe log`).
+- **Texte an `alpe-dienst`:** Freier Text (Ergebnis, Antwort, Titel) kommt nach `"--"`, sonst gilt ein Text mit «-» am
+  Anfang als Option: `["alpe-dienst", "cl", "copy", "--", text]`. Geheimnisse gehören nicht in eine Befehlszeile; andere
+  Programme auf dem Rechner können sie dort lesen.
+- **Prüfen:** die Befehle aus «Prüfen» unten auf den eigenen Ordner, dann die Ladeprobe (unten), dann unter 1.1 das
+  Plugin unter «Plugins» einschalten und das Protokoll ansehen (`alpe log`).
+
+### Vorlage
+
+Ein vollständiges kleines Plugin: ein Zähler in der Leiste mit Fenster und einer Einstellung. Es braucht weder Netz noch
+Konto. Drei Dateien in einem Ordner `beispielZaehler`:
+
+`plugin.json`
+
+```json
+{
+  "id": "beispielZaehler",
+  "name": "Beispiel Zähler",
+  "description": "Zählt in der Leiste, mit wählbarer Schrittweite",
+  "version": "1.0.0",
+  "author": "Dein Name",
+  "icon": "add_circle",
+  "type": "widget",
+  "component": "./Widget.qml",
+  "settings": "./Settings.qml",
+  "requires_alpe": ">=1.1",
+  "permissions": ["settings_read", "settings_write"]
+}
+```
+
+`Widget.qml`
+
+```qml
+import QtQuick
+import qs.Common
+import qs.Alpe.Widgets
+import qs.Modules.Plugins
+
+PluginComponent {
+    id: root
+
+    property int stand: 0
+    readonly property int schritt: pluginData.schritt ?? 1
+
+    horizontalBarPill: Component {
+        StyledText {
+            text: root.stand
+            color: Theme.surfaceText
+        }
+    }
+
+    verticalBarPill: horizontalBarPill
+
+    popoutContent: Component {
+        PopoutComponent {
+            headerText: "Zähler"
+
+            AlpeButton {
+                text: "+" + root.schritt
+                iconName: "add"
+                onClicked: root.stand += root.schritt
+            }
+        }
+    }
+}
+```
+
+`Settings.qml`
+
+```qml
+import QtQuick
+import qs.Modules.Plugins
+
+PluginSettings {
+    pluginId: "beispielZaehler"
+
+    SliderSetting {
+        settingKey: "schritt"
+        label: "Schrittweite"
+        defaultValue: 1
+        minimum: 1
+        maximum: 10
+    }
+}
+```
+
+`pluginId` in den Einstellungen und `id` in `plugin.json` müssen übereinstimmen. Ohne die Berechtigung
+`settings_write` speichert die Seite nichts.
+
+### Ladeprobe ohne den eigenen Schreibtisch
+
+So lädt ein Plugin mit den echten Modulen von Alpe, ohne dass die laufende Oberfläche oder die eigenen Einstellungen
+beteiligt sind. Nötig ist `kwin_wayland`; `QT_QPA_PLATFORM=offscreen` allein genügt nicht, weil die Module ein
+Wayland-Fenster brauchen. Der virtuelle Compositor öffnet kein sichtbares Fenster.
+
+Den Probeordner anlegen, die Oberfläche verlinken und das Plugin hineinkopieren:
+
+```
+mkdir -p -m 700 /tmp/plugin-probe/shell /tmp/plugin-probe/config/alpe/plugins /tmp/plugin-probe/laufzeit
+ln -s /usr/share/alpe/shell/* /tmp/plugin-probe/shell/
+rm /tmp/plugin-probe/shell/shell.qml
+cp -r ~/.config/alpe/plugins/beispielZaehler /tmp/plugin-probe/config/alpe/plugins/
+echo '{"beispielZaehler": {"enabled": true}}' > /tmp/plugin-probe/config/alpe/plugin_settings.json
+```
+
+Diese Datei als `/tmp/plugin-probe/shell/shell.qml` speichern:
+
+```qml
+import QtQuick
+import Quickshell
+import qs.Services
+
+ShellRoot {
+    id: root
+    readonly property var plugins: PluginService.availablePlugins
+
+    FloatingWindow {
+        implicitWidth: 900
+        implicitHeight: 700
+        Item {
+            id: flaeche
+            anchors.fill: parent
+        }
+    }
+
+    function probe(id, teil, komponente) {
+        const objekt = komponente?.createObject(flaeche, teil === "Widget" ? { pluginId: id, pluginService: PluginService } : {});
+        console.log("PROBE", id, teil, objekt ? "lädt" : "FEHLER " + (komponente?.errorString() ?? "keine Komponente"));
+    }
+
+    Timer {
+        interval: 4000
+        running: true
+        onTriggered: {
+            for (const id of Object.keys(root.plugins).filter(i => root.plugins[i].source === "user")) {
+                const fehler = PluginService.pluginLoadErrors[id];
+                console.log("PROBE", id, root.plugins[id].loaded ? "eingeschaltet" : "FEHLER " + (fehler ? fehler.title + " " + fehler.details : "nicht eingeschaltet"));
+                if (!root.plugins[id].loaded)
+                    continue;
+                if (PluginService.pluginWidgetComponents[id])
+                    root.probe(id, "Widget", PluginService.pluginWidgetComponents[id]);
+                if (root.plugins[id].settingsPath)
+                    root.probe(id, "Einstellungen", Qt.createComponent("file://" + root.plugins[id].settingsPath));
+            }
+            Qt.quit();
+        }
+    }
+}
+```
+
+Starten (die lange Zeile ist ein einziger Befehl) und das Ergebnis lesen:
+
+```
+env -u ALPE_SOCKET -u DISPLAY -u WAYLAND_DISPLAY -u QT_QPA_PLATFORM HOME=/tmp/plugin-probe XDG_CONFIG_HOME=/tmp/plugin-probe/config XDG_STATE_HOME=/tmp/plugin-probe/state XDG_CACHE_HOME=/tmp/plugin-probe/cache XDG_DATA_HOME=/tmp/plugin-probe/data XDG_RUNTIME_DIR=/tmp/plugin-probe/laufzeit dbus-run-session -- kwin_wayland --virtual --no-lockscreen --exit-with-session "quickshell -p /tmp/plugin-probe/shell" > /tmp/plugin-probe/protokoll.txt 2>&1
+grep PROBE -A1 /tmp/plugin-probe/protokoll.txt
+grep config/alpe/plugins /tmp/plugin-probe/protokoll.txt
+```
+
+`-u ALPE_SOCKET` ist nötig: Ohne es verbindet sich die Probe mit dem Dienst der laufenden Oberfläche und verstellt dort
+etwa «Vor dem Standby sperren».
+
+Für die Vorlage stehen dort «PROBE beispielZaehler eingeschaltet», «… Widget lädt» und «… Einstellungen lädt»; die
+letzte Zeile gibt nichts aus, sie zeigt sonst Warnungen aus dem Plugin mit Datei und Zeile. Erscheint gar keine Zeile
+mit PROBE, hat die Probe selbst nicht funktioniert – dann das ganze Protokoll lesen. Ist kein Grafikgerät da (etwa in
+einem Container), lädt das Plugin trotzdem, gezeichnet wird dann nichts.
+
+Die Probe zeigt, ob ein Plugin lädt, nicht, ob es richtig arbeitet. Programme und Netzzugriffe des Plugins laufen dabei
+echt; wer das nicht will, legt eine Attrappe des Programms in einen Ordner und stellt ihn mit `PATH=…` voran.
+
+Danach den Ordner `/tmp/plugin-probe` löschen; vor einer neuen Probe muss er weg sein.
+
+Unter 1.1 liest `alpe-dienst ipc call plugin-scan reload beispielZaehler` ein eingeschaltetes Plugin nach einer Änderung
+an seiner Hauptdatei neu, ohne Neustart der Oberfläche. Nach Änderungen an weiteren QML-Dateien des Plugins braucht es
+`alpe restart`, sonst gilt der alte Inhalt weiter, auch ein schon behobener Fehler.
 
 ## Prüfen
 
@@ -316,5 +503,20 @@ diff -rq ~/.config/dms/plugins/calculator ~/.config/alpe/plugins/calculator
 ```
 
 Unter 1.1: Plugin in den Einstellungen unter «Plugins» einschalten. Lädt es nicht, steht der Grund
-auf derselben Seite beim Plugin und im Protokoll (`journalctl --user -u alpe.service -b`); eine
-übersehene alte Stelle zeigt sich als «… is not a type» mit Datei und Zeile.
+auf derselben Seite beim Plugin (ein Klick auf das Fehlersymbol zeigt den ganzen Text) und im Protokoll
+(`journalctl --user -u alpe.service -b`). Bei einer übersehenen alten Stelle steht dort «Für ein älteres Alpe geschrieben»
+mit dem alten Namen und dem Pfad dieser Anleitung, darunter die Meldung von Qt mit Datei und Zeile: «… is not a type» oder
+«module … is not installed». Beginnt sie mit «Type … unavailable» und einer Datei des Plugins, folgt die eigentliche
+Ursache in der nächsten Zeile. Lag sie in einer weiteren QML-Datei, verschwindet die Meldung nach der Korrektur erst mit
+`alpe restart`.
+
+Erscheint ein neu kopiertes Plugin nicht auf der Seite, zwei Dinge prüfen: Der Filter steht als Vorgabe auf «Aktiviert»
+und zeigt ausgeschaltete Plugins nicht. Und Alpe sucht neu, wenn du es verlangst:
+
+```
+alpe-dienst ipc call plugin-scan scan
+alpe-dienst ipc call plugin-scan list
+```
+
+Ein Aufruf von `dms` fällt beim Laden nicht auf: Das Plugin lädt, und erst die Funktion (Kopieren, Hinweis) bleibt ohne
+Wirkung. Darum gehört die breite Suche oben (2.) immer dazu.

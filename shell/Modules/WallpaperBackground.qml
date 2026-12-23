@@ -154,7 +154,7 @@ Variants {
 
             readonly property bool fullscreenOnScreen: isVideoSource && CompositorService.fullscreenToplevelOnScreen(modelData)
             // Nothing decodes while the video cannot be seen.
-            readonly property bool videoShouldPlay: isVideoSource && wallpaperWindow.visible && !IdleService.isShellLocked && !IdleService.monitorsOff && !fullscreenOnScreen
+            readonly property bool videoShouldPlay: isVideoSource && wallpaperWindow.visible && !IdleService.desktopHidden && !fullscreenOnScreen
             readonly property bool videoRendering: videoLoader.item?.rendering ?? false
 
             function invalidate() {
@@ -219,7 +219,8 @@ Variants {
                 interval: 3000
                 repeat: false
                 onTriggered: {
-                    if (!root.backingWindow || !wallpaperWindow.visible || IdleService.isShellLocked)
+                    // Hinter der Sperre bestellt der Compositor keine Bilder; nach dem Entsperren läuft die Frist neu.
+                    if (!root.backingWindow || !wallpaperWindow.visible || IdleService.sessionLocked)
                         return;
                     log.warn("no frame swapped on", modelData.name, "since last invalidate, re-attaching surface");
                     root._wedgeBounced = true;
@@ -297,7 +298,13 @@ Variants {
                 invalidate();
             }
 
+            readonly property bool idleSessionLocked: IdleService.sessionLocked
             readonly property bool idleShellLocked: IdleService.isShellLocked
+
+            onIdleSessionLockedChanged: {
+                if (!idleSessionLocked)
+                    invalidate();
+            }
 
             onIdleShellLockedChanged: {
                 if (idleShellLocked)

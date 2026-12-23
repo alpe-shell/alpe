@@ -60,8 +60,8 @@ func runOpen(target string) {
 	detectedMimeType := openMimeType
 	detectedRequestType := openRequestType
 
-	log.Infof("Processing target: %s", target)
-
+	// Als Standardprogramm für Links landet diese Ausgabe im Journal. Das Ziel selbst steht darum nie darin:
+	// Webadressen tragen oft Anmelde- oder Rücksetz-Token.
 	switch {
 	case isScheme(target, "file://"):
 		parsedURL, err := url.Parse(target)
@@ -77,13 +77,13 @@ func runOpen(target string) {
 		if detectedMimeType == "" {
 			detectedMimeType = detectMimeFromPath(actualTarget)
 		}
-		log.Infof("Detected file:// URI, absolute path: %s", actualTarget)
+		log.Info("Detected file:// URI")
 
 	case isScheme(target, "http://"), isScheme(target, "https://"):
 		if detectedRequestType == "" {
 			detectedRequestType = "url"
 		}
-		log.Infof("Detected URL: %s", target)
+		log.Info("Detected web address")
 
 	default:
 		if _, err := os.Stat(target); err != nil {
@@ -98,7 +98,7 @@ func runOpen(target string) {
 		if detectedMimeType == "" {
 			detectedMimeType = detectMimeFromPath(actualTarget)
 		}
-		log.Infof("Detected local file path: %s", actualTarget)
+		log.Info("Detected local file path")
 	}
 
 	params := map[string]any{
@@ -129,7 +129,7 @@ func runOpen(target string) {
 		Params: params,
 	}
 
-	log.Infof("Sending request - Method: %s, Params: %+v", method, params)
+	log.Infof("Sending request - Method: %s, Type: %s, MIME: %s, Categories: %q", method, detectedRequestType, detectedMimeType, openCategories)
 
 	if err := sendServerRequestFireAndForget(req); err != nil {
 		fmt.Println("Alpe is not running. Please start Alpe first.")

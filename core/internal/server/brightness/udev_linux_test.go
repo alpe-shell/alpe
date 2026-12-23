@@ -4,8 +4,10 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/pilebones/go-udev/netlink"
+	"golang.org/x/sys/unix"
 )
 
 func setupTestManager(t *testing.T) (*Manager, string) {
@@ -51,6 +53,22 @@ func setupTestManager(t *testing.T) (*Manager, string) {
 	}
 
 	return m, tmpDir
+}
+
+func TestConnectUdev_SleepsBetweenEvents(t *testing.T) {
+	conn, err := connectUdev()
+	if err != nil {
+		t.Skipf("no netlink socket here: %v", err)
+	}
+	defer conn.Close()
+
+	timeout, err := unix.GetsockoptTimeval(conn.Fd, unix.SOL_SOCKET, unix.SO_RCVTIMEO)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := time.Duration(timeout.Nano()); got < 5*time.Second {
+		t.Errorf("idle udev socket wakes up every %v, want at least 5s", got)
+	}
 }
 
 func TestHandleUdevBrightnessChange_UpdatesState(t *testing.T) {

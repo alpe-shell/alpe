@@ -2,7 +2,7 @@
 
 [Übersicht](README.md) · [English](PRIVACY.en.md)
 
-> **Für welchen Stand gilt das?** Für alpe 1.1.0-rc.1, den Quellcode in diesem Repository. Beschrieben ist ein neues Profil. Eine früher gespeicherte Auswahl, etwa von Liedtextanbietern, gilt nach einer Übernahme weiter.
+> **Für welchen Stand gilt das?** Für alpe 1.1.0-rc.2, den Quellcode in diesem Repository. Beschrieben ist ein neues Profil. Eine früher gespeicherte Auswahl, etwa von Liedtextanbietern, gilt nach einer Übernahme weiter.
 
 alpe speichert Einstellungen lokal. Du brauchst kein alpe-Konto, und alpe betreibt keinen eigenen Server für diese Funktionen. Onlinefunktionen fragen die Anbieter direkt an, teils auch bei geschlossenem Fenster. Der Empfänger sieht die öffentliche IP-Adresse des Anschlusses und die Angaben, die er für die Antwort benötigt.
 
@@ -36,7 +36,7 @@ Die Suche im Netz schaltest du unter «Sound & Medien» → «Medienplayer» mit
 
 ## Cover
 
-Nennt der Player eine Bildadresse im Netz, lädt alpe das Cover von dort. Fehlt sie bei einem YouTube-Video, lädt alpe das Vorschaubild anhand der Video-ID von img.youtube.com. Der fremde Server sieht dabei deine IP-Adresse. **Einen Schalter dafür gibt es in rc.1 noch nicht.**
+Nennt der Player eine Bildadresse im Netz, lädt alpe das Cover von dort. Fehlt sie bei einem YouTube-Video, lädt alpe das Vorschaubild anhand der Video-ID von img.youtube.com. Der fremde Server sieht dabei deine IP-Adresse. **Einen Schalter dafür gibt es in rc.2 noch nicht.**
 
 Animierte Cover sind aus. Eingeschaltet sendet alpe Interpret und Album für die Bildsuche an Apple. Die Schalter für Liedtexte betreffen nur die Texte.
 
@@ -44,7 +44,9 @@ Animierte Cover sind aus. Eingeschaltet sendet alpe Interpret und Album für die
 
 Das Plugin lädt Spielpläne, Resultate und Tabellen von ESPN und von der Swiss Ice Hockey Federation (data.sihf.ch und sihf.ch). Anfragen können Wettbewerb, Datum oder Spiel erkennen lassen. Mannschaftsbilder können von ESPN und TheSportsDB stammen.
 
-Mit gewählten Favoriten fragt das Plugin auch bei geschlossenem Dashboard an, je nach Spielplan. Bei gesperrtem Bildschirm ruht es nur, wenn keine Mitteilungen gewünscht sind. Deaktiviere das Plugin, um alle Abfragen zu stoppen. Lehnt data.sihf.ch den Zugang ab, folgt frühestens nach 24 Stunden ein neuer Versuch.
+Mit gewählten Favoriten fragt das Plugin auch bei geschlossenem Dashboard an, je nach Spielplan. Bei gesperrtem Bildschirm ruht es nur, wenn keine Mitteilungen gewünscht sind. Deaktiviere das Plugin, um diese Abfragen zu stoppen. Nur `alpe doctor` fragt die Sportquellen auch dann einmal ab, um sie zu prüfen.
+
+Lehnt ein Anbieter die Abfrage von Spieldaten ab, wartet alpe zuerst fünf Minuten und nach jeder weiteren Ablehnung doppelt so lang, höchstens eine Stunde. Bei data.sihf.ch sind es höchstens 24 Stunden. Hat dieser Server in den letzten 24 Stunden nie geantwortet, wartet alpe sofort so lange. Früher fragt alpe nur nach einem Wechsel des Netzes und, ausser bei data.sihf.ch, wenn du aktualisierst. Um einen Wechsel zu erkennen, speichert alpe unter `~/.cache/alpe/sport` eine Prüfsumme aus der lokalen Netzadresse und der Standardroute. Sie wird nicht verschickt.
 
 ## Weitere mitgelieferte Plugins
 

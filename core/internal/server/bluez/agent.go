@@ -145,16 +145,17 @@ func (a *BluezAgent) RequestPasskey(device dbus.ObjectPath) (uint32, *dbus.Error
 
 	passkey, err := strconv.ParseUint(secrets["passkey"], 10, 32)
 	if err != nil {
-		log.Warnf("[BluezAgent] invalid passkey format: %v", err)
-		return 0, dbus.MakeFailedError(fmt.Errorf("invalid passkey: %w", err))
+		// Der Fehler von strconv nennt die Eingabe im Wortlaut, darum steht er nicht im Protokoll.
+		log.Warnf("[BluezAgent] invalid passkey format (len=%d)", len(secrets["passkey"]))
+		return 0, dbus.MakeFailedError(errors.New("invalid passkey"))
 	}
 
-	log.Infof("[BluezAgent] RequestPasskey returning: %d", passkey)
+	log.Infof("[BluezAgent] RequestPasskey returning a passkey")
 	return uint32(passkey), nil
 }
 
 func (a *BluezAgent) DisplayPinCode(device dbus.ObjectPath, pincode string) *dbus.Error {
-	log.Infof("[BluezAgent] DisplayPinCode: device=%s, pin=%s", device, pincode)
+	log.Infof("[BluezAgent] DisplayPinCode: device=%s, len=%d", device, len(pincode))
 
 	_, err := a.promptFor(device, "display-pin", []string{}, &pincode)
 	if err != nil {
@@ -165,7 +166,7 @@ func (a *BluezAgent) DisplayPinCode(device dbus.ObjectPath, pincode string) *dbu
 }
 
 func (a *BluezAgent) DisplayPasskey(device dbus.ObjectPath, passkey uint32, entered uint16) *dbus.Error {
-	log.Infof("[BluezAgent] DisplayPasskey: device=%s, passkey=%06d, entered=%d", device, passkey, entered)
+	log.Infof("[BluezAgent] DisplayPasskey: device=%s, entered=%d", device, entered)
 
 	if entered == 0 {
 		passkeyStr := strconv.FormatUint(uint64(passkey), 10)
@@ -179,7 +180,7 @@ func (a *BluezAgent) DisplayPasskey(device dbus.ObjectPath, passkey uint32, ente
 }
 
 func (a *BluezAgent) RequestConfirmation(device dbus.ObjectPath, passkey uint32) *dbus.Error {
-	log.Infof("[BluezAgent] RequestConfirmation: device=%s, passkey=%06d", device, passkey)
+	log.Infof("[BluezAgent] RequestConfirmation: device=%s", device)
 
 	passkeyStr := strconv.FormatUint(uint64(passkey), 10)
 	secrets, err := a.promptFor(device, "confirm", []string{"decision"}, &passkeyStr)

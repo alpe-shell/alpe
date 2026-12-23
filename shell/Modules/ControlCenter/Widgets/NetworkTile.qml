@@ -8,6 +8,8 @@ CcTile {
     id: root
 
     readonly property string status: NetworkService.networkStatus
+    // Ohne WLAN-Gerät meldet der Dienst den Funk trotzdem als eingeschaltet: dann nichts Eingeschaltetes zeigen.
+    readonly property bool noWifiDevice: NetworkService.networkAvailable && (NetworkService.wifiDevices?.length ?? 0) === 0
     readonly property bool wifiConnecting: NetworkService.isConnecting && !NetworkService.ethernetConnected
 
     iconBlinking: NetworkService.isWifiConnecting
@@ -54,7 +56,7 @@ CcTile {
                 return NetworkService.currentWifiSSID;
             break;
         }
-        return NetworkService.wifiEnabled ? I18n.tr("Not connected", "network status") : I18n.tr("WiFi is off", "network status");
+        return NetworkService.wifiEnabled || noWifiDevice ? I18n.tr("Not connected", "network status") : I18n.tr("WiFi is off", "network status");
     }
     subtitle: {
         if (NetworkService.wifiToggling)
@@ -78,6 +80,8 @@ CcTile {
         case "wifi":
             return signal;
         }
+        if (noWifiDevice)
+            return I18n.tr("Wi-Fi not available");
         return NetworkService.wifiEnabled ? I18n.tr("Select network", "network status") : "";
     }
     active: {
@@ -91,14 +95,14 @@ CcTile {
         case "vpn":
             return NetworkService.ethernetConnected || NetworkService.wifiConnected || NetworkService.cellularConnected;
         default:
-            return NetworkService.wifiEnabled;
+            return NetworkService.wifiEnabled && !noWifiDevice;
         }
     }
     showExpand: true
     available: widgetDef?.enabled ?? true
 
     onClicked: {
-        if (status === "ethernet" || status === "cellular" || NetworkService.wifiToggling)
+        if (status === "ethernet" || status === "cellular" || NetworkService.wifiToggling || noWifiDevice)
             return;
         NetworkService.toggleWifiRadio();
     }

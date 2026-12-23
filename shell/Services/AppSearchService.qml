@@ -195,6 +195,7 @@ Singleton {
                 name: I18n.tr("Settings", "settings window title"),
                 icon: "svg+corner:" + starterLogoPath + "|settings",
                 cornerIcon: "settings",
+                themeIcons: ["preferences-system", "systemsettings", "org.gnome.Settings"],
                 comment: "alpe",
                 action: "ipc:settings",
                 categories: ["Settings", "System"],
@@ -206,6 +207,7 @@ Singleton {
                 name: I18n.tr("Notepad", "Notepad"),
                 icon: "svg+corner:" + starterLogoPath + "|description",
                 cornerIcon: "description",
+                themeIcons: ["accessories-text-editor", "org.kde.kwrite", "org.gnome.TextEditor"],
                 comment: "alpe",
                 action: "ipc:notepad",
                 categories: ["Office", "Utility"],
@@ -217,6 +219,7 @@ Singleton {
                 name: I18n.tr("System Monitor", "sysmon window title"),
                 icon: "svg+corner:" + starterLogoPath + "|monitor_heart",
                 cornerIcon: "monitor_heart",
+                themeIcons: ["utilities-system-monitor", "org.kde.plasma-systemmonitor", "org.gnome.SystemMonitor"],
                 comment: "alpe",
                 action: "ipc:processlist",
                 categories: ["System", "Monitor"],
@@ -313,7 +316,8 @@ Singleton {
                 categories: plugin.categories,
                 isCore: true,
                 builtInPluginId: pluginId,
-                cornerIcon: plugin.cornerIcon
+                cornerIcon: plugin.cornerIcon,
+                themeIcons: plugin.themeIcons
             });
         }
         return apps;
@@ -929,7 +933,8 @@ Singleton {
         if (typeof instance.getPasteText === "function") {
             const text = instance.getPasteText(item);
             if (text)
-                return [Proc.backendBin, "cl", "copy", text];
+                // «--»: Der Text kann mit «-» beginnen (etwa ein negatives Ergebnis) und ist nie eine Option.
+                return [Proc.backendBin, "cl", "copy", "--", text];
         }
 
         return null;

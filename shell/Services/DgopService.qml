@@ -1004,15 +1004,7 @@ Singleton {
         const hours = Math.floor((seconds % 86400) / 3600);
         const minutes = Math.floor((seconds % 3600) / 60);
 
-        const parts = [];
-        if (days > 0)
-            parts.push(`${days} day${days === 1 ? "" : "s"}`);
-        if (hours > 0)
-            parts.push(`${hours} hour${hours === 1 ? "" : "s"}`);
-        if (minutes > 0)
-            parts.push(`${minutes} minute${minutes === 1 ? "" : "s"}`);
-
-        uptime = parts.length > 0 ? `up ${parts.join(", ")}` : `up ${seconds} seconds`;
+        uptime = I18n.duration(Math.max(1, seconds >= 60 ? seconds - seconds % 60 : seconds));
 
         var shortStr = "up";
         if (days > 0)

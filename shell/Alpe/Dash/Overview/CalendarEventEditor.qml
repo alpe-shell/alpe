@@ -159,7 +159,7 @@ Column {
 
         SettingsRow {
             title: I18n.tr("Date")
-            subtitle: Qt.formatDate(root.fDate, "ddd, MMM d yyyy")
+            subtitle: root.fDate.toLocaleDateString(I18n.locale(), "ddd, " + I18n.dayMonthFormat() + " yyyy")
             subtitleColor: Theme.surfaceText
 
             AlpeActionButton {

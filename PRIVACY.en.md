@@ -2,7 +2,7 @@
 
 [Overview](README.en.md) · [Deutsch](PRIVACY.md)
 
-> **Which version does this cover?** alpe 1.1.0-rc.1, the source code in this repository. It describes a new profile. Choices saved earlier, such as lyrics providers, stay in effect when settings are carried over.
+> **Which version does this cover?** alpe 1.1.0-rc.2, the source code in this repository. It describes a new profile. Choices saved earlier, such as lyrics providers, stay in effect when settings are carried over.
 
 alpe stores settings locally. There is no alpe account, and alpe runs no server of its own for these features. Online features contact the providers directly, in some cases while their panel is closed. The recipient sees the connection’s public IP address as well as the information needed to answer the request.
 
@@ -36,7 +36,7 @@ To search online, turn on “Search lyrics online” under Sound & media → Med
 
 ## Cover art
 
-If the player supplies an image address on the internet, alpe loads the cover from there. If a YouTube video has none, alpe uses the video ID to load the thumbnail from img.youtube.com. The remote server sees your IP address. **rc.1 has no switch for this yet.**
+If the player supplies an image address on the internet, alpe loads the cover from there. If a YouTube video has none, alpe uses the video ID to load the thumbnail from img.youtube.com. The remote server sees your IP address. **rc.2 has no switch for this yet.**
 
 Animated covers are off. When turned on, alpe sends the artist and album to Apple to search for artwork. The lyrics switches affect lyrics only.
 
@@ -44,7 +44,9 @@ Animated covers are off. When turned on, alpe sends the artist and album to Appl
 
 The plugin retrieves fixtures, scores and standings from ESPN and the Swiss Ice Hockey Federation (data.sihf.ch and sihf.ch). Requests can identify the competition, date or match. Team images may come from ESPN and TheSportsDB.
 
-If you have chosen favourites, the plugin also makes requests while the dashboard is closed, following the fixture list. When the screen is locked, it pauses only if no notifications are wanted. Disable the plugin to stop all requests. If data.sihf.ch refuses access, alpe waits at least 24 hours before trying again.
+If you have chosen favourites, the plugin also makes requests while the dashboard is closed, following the fixture list. When the screen is locked, it pauses only if no notifications are wanted. Disable the plugin to stop these requests. Only `alpe doctor` still contacts the sport sources once, to check them.
+
+If a provider refuses a request for match data, alpe waits five minutes at first and twice as long after each further refusal, up to one hour. For data.sihf.ch the limit is 24 hours. If that server has not answered at all in the past 24 hours, alpe waits that long straight away. alpe asks sooner only after a change of network and, except for data.sihf.ch, when you refresh. To notice a change, alpe stores a checksum of the local network address and the default route in `~/.cache/alpe/sport`. It is not sent anywhere.
 
 ## Other bundled plugins
 

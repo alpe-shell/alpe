@@ -109,33 +109,20 @@ Scope {
         IdleService.dismissFadeToLock();
     }
 
-    // Einmal je Anmeldung, nicht bei jedem Neustart der Shell: die Marke liegt im
-    // Laufzeitverzeichnis, das mit der Abmeldung verschwindet.
-    //
     // Alpe: Die Shell startet spät – zuerst erschienen Autostart-Fenster (Proton VPN) und
-    // kurz der Desktop, dann erst die Sperre. Jetzt sperrt KWin selbst gleich beim Start
-    // (kscreenlockerrc [Daemon] LockOnStart, wie Plasma Mobile). Stand der Schlüssel zu Beginn
-    // dieser Sitzung schon auf true, hat KWin gesperrt und die Shell tut nichts mehr – sonst würde
-    // sie nachsperren, wenn man schon entsperrt hat. Nur in der ersten Sitzung nach dem Einschalten
-    // sperrt noch die Shell.
-    // Startet die Shell erst mitten in der Sitzung (Einrichten, «alpe kde ein --jetzt», Design
-    // einspielen), ist das keine Anmeldung: dann nur den Schlüssel setzen, nicht sperren. Massstab
-    // ist, wie lange graphical-session.target schon läuft, ersatzweise wie lange KWin läuft.
+    // kurz der Desktop, dann erst die Sperre. Darum sperrt KWin selbst gleich beim Start
+    // (kscreenlockerrc [Daemon] LockOnStart, wie Plasma Mobile). Das Skript setzt das vor dem Start von
+    // KWin aus, wenn die Sitzung mit Passwort begann, stellt es hier zurück und sperrt nur nach, wenn
+    // KWin nicht konnte. Einmal je Anmeldung, nicht bei jedem Neustart der Shell.
+    readonly property string startLockScript: Quickshell.shellDir + "/scripts/alpe-startsperre.sh"
     function lockAtLoginWithKde() {
-        Quickshell.execDetached(["sh", "-c", 'mark="${XDG_RUNTIME_DIR:-/tmp}/alpe-locked-at-login"; [ -e "$mark" ] && exit 0; : > "$mark"; '
-            + 'if command -v kreadconfig6 >/dev/null && [ "$(kreadconfig6 --file kscreenlockerrc --group Daemon --key LockOnStart)" = true ]; then exit 0; fi; '
-            + 'command -v kwriteconfig6 >/dev/null && kwriteconfig6 --file kscreenlockerrc --group Daemon --key LockOnStart true; '
-            + 'since=$(systemctl --user show graphical-session.target -P ActiveEnterTimestamp --timestamp=unix 2>/dev/null); since=${since#@}; '
-            + 'case "$since" in ""|*[!0-9]*) ;; *) [ "$since" -gt 0 ] && [ $(( $(date +%s) - since )) -gt 90 ] && exit 0 ;; esac; '
-            + 'age=$(ps -o etimes= -C kwin_wayland 2>/dev/null | sort -n | tail -1 | tr -d " "); '
-            + 'case "$age" in ""|*[!0-9]*) ;; *) [ "$age" -gt 90 ] && exit 0 ;; esac; '
-            + 'exec loginctl lock-session']);
+        Quickshell.execDetached(["bash", startLockScript, "anmeldung"]);
     }
 
     function syncKdeLockOnStart() {
         if (!kdeLock)
             return;
-        Quickshell.execDetached(["sh", "-c", 'command -v kwriteconfig6 >/dev/null || exit 0; kwriteconfig6 --file kscreenlockerrc --group Daemon --key LockOnStart "$1"', "sh", SettingsData.lockAtStartup ? "true" : "false"]);
+        Quickshell.execDetached(["bash", startLockScript, "setzen", SettingsData.lockAtStartup ? "true" : "false"]);
     }
 
     Connections {

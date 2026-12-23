@@ -1,8 +1,8 @@
-# Installing alpe 1.1.0-rc.1
+# Installing alpe 1.1.0-rc.2
 
 [Overview](../README.en.md) · [Deutsch](installation.md) · [Known limitations](bekannte-grenzen.md#english)
 
-This guide is for CachyOS and Arch Linux on x86_64 with KDE Plasma and Wayland. rc.1 is a release candidate: back up your data first. Hyprland, Fedora and aarch64 are not cleared for rc.1.
+This guide is for CachyOS and Arch Linux on x86_64 with KDE Plasma and Wayland. rc.2 is a release candidate: back up your data first. Hyprland, Fedora and aarch64 are not cleared for rc.2.
 
 The commands work in fish and bash. Run them one at a time.
 
@@ -36,7 +36,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 The package name must be followed by “OK”. If it is not, download the file again and do not install it. The checksum shows whether the file arrived complete and unchanged. It does not replace a signature.
 
 ```sh
-sudo pacman -U ./alpe-shell-1.1.0rc1-1-x86_64.pkg.tar.zst
+sudo pacman -U ./alpe-shell-1.1.0rc2-1-x86_64.pkg.tar.zst
 ```
 
 Your desktop does not change yet. Continue with [First start](#first-start).
@@ -51,7 +51,7 @@ sudo pacman -S --needed base-devel git go make
 
 ### With the source archive
 
-Download `alpe-shell-1.1.0-rc.1.tar.gz` and `SHA256SUMS` from [Releases](https://github.com/alpe-shell/alpe/releases), and the [PKGBUILD](../packaging/arch/PKGBUILD), into an empty folder. Do not use GitHub’s “Source code” archive: it lacks the Go modules.
+Download `alpe-shell-1.1.0-rc.2.tar.gz` and `SHA256SUMS` from [Releases](https://github.com/alpe-shell/alpe/releases), and the [PKGBUILD](../packaging/arch/PKGBUILD), into an empty folder. Do not use GitHub’s “Source code” archive: it lacks the Go modules.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
@@ -65,10 +65,10 @@ The PKGBUILD in this repository does not verify the archive’s checksum itself 
 `make dist` creates the same source archive from the checked-out commit. It downloads the Go modules to do so.
 
 ```sh
-git clone --branch v1.1.0-rc.1 https://github.com/alpe-shell/alpe.git
+git clone --branch v1.1.0-rc.2 https://github.com/alpe-shell/alpe.git
 cd alpe
 make dist
-cp build/alpe-shell-1.1.0-rc.1.tar.gz packaging/arch/
+cp build/alpe-shell-1.1.0-rc.2.tar.gz packaging/arch/
 cd packaging/arch
 makepkg --syncdeps --install
 ```
@@ -89,7 +89,7 @@ alpe einrichten
 3. `alpe design apply` applies alpe’s look. It asks first and makes a backup.
 4. The second `alpe einrichten` sets `Meta+Q` (close window) and `Meta+M` (system monitor). This only works once alpe is running.
 
-Then choose your place under Weather in Settings, for example Bern. Until then, alpe requests no weather. The design locks the screen once after every login. You can turn this off in the lock screen settings.
+Then choose your place under Weather in Settings, for example Bern. Until then, alpe requests no weather. After an automatic login, the design locks the screen once. You can turn this off in the lock screen settings.
 
 `alpe doctor` checks the setup, and `alpe log` shows the log.
 
@@ -102,9 +102,11 @@ alpe einrichten
 alpe restart
 ```
 
+From rc.1 to rc.2, `alpe restart` is enough. Only then does the new background service run, with the fix for VPN login. The bar and dock disappear briefly, and your apps stay open. `alpe version` shows the version.
+
 ## Moving from alpe 1.0 (experimental)
 
-**Only after a backup.** The move is experimental in rc.1. Back up your whole home directory to another drive and check that you can restore it.
+**Only after a backup.** The move is still experimental in rc.2. Back up your whole home directory to another drive and check that you can restore it.
 
 Install the 1.1 package first. Leave the 1.0 packages installed. Use the full path, because `alpe` on its own may still mean 1.0:
 
@@ -130,11 +132,11 @@ When the command reports that the move is finished (“fertig”), restart the c
 alpe kde aus --jetzt
 ```
 
-Plasma’s panel and desktop return, and alpe stays installed. To switch it on again: `alpe kde ein --jetzt`. Afterwards, check under Screen Locking in Plasma’s System Settings when the screen locks. `alpe kuerzel zurueck` releases the keyboard shortcuts.
+Plasma’s panel and desktop return, and alpe stays installed. To switch it on again: `alpe kde ein --jetzt`. Afterwards, check under Screen Locking in Plasma’s System Settings when the screen locks. `alpe kuerzel zurueck --abmelden` releases alpe’s keyboard shortcuts.
 
 ## Removing alpe
 
-The order matters: undo alpe’s changes first, then remove the package. Run the commands in the **graphical session**.
+The order matters: undo alpe’s changes first, then remove the package. The graphical session is the easiest place to do this. Since rc.2, a text console or SSH works too.
 
 ```sh
 alpe entfernen --check
@@ -143,9 +145,11 @@ pacman -Rs --print alpe-shell
 sudo pacman -Rns alpe-shell
 ```
 
-`--check` only shows what would happen. `alpe entfernen` restores Plasma. Your backups are kept. `alpe entfernen --alles` also removes alpe’s settings. Log out and back in once afterwards.
+`--check` only shows what would happen. `alpe entfernen` restores Plasma. Your backups are kept. KDE, kitty, fastfetch and hyprlock files return to their state before alpe; if you have changed them since, your version stays next to them, with the ending `.vor-entfernen-<time>.alpe-backup`. `alpe entfernen --alles` also removes alpe’s settings. Log out and back in once afterwards.
 
-**Known bug in rc.1:** On a text console or over SSH, `alpe entfernen` does not recognise the Plasma session and leaves Plasma switched off, although the final message says otherwise. The screen then stays empty after the next login. To fix it while the package is still installed:
+If `alpe entfernen` names a step to do by hand at the end, do it before you remove the package. On a text console or over SSH, log in directly as your own user, not through `su`, and run `alpe entfernen` without `sudo`.
+
+**Still on rc.1?** There, `alpe entfernen` leaves Plasma switched off on a text console or over SSH, and the screen stays empty after the next login. Install rc.2 first. If it has already happened, this command helps while the package is still installed:
 
 ```sh
 alpe kde aus --jetzt

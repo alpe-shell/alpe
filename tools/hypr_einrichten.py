@@ -387,11 +387,11 @@ def nicht_anlegen():
     """Der Grund, warum nichts angelegt wird (Text), oder None."""
     v = verweis_auf_weg()
     if v:
-        return "hielte an – %s; dort schreibt «alpe einrichten» nichts (wie get.sh, C1)." % v
+        return "hielte an – %s; dort schreibt «alpe einrichten» nichts (wie get.sh)." % v
     if not os.path.isfile(LUA):
         if os.path.isfile(CONF):
             return ("hielte an – es gibt nur ~/.config/hypr/hyprland.conf; Alpe braucht Hyprland 0.55 oder neuer mit "
-                    "hyprland.lua (Frage H1, bis zum Entscheid: nichts anlegen).")
+                    "hyprland.lua. Neben einer hyprland.conf legt es nichts an.")
         return ("hielte an – keine Konfiguration von Hyprland (~/.config/hypr/hyprland.lua) gefunden; Hyprland einmal "
                 "starten, es legt eine Beispieldatei an, dann nochmals «alpe einrichten».")
     try:
@@ -426,12 +426,12 @@ def nicht_anlegen():
                 "Dateien unter ~/.config/hypr mit um).")
     if dms_zeilen and art == "dms":
         return ("nichts zu tun – DMS ist mit «dms setup» eingerichtet (require(\"dms.…\") in hyprland.lua); die Einstellungen "
-                "von DMS übernimmt auf Wunsch «alpe umzug --von-dms» (Frage H5, bis zum Entscheid: nichts anlegen).")
+                "von DMS übernimmt auf Wunsch «alpe umzug --von-dms».")
     if dms_zeilen:
         # Zeilen von «dms setup», aber keine Spuren (die Art ist nicht 1.0 und nicht dms, oder
         # nicht zu bestimmen) – weder «alpe umzug» noch «--von-dms» helfen dort
         return ("nichts angelegt – Zeilen von «dms setup» in hyprland.lua gefunden (require(\"dms.…\")), aber weder Alpe 1.0 "
-                "noch eine Einrichtung von DMS erkannt; diese Zeilen zuerst von Hand prüfen (Frage H5).")
+                "noch eine Einrichtung von DMS erkannt; diese Zeilen zuerst von Hand prüfen.")
     # alpe-namen-ausnahme: umzug-ende
     return None
 
@@ -1106,7 +1106,7 @@ def probelauf():
         p = os.path.join(ZIEL, name + ".lua")
         if leerer_teil(p):
             geplant = inhalt(name, vorlage_name, ordner, term, belegt)
-            print("  %s.lua: liegt leer da (etwa von der Reparatur der Shell) – würde gefüllt (%d Zeilen; H7 (b)); der "
+            print("  %s.lua: liegt leer da (etwa von der Reparatur der Shell) – würde gefüllt (%d Zeilen); der "
                   "Rückweg leert ihn wieder" % (name, len((geplant or "").splitlines())))
         elif os.path.lexists(p):
             print("  %s.lua: gibt es schon – bleibt, wird nie überschrieben" % name)

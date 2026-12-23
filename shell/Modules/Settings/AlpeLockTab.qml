@@ -225,7 +225,7 @@ Item {
                 settingKey: "lockAtStartup"
                 tags: ["lock", "startup", "login", "autologin", "anmeldung"]
                 text: "Nach der Anmeldung sperren"
-                description: "Für die automatische Anmeldung: KWin sperrt gleich beim Start, bevor Desktop und Autostart-Programme zu sehen sind (ab der nächsten Anmeldung nach dem Einschalten). Greift einmal je Anmeldung, nicht bei einem Neustart der Shell."
+                description: "Für die automatische Anmeldung: KWin sperrt gleich beim Start, bevor Desktop und Autostart-Programme zu sehen sind (ab der nächsten Anmeldung nach dem Einschalten). Wer sich mit Passwort anmeldet, muss es nicht nochmals eingeben. Greift einmal je Anmeldung, nicht bei einem Neustart der Shell."
                 checked: SettingsData.lockAtStartup
                 onToggled: checked => SettingsData.set("lockAtStartup", checked)
             }
@@ -256,7 +256,7 @@ Item {
             SettingsDropdownRow {
                 visible: root.alpeActive
                 text: "Stil"
-                description: root.designStyle === "hyprlock" ? "Frei angeordnet wie am MacBook; gestaltet auf der Seite «Sperrbildschirm gestalten»." : "Feste Anordnung von Alpe."
+                description: root.designStyle === "hyprlock" ? "Frei angeordnet; gestaltet auf der Seite «Sperrbildschirm gestalten»." : "Feste Anordnung von Alpe."
                 options: root.styleOptions
                 currentValue: root.styleOptions[Math.max(0, root.styleValues.indexOf(root.designStyle))]
                 onValueChanged: value => {

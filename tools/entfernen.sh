@@ -21,7 +21,8 @@
 #   --ja                               ohne Rückfragen
 #
 # Zurückgespielt wird die älteste Sicherung unter ~/.config/alpe/design-sicherung: der Stand
-# unmittelbar vor dem ersten «alpe design apply» (KWin, Sperrbildschirm, kitty, fastfetch …). Die Einstellungen der
+# unmittelbar vor dem ersten «alpe design apply» (KWin, Sperrbildschirm, kitty, fastfetch …). Was dabei ersetzt wird,
+# bleibt daneben als <Name>.vor-entfernen-<Zeit>.alpe-backup, auch mit --alles. Die Einstellungen der
 # Shell (settings.json, plugin_settings.json, session.json) kommen ohne --alles nach ~/.config/alpe bzw.
 # ~/.local/state/alpe zurück, und nur aus der ältesten Sicherung mit der Marke herkunft.json von «alpe design apply»,
 # wenn keine ältere Sicherung ohne Marke vorliegt – sonst nennt es auch für sie nur den Handgriff; die bisherige
@@ -79,7 +80,21 @@ ask() {
     local answer; printf '   %s [J/n] ' "$1"; read -r answer </dev/tty || answer=""
     case "${answer:-j}" in j|J|ja|y|Y) return 0 ;; *) return 1 ;; esac
 }
-kde() { case "${XDG_CURRENT_DESKTOP:-}" in *KDE*|*kwin*|*KWIN*) return 0 ;; esac; return 1; }
+# Textkonsole und ssh nennen keinen Desktop. Ersetzt Alpe dort noch Plasma («alpe kde ein»), gilt KDE trotzdem – sonst
+# bliebe plasmashell maskiert und der Bildschirm nach der nächsten Anmeldung schwarz. Einmal am Anfang bestimmt: «aus»
+# nimmt die Merkmale weg. Maskiert und eingeschaltet wie in packaging/arch/alpe-shell-entfernen.sh. kde-nach-ein liegt auch
+# nach einem Abbruch dieses Skripts noch da (unten), die eigene kde.conf auch ohne kde-vorher (etwa nach «alpe umzug»).
+nach_ein="$CONFIG/alpe/kde-nach-ein"
+case "${XDG_CURRENT_DESKTOP:-}" in
+    *KDE*|*kwin*|*KWIN*) auf_kde=1 ;;
+    "") auf_kde=0
+        if [ -f "$CONFIG/alpe/kde-vorher" ] || [ -f "$nach_ein" ] \
+            || [[ $(head -n 1 "$CONFIG/systemd/user/alpe.service.d/kde.conf" 2>/dev/null) == "# Angelegt von «alpe kde ein»"* ]] \
+            || { [ "$(readlink "$CONFIG/systemd/user/plasma-plasmashell.service" 2>/dev/null)" = /dev/null ] \
+                 && [ -L "$CONFIG/systemd/user/graphical-session.target.wants/alpe.service" ]; }; then auf_kde=1; fi ;;
+    *) auf_kde=0 ;;
+esac
+kde() { [ "$auf_kde" = 1 ]; }
 kwrite() { command -v "$KWRITECONFIG" >/dev/null && run "$KWRITECONFIG" "$@"; }
 
 # Sicherungen werden nie gelöscht, auch nicht mit --alles.
@@ -223,6 +238,14 @@ esac
 if [ "$zu_10" = 1 ]; then unset ALPE_DMS_LASSEN; else export ALPE_DMS_LASSEN=1; fi
 # alpe-namen-ausnahme: umzug-ende
 
+# Ohne Benutzerbus (etwa nach «su») liesse sich plasmashell nicht wieder zulassen – dann gar nicht erst anfangen
+if kde && [ -f "$HERE/tools/kde-sitzung.sh" ] && ! "$SYSTEMCTL" --user show-environment >/dev/null 2>&1; then
+    printf '\n'
+    say "alpe entfernen hält an – nichts geändert: kein Zugriff auf Deine Benutzerdienste (systemctl --user). Melde Dich"
+    say "direkt mit diesem Benutzer an (grafisch, auf einer Textkonsole oder über ssh), nicht mit su oder sudo."
+    exit 1
+fi
+kde_fehler=0; kuerzel_fehler=0
 [ "$CHECK" = 1 ] && printf '\nProbelauf – nichts wird verändert.\n'
 if [ "$CHECK" = 0 ] && [ "$YES" = 0 ]; then
     printf '\nAlpe wird entfernt%s.\n' "$([ "$ALL" = 1 ] && echo ' – mit allen Einstellungen; die von Alpe installierten Pakete werden nur angezeigt')"
@@ -302,10 +325,20 @@ if kde; then
         say "(die Datei nennt der Probelauf unten als Sicherung; der Lauf entfernt sie schon hier, wenn «aus» gelingt)"
     fi
     # alpe-namen-ausnahme: umzug-ende
-    [ -f "$HERE/tools/kde-sitzung.sh" ] && run bash "$HERE/tools/kde-sitzung.sh" aus | sed 's/^/   /'
+    # Vormerken, dass dieser Abschnitt läuft: nach einem Abbruch gilt KDE auch beim nächsten Lauf auf einer Textkonsole
+    if [ "$CHECK" = 0 ] && [ -d "$CONFIG/alpe" ]; then
+        grep -qsx entfernen "$nach_ein" || printf 'entfernen\n' >>"$nach_ein"
+    fi
+    if [ -f "$HERE/tools/kde-sitzung.sh" ]; then
+        k_rc=0
+        run bash "$HERE/tools/kde-sitzung.sh" aus | sed 's/^/   /' || k_rc=$?
+        if [ "$k_rc" = 3 ]; then
+            say "alpe entfernen hält hier an: Alpe stellt weiterhin die Oberfläche, sonst ist nichts entfernt."
+            exit 1
+        fi
+        [ "$k_rc" = 0 ] || kde_fehler=1
+    fi
     [ -f "$HERE/tools/lockscreen.sh" ] && run bash "$HERE/tools/lockscreen.sh" use kde | sed 's/^/   /'
-    # Vormerkung von «kde-sitzung.sh aus» für ein späteres «ein» – das gibt es hier nicht
-    [ "$CHECK" = 1 ] || rm -f "$CONFIG/alpe/kde-nach-ein"
 elif [ -f "$CONFIG/alpe/kde-vorher" ]; then
     # Ausserhalb von KDE stellt nichts den Zustand wieder her – die Datei bleibt (auch mit --alles)
     say "bleibt: ~/.config/alpe/kde-vorher – Zustand vor «alpe kde ein»; in einer KDE-Sitzung mit «alpe kde aus» wiederherstellen"
@@ -374,13 +407,15 @@ else
     esac
 fi
 [ -f "$HERE/tools/kopfleiste.py" ] && run python3 "$HERE/tools/kopfleiste.py" aus | sed 's/^/   /'
+# Marke von «alpe einrichten» («schon eingerichtet»): eine neue Einrichtung setzt die schlanke Kopfleiste wieder
+[ "$CHECK" = 1 ] || rm -f "$CONFIG/alpe/kopfleiste-eingerichtet-1.1"
 
 # ---------------------------------------------------------------- Einstellungen von vorher
 # «alpe entfernen» schreibt nie in die Ordner von DMS. Die
 # Einstellungen der Shell von vor dem Design (settings.json, plugin_settings.json, session.json) kommen nur aus der ältesten
 # Sicherung mit Marke (design.py herkunft «1.1») nach ~/.config/alpe bzw. ~/.local/state/alpe zurück, und nur, wenn keine
 # unklare Sicherung älter ist (dann ist der Stand von vor dem Design nicht sicher). Aus einer unklaren
-# Sicherung kommt nichts zurück; genannt werden je Datei der Ort und der Handgriff. Punkt 2.2: Die vorige Fassung bleibt
+# Sicherung kommt nichts zurück; genannt werden je Datei der Ort und der Handgriff. Die vorige Fassung bleibt
 # als <Datei>.vor-entfernen-<Zeit>.alpe-backup liegen (nur wenn sie sich unterscheidet; exklusiv angelegt; ein gleicher
 # Rest eines abgebrochenen Laufs wird wiederverwendet), geschrieben wird über eine Temp-Datei im Zielordner und mv; Reste
 # .alpe-entfernen.* in diesen zwei Ordnern räumt der nächste Lauf weg. Rückweg: die Sicherung zurückkopieren bzw. – gab
@@ -515,16 +550,45 @@ einstellungen_zurueck() {
     zurueck_datei "$alt11/plugin_settings.json" "$CONFIG/alpe/plugin_settings.json"
     zurueck_datei "$alt11/session.json" "$STATE/alpe/session.json"
 }
+# Was hier ersetzt oder geleert wird, kann seit der Installation eigene Änderungen tragen. Die bisherige Fassung bleibt
+# darum daneben als <Name>.vor-entfernen-<Zeit>.alpe-backup, ausser sie gleicht QUELLE oder einer früheren Kopie. Bei
+# einem Verweis wird der Inhalt kopiert. Rückgabe 1: Die Kopie gelang nicht, dann bleibt PFAD, wie er ist.
+vorige_behalten() {   # PFAD [QUELLE]
+    local z="$1" q="${2:-}" a="${1/#"$HOME"/\~}" s t n=2 basis
+    [ -e "$z" ] || return 0
+    if [ -d "$z" ]; then
+        [ -r "$z" ] && [ -z "$(ls -A -- "$z")" ] && return 0
+        gleich() { [ -d "$1" ] && diff -rq --no-dereference -- "$1/" "$z/" >/dev/null 2>&1; }
+    else
+        gleich() { [ -f "$1" ] && cmp -s -- "$1" "$z"; }
+    fi
+    [ -n "$q" ] && gleich "$q" && return 0
+    for s in "$z".vor-entfernen-*.alpe-backup; do gleich "$s" && return 0; done
+    if [ "$CHECK" = 1 ]; then say "würde sichern: $a als $a.vor-entfernen-<Zeit>.alpe-backup"; return 0; fi
+    basis="$z.vor-entfernen-$(date '+%Y%m%d-%H%M%S')"; s="$basis.alpe-backup"
+    while [ -e "$s" ] || [ -L "$s" ]; do s="$basis-$n.alpe-backup"; n=$((n + 1)); done
+    # erst unter einem Namen, der eine abgebrochene Kopie erkennen lässt; aufgeräumt wird nur, was dieser Lauf anlegte
+    t="${s%.alpe-backup}.unvollstaendig"
+    if ! mkdir -- "$t" 2>/dev/null; then t=""; fi
+    if [ -z "$t" ] || ! { if [ -d "$z" ]; then cp -a -- "$z/." "$t/"; else cp -pL -- "$z" "$t/kopie"; fi; } \
+        || ! { if [ -d "$z" ]; then mv -T -- "$t" "$s"; else mv -T -- "$t/kopie" "$s" && rmdir -- "$t"; fi; }; then
+        [ -n "$t" ] && rm -rf -- "$t"
+        say "FEHLER: vorige Fassung von $a nicht gesichert – sie bleibt, wie sie ist"
+        zurueck_fehler=1; return 1
+    fi
+    say "vorige Fassung gesichert: ${s/#"$HOME"/\~}"
+}
+ff_kopie=1   # 0: die Kopie von fastfetch gelang nicht, dann bleibt der ganze Ordner, wie er ist
 bold "Einstellungen von vor Alpe"
 if [ -n "$oldest" ]; then
     say "älteste Sicherung: ${oldest/#"$HOME"/\~}"
     for f in kwinrc kwinrulesrc kdeglobals kscreenlockerrc; do
-        [ -f "$oldest/$f" ] && run cp "$oldest/$f" "$CONFIG/$f" && say "zurück: $f"
+        [ -f "$oldest/$f" ] && vorige_behalten "$CONFIG/$f" "$oldest/$f" && run cp "$oldest/$f" "$CONFIG/$f" && say "zurück: $f"
     done
     # Die Einstellungen der Shell nur aus einer Sicherung mit Marke nach ~/.config/alpe bzw.
     # ~/.local/state/alpe (oben, einstellungen_zurueck) – mit --alles nicht (diese Ordner gehen ohnehin)
     [ "$ALL" = 0 ] && einstellungen_zurueck
-    [ -f "$oldest/hyprlock.conf" ] && run cp "$oldest/hyprlock.conf" "$CONFIG/hypr/hyprlock.conf" && say "zurück: hypr/hyprlock.conf"
+    [ -f "$oldest/hyprlock.conf" ] && vorige_behalten "$CONFIG/hypr/hyprlock.conf" "$oldest/hyprlock.conf" && run cp "$oldest/hyprlock.conf" "$CONFIG/hypr/hyprlock.conf" && say "zurück: hypr/hyprlock.conf"
     for app in kitty fastfetch; do
         if [ "$app" = fastfetch ] && [ "${#ff_vor[@]}" -gt 0 ]; then
             # Die Sicherung von vor Alpe geht vor (unten); der Ordner bleibt, auch mit --alles
@@ -534,11 +598,13 @@ if [ -n "$oldest" ]; then
             [ -d "$oldest/programme/$app" ] && say "fastfetch: programme/fastfetch der Sicherung übergangen – fastfetch hatte vor Alpe keine Einstellung"
         elif [ -d "$oldest/programme/$app" ]; then
             # Sicherungen im Ordner bleiben (leeren) und werden nicht überschrieben (--update=none)
+            vorige_behalten "$CONFIG/$app" "$oldest/programme/$app" || { [ "$app" = fastfetch ] && ff_kopie=0; continue; }
             leeren "$CONFIG/$app"
             run mkdir -p "$CONFIG/$app" && run cp -r --update=none -- "$oldest/programme/$app/." "$CONFIG/$app/" && say "zurück: $app"
         elif [ "$ALL" = 1 ]; then
             # kam erst mit dem Design; Sicherungen darin (fastfetch/config.json*.vor-alpe) bleiben, unten
             # spielt die Schleife sie zurück
+            vorige_behalten "$CONFIG/$app" || { [ "$app" = fastfetch ] && ff_kopie=0; continue; }
             leeren "$CONFIG/$app"
         fi
     done
@@ -548,17 +614,29 @@ fi
 if kde; then
     # Nach dem Zurückspielen: die Sicherung entstand erst nach install.sh (Titelleisten-Regel, Sperre beim Start)
     kwrite --file kscreenlockerrc --group Daemon --key LockOnStart --delete
+    # Merker von shell/scripts/alpe-startsperre.sh – ohne LockOnStart gibt es nichts wieder einzustellen
+    if [ -f "$STATE/alpe/startsperre-ausgesetzt" ]; then run rm -f "$STATE/alpe/startsperre-ausgesetzt"; fi
     if [ -f "$SHELL_DIR/scripts/alpe-kwin.py" ]; then
         run env ALPE_SHELL_DIR="$SHELL_DIR" python3 "$HERE/tools/titelleisten.py" an | sed 's/^/   /'
-        run env ALPE_SHELL_DIR="$SHELL_DIR" python3 "$HERE/tools/kuerzel.py" zurueck
+        # nimmt bei Erfolg auch die Marke kuerzel-eingerichtet von «alpe einrichten» weg
+        run env ALPE_SHELL_DIR="$SHELL_DIR" python3 "$HERE/tools/kuerzel.py" zurueck --abmelden || kuerzel_fehler=1
+        # Marke von «alpe einrichten» («schon eingerichtet»): zurückgenommen, eine neue Einrichtung setzt die Regel wieder
+        [ "$CHECK" = 1 ] || rm -f "$CONFIG/alpe/titelleisten-eingerichtet-1.1"
     fi
     command -v "$QDBUS" >/dev/null && run "$QDBUS" org.kde.KWin /KWin reconfigure >/dev/null 2>&1
+    # KDE ist zurückgestellt – auch die Vormerkung von «kde-sitzung.sh aus» für ein späteres «ein» braucht es nicht mehr
+    [ "$CHECK" = 1 ] || rm -f "$nach_ein"
 fi
 # fastfetch.py legt vor dem Umbau eine eigene Sicherung an. Zurückkopieren statt verschieben –
 # die Sicherung bleibt bytegleich liegen. Nur, solange alpe-logo.txt da war (oben) – ein zweiter Lauf spielt
 # nicht erneut zurück und lässt spätere Änderungen stehen.
+# Die bisherige Fassung bleibt als Kopie des ganzen Ordners daneben. Ist config.jsonc ein Verweis, geht der Verweis
+# (--remove-destination); die Datei dahinter bleibt unberührt.
+if [ "${#ff_vor[@]}" -gt 0 ] || [ "$ff_ohne" = 1 ]; then
+    vorige_behalten "$CONFIG/fastfetch" || { ff_kopie=0; ff_vor=(); ff_ohne=0; }
+fi
 for b in "${ff_vor[@]}"; do
-    run cp -p -- "$b" "${b%.vor-alpe}" && say "zurück: fastfetch/$(basename "${b%.vor-alpe}")"
+    run cp -p --remove-destination -- "$b" "${b%.vor-alpe}" && say "zurück: fastfetch/$(basename "${b%.vor-alpe}")"
 done
 # Ohne Einstellung von vor Alpe geht die von fastfetch.py neu angelegte config.jsonc, und der Ordner, wenn er
 # danach leer ist (fastfetch.py legte ihn an)
@@ -566,7 +644,7 @@ if [ "$ff_ohne" = 1 ]; then
     say "fastfetch hatte vor Alpe keine Einstellung – die config.jsonc von Alpe geht"
     gone "$CONFIG/fastfetch/config.jsonc"
 fi
-gone "$CONFIG/fastfetch/alpe-logo.txt"
+[ "$ff_kopie" = 0 ] || gone "$CONFIG/fastfetch/alpe-logo.txt"
 if [ "$ff_ohne" = 1 ] && [ "$CHECK" = 0 ] && rmdir "$CONFIG/fastfetch" 2>/dev/null; then
     say "entfernt: leerer Ordner ~/.config/fastfetch"
 fi
@@ -605,8 +683,9 @@ gone "$CONFIG/systemd/user/dms.service.d/zz-alpe-name.conf" "$CONFIG/systemd/use
 # ENTW_KOPF in tools/alpe); sonst zeigte alpe.service nach dem Entfernen von ~/.local/lib/alpe ins Leere. Ein fremder
 # entwicklung.conf bleibt und wird genannt. daemon-reload folgt am Ende dieses Abschnitts.
 entw_dropin="$CONFIG/systemd/user/alpe.service.d/entwicklung.conf"
-ENTW_KOPF="# Angelegt von «alpe entwicklung ein», entfernt von «alpe entwicklung aus» (Alpe, Plan 6.5)"
-if [ -f "$entw_dropin" ] && [ ! -L "$entw_dropin" ] && [ "$(head -1 "$entw_dropin")" = "$ENTW_KOPF" ]; then
+ENTW_KOPF="# Angelegt von «alpe entwicklung ein», entfernt von «alpe entwicklung aus» (Alpe)"
+# bis 1.1.0-rc.1 stand in der Klammer noch mehr – es zählt der Anfang
+if [ -f "$entw_dropin" ] && [ ! -L "$entw_dropin" ] && [[ $(head -1 "$entw_dropin") == "${ENTW_KOPF%)}"* ]]; then
     gone "$entw_dropin"
     [ "$CHECK" = 1 ] || rmdir "$CONFIG/systemd/user/alpe.service.d" 2>/dev/null
 elif [ -e "$entw_dropin" ] || [ -L "$entw_dropin" ]; then
@@ -824,6 +903,18 @@ if [ "$ALL" = 1 ] && [ -d "$HERE/.git" -o -f "$HERE/bootstrap.sh" ]; then
     fi
 fi
 
+# Bleibt plasmashell maskiert (in einer Sitzung von Hyprland; oder es war schon vor «alpe kde ein» maskiert bzw. blieb es),
+# hätte Plasma keine Leiste – dann nicht «wie vor Alpe», sondern der Befehl
+maskiert=0
+if ! kde; then
+    [ "$(readlink "$CONFIG/systemd/user/plasma-plasmashell.service" 2>/dev/null)" = /dev/null ] && maskiert=1
+# alpe-namen-ausnahme: umzug-ende – stellt DMS von vorher wieder die Oberfläche, gehört die Maske dazu
+elif [ "$CHECK" = 0 ] && [ -f "$HERE/tools/kde-sitzung.sh" ] && [ "$("$SYSTEMCTL" --user is-enabled plasma-plasmashell.service 2>/dev/null)" = masked ] \
+    && ! "$SYSTEMCTL" --user is-enabled --quiet dms.service 2>/dev/null; then
+    maskiert=1
+# alpe-namen-ausnahme: umzug-ende
+fi
+
 bold "Fertig"
 if [ "$CHECK" = 1 ]; then say "Probelauf – nichts verändert."
 else
@@ -834,9 +925,33 @@ else
     elif [ "$zurueck_fehler" = 1 ]; then
         # Nicht «wie vor Alpe», wenn eine Einstellung nicht zurückkam
         say "Nicht alles zurückgespielt: siehe «FEHLER» oben unter «Einstellungen von vor Alpe» – die genannten Dateien von Hand prüfen."
+    elif [ "$kde_fehler" = 1 ]; then
+        say "KDE ist nicht ganz zurückgestellt: siehe oben unter «KDE Plasma» – den genannten Befehl von Hand ausführen."
+    elif [ "$maskiert" = 1 ] || [ "$kuerzel_fehler" = 1 ]; then
+        say "Alpe ist entfernt; für KDE bleibt noch ein Schritt von Hand:"
     else
         say "Einmal ab- und wieder anmelden, dann ist der Rechner wie vor Alpe."
     fi
+fi
+if [ "$maskiert" = 1 ] && kde; then
+    say "KDE Plasma: plasmashell ist noch abgeschaltet (maskiert). Vor dem Abmelden:"
+    say "   systemctl --user unmask plasma-plasmashell.service"
+elif [ "$maskiert" = 1 ]; then
+    # Unter Hyprland läuft der Teil für KDE nicht: Auch Shell-Paket, Sperre und Kürzel stehen noch auf Alpe
+    say "KDE Plasma: plasmashell ist noch abgeschaltet (maskiert), KDE ist noch auf Alpe eingestellt. Wenn Du KDE wieder benutzt,"
+    say "BEVOR Du das Paket alpe-shell entfernst, auf einer Textkonsole (Strg+Alt+F3) nochmals:"
+    say "   alpe entfernen"
+    say "Ist das Paket schon weg, vor der Anmeldung in Plasma:"
+    say "   systemctl --user unmask plasma-plasmashell.service"
+    say "   kwriteconfig6 --file plasmashellrc --group Shell --key ShellPackage --delete"
+fi
+# Vor der Paketentfernung genannt: danach gibt es den Befehl nicht mehr, darum auch der Weg ohne ihn
+if [ "$kuerzel_fehler" = 1 ]; then
+    say "Tastenkürzel: KDE hat sie nicht alle zurückgenommen, die Tasten von Alpe (Meta+Leertaste, Meta+N …) bleiben belegt."
+    say "In Plasma anmelden und, BEVOR Du das Paket alpe-shell entfernst, in einem Terminal:"
+    say "   alpe kuerzel zurueck --abmelden"
+    say "Gibt es den Befehl nicht mehr: Systemeinstellungen → Tastatur → Kurzbefehle → KWin, bei den Einträgen «Alpe: …» die"
+    say "Taste entfernen."
 fi
 # Alpe 1.1 startet über alpe.service, nicht über exec-once; die Zeilen nennen, nur wenn es sie gibt (1.0).
 # Muster wie bootstrap.sh (rekursiv unter ~/.config/hypr, mit Optionen, auch Lua), ohne Sicherungen und
@@ -891,7 +1006,8 @@ if [ "$umschalten" = 1 ] || [ "${#halten[@]}" -gt 0 ]; then
         if [ "$umschalten" = 1 ]; then
             # Stellt die Shell von vorher wieder die Oberfläche, startet statt Plasma sie
             # (kde-sitzung.sh plasma-jetzt)
-            say "Alpe wird jetzt angehalten, danach startet Plasma (ein Terminal aus dem Starter von Alpe schliesst sich dabei)."
+            say "Alpe wird jetzt angehalten, danach startet Plasma, wenn hier eine Sitzung von KDE läuft (ein Terminal aus dem"
+            say "Starter von Alpe schliesst sich dabei)."
             say "War plasmashell schon vor «alpe kde ein» maskiert, startet stattdessen die Shell von vorher, wenn sie"
             say "eingeschaltet ist; sonst wird Alpe nicht angehalten und läuft bis zum Abmelden."
         else
@@ -913,6 +1029,7 @@ if [ "$umschalten" = 1 ] || [ "${#halten[@]}" -gt 0 ]; then
 fi
 # Den Rückgabewert soll das «stop» am Schluss nicht bestimmen.
 # Hielt bootstrap.sh --undo an, endet entfernen.sh mit 1 (der Start von 1.0 ist noch umgelenkt, oben genannt).
-# Ebenso, wenn eine Einstellung nicht zurückgespielt werden konnte (FEHLER oben).
-[ "$zurueck_fehler" = 1 ] && exit 1
+# Ebenso, wenn eine Einstellung nicht zurückgespielt werden konnte (FEHLER oben) oder sich KDE nicht ganz
+# zurückstellen liess.
+[ "$zurueck_fehler" = 1 ] || [ "$kde_fehler" = 1 ] && exit 1
 exit "$entfernen_halb"

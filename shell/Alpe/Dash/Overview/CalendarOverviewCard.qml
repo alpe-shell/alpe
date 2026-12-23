@@ -465,7 +465,7 @@ Card {
                 anchors.centerIn: parent
                 width: parent.width - DashMetrics.monthNavSize * 2 - Theme.spacingS * 2
                 text: {
-                    const dateStr = Qt.formatDate(root.selectedDate, "MMM d");
+                    const dateStr = root.selectedDate.toLocaleDateString(I18n.locale(), I18n.dayMonthFormat());
                     if (!root.hasEvents)
                         return dateStr;
                     const count = root.selectedDateEvents.length;

@@ -621,7 +621,7 @@ Item {
 
             SettingsRow {
                 visible: root.installed
-                title: root.hyprMode ? "hyprlock: " + root.hyprConf.replace(root.home, "~") : root.custom ? "Eigenes Layout" : "Vorlage: hyprlock.conf des MacBooks"
+                title: root.hyprMode ? "hyprlock: " + root.hyprConf.replace(root.home, "~") : root.custom ? "Eigenes Layout" : "Vorlage von Alpe"
                 subtitle: root.notice !== "" ? root.notice : "Element anklicken und ziehen, Mausrad ändert die Grösse. Gilt ab dem nächsten Sperren."
                 iconName: "touch_app"
             }
@@ -830,7 +830,7 @@ Item {
             SettingsSliderRow {
                 visible: root.sel && root.sel.type === "image"
                 text: "Grösse"
-                description: "Länge der kürzeren Bildseite, in Pixeln des MacBook-Bildschirms."
+                description: "Länge der kürzeren Bildseite, in Pixeln auf dem Bildschirm der Vorlage."
                 unit: "px"
                 minimum: 20
                 maximum: 1600

@@ -11,7 +11,7 @@ alpe legt eine ruhige Oberfläche über KDE Plasma: eine schmale Leiste, ein Doc
 
 Deutsch · [English](README.en.md)
 
-> **Stand: Release Candidate.** Dieses Repository enthält Version 1.1.0-rc.1. Sie ist zum Ausprobieren gedacht, noch nicht als stabile Fassung. Herunterladen: [Releases](https://github.com/alpe-shell/alpe/releases) · [Anleitung](docs/installation.md) · [Bekannte Grenzen](docs/bekannte-grenzen.md)
+> **Stand: Release Candidate.** Dieses Repository enthält Version 1.1.0-rc.2. Sie ist zum Ausprobieren gedacht, noch nicht als stabile Fassung. Herunterladen: [Releases](https://github.com/alpe-shell/alpe/releases) · [Anleitung](docs/installation.md) · [Bekannte Grenzen](docs/bekannte-grenzen.md)
 
 ## Der Desktop
 
@@ -92,7 +92,7 @@ alpe soll wenig Strom brauchen. Gemessen ist das auf echten Geräten noch nicht.
 - KDE Plasma 6.8 mit KWin unter Wayland
 - am besten eine Neuinstallation ohne frühere alpe-Version
 
-Geprüft ist diese Kombination in einer virtuellen Maschine. Dazu kommt eine erste persönliche Erprobung auf echter Hardware mit CachyOS, KDE Plasma, Wayland und zwei Bildschirmen. Sie war erfolgreich, die Erprobung im Alltag läuft. Hyprland, Fedora, Fedora Asahi Remix und ARM (aarch64) sind für rc.1 nicht freigegeben. Der Wechsel von alpe 1.0 ist experimentell.
+rc.2 ist nur in einer virtuellen Maschine geprüft. Auf echter Hardware lief bisher rc.1: Eine erste persönliche Erprobung mit CachyOS, KDE Plasma, Wayland und zwei Bildschirmen war erfolgreich. Hyprland, Fedora, Fedora Asahi Remix und ARM (aarch64) sind für rc.2 nicht freigegeben. Der Wechsel von alpe 1.0 ist experimentell.
 
 ## Installation und erste Schritte
 
@@ -116,15 +116,14 @@ Der Ablauf in Kürze:
 | Entfernen | zuerst `alpe entfernen`, dann das Paket |
 | Zustand prüfen | `alpe doctor` |
 
-Führe `alpe entfernen` in der grafischen Sitzung aus. Auf einer Textkonsole bleibt Plasma in rc.1 danach ausgeschaltet. Dort hilft `alpe kde aus --jetzt`, solange das Paket noch installiert ist.
+Von rc.1 auf rc.2 genügt nach dem Einspielen `alpe restart`. `alpe entfernen` geht seit rc.2 auch auf einer Textkonsole oder über SSH. In rc.1 bleibt Plasma dort danach ausgeschaltet. Dann hilft `alpe kde aus --jetzt`, solange das Paket noch installiert ist.
 
 ## Bekannte Grenzen
 
-- Die Erprobung im Alltag läuft. Akku, Ruhezustand und Bildschirmleser sind noch nicht geprüft.
+- rc.2 lief noch nicht auf echter Hardware. Akku, Ruhezustand und Bildschirmleser sind auch mit rc.1 nicht geprüft.
 - Plugins für alpe 1.0 oder die Dux Modular Shell laden erst nach einer [Anpassung](docs/plugins-anpassen.md).
-- Das Design sperrt den Bildschirm nach jeder Anmeldung einmal. Abschalten: «Nach der Anmeldung sperren».
-- Bei sehr grosser Schrift überlappen im Starter einzelne Zeilen, und im Systemmonitor fehlen Spalten.
-- Mitteilungen zeigen ihr Alter auf Englisch.
+- Nach einer automatischen Anmeldung sperrt das Design den Bildschirm einmal. Abschalten: «Nach der Anmeldung sperren».
+- Bei sehr grosser Schrift fehlen im Systemmonitor Spalten.
 - Bildschirme ordnest du weiterhin in den Systemeinstellungen von Plasma an.
 
 Die vollständige Liste: [Bekannte Grenzen](docs/bekannte-grenzen.md).

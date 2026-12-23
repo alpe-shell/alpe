@@ -71,6 +71,9 @@ QtObject {
 
     onTrackKeyChanged: {
         cancel();
+        reconnected.stop();
+        networkLost = NetworkService.networkStatus === "disconnected";
+        askedAgain = false;
         restartHoldUntil = 0;
         trackChangedWall = Date.now();
         refreshPending = holdsSong();
@@ -621,5 +624,36 @@ QtObject {
     property Timer requestDelay: Timer {
         interval: DashMetrics.mediaLyricsLoadingDelay
         onTriggered: root.request()
+    }
+
+    // Kam ohne Netz kein Liedtext, bei dessen Rückkehr einmal je Titel nachfragen; sonst bliebe der Fehler bis zum nächsten.
+    // Ein blosser Wechsel (WLAN, VPN) zählt nicht: Jede Frage verrät, was gerade läuft.
+    property bool networkLost: false
+    property bool askedAgain: false
+
+    property Connections networkWatch: Connections {
+        target: NetworkService
+
+        function onNetworkStatusChanged() {
+            if (NetworkService.networkStatus === "disconnected") {
+                root.networkLost = true;
+                root.reconnected.stop();
+                return;
+            }
+            const back = root.networkLost;
+            root.networkLost = false;
+            if (back && !root.askedAgain && root.enabled && root.state === "error")
+                root.reconnected.restart();
+        }
+    }
+
+    property Timer reconnected: Timer {
+        interval: 3000
+        onTriggered: {
+            if (!root.enabled || root.state !== "error")
+                return;
+            root.askedAgain = true;
+            root.retry();
+        }
     }
 }

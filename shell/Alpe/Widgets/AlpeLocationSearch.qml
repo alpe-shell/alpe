@@ -19,7 +19,8 @@ Item {
     property bool _hasSelection: false
     property bool _pendingLocationUpdate: false
     property bool isLoading: false
-    property string currentSearchText: ""
+    // Kein Treffer und keine Verbindung sind zweierlei.
+    property bool searchFailed: false
     property Item keyNavigationTab: null
     property Item keyNavigationBacktab: null
 
@@ -50,6 +51,7 @@ Item {
         locationSearchTimer.stop();
         dropdownHideTimer.stop();
         isLoading = false;
+        searchFailed = false;
         searchResultsModel.clear();
     }
 
@@ -75,20 +77,21 @@ Item {
             if (root.canSearch(locationInput.text)) {
                 searchResultsModel.clear();
                 root.isLoading = true;
+                root.searchFailed = false;
                 const searchLocation = locationInput.text;
-                root.currentSearchText = searchLocation;
                 const encodedLocation = encodeURIComponent(searchLocation);
                 const searchUrl = "https://nominatim.openstreetmap.org/search?q=" + encodedLocation + "&format=json&limit=5&addressdetails=1";
-                Proc.runCommand("locationSearch", [Proc.backendBin, "dl", "-4", "--timeout", "10", searchUrl], (output, exitCode) => {
-                    root.isLoading = false;
-                    if (exitCode !== 0) {
-                        searchResultsModel.clear();
+                // Ohne Kennung: Bei gleicher Kennung bekäme die neue Suche auch die Antwort der alten.
+                Proc.runCommand(null, [Proc.backendBin, "dl", "-4", "--timeout", "10", searchUrl], (output, exitCode) => {
+                    // Eine überholte Antwort ändert nichts an der laufenden Suche.
+                    if (searchLocation !== locationInput.text)
                         return;
-                    }
-                    if (root.currentSearchText !== locationInput.text)
+                    root.isLoading = false;
+                    root.searchFailed = exitCode !== 0;
+                    searchResultsModel.clear();
+                    if (root.searchFailed)
                         return;
                     const raw = output.trim();
-                    searchResultsModel.clear();
                     if (!raw || raw[0] !== "[") {
                         return;
                     }
@@ -207,7 +210,7 @@ Item {
         color: Style.withAlpha(Style.cardSurface, Style.popupTransparency)
         border.color: Style.outlineMedium
         border.width: Style.layerOutlineWidth
-        visible: (locationInput.getActiveFocus() || searchResultsList.activeFocus) && root.canSearch(locationInput.text) && (searchResultsModel.count > 0 || root.isLoading)
+        visible: (locationInput.getActiveFocus() || searchResultsList.activeFocus) && root.canSearch(locationInput.text) && (searchResultsModel.count > 0 || root.isLoading || root.searchFailed)
 
         MouseArea {
             anchors.fill: parent
@@ -296,7 +299,7 @@ Item {
 
             StyledText {
                 anchors.centerIn: parent
-                text: root.isLoading ? I18n.tr("Searching...") : I18n.tr("No locations found")
+                text: root.isLoading ? I18n.tr("Searching...") : root.searchFailed ? I18n.tr("Search failed. Check your network connection.", "Location search could not reach the server") : I18n.tr("No locations found")
                 font.pixelSize: Style.fontSizeMedium
                 color: Style.onSurfaceVariant
                 visible: searchResultsList.count === 0 && root.canSearch(locationInput.text)

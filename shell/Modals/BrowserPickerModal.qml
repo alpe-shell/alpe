@@ -31,7 +31,7 @@ AppPickerModal {
             "F": 1
         });
 
-        log.debug("BrowserPicker: Launching", script, url);
+        log.debug("BrowserPicker: Launching", script);
 
         Quickshell.execDetached({
             command: ["sh", "-c", script, "sh", url]

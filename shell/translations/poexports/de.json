@@ -669,7 +669,7 @@
     "Applications and commands to start automatically when you log in": "Anwendungen und Befehle, die beim Anmelden automatisch gestartet werden"
   },
   "Applies the saved profile that matches the connected displays": {
-    "Applies the saved profile that matches the connected displays": "Wendet das gespeicherte Profil an, das mit en verbundenden Displays übereinstimmt"
+    "Applies the saved profile that matches the connected displays": "Wendet das gespeicherte Profil an, das mit den verbundenen Displays übereinstimmt"
   },
   "Apply": {
     "Apply": "Anwenden"
@@ -2031,7 +2031,7 @@
     "Alpe Settings writes Lua keybinds. Add the Alpe include so edits apply.": "Die Alpe-Einstellungen schreiben Lua-Tastenkombinationen. Füge das Alpe-Include hinzu, damit Änderungen angewendet werden."
   },
   "Alpe and system updates": {
-    "Alpe and system updates": "Alpe- und Systeaktualisierungen"
+    "Alpe and system updates": "Alpe- und Systemaktualisierungen"
   },
   "Alpe chooser": {
     "Alpe chooser": "Alpe-Auswahl"
@@ -8598,7 +8598,7 @@
     "Up": "Hoch"
   },
   "Up %1": {
-    "Up %1": "Seit %1"
+    "Up %1": "Laufzeit: %1"
   },
   "Up to date": {
     "Up to date": "Auf dem neuesten Stand"
@@ -9101,6 +9101,9 @@
   "Write cache": {
     "Write cache": "Schreibcache"
   },
+  "Written for an older Alpe ('%1'). Guide: %2": {
+    "Written for an older Alpe ('%1'). Guide: %2": "Für ein älteres Alpe geschrieben («%1»). Anleitung: %2"
+  },
   "Written total": {
     "Written total": "Insgesamt geschrieben"
   },
@@ -9432,6 +9435,9 @@
   },
   "Only if the system finds no location: asks ip-api.com over an unencrypted connection. The service sees your IP address.": {
     "Only if the system finds no location: asks ip-api.com over an unencrypted connection. The service sees your IP address.": "Nur wenn das System keinen Standort findet: fragt unverschlüsselt ip-api.com. Der Dienst sieht Deine IP-Adresse."
+  },
+  "Search failed. Check your network connection.": {
+    "Search failed. Check your network connection.": "Suche fehlgeschlagen. Prüfe die Netzwerkverbindung."
   },
   "Search lyrics online": {
     "Search lyrics online": "Liedtexte online suchen"

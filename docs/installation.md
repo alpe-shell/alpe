@@ -1,8 +1,8 @@
-# alpe 1.1.0-rc.1 installieren
+# alpe 1.1.0-rc.2 installieren
 
 [Übersicht](../README.md) · [English](installation.en.md) · [Bekannte Grenzen](bekannte-grenzen.md)
 
-Diese Anleitung gilt für CachyOS und Arch Linux auf x86_64 mit KDE Plasma und Wayland. rc.1 ist ein Release Candidate: Sichere vorher deine Daten. Hyprland, Fedora und aarch64 sind für rc.1 nicht freigegeben.
+Diese Anleitung gilt für CachyOS und Arch Linux auf x86_64 mit KDE Plasma und Wayland. rc.2 ist ein Release Candidate: Sichere vorher deine Daten. Hyprland, Fedora und aarch64 sind für rc.2 nicht freigegeben.
 
 Die Befehle gehen in fish und in bash. Führe sie einzeln aus.
 
@@ -34,7 +34,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 Hinter dem Paketnamen muss «OK» stehen. Sonst lade die Datei nochmals und installiere sie nicht. Die Prüfsumme zeigt, ob die Datei vollständig und unverändert angekommen ist. Eine Signatur ersetzt sie nicht.
 
 ```sh
-sudo pacman -U ./alpe-shell-1.1.0rc1-1-x86_64.pkg.tar.zst
+sudo pacman -U ./alpe-shell-1.1.0rc2-1-x86_64.pkg.tar.zst
 ```
 
 An deinem Desktop ändert sich damit noch nichts. Weiter mit [Erster Start](#erster-start).
@@ -49,7 +49,7 @@ sudo pacman -S --needed base-devel git go make
 
 ### Mit dem Quellarchiv
 
-Lade `alpe-shell-1.1.0-rc.1.tar.gz` und `SHA256SUMS` von [Releases](https://github.com/alpe-shell/alpe/releases) sowie das [PKGBUILD](../packaging/arch/PKGBUILD) in einen leeren Ordner. Nimm nicht das Archiv «Source code» von GitHub: Ihm fehlen die Go-Module.
+Lade `alpe-shell-1.1.0-rc.2.tar.gz` und `SHA256SUMS` von [Releases](https://github.com/alpe-shell/alpe/releases) sowie das [PKGBUILD](../packaging/arch/PKGBUILD) in einen leeren Ordner. Nimm nicht das Archiv «Source code» von GitHub: Ihm fehlen die Go-Module.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
@@ -63,10 +63,10 @@ Das PKGBUILD in diesem Repository prüft die Summe des Archivs nicht selbst (`SK
 `make dist` erzeugt dasselbe Quellarchiv aus dem eingecheckten Stand und lädt dafür die Go-Module aus dem Netz.
 
 ```sh
-git clone --branch v1.1.0-rc.1 https://github.com/alpe-shell/alpe.git
+git clone --branch v1.1.0-rc.2 https://github.com/alpe-shell/alpe.git
 cd alpe
 make dist
-cp build/alpe-shell-1.1.0-rc.1.tar.gz packaging/arch/
+cp build/alpe-shell-1.1.0-rc.2.tar.gz packaging/arch/
 cd packaging/arch
 makepkg --syncdeps --install
 ```
@@ -87,7 +87,7 @@ alpe einrichten
 3. `alpe design apply` spielt das Aussehen von alpe ein. Es fragt nach und legt vorher eine Sicherung an.
 4. Das zweite `alpe einrichten` setzt `Meta+Q` (Fenster schliessen) und `Meta+M` (Systemmonitor). Das geht erst, wenn alpe läuft.
 
-Wähle danach in den Einstellungen unter «Wetter» deinen Ort, zum Beispiel Bern. Vorher ruft alpe kein Wetter ab. Das Design sperrt den Bildschirm nach jeder Anmeldung einmal. Abschalten: «Nach der Anmeldung sperren».
+Wähle danach in den Einstellungen unter «Wetter» deinen Ort, zum Beispiel Bern. Vorher ruft alpe kein Wetter ab. Nach einer automatischen Anmeldung sperrt das Design den Bildschirm einmal. Abschalten: «Nach der Anmeldung sperren».
 
 `alpe doctor` prüft die Einrichtung, `alpe log` zeigt das Protokoll.
 
@@ -100,9 +100,11 @@ alpe einrichten
 alpe restart
 ```
 
+Von rc.1 auf rc.2 genügt `alpe restart`. Erst danach läuft der neue Hintergrunddienst mit der Korrektur für die VPN-Anmeldung. Leiste und Dock verschwinden dabei kurz, deine Programme bleiben offen. `alpe version` nennt die Fassung.
+
 ## Wechsel von alpe 1.0 (experimentell)
 
-**Nur nach einer Sicherung.** Der Umzug ist in rc.1 experimentell. Sichere dein Home-Verzeichnis vollständig auf ein anderes Laufwerk und prüfe, ob du es zurückspielen kannst.
+**Nur nach einer Sicherung.** Der Umzug ist auch in rc.2 experimentell. Sichere dein Home-Verzeichnis vollständig auf ein anderes Laufwerk und prüfe, ob du es zurückspielen kannst.
 
 Installiere zuerst das Paket von 1.1. Die Pakete von 1.0 lässt du installiert. Benutze den vollen Pfad, denn `alpe` allein kann noch 1.0 meinen:
 
@@ -128,11 +130,11 @@ Meldet der Befehl, dass der Umzug fertig ist, starte den Rechner neu und prüfe 
 alpe kde aus --jetzt
 ```
 
-Leiste und Desktop von Plasma sind wieder da, alpe bleibt installiert. Wieder einschalten: `alpe kde ein --jetzt`. Prüfe danach in den Systemeinstellungen von Plasma unter «Bildschirmsperre», wann der Bildschirm sperrt. Die Tastenkürzel gibt `alpe kuerzel zurueck` frei.
+Leiste und Desktop von Plasma sind wieder da, alpe bleibt installiert. Wieder einschalten: `alpe kde ein --jetzt`. Prüfe danach in den Systemeinstellungen von Plasma unter «Bildschirmsperre», wann der Bildschirm sperrt. Die Tastenkürzel von alpe gibt `alpe kuerzel zurueck --abmelden` frei.
 
 ## Entfernen
 
-Die Reihenfolge zählt: zuerst alpe zurückbauen, dann das Paket entfernen. Führe die Befehle in der **grafischen Sitzung** aus.
+Die Reihenfolge zählt: zuerst alpe zurückbauen, dann das Paket entfernen. Am einfachsten geht das in der grafischen Sitzung, seit rc.2 auch auf einer Textkonsole oder über SSH.
 
 ```sh
 alpe entfernen --check
@@ -141,9 +143,11 @@ pacman -Rs --print alpe-shell
 sudo pacman -Rns alpe-shell
 ```
 
-`--check` zeigt nur, was geschehen würde. `alpe entfernen` stellt Plasma wieder her. Deine Sicherungen bleiben liegen. `alpe entfernen --alles` nimmt auch die Einstellungen von alpe weg. Melde dich danach einmal ab und wieder an.
+`--check` zeigt nur, was geschehen würde. `alpe entfernen` stellt Plasma wieder her. Deine Sicherungen bleiben liegen. Dateien von KDE, kitty, fastfetch und hyprlock kommen auf den Stand von vor alpe zurück; hast du sie seither geändert, liegt deine Fassung daneben, mit der Endung `.vor-entfernen-<Zeit>.alpe-backup`. `alpe entfernen --alles` nimmt auch die Einstellungen von alpe weg. Melde dich danach einmal ab und wieder an.
 
-**Bekannter Fehler in rc.1:** Auf einer Textkonsole oder über SSH erkennt `alpe entfernen` die Plasma-Sitzung nicht und lässt Plasma ausgeschaltet, obwohl die Schlussmeldung etwas anderes sagt. Nach der nächsten Anmeldung bleibt der Bildschirm dann leer. Abhilfe, solange das Paket installiert ist:
+Nennt `alpe entfernen` am Schluss noch einen Schritt von Hand, erledige ihn, bevor du das Paket entfernst. Melde dich auf der Textkonsole oder über SSH direkt mit deinem Benutzer an, nicht über `su`, und führe `alpe entfernen` ohne `sudo` aus.
+
+**Noch auf rc.1?** Dort lässt `alpe entfernen` Plasma auf einer Textkonsole oder über SSH ausgeschaltet, und nach der nächsten Anmeldung bleibt der Bildschirm leer. Spiele zuerst rc.2 ein. Ist es schon passiert, hilft dieser Befehl, solange das Paket installiert ist:
 
 ```sh
 alpe kde aus --jetzt

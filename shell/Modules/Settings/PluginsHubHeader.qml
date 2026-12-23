@@ -45,7 +45,9 @@ Column {
 
     readonly property var filteredPlugins: plugins.filter(row => {
         const loaded = PluginService.loadedPlugins[row.pluginId] !== undefined;
-        if (filterIndex === 1 && !loaded)
+        // Ein eingeschaltetes Plugin, das nicht lädt, gehört dazu: Sonst zeigt die Vorgabe «Aktiviert» seinen Fehler nie.
+        const failed = PluginService.pluginLoadErrors[row.pluginId] !== undefined;
+        if (filterIndex === 1 && !loaded && !failed)
             return false;
         if (filterIndex === 2 && loaded)
             return false;

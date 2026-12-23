@@ -21,7 +21,7 @@ DashTabComponent {
     property string leagueId: ""
     property string leagueTab: "matches"     // matches | table | stats
     property var statsData: ({})             // Alpe: Bestenlisten je Wettbewerb
-    property string statsFailure: ""
+    property string statsFailure: ""         // nur, wenn das Hilfsprogramm keine Antwort liefert; ebenso unten
     property var player: null                // Alpe: offenes Spielerblatt {id, name, league, team}
 
     property var dayData: null
@@ -153,6 +153,7 @@ DashTabComponent {
         // Die Listen holen die Taktgeber nach, sobald sie veraltet sind.
         if (live) {
             today = S.midnight(new Date());
+            ageLive();
             if (detailOpen)
                 loadDetail();
         }
@@ -177,14 +178,22 @@ DashTabComponent {
             loadDetail();
     }
 
-    // Fehler der Quellen sichtbar machen statt still eine leere Liste zu zeigen
-    function sourceProblem(data) {
-        const errors = data?.errors ?? [];
-        if (errors.length === 0)
-            return "";
-        if (data.stale)
-            return "Keine Verbindung – letzter Stand (" + errors[0] + ")";
-        return "Quelle antwortet nicht: " + errors[0];
+    // Spiele stehen da; dann bleibt ein dauerhaft geschlossener Anbieter in der Tagesansicht unerwähnt.
+    readonly property bool dayFilled: matchesOf(dayData).length > 0
+    // Leer, weil Quellen fehlen – nicht, weil niemand spielt.
+    readonly property bool dayUnknown: !dayFilled && (dayFailure !== "" || dayData?.refused === true || (dayData?.failure ?? "") !== "" || S.sourceProblems(dayData, true).length > 0)
+
+    // Kommt vom Hilfsprogramm nichts mehr, gilt ein alter Livestand nicht länger als laufend.
+    function ageLive() {
+        const now = Date.now();
+        dayData = S.aged(dayData, now);
+        detailData = S.aged(detailData, now);
+        const league = S.aged(leagueData[leagueId], now);
+        if (league && league !== leagueData[leagueId]) {
+            const copy = Object.assign({}, leagueData);
+            copy[leagueId] = league;
+            leagueData = copy;
+        }
     }
 
     function loadDay(force) {
@@ -234,6 +243,7 @@ DashTabComponent {
         if (nextView === "league") {
             if (leagueId !== id) {
                 leagueId = id;
+                leagueFailure = statsFailure = "";
                 leagueTab = currentLeague?.kind === "league" ? leagueTab : "matches";
             }
             loadLeague();
@@ -380,14 +390,15 @@ DashTabComponent {
                 return;                                   // veraltet: inzwischen anderer Tag
             if (!data || data.error) {
                 root.dayFailure = data?.error ?? "Keine Antwort";
+                root.ageLive();
                 dayPace.answered(root.matchesOf(root.dayData), "source");
                 return;
             }
-            root.dayFailure = root.sourceProblem(data);
+            root.dayFailure = "";
             root.dayData = data;
             const all = root.matchesOf(data);
             root.rememberFrom(all);
-            dayPace.answered(all, data.failure, (data.errors?.length ?? 0) > 0);
+            dayPace.answered(all, data.failure, (data.errors?.length ?? 0) > 0, data.retry ?? 0);
         }
     }
 
@@ -396,13 +407,15 @@ DashTabComponent {
 
         onResult: (data, args) => {
             const broken = !data || !!data.error;
+            if (broken)
+                root.ageLive();
             if (args[1] === root.leagueId)
-                leaguePace.answered(Array.from((broken ? root.currentLeagueData : data)?.matches ?? []), broken ? "source" : data.failure, (data?.errors?.length ?? 0) > 0);
+                leaguePace.answered(Array.from((broken ? root.currentLeagueData : data)?.matches ?? []), broken ? "source" : data.failure, (data?.errors?.length ?? 0) > 0, data?.retry ?? 0);
             if (broken) {
                 root.leagueFailure = data?.error ?? "Keine Antwort";
                 return;
             }
-            root.leagueFailure = root.sourceProblem(data);
+            root.leagueFailure = "";
             const copy = Object.assign({}, root.leagueData);
             copy[args[1]] = data;
             root.leagueData = copy;
@@ -432,7 +445,7 @@ DashTabComponent {
                 root.statsFailure = data?.error ?? "Keine Antwort";
                 return;
             }
-            root.statsFailure = root.sourceProblem(data);
+            root.statsFailure = "";
             const copy = Object.assign({}, root.statsData);
             copy[args[1]] = data;
             root.statsData = copy;
@@ -447,6 +460,7 @@ DashTabComponent {
                 return;
             if (!data || data.error) {
                 root.detailFailure = data?.error ?? "Keine Antwort";
+                root.ageLive();
                 return;
             }
             root.detailFailure = "";
@@ -490,9 +504,11 @@ DashTabComponent {
     }
 
     Timer {
-        interval: root.liveSeconds * 1000
+        readonly property string status: root.detailData?.match?.status ?? root.detailPreview?.status ?? ""
+
+        interval: status === "old" ? 120000 : root.liveSeconds * 1000
         repeat: true
-        running: root.live && IdleService.sessionLocked !== true && root.detailOpen && (root.detailData?.match?.status ?? root.detailPreview?.status) === "live"
+        running: root.live && IdleService.sessionLocked !== true && root.detailOpen && (status === "live" || status === "old")
         onTriggered: {
             if (!matchQuery.busy)
                 root.loadDetail();
@@ -786,7 +802,7 @@ DashTabComponent {
                     visible: main.width >= 560
                     text: {
                         const stamp = root.view === "league" ? root.currentLeagueData?.updated : root.dayData?.updated;
-                        return stamp ? "Stand " + S.clock(stamp) : "";
+                        return stamp ? "Stand " + S.stamp(stamp, root.today) : "";
                     }
                     font.pixelSize: Theme.fontSizeSmall
                     color: Theme.surfaceVariantText
@@ -820,11 +836,22 @@ DashTabComponent {
             anchors.top: header.bottom
             anchors.left: parent.left
             anchors.right: parent.right
+            // Fehler der Quellen sichtbar machen statt still eine leere Liste zu zeigen: ein Satz je Anbieter,
+            // mit dem Zeitpunkt der gezeigten Daten, wenn sie von früher sind.
+            readonly property var shown: root.view !== "league" ? root.dayData : root.leagueTab === "stats" ? root.statsData[root.leagueId] : root.currentLeagueData
+            readonly property string broken: root.view !== "league" ? root.dayFailure : root.leagueTab === "stats" ? root.statsFailure : root.leagueFailure
+            readonly property bool overview: root.view !== "league" && root.dayFilled
+            readonly property bool calm: broken === "" && S.onlyRefused(shown, overview)
+            // Steht der Grund schon in der leeren Seite des Wettbewerbs, wiederholt ihn diese Zeile nicht.
+            readonly property bool repeated: calm && root.view === "league" && !((root.leagueTab === "stats" ? shown?.categories?.length : root.leagueTab === "table" ? shown?.table?.groups?.length : shown?.matches?.length) > 0)
+
+            objectName: "failure"
             visible: text !== ""
-            text: root.view === "league" ? (root.leagueTab === "stats" ? root.statsFailure : root.leagueFailure) : root.dayFailure
+            text: broken !== "" ? broken : repeated ? "" : S.problemText(shown, new Date(), overview)
             horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
             font.pixelSize: Theme.fontSizeSmall
-            color: Theme.error
+            color: calm ? Theme.surfaceVariantText : Theme.error
             bottomPadding: Theme.spacingXS
         }
 
@@ -922,7 +949,7 @@ DashTabComponent {
 
                         StyledText {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            text: root.dayData === null ? "Spiele werden geladen …" : root.view === "live" ? "Gerade läuft kein Spiel" : root.view === "fav" ? (root.favorites.length === 0 ? "Noch keine Favoriten" : "Deine Teams spielen an diesem Tag nicht") : "Keine Spiele an diesem Tag"
+                            text: root.view === "fav" && root.favorites.length === 0 ? "Noch keine Favoriten" : root.dayUnknown ? "Keine Spieldaten verfügbar" : root.dayData === null ? "Spiele werden geladen …" : root.view === "live" ? "Gerade läuft kein Spiel" : root.view === "fav" ? "Deine Teams spielen an diesem Tag nicht" : "Keine Spiele an diesem Tag"
                             font.pixelSize: Theme.fontSizeMedium
                             color: Theme.surfaceVariantText
                         }

@@ -27,6 +27,23 @@ test("pin reorder uses actual items around launcher and overflow boundaries", ()
         assert.equal(model.movePin(pins, items, from, to), pins);
 });
 
+test("own windows take their dock icon from the icon theme and fall back to their own icon", () => {
+    const app = { icon: "svg+corner:dohle|settings", themeIcons: ["preferences-system", "systemsettings"] };
+    assert.equal(model.themedCoreIcon(app, name => `/theme/${name}.svg`), "/theme/preferences-system.svg");
+    assert.equal(model.themedCoreIcon(app, name => name === "systemsettings" ? "/theme/b.svg" : ""), "/theme/b.svg");
+    assert.equal(model.themedCoreIcon(app, () => ""), "");
+    assert.equal(model.themedCoreIcon({ icon: "x" }, () => "/y"), "");
+    assert.equal(model.themedCoreIcon(null, () => "/y"), "");
+
+    const service = readFileSync(new URL("../Services/AppSearchService.qml", import.meta.url), "utf8");
+    for (const [id, name] of [["alpe_settings", "preferences-system"], ["alpe_notepad", "accessories-text-editor"], ["alpe_sysmon", "utilities-system-monitor"]])
+        assert.match(service, new RegExp(`id: "${id}",[^}]*themeIcons: \\["${name}"`));
+    assert.match(service, /themeIcons: plugin\.themeIcons/);
+    const button = readFileSync(new URL("../Modules/Dock/DockAppButton.qml", import.meta.url), "utf8");
+    assert.match(button, /coreAppData && root\.coreThemeIcon === "" \?/);
+    assert.match(button, /return root\.coreThemeIcon;/);
+});
+
 test("compositor window identity survives reorder and rejects null", () => {
     const service = readFileSync(new URL("../Services/CompositorService.qml", import.meta.url), "utf8");
     const code = service.slice(service.indexOf("    function windowKey("), service.indexOf("    function getFocusedScreenName("));

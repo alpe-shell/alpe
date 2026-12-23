@@ -104,16 +104,26 @@ AlpeListItem {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            text: root.item?._hName ?? root.item?.name ?? ""
+            // RichText beachtet weder maximumLineCount noch elide: hier selbst kürzen, nie umbrechen
+            text: root.item?._hRich ? HtmlElide.elideRichText(root.item._hName ?? "", textColumn.richBudget(nameProbe)) : (root.item?.name ?? "")
             textFormat: root.item?._hRich ? Text.RichText : Text.PlainText
             font.pixelSize: Theme.fontSizeLarge
             font.weight: (root.item?.type === "dmenu" && root.item?.data?.urgent) ? Theme.fontWeightBold : Theme.fontWeightMedium
             font.family: Theme.fontFamily
             color: (root.item?.type === "dmenu" && root.item?.data?.urgent) ? Theme.error : root.item?.data?.active ? Theme.primary : root.contentColor
-            wrapMode: Text.WordWrap
+            wrapMode: root.item?._hRich ? Text.NoWrap : Text.WordWrap
             maximumLineCount: 1
             elide: Text.ElideRight
             horizontalAlignment: Text.AlignLeft
+        }
+
+        StyledTextMetrics {
+            id: nameProbe
+            font.pixelSize: Theme.fontSizeLarge
+            font.weight: Theme.fontWeightMedium
+            elide: Qt.ElideRight
+            elideWidth: textColumn.width
+            text: root.item?._hRich ? HtmlElide.stripHtmlTags(root.item?._hName ?? "") : ""
         }
 
         StyledTextMetrics {
@@ -124,11 +134,12 @@ AlpeListItem {
             text: root.item?._hRich ? HtmlElide.stripHtmlTags(root.item?._hSub ?? "") : ""
         }
 
-        readonly property int _richBudget: {
-            if (!subProbe.text)
+        // Zahl der Zeichen, die in die Zeile passen
+        function richBudget(probe) {
+            if (!probe.text)
                 return 0;
-            var e = subProbe.elidedText;
-            return e.endsWith("…") ? e.length - 1 : e.length;
+            const e = probe.elidedText;
+            return e !== probe.text && e.endsWith("…") ? e.length - 1 : e.length;
         }
 
         StyledText {
@@ -137,7 +148,7 @@ AlpeListItem {
             anchors.right: parent.right
             anchors.top: nameText.bottom
             anchors.topMargin: Theme.spacingXXS
-            text: root.item?._hRich ? HtmlElide.elideRichText(root.item._hSub ?? "", textColumn._richBudget) : (root.item?.subtitle ?? "")
+            text: root.item?._hRich ? HtmlElide.elideRichText(root.item._hSub ?? "", textColumn.richBudget(subProbe)) : (root.item?.subtitle ?? "")
             textFormat: root.item?._hRich ? Text.RichText : Text.PlainText
             font.pixelSize: Theme.fontSizeSmall
             font.family: Theme.fontFamily

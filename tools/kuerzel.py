@@ -4,7 +4,8 @@
     kuerzel.py status      zeigt, wie die Vorgaben gerade belegt sind
     kuerzel.py vorgaben    setzt sie; wer die Taste bisher hatte, verliert nur diese Taste
     kuerzel.py zurueck     nimmt die Tasten der Vorgaben wieder weg und gibt sie der Aktion von KDE zurück, deren
-                           Vorgabe sie sind (für «alpe entfernen»)
+                           Vorgabe sie sind; mit --abmelden (für «alpe entfernen») verschwinden alle Kürzel von Alpe
+                           aus KDE, auch selbst belegte
 
 Vorgaben:
   Meta+Q   Fenster schliessen (KWin, zusätzlich zu Alt+F4)
@@ -137,10 +138,12 @@ def vorgaben(k, wait):
     return 1 if open_items else 0
 
 
-def zurueck(k):
+def zurueck(k, abmelden=False):
     rows, available = table(k)
     if not available:
+        print("   Tastenkürzel: kglobalaccel nicht erreichbar – nichts zurückgenommen")
         return 1
+    fehler = 0
     for comp, action, keys in VORGABEN:
         row = rows.get((comp, action))
         if row is None:
@@ -151,6 +154,7 @@ def zurueck(k):
         rest = [c for c in row["keys"] if c not in weg]
         if k.set_keys(comp, action, row["cname"], row["name"], rest) is False:
             print("   Tastenkürzel: kglobalaccel lehnt «%s» ab" % row["name"])
+            fehler += 1
             continue
         row["keys"] = rest
         print("   %s: %s" % (row["name"], ", ".join(key_text(c) for c in rest) or "keine Taste"))
@@ -164,6 +168,23 @@ def zurueck(k):
                         other["keys"] = other["keys"] + [code]
                         print("   %s: zurück an «%s» (%s)" % (key_text(code), other["name"], other["cname"]))
                     break
+    if not abmelden:
+        return 0
+    # Nur beim Entfernen: Die Aktionen des KWin-Skripts blieben sonst in kglobalshortcutsrc, sie hielten ihre Tasten
+    # (Meta+Leertaste …), und KRunner böte sie weiter an. Startet Alpe wieder, meldet das Skript sie neu an.
+    eigene = [(c, a) for c, a in rows if c == "kwin" and a.startswith("alpe-")]
+    weg = [a for c, a in eigene if k.unregister(c, a) not in (None, False)]
+    if weg:
+        print("   Tastenkürzel von Alpe bei KDE abgemeldet: %d" % len(weg))
+    if len(weg) < len(eigene):
+        print("   Tastenkürzel von Alpe nicht abgemeldet: %d" % (len(eigene) - len(weg)))
+    if fehler or len(weg) < len(eigene):
+        return 1
+    # Marke von «alpe einrichten» («schon eingerichtet»): eine neue Einrichtung setzt die Vorgaben wieder
+    try:
+        os.remove(os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "alpe", "kuerzel-eingerichtet"))
+    except FileNotFoundError:
+        pass
     return 0
 
 
@@ -176,7 +197,7 @@ def main(argv):
         print(__doc__.strip())
         return 2
     k = kwin()
-    return {"status": status, "zurueck": zurueck}.get(cmd, lambda m: vorgaben(m, wait))(k)
+    return {"status": status, "zurueck": lambda m: zurueck(m, "--abmelden" in argv)}.get(cmd, lambda m: vorgaben(m, wait))(k)
 
 
 if __name__ == "__main__":
