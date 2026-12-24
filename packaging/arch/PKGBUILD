@@ -8,7 +8,7 @@
 # enthalten: aus «1.1.0-rc.1» wird «1.1.0rc1», das pacman vor «1.1.0» einordnet (vercmp).
 
 pkgname=alpe-shell
-_fassung=1.1.0-rc.2
+_fassung=1.1.0-rc.3
 pkgver="${_fassung/-rc./rc}"
 pkgrel=1
 pkgdesc='Alpe – Desktop-Shell für Linux, massgeschneidert für die Schweiz (KDE Plasma mit KWin, Hyprland)'

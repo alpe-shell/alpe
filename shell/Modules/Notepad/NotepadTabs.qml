@@ -161,7 +161,7 @@ Column {
                                             if (hasUnsavedChangesForTab(modelData)) {
                                                 prefix = "● ";
                                             }
-                                            return prefix + (modelData.title || "Untitled");
+                                            return prefix + (modelData.title || I18n.tr("Untitled"));
                                         }
                                         font.pixelSize: Theme.fontSizeSmall
                                         color: isActive ? Theme.onSelectedContainer : Theme.surfaceText
@@ -194,7 +194,7 @@ Column {
                                             id: renameKeyHandler
 
                                             Keys.onEscapePressed: event => {
-                                                renameField.text = modelData.title || "Untitled";
+                                                renameField.text = modelData.title || I18n.tr("Untitled");
                                                 root.editingIndex = -1;
                                                 event.accepted = true;
                                             }
@@ -215,7 +215,7 @@ Column {
                                         onVisibleChanged: {
                                             if (!visible)
                                                 return;
-                                            text = modelData.title || "Untitled";
+                                            text = modelData.title || I18n.tr("Untitled");
                                             renameFocusTimer.restart();
                                         }
                                     }
@@ -339,7 +339,7 @@ Column {
                         }
 
                         AlpeTooltipHost {
-                            text: tabText.truncated ? (delegateItem.modelData.title || "Untitled") : ""
+                            text: tabText.truncated ? (delegateItem.modelData.title || I18n.tr("Untitled")) : ""
                             target: delegateItem
                             hoverArea: tabMouseArea
                         }

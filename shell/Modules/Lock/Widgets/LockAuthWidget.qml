@@ -39,6 +39,8 @@ Item {
     property int typedCount: 0
     property real keyAngle: 0
 
+    Component.onCompleted: PortalService.lookForProfileImage()
+
     onPasswordBufferChanged: {
         const grew = passwordBuffer.length > typedCount;
         typedCount = passwordBuffer.length;

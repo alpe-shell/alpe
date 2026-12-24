@@ -82,7 +82,7 @@ AlpeDialog {
     }
 
     function copyColor(text) {
-        Quickshell.execDetached([Proc.backendBin, "cl", "copy", text]);
+        Quickshell.execDetached([Proc.backendBin, "cl", "copy", "--", text]);
         ToastService.showInfo(I18n.tr("Color %1 copied", "color picker toast, %1 is the copied color value").arg(text));
         SessionData.addRecentColor(currentColor);
     }

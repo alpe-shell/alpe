@@ -1,5 +1,6 @@
 // Zustand der Quellen im Sport-Plugin: Hinweise je Anbieter und alte Livestände (plugins/alpeSport/sport.js)
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { loadScript } from "./qml-script.mjs";
 
@@ -60,6 +61,25 @@ test("Je Anbieter ein Satz, mit Stand nur bei alten Daten", () => {
     assert.equal(sport.problemText(data, now, true), "ESPN ist gestört. Stand 18:30.");
     assert.equal(sport.problemText({}, now), "");
     assert.equal(sport.problemText(null, now), "");
+});
+
+test("Der Kopf nennt keinen zweiten Zeitpunkt neben dem Hinweis", () => {
+    const now = at(18, 19);
+    const updated = iso(at(18, 18, 58));
+    const old = problem("refused", { since: iso(at(17, 22, 36)) });
+    const closed = problem("refused", { lasting: true, since: iso(at(1, 10)) });
+    assert.equal(sport.headerStamp({ updated, problems: [] }, now), "Stand 18:58");
+    assert.equal(sport.headerStamp({ updated }, now), "Stand 18:58");
+    assert.equal(sport.headerStamp({ updated, problems: [problem("down")] }, now), "Stand 18:58", "frische Daten der übrigen Anbieter");
+    assert.equal(sport.headerStamp({ updated, problems: [old] }, now), "");
+    assert.equal(sport.headerStamp({ updated, problems: [problem("down", { since: iso(at(18, 9)) }), old] }, now, false, true), "Stand 17.11., 22:36", "ohne Hinweis der älteste");
+    assert.equal(sport.headerStamp({ updated, problems: [] }, now, false, true), "Stand 18:58");
+    assert.match(readFileSync(new URL("../../plugins/alpeSport/SportTab.qml", import.meta.url), "utf8"), /text: S\.headerStamp\(failureText\.shown, root\.today, failureText\.overview, failureText\.broken !== ""\)$/m);
+    assert.equal(sport.headerStamp({ updated, problems: [closed] }, now, true),"Stand 18:58", "der Hinweis steht dort nicht");
+    assert.equal(sport.headerStamp({ updated, problems: [closed] }, now), "");
+    assert.equal(sport.headerStamp({ updated, refused: true, problems: [problem("refused")] }, now), "", "abgelehnt, nichts zu zeigen");
+    for (const nothing of [null, undefined, {}, { updated: "kaputt" }])
+        assert.equal(sport.headerStamp(nothing, now), "");
 });
 
 test("Nur eine reine Ablehnung bleibt ohne Fehlerfarbe", () => {

@@ -219,7 +219,7 @@ Singleton {
         onLoaded: {
             try {
                 const labels = {};
-                root.settingsIndex = JSON.parse(text()).filter(entry => {
+                root.settingsIndex = root._shareKeywords(JSON.parse(text())).filter(entry => {
                     if (entry.runtimeType !== "barWidgetOption")
                         return true;
                     labels[entry.optionFile] = (labels[entry.optionFile] ?? []).concat(entry.label);
@@ -454,6 +454,7 @@ Singleton {
     function _rebuildTranslationCache() {
         _cacheDirty = false;
         var cache = [];
+        const squashedWords = Object.create(null);
         var items = settingsIndex.concat(_runtimeSearchEntries());
         for (let i = 0; i < items.length; i++) {
             const item = _barSearchEntry(items[i], searchBarVertical);
@@ -484,7 +485,7 @@ Singleton {
                 labelSquash: _squashVariants(labelLower),
                 categorySquash: _squashVariants(categoryLower),
                 descriptionSquash: _squashVariants(descriptionLower),
-                keywordsSquash: _squashVariants(t.keywords)
+                keywordsSquash: _squashKeywords(t.keywords, squashedWords)
             });
         }
         _translatedCache = cache;
@@ -581,6 +582,40 @@ Singleton {
             if (!values[i])
                 continue;
             const squashed = _squash(values[i]);
+            if (squashed && out.indexOf(squashed) === -1)
+                out.push(squashed);
+        }
+        return out;
+    }
+
+    // Alpe: Der Index nennt rund 10 000 Stichwörter, aber nur 1300 verschiedene. JSON.parse legt jedes
+    // einzeln an; gleiche Wörter zeigen danach auf denselben Text.
+    function _shareKeywords(entries) {
+        const seen = Object.create(null);
+        for (const entry of entries) {
+            const words = entry.keywords ?? [];
+            for (let i = 0; i < words.length; i++)
+                words[i] = seen[words[i]] ?? (seen[words[i]] = words[i]);
+        }
+        return entries;
+    }
+
+    // Wie _squashVariants, aber jedes Wort nur einmal je Aufbau (seen). Ändert das Verdichten nichts,
+    // ist das Ergebnis die Liste selbst statt einer gleichen zweiten.
+    function _squashKeywords(words, seen) {
+        let same = true;
+        for (let i = 0; i < words.length; i++) {
+            const word = words[i];
+            if (word && seen[word] === undefined)
+                seen[word] = _squash(word);
+            if (!word || seen[word] !== word || words.indexOf(word) !== i)
+                same = false;
+        }
+        if (same)
+            return words;
+        const out = [];
+        for (let i = 0; i < words.length; i++) {
+            const squashed = words[i] ? seen[words[i]] : "";
             if (squashed && out.indexOf(squashed) === -1)
                 out.push(squashed);
         }

@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -81,8 +82,13 @@ func TestMainDeviceFromEvent(t *testing.T) {
 func TestShellEnvFor(t *testing.T) {
 	unset := func(string) (string, bool) { return "", false }
 	mesa := "/usr/share/glvnd/egl_vendor.d/50_mesa.json"
-	if got := shellEnvFor("nvidia", mesa, unset); len(got) != 1 || got[0] != "QT_FFMPEG_DECODING_HW_DEVICE_TYPES=cuda" {
-		t.Errorf("nvidia: got %q, want cuda decoding only", got)
+	cuda := []string{"QT_FFMPEG_DECODING_HW_DEVICE_TYPES=cuda", "CUDA_DEVICE_MAX_CONNECTIONS=1", "ALPE_SHELL_CUDA=1"}
+	if got := shellEnvFor("nvidia", mesa, unset); !slices.Equal(got, cuda) {
+		t.Errorf("nvidia: got %q, want %q", got, cuda)
+	}
+	ownConnections := func(name string) (string, bool) { return "4", name == "CUDA_DEVICE_MAX_CONNECTIONS" }
+	if got := shellEnvFor("nvidia", mesa, ownConnections); !slices.Equal(got, cuda[:1]) {
+		t.Errorf("nvidia, eigener Wert: got %q, want %q", got, cuda[:1])
 	}
 	want := []string{"QT_FFMPEG_DECODING_HW_DEVICE_TYPES=vaapi", "__EGL_VENDOR_LIBRARY_FILENAMES=" + mesa}
 	if got := shellEnvFor("amdgpu", mesa, unset); len(got) != 2 || got[0] != want[0] || got[1] != want[1] {

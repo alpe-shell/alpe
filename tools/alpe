@@ -6,7 +6,7 @@
 #   alpe doctor [dienst|pakete|sport] prüft die Einrichtung und nennt, was fehlt (dienst: nur Dienst, Version,
 #                           Alpe 1.0; pakete: nur Symbolthemen kora und breeze und ihre Herkunft; sport: nur das
 #                           Sport-Plugin, Nutzerkopie vor dem des Pakets)
-#   alpe ram                Speicher und Rechenzeit der Shell (RSS, PSS, privat)
+#   alpe ram                Speicher und Rechenzeit: Dienst, Oberfläche, Hilfsprozesse und Summe
 #   alpe fastfetch          fastfetch mit Alpe-Logo und Version (immer aktuell)
 #   alpe kopfleiste [MODUS] Proton VPN: Kopfleiste schlank|weg|aus|status
 #   alpe titelleisten [M]   KDE: Titelleisten aller Fenster status|aus|an (KWin-Regel)
@@ -54,9 +54,11 @@ PARU="${ALPE_PARU:-paru}"
 YAY="${ALPE_YAY:-yay}"                    # wie get.sh – paru, sonst yay
 SUDO="${ALPE_SUDO:-sudo}"
 TIMEOUT="${ALPE_TIMEOUT:-timeout}"
+PROC="${ALPE_PROC:-/proc}"
 
 say() { printf '%s\n' "$*"; }
 ok() { printf '  \033[32m✓\033[0m %s\n' "$*"; }
+hinweis() { printf '  · %s\n' "$*"; }        # nichts zu tun: bewusst so gewählt oder nur zur Kenntnis
 warn() { printf '  \033[33m!\033[0m %s\n' "$*"; }
 bad() { printf '  \033[31m✗\033[0m %s\n' "$*"; }
 have() { command -v "$1" >/dev/null 2>&1; }
@@ -96,39 +98,107 @@ cmd_version() {
     b="$(backend)" && say "  Dienst:    $b ($("$b" version 2>/dev/null | head -1))" || say "  Dienst:    nicht gefunden"
 }
 
-# Speicher und CPU-Zeit der Shell-Prozesse. RSS zählt geteilte Bibliotheken (Grafiktreiber)
-# voll; PSS teilt sie unter allen Nutzern auf; «privat» gehört nur diesem Prozess.
+# Speicher (KB), CPU-Zeit und Alter (Sekunden) eines Prozesses nach rss, pss, priv, swap, cpu, alter, genau (Variablen des
+# Aufrufers). genau=0: Das System zeigt die PSS nicht, dann zählt RSS. Rückgabewert 1: inzwischen beendet.
+ram_lesen() {
+    local s up
+    read -r rss swap < <(awk '/^VmRSS:/ {r = $2} /^VmSwap:/ {s = $2} END {print r + 0, s + 0}' "$PROC/$1/status" 2>/dev/null)
+    [ "${rss:-0}" -gt 0 ] || return 1
+    s="$(cat "$PROC/$1/stat" 2>/dev/null)" || return 1
+    genau=1
+    read -r pss priv s_swap < <(awk '/^Pss:/ {p = $2} /^Private_(Clean|Dirty):/ {v += $2} /^SwapPss:/ {w = $2}
+                                     END {if (p != "") print p, v + 0, w + 0}' "$PROC/$1/smaps_rollup" 2>/dev/null)
+    if [ -n "$pss" ]; then swap="$s_swap"; else pss="$rss"; priv=0; genau=0; fi
+    read -r up _ < "$PROC/uptime"
+    # Der Name in Klammern darf Leerzeichen und Klammern tragen: Gezählt wird ab der letzten; dann ist Feld 1 der Zustand
+    # shellcheck disable=SC2086
+    set -- ${s##*) }
+    cpu=$(((${12} + ${13}) / ram_takt))
+    alter=$((${up%%.*} - ${20} / ram_takt))
+}
+
+ram_zeile() {   # NAME PID RSS PSS privat Swap CPU-Zeit (schon fertig beschriftet); printf zählt Bytes, «ä» sind zwei: von Hand auffüllen
+    printf '%s%*s %-8s %9s %9s %9s %9s   %s\n' "$1" "$((${#1} < 22 ? 22 - ${#1} : 0))" "" "${@:2}"
+}
+ram_dauer() { printf '%02d:%02d:%02d' "$(($1 / 3600))" "$(($1 % 3600 / 60))" "$(($1 % 60))"; }
+
+# Speicher und CPU-Zeit von Alpe: Dienst, Oberfläche, Hilfsprozesse (alle Nachkommen des Diensts) und die Summe. Programme
+# aus dem Starter gehören nicht dazu: Sie laufen losgelöst, ihr Elternprozess ist die Benutzerinstanz von systemd.
 cmd_ram() {
-    local pid name rss pss priv cpu arena total=0
-    say "Prozess                 PID         RSS      PSS   privat   CPU-Zeit"
+    local pid p name art rss pss priv swap s_swap cpu alter genau arena="" ram_takt
+    local -A eltern=() namen=() dienst=() flaeche=() helfer=()
+    local -i summe=0 aus=0 h_rss=0 h_pss=0 h_priv=0 h_swap=0 h_cpu=0 h_zahl=0 ungenau=0 beendet=0 jung=-1
+    ram_takt="$(getconf CLK_TCK 2>/dev/null)"
+    ram_takt="${ram_takt:-100}"
+    while read -r pid p name; do eltern[$pid]="$p"; namen[$pid]="$name"; done < <(awk '
+        /^Name:/ {n = $0; sub(/^Name:[ \t]*/, "", n)} /^Pid:/ {p = $2} /^PPid:/ {print p, $2, n}' "$PROC"/[0-9]*/status 2>/dev/null)
     # Die Oberfläche läuft als «qs» (Quickshell) unter dem Dienst; ein Quickshell ohne ihn gehört nicht zu Alpe.
     # «bin/dms», «dms run»: Dienst einer Einrichtung aus Alpe 1.0 (bis zum Umzug).
     for pid in $("$PGREP" -u "$(id -u)" -f '(^|/)(qs|quickshell)( |$)|/alpe/alpe|alpe-dienst|bin/dms|dms run' 2>/dev/null); do
-        name="$(ps -o comm= -p "$pid" 2>/dev/null)" || continue
-        case "$name" in
-            alpe-dienst) name="Dienst (alpe-dienst)" ;;
-            qs|quickshell)
-                case "$(ps -o comm= -p "$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')" 2>/dev/null)" in
-                    # alpe-namen-ausnahme: umzug-ende – Dienst von 1.0
-                    alpe-dienst|dms) name="Oberfläche ($name)" ;;
-                    # alpe-namen-ausnahme: umzug-ende
-                    *) continue ;;
-                esac ;;
+        p="${eltern[$pid]:-0}"
+        case "${namen[$pid]:-}" in
+            # alpe-namen-ausnahme: umzug-ende – Dienst von 1.0
+            qs|quickshell) case "${namen[$p]:-}" in alpe-dienst|alpe|dms) flaeche[$pid]=1; dienst[$p]=1 ;; esac ;;
+            # Auch ohne Oberfläche ist es der Dienst; ein kurzer Aufruf wie «alpe-dienst ipc …» ist es nicht
+            alpe-dienst|alpe|dms) tr '\0' ' ' < "$PROC/$pid/cmdline" 2>/dev/null | grep -Eq ' run( |$)' && dienst[$pid]=1 ;;
+            # alpe-namen-ausnahme: umzug-ende
         esac
-        rss="$(awk '/^VmRSS:/ {print $2}' "/proc/$pid/status" 2>/dev/null)"
-        pss="$(awk '/^Pss:/ {print $2}' "/proc/$pid/smaps_rollup" 2>/dev/null)"
-        priv="$(awk '/^Private_(Clean|Dirty):/ {s += $2} END {print s + 0}' "/proc/$pid/smaps_rollup" 2>/dev/null)"
-        [ -n "$rss" ] || continue
-        [ -n "$pss" ] || pss="$rss"
-        cpu="$(ps -o time= -p "$pid" 2>/dev/null | tr -d ' ')"
-        # printf zählt Bytes, «ä» sind zwei: von Hand auffüllen
-        printf '%s%*s %-8s %6d MB %6d MB %6d MB   %s\n' "$name" "$((${#name} < 22 ? 22 - ${#name} : 0))" "" "$pid" \
-            "$((rss / 1024))" "$((pss / 1024))" "$((priv / 1024))" "$cpu"
-        total=$((total + pss))
-        tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep -q '^MALLOC_ARENA_MAX=' && arena=1
     done
-    printf '%-40s %6d MB\n' "zusammen (PSS)" "$((total / 1024))"
-    if [ -n "${arena:-}" ]; then say "Speicher-Arenen begrenzt (MALLOC_ARENA_MAX) – aktiv"
+    if [ "${#dienst[@]}" = 0 ]; then
+        say "Alpe läuft nicht: kein Hintergrunddienst gefunden (Zustand: alpe doctor dienst)"
+        return 0
+    fi
+    for pid in "${!eltern[@]}"; do
+        [ -z "${dienst[$pid]:-}${flaeche[$pid]:-}" ] || continue
+        p="${eltern[$pid]}"
+        while [ -n "$p" ] && [ "$p" -gt 1 ] && [ -z "${dienst[$p]:-}" ]; do p="${eltern[$p]:-}"; done
+        [ -n "$p" ] && [ -n "${dienst[$p]:-}" ] && helfer[$pid]=1
+    done
+    ram_zeile Prozess PID RSS PSS privat Swap CPU-Zeit
+    for art in dienst flaeche helfer; do
+        local -n gruppe="$art"
+        for pid in $(printf '%s\n' "${!gruppe[@]}" | sort -n); do
+            if ! ram_lesen "$pid"; then
+                # Hilfsprozesse kommen und gehen; ein Ende von Dienst oder Oberfläche verfälscht die Messung
+                [ "$art" = helfer ] || beendet=1
+                unset "gruppe[$pid]"
+                continue
+            fi
+            summe+=pss; aus+=swap
+            [ "$genau" = 1 ] || ungenau+=1
+            if [ "$art" = helfer ]; then
+                h_rss+=rss; h_pss+=pss; h_priv+=priv; h_swap+=swap; h_cpu+=cpu; h_zahl+=1
+                continue
+            fi
+            if [ "$art" = dienst ]; then name="Dienst (${namen[$pid]})"
+            else name="Oberfläche (${namen[$pid]})"; jung=alter; fi
+            ram_zeile "$name" "$pid" "$((rss / 1024)) MB" "$((pss / 1024)) MB" "$((priv / 1024)) MB" "$((swap / 1024)) MB" "$(ram_dauer "$cpu")"
+            tr '\0' '\n' < "$PROC/$pid/environ" 2>/dev/null | grep -q '^MALLOC_ARENA_MAX=' && arena=1
+        done
+        unset -n gruppe
+    done
+    [ "$h_zahl" = 0 ] || ram_zeile "Hilfsprozesse ($h_zahl)" "" "$((h_rss / 1024)) MB" "$((h_pss / 1024)) MB" "$((h_priv / 1024)) MB" \
+        "$((h_swap / 1024)) MB" "$(ram_dauer "$h_cpu")"
+    ram_zeile zusammen "" "" "$((summe / 1024)) MB" "" "$((aus / 1024)) MB" ""
+    if [ "$h_zahl" -gt 0 ]; then
+        # nur die Namen der Programme, keine Argumente
+        name="$(for pid in "${!helfer[@]}"; do printf '%s\n' "${namen[$pid]}"; done | sort -u | tr '\n' ',')"
+        name="${name%,}"
+        say "Hilfsprozesse: ${name//,/, }"
+    fi
+    say "PSS ist der eigene Speicher eines Prozesses plus sein Anteil an dem, was er mit anderen teilt (etwa Qt)."
+    say "Zusammenzählen lässt sich nur PSS; RSS zählt Geteiltes mehrfach."
+    if [ "$aus" -ge 1024 ]; then say "Ausgelagert (Swap): $((aus / 1024)) MB, in der PSS nicht enthalten."
+    else say "Ausgelagert (Swap): nichts."; fi
+    case "$ungenau" in
+        0) ;;
+        1) say "Bei einem Prozess zeigt das System die PSS nicht; dort zählt RSS, die Summe ist zu hoch." ;;
+        *) say "Bei $ungenau Prozessen zeigt das System die PSS nicht; dort zählt RSS, die Summe ist zu hoch." ;;
+    esac
+    if [ "$beendet" = 1 ]; then warn "Dienst oder Oberfläche endete während der Messung – nochmals: alpe ram"
+    elif [ "${#flaeche[@]}" = 0 ]; then bad "Die Oberfläche läuft nicht, nur der Dienst – alpe restart (Grund: alpe log)"
+    elif [ "$jung" -lt 300 ]; then say "Die Oberfläche läuft erst seit $jung Sekunden: Der Wert steigt oder sinkt noch. Aussagekräftig ist er nach einigen Minuten."; fi
+    if [ -n "$arena" ]; then say "Speicher-Arenen begrenzt (MALLOC_ARENA_MAX) – aktiv"
     else say "Speicher-Arenen nicht begrenzt – MALLOC_ARENA_MAX setzt alpe.service; gilt nur, wenn die Shell über die Unit läuft (alpe doctor dienst)"; fi
 }
 
@@ -276,7 +346,11 @@ doctor_dienst() {
         # auch ein angehaltener Rückweg nach «aufraeumen» wird hier genannt
         umzug_grund="$(python3 -W ignore "$ALPE_DIR/tools/umzug.py" --auskunft aufraeumen 2>&1)"
         rc_auskunft=$?
-        [ "$rc_auskunft" = 0 ] && warn "$umzug_grund"
+        # ein fertiger Umzug ist kein Mangel: Bau und Dateien von 1.0 sind der Rückweg, bis man sie selbst wegräumt
+        [ "$rc_auskunft" = 0 ] && case "$umzug_grund" in
+            "Der Umzug auf 1.1 ist fertig;"*) hinweis "Der Umzug auf 1.1 ist fertig; der Bau und die Dateien von 1.0 liegen noch da, als Rückweg («alpe umzug --zurueck»)" ;;
+            *) warn "$umzug_grund" ;;
+        esac
         [ "$rc_auskunft" = 1 ] && [[ "$umzug_grund" == *"Traceback (most recent call last)"* ]] && rc_auskunft=abgestuerzt
         # Ein unlesbarer Stand (etwa ein kaputtes Protokoll) wird einmal genannt, statt still zu bleiben
         case "$rc_offen:$rc_auskunft" in
@@ -292,9 +366,10 @@ doctor_dienst() {
         fi
     fi
     # Pakete von 1.0: Arch dux-shell und dux-gop, Fedora dms, dms-cli, dgop (kein dms-shell);
-    # nur abfragen, zum Entfernen erst zeigen lassen
+    # nur abfragen. Sie sind der bewusst behaltene Rückweg: ein Hinweis, kein Mangel und kein Rat zum
+    # Entfernen (die Befehle dazu nennen der Umzug und get.sh)
     # «pacman -Q NAME» antwortet auch für ein Paket, das NAME liefert, mit «<Name> <Fassung>» des
-    # liefernden Pakets – der Befehl nennt diesen Namen (wie get.sh und der Umzug), je Name einmal
+    # liefernden Pakets – der Hinweis nennt diesen Namen (wie get.sh und der Umzug), je Name einmal
     local alt_pakete=() p n
     if command -v "$PACMAN" >/dev/null 2>&1; then
         for p in dux-shell dux-gop; do
@@ -306,14 +381,14 @@ doctor_dienst() {
         if [ "${#alt_pakete[@]}" -gt 0 ] && [ "$art" = dms ]; then
             ok "Pakete von DMS installiert: ${alt_pakete[*]} (Alpe läuft daneben)"     # kein Rat zum Entfernen
         elif [ "${#alt_pakete[@]}" -gt 0 ]; then
-            warn "Pakete von Alpe 1.0 noch installiert: ${alt_pakete[*]} – nach dem Umzug zuerst zeigen: pacman -Rs --print ${alt_pakete[*]}, dann selbst: sudo pacman -Rns ${alt_pakete[*]}"
+            hinweis "Pakete von Alpe 1.0 noch installiert: ${alt_pakete[*]} – sie gehören zum Rückweg und dürfen bleiben"
         fi
     elif command -v "$RPM" >/dev/null 2>&1; then
         for p in dms dms-cli dgop; do "$RPM" -q "$p" >/dev/null 2>&1 && alt_pakete+=("$p"); done
         if [ "${#alt_pakete[@]}" -gt 0 ] && [ "$art" = dms ]; then
             ok "Pakete von DMS installiert: ${alt_pakete[*]} (Alpe läuft daneben)"
         elif [ "${#alt_pakete[@]}" -gt 0 ]; then
-            warn "Pakete von Alpe 1.0 noch installiert: ${alt_pakete[*]} – nach dem Umzug zuerst zeigen: dnf remove --assumeno ${alt_pakete[*]}, dann selbst: sudo dnf remove ${alt_pakete[*]}"
+            hinweis "Pakete von Alpe 1.0 noch installiert: ${alt_pakete[*]} – sie gehören zum Rückweg und dürfen bleiben"
         fi
     fi
     # alpe-namen-ausnahme: umzug-ende
@@ -420,10 +495,11 @@ doctor_sport() {
     sport="${XDG_CONFIG_HOME:-$HOME/.config}/alpe/plugins/alpeSport/sport"
     [ -x "$sport" ] || sport="$ALPE_DIR/plugins/alpeSport/sport"
     if [ -x "$sport" ]; then
-        if out="$("$TIMEOUT" 60 "$sport" selftest --text 2>&1)"; then
+        # je Anbieter eine Zeile mit dem Grund (--anbieter); eine ältere Nutzerkopie kennt das nicht und zeigt jede Quelle
+        if out="$("$TIMEOUT" 60 "$sport" selftest --text --anbieter 2>&1)"; then
             case "$out" in
-                *"abgelehnt durch den Anbieter"*) warn "Sport: ein Anbieter lehnt die Verbindung ab, die übrigen Quellen sind erreichbar ($sport)" ;;
-                *"gesperrt durch den Anbieter"*) ok "Sport: alle freigegebenen Quellen erreichbar ($sport)" ;;
+                *" lehnt die Verbindung ab"*|*" lehnt einen Teil der Abfragen ab"*|*"abgelehnt durch den Anbieter"*) warn "Sport: ein Anbieter lehnt die Verbindung ab, die übrigen Quellen sind erreichbar ($sport)" ;;
+                *"Der Verband hat den öffentlichen Zugang"*|*"gesperrt durch den Anbieter"*) ok "Sport: alle freigegebenen Quellen erreichbar ($sport)" ;;
                 *) ok "Sport: alle Quellen erreichbar ($sport)" ;;
             esac
         else warn "Sport: nicht alle Quellen erreichbar ($sport)"; fi
@@ -431,9 +507,38 @@ doctor_sport() {
     else warn "Sport-Plugin fehlt – alpe einrichten"; fi
 }
 
-cmd_doctor() {
+# Die Ausgabe von doctor landet oft in einem Fehlerbericht: das eigene Home (und mit ihm der Benutzername) als ~.
+ohne_home() {
+    local z
+    case "${HOME:-/}" in /) cat; return ;; esac
+    while IFS= read -r z || [ -n "$z" ]; do printf '%s\n' "${z//"$HOME/"/"~/"}"; done
+}
+
+# Gibt die Prüfung Zeile für Zeile weiter und zählt am Ende nach den Zeichen vor den Zeilen
+doctor_bilanz() {
+    local z text
+    local -i fehler=0 warnungen=0 hinweise=0
+    while IFS= read -r z || [ -n "$z" ]; do
+        printf '%s\n' "$z"
+        text="${z#"${z%%[! ]*}"}"
+        text="${text#$'\033[31m'}"
+        text="${text#$'\033[33m'}"
+        case "$text" in ✗*) fehler+=1 ;; !*) warnungen+=1 ;; ·*) hinweise+=1 ;; esac
+    done
+    say ""
+    z="Ergebnis: "
+    if [ "$fehler" = 0 ]; then z+="kein Fehler"; else z+="$fehler Fehler"; fi
+    case "$warnungen" in 0) z+=", keine Warnung" ;; 1) z+=", 1 Warnung" ;; *) z+=", $warnungen Warnungen" ;; esac
+    case "$hinweise" in 0) z+=", kein Hinweis" ;; 1) z+=", 1 Hinweis" ;; *) z+=", $hinweise Hinweise" ;; esac
+    say "$z"
+}
+
+cmd_doctor() { doctor_alles | ohne_home | doctor_bilanz; }
+
+doctor_alles() {
     local v b missing
     say "Alpe $(alpe_version || echo '?') – Prüfung"
+    say "✓ gut   · Hinweis, nichts zu tun   ! Warnung, etwas fehlt oder ist eingeschränkt   ✗ Fehler, alpe läuft so nicht richtig"
     say ""
     say "Shell-Code"
     if [ -f "$SHELL_DIR/shell.qml" ]; then
@@ -461,13 +566,13 @@ cmd_doctor() {
     have notify-send && ok "notify-send (Sport-Mitteilungen)" || ok "Sport-Mitteilungen über gdbus (notify-send fehlt, geht auch so)"
     ff="${XDG_CONFIG_HOME:-$HOME/.config}/fastfetch"
     if [ -e "$ff/config.jsonc" ] || [ -e "$ff/config.json" ]; then
-        grep -qs "alpe version --short" "$ff/config.jsonc" "$ff/config.json" && ok "fastfetch zeigt die Version selbst" || warn "fastfetch ohne Alpe-Zeile – alpe fastfetch"
+        grep -qs "alpe version --short" "$ff/config.jsonc" "$ff/config.json" && ok "fastfetch zeigt die Version selbst" || hinweis "fastfetch mit eigener Konfiguration ohne Alpe-Zeile (mit Alpe: alpe fastfetch)"
     fi
     if have protonvpn-app; then ok "Proton VPN: $(python3 "$ALPE_DIR/tools/kopfleiste.py" status | sed 's/^Proton VPN //')"; fi
     if kde; then
         t="$(ALPE_SHELL_DIR="$SHELL_DIR" python3 "$ALPE_DIR/tools/titelleisten.py" status 2>/dev/null)"
         if printf '%s' "$t" | grep -q "ohne Titelleiste.*für alle Fenster"; then ok "Fenster ohne Titelleiste (KWin-Regel)"
-        else warn "keine KWin-Regel «ohne Titelleiste» für alle Fenster – alpe titelleisten aus"; fi
+        else hinweis "Fenster haben Titelleisten: keine KWin-Regel «ohne Titelleiste» für alle Fenster (ausblenden: alpe titelleisten aus)"; fi
         printf '%s\n' "$t" | grep "verwaist" | sed 's/^/      /'
     fi
     # update-all ist ein eigenes Skript mancher Rechner; ohne es aktualisiert der Dienst
@@ -508,7 +613,7 @@ for key, e in s.get("effects", {}).items():
             print("  \033[33m!\033[0m KWin-Unschärfe und Better Blur DX beide aktiv")
         continue
     if not e.get("installed"):
-        print("  \033[33m!\033[0m %s nicht installiert" % names[key])
+        print("  · %s nicht installiert (freiwillig)" % names[key])
     elif e.get("loaded"):
         print("  \033[32m✓\033[0m %s aktiv" % names[key])
     elif e.get("enabled"):
@@ -986,7 +1091,7 @@ version|--version|-v) shift; cmd_version "${1:-}" ;;
 fastfetch) shift; exec python3 "$ALPE_DIR/tools/fastfetch.py" "$@" ;;
 kopfleiste) shift; exec python3 "$ALPE_DIR/tools/kopfleiste.py" "$@" ;;
 titelleisten) shift; ALPE_SHELL_DIR="$SHELL_DIR" exec python3 "$ALPE_DIR/tools/titelleisten.py" "$@" ;;
-doctor) case "${2:-}" in dienst) doctor_dienst ;; pakete) doctor_pakete ;; sport) doctor_sport ;; *) cmd_doctor ;; esac ;;
+doctor) case "${2:-}" in dienst) doctor_dienst | ohne_home ;; pakete) doctor_pakete | ohne_home ;; sport) doctor_sport | ohne_home ;; *) cmd_doctor ;; esac ;;
 ram) cmd_ram ;;
 update) shift; cmd_update "$@" ;;
 backup) shift; cmd_backup "${1:-}" ;;

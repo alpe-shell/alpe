@@ -335,7 +335,10 @@ Singleton {
             } else if (cmd.startsWith("exec "))
                 cmd = cmd.slice(5).trim();
 
-            Quickshell.execDetached(["sh", "-c", cmd]);
+            Quickshell.execDetached({
+                command: ["sh", "-c", cmd],
+                environment: SessionService.restoreWrapperEnv({})
+            });
             return true;
         }
 

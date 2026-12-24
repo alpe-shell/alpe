@@ -25,6 +25,11 @@ Item {
     property string notification: ""
     signal clearPassword
 
+    // Der Hintergrund dieses Bildschirms, einmal beim Laden übernommen. Der Sperrdienst setzt «wallpaper» für jeden
+    // Bildschirm neu, und alle teilen sich den Kontext: Eine Bindung daran zöge das Bild des zuletzt geladenen Bildschirms
+    // in dieses Fenster. Dann bleibt einer schwarz, und die Sperre stürzt beim Entsperren ab.
+    property Item wall: null
+
     implicitWidth: 1280
     implicitHeight: 800
 
@@ -104,6 +109,24 @@ Item {
     }
 
     onClearPassword: reset()
+
+    // Mit mehreren Bildschirmen wandert die Tastatur beim Aufbau in Millisekunden von Fenster zu Fenster, und Qt kann
+    // danach ein anderes für aktiv halten als der Compositor. Die Tasten kommen dann in einem Fenster an, dem Qt den Fokus
+    // genommen hat, und gehen verloren: Die Sperre liesse sich nicht mehr öffnen. Darum verlangt das Fenster, das für Qt
+    // aktiv ist, die Tastatur kurz darauf noch einmal. Hat es sie schon, ändert sich nichts. Der Compositor darf ablehnen
+    // (wenn gerade anderswo getippt wurde), darum fragt es zwei Sekunden lang öfter und danach alle drei Sekunden.
+    Timer {
+        property int tries: 0
+        interval: tries < 5 ? 400 : 3000
+        repeat: true
+        running: root.viewVisible && root.Window.active
+        onRunningChanged: tries = 0
+        onTriggered: {
+            root.Window.window.requestActivate();
+            tries += 1;
+        }
+    }
+
     onViewVisibleChanged: {
         if (viewVisible) {
             entry.forceActiveFocus();
@@ -179,7 +202,7 @@ Item {
     // Nur ohne Hintergrund-Plugin; sonst liegt dessen Bild schon unter dieser Oberfläche.
     Rectangle {
         anchors.fill: parent
-        visible: typeof wallpaper === "undefined" || !wallpaper
+        visible: !root.wall
         gradient: Gradient {
             GradientStop { position: 0; color: "#1b2330" }
             GradientStop { position: 1; color: "#07090d" }
@@ -193,7 +216,7 @@ Item {
         id: confWall
         anchors.fill: parent
         visible: false
-        source: root.ownImage ? "file://" + root.hbg.image : (root.hypr && (typeof wallpaper === "undefined" || !wallpaper) && root.hbg && root.hbg.path ? "file://" + root.hbg.path : "")
+        source: root.ownImage ? "file://" + root.hbg.image : (root.hypr && !root.wall && root.hbg && root.hbg.path ? "file://" + root.hbg.path : "")
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
     }
@@ -201,7 +224,7 @@ Item {
     ShaderEffectSource {
         id: backdrop
         anchors.fill: parent
-        sourceItem: root.ownImage && confWall.status === Image.Ready ? confWall : (typeof wallpaper !== "undefined" && wallpaper ? wallpaper : (confWall.status === Image.Ready ? confWall : null))
+        sourceItem: root.ownImage && confWall.status === Image.Ready ? confWall : (root.wall ?? (confWall.status === Image.Ready ? confWall : null))
         hideSource: sourceItem !== null && root.effects
         live: true
         visible: false
@@ -561,6 +584,8 @@ Item {
     }
 
     Component.onCompleted: {
+        if (typeof wallpaper !== "undefined" && wallpaper)
+            wall = wallpaper;
         entry.forceActiveFocus();
         authenticator.startAuthenticating();
     }

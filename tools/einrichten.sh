@@ -67,7 +67,8 @@ if kde; then
     if [ "$CHECK" = 1 ]; then
         bash "$HERE/tools/lockscreen.sh" status | sed 's/^/   /'
     elif [ "$("$SYSTEMCTL" --user is-enabled plasma-plasmashell.service 2>/dev/null)" != masked ]; then
-        # Plasma stellt noch die Oberfläche: plasmashell zeigte mit dem Sperrpaket von Alpe keine Leiste (kde-sitzung.sh)
+        # Plasma stellt noch die Oberfläche: plasmashell zeigte mit dem Sperrpaket von Alpe keine Leiste (kde-sitzung.sh).
+        # Hier und unten zählt «masked-runtime» (Maske unter /run) bewusst nicht: Nach dem Neustart ist plasmashell wieder da
         if grep -qs '^ShellPackage=org\.alpe\.desktop$' "$CONFIG/plasmashellrc"; then
             bash "$HERE/tools/lockscreen.sh" use kde | sed 's/^/   /'
         fi

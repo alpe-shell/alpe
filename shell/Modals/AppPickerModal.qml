@@ -198,7 +198,7 @@ AlpeModal {
     onSearchQueryChanged: updateApplicationList()
 
     function copyEditableTarget() {
-        Quickshell.execDetached([Proc.backendBin, "cl", "copy", editableTargetData]);
+        Quickshell.execDetached([Proc.backendBin, "cl", "copy", "--", editableTargetData]);
         ToastService.showInfo(I18n.tr("Copied to clipboard"));
         targetCopied = true;
         targetCopyConfirmationTimer.restart();

@@ -798,13 +798,13 @@
     "Authentication": "Authentifizierung"
   },
   "Authentication Required": {
-    "Authentication Required": "Authentifzierung erforderlich"
+    "Authentication Required": "Authentifizierung erforderlich"
   },
   "Authentication changes applied": {
     "Authentication changes applied": "Authentifizierungsänderungen angewendet"
   },
   "Authentication changes apply automatically": {
-    "Authentication changes apply automatically": "Authentifizierungsänderungenautomatisch anwenden"
+    "Authentication changes apply automatically": "Änderungen an der Authentifizierung werden automatisch angewendet"
   },
   "Authentication changes need sudo. Opening terminal so you can use password or fingerprint.": {
     "Authentication changes need sudo. Opening terminal so you can use password or fingerprint.": "Änderungen an der Authentifizierung erfordern sudo. Ein Terminal wird geöffnet, damit du Passwort oder Fingerabdruck verwenden kannst."
@@ -1377,7 +1377,7 @@
     "Cheatsheet": "Spickzettel"
   },
   "Check for system updates": {
-    "Check for system updates": "Nach Systemaktualisierugnen suchen"
+    "Check for system updates": "Nach Systemaktualisierungen suchen"
   },
   "Check for updates": {
     "Check for updates": "Nach Aktualisierungen suchen"
@@ -2442,7 +2442,7 @@
     "Dock %1": "Dock %1"
   },
   "Dock margin, opacity, and border": {
-    "Dock margin, opacity, and border": "Dock-Rand, Opaiztät und Rahmen"
+    "Dock margin, opacity, and border": "Dock-Rand, Opazität und Rahmen"
   },
   "Dock moved to %1": {
     "Dock moved to %1": "Dock nach %1 verschoben"
@@ -3018,7 +3018,7 @@
     "Failed to save VPN credentials": "VPN-Anmeldedaten konnten nicht gespeichert werden"
   },
   "Failed to save audio config": {
-    "Failed to save audio config": "Audiokonfiguration konnte nicht gespeichert werdenn"
+    "Failed to save audio config": "Audiokonfiguration konnte nicht gespeichert werden"
   },
   "Failed to save clipboard setting": {
     "Failed to save clipboard setting": "Zwischenablage-Einstellung konnte nicht gespeichert werden"
@@ -3060,7 +3060,7 @@
     "Failed to set profile image: %1": "Profilbild konnte nicht festgelegt werden: %1"
   },
   "Failed to start connection to %1": {
-    "Failed to start connection to %1": "Verbindung zu %1 konnte nicht gestaret werden"
+    "Failed to start connection to %1": "Verbindung zu %1 konnte nicht gestartet werden"
   },
   "Failed to start hotspot": {
     "Failed to start hotspot": "Hotspot konnte nicht gestartet werden"
@@ -3159,7 +3159,7 @@
     "Filter by type": "Nach Typ filtern"
   },
   "Find in Text": {
-    "Find in Text": "In Text  suchen"
+    "Find in Text": "In Text suchen"
   },
   "Find in note...": {
     "Find in note...": "In Notiz suchen ..."
@@ -5874,7 +5874,7 @@
     "Override": "Ausser Kraft setzen"
   },
   "Override border size": {
-    "Override border size": "Randgrösse ausser Kraft sezten"
+    "Override border size": "Randgrösse ausser Kraft setzen"
   },
   "Override floating window transparency for Notepad": {
     "Override floating window transparency for Notepad": "Transparenz des schwebenden Fensters für Notepad ausser Kraft setzen"
@@ -6213,7 +6213,7 @@
     "Popups": "Popups"
   },
   "Popups hide the message until expanded": {
-    "Popups hide the message until expanded": "Popups blenden die Nachricht aus, bis sie erweitert wird "
+    "Popups hide the message until expanded": "Popups blenden die Nachricht aus, bis sie erweitert wird"
   },
   "Popups, do not disturb, rules": {
     "Popups, do not disturb, rules": "Popups, Bitte nicht stören, Regeln"
@@ -6525,7 +6525,7 @@
     "Rain": "Regen"
   },
   "Rainbow": {
-    "Rainbow": "Regenborgen"
+    "Rainbow": "Regenbogen"
   },
   "Random": {
     "Random": "Zufällig"
@@ -6993,7 +6993,7 @@
     "Scale battery level to charge limit": "Akkustand auf Ladelimit skalieren"
   },
   "Scale low and critical alert thresholds": {
-    "Scale low and critical alert thresholds": "Nedrige und kritische Warnschwellenwerte skalieren"
+    "Scale low and critical alert thresholds": "Niedrige und kritische Warnschwellenwerte skalieren"
   },
   "Scale the displayed battery level to the configured charge limit": {
     "Scale the displayed battery level to the configured charge limit": "Den angezeigten Akkustand auf das konfigurierte Ladelimit skalieren"
@@ -7179,7 +7179,7 @@
     "Select an active session to switch to. The current session stays running in the background.": "Wähle eine aktive Sitzung, zu der du wechseln möchtest. Die aktuelle Sitzung läuft im Hintergrund weiter."
   },
   "Select an image file...": {
-    "Select an image file...": "Eine Bilddatei auuswählen .."
+    "Select an image file...": "Eine Bilddatei auswählen ..."
   },
   "Select device": {
     "Select device": "Gerät auswählen"

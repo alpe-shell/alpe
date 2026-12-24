@@ -34,7 +34,8 @@ AppPickerModal {
         log.debug("BrowserPicker: Launching", script);
 
         Quickshell.execDetached({
-            command: ["sh", "-c", script, "sh", url]
+            command: ["sh", "-c", script, "sh", url],
+            environment: SessionService.restoreWrapperEnv({})
         });
     }
 

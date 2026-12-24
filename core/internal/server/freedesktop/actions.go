@@ -1,6 +1,7 @@
 package freedesktop
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -144,7 +145,16 @@ func (m *Manager) GetUserIconFile(username string) (string, error) {
 		return "", err
 	}
 
-	return iconFile, nil
+	return presentIcon(iconFile), nil
+}
+
+// presentIcon returns "" for a missing file: AccountsService names ~/.face even when the user never set a picture, and
+// the shell would log a failed load again and again. Any other error (no access to a foreign home) keeps the path.
+func presentIcon(path string) string {
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return ""
+	}
+	return path
 }
 
 func (m *Manager) SetIconTheme(iconTheme string) error {

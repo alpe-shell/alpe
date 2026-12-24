@@ -178,6 +178,19 @@ function problemText(data, now, overview) {
     return sourceProblems(data, overview).map(p => p.text + (p.since ? " Stand " + stamp(p.since, now) + "." : "")).join(" ");
 }
 
+// «Stand» im Kopf der Seite. Ohne Daten oder wenn problemText schon den Zeitpunkt älterer Daten nennt, bleibt er
+// weg: «updated» wäre dann nur der Zeitpunkt der letzten Abfrage. Fehlt der Hinweis, weil das Hilfsprogramm selbst nicht
+// antwortet (unexplained), steht hier der älteste Zeitpunkt.
+function headerStamp(data, now, overview, unexplained) {
+    if (!data || data.refused)
+        return "";
+    const old = sourceProblems(data, overview).map(p => p.since).filter(since => since).sort();
+    if (old.length > 0 && !unexplained)
+        return "";
+    const text = stamp(old[0] ?? data.updated, now);
+    return text ? "Stand " + text : "";
+}
+
 // Eine Ablehnung ist kein Fehler von alpe und steht deshalb nicht in der Fehlerfarbe.
 function onlyRefused(data, overview) {
     const list = sourceProblems(data, overview);

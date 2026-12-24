@@ -1,8 +1,8 @@
-# Installing alpe 1.1.0-rc.2
+# Installing alpe 1.1.0-rc.3
 
 [Overview](../README.en.md) · [Deutsch](installation.md) · [Known limitations](bekannte-grenzen.md#english)
 
-This guide is for CachyOS and Arch Linux on x86_64 with KDE Plasma and Wayland. rc.2 is a release candidate: back up your data first. Hyprland, Fedora and aarch64 are not cleared for rc.2.
+This guide is for CachyOS and Arch Linux on x86_64 with KDE Plasma and Wayland. rc.3 is a release candidate: back up your data first. Hyprland, Fedora and aarch64 are not cleared for rc.3.
 
 The commands work in fish and bash. Run them one at a time.
 
@@ -36,7 +36,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 The package name must be followed by “OK”. If it is not, download the file again and do not install it. The checksum shows whether the file arrived complete and unchanged. It does not replace a signature.
 
 ```sh
-sudo pacman -U ./alpe-shell-1.1.0rc2-1-x86_64.pkg.tar.zst
+sudo pacman -U ./alpe-shell-1.1.0rc3-1-x86_64.pkg.tar.zst
 ```
 
 Your desktop does not change yet. Continue with [First start](#first-start).
@@ -51,7 +51,7 @@ sudo pacman -S --needed base-devel git go make
 
 ### With the source archive
 
-Download `alpe-shell-1.1.0-rc.2.tar.gz` and `SHA256SUMS` from [Releases](https://github.com/alpe-shell/alpe/releases), and the [PKGBUILD](../packaging/arch/PKGBUILD), into an empty folder. Do not use GitHub’s “Source code” archive: it lacks the Go modules.
+Download `alpe-shell-1.1.0-rc.3.tar.gz` and `SHA256SUMS` from [Releases](https://github.com/alpe-shell/alpe/releases), and the [PKGBUILD](../packaging/arch/PKGBUILD), into an empty folder. Do not use GitHub’s “Source code” archive: it lacks the Go modules.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
@@ -65,10 +65,10 @@ The PKGBUILD in this repository does not verify the archive’s checksum itself 
 `make dist` creates the same source archive from the checked-out commit. It downloads the Go modules to do so.
 
 ```sh
-git clone --branch v1.1.0-rc.2 https://github.com/alpe-shell/alpe.git
+git clone --branch v1.1.0-rc.3 https://github.com/alpe-shell/alpe.git
 cd alpe
 make dist
-cp build/alpe-shell-1.1.0-rc.2.tar.gz packaging/arch/
+cp build/alpe-shell-1.1.0-rc.3.tar.gz packaging/arch/
 cd packaging/arch
 makepkg --syncdeps --install
 ```
@@ -102,11 +102,11 @@ alpe einrichten
 alpe restart
 ```
 
-From rc.1 to rc.2, `alpe restart` is enough. Only then does the new background service run, with the fix for VPN login. The bar and dock disappear briefly, and your apps stay open. `alpe version` shows the version.
+From rc.1 or rc.2 to rc.3, `alpe restart` is enough. Only then does the new background service run; coming from rc.1, that includes the fix for VPN login. The bar and dock disappear briefly, and your apps stay open. `alpe version` shows the version.
 
 ## Moving from alpe 1.0 (experimental)
 
-**Only after a backup.** The move is still experimental in rc.2. Back up your whole home directory to another drive and check that you can restore it.
+**Only after a backup.** The move is still experimental in rc.3. Back up your whole home directory to another drive and check that you can restore it.
 
 Install the 1.1 package first. Leave the 1.0 packages installed. Use the full path, because `alpe` on its own may still mean 1.0:
 
@@ -149,7 +149,7 @@ sudo pacman -Rns alpe-shell
 
 If `alpe entfernen` names a step to do by hand at the end, do it before you remove the package. On a text console or over SSH, log in directly as your own user, not through `su`, and run `alpe entfernen` without `sudo`.
 
-**Still on rc.1?** There, `alpe entfernen` leaves Plasma switched off on a text console or over SSH, and the screen stays empty after the next login. Install rc.2 first. If it has already happened, this command helps while the package is still installed:
+**Still on rc.1?** There, `alpe entfernen` leaves Plasma switched off on a text console or over SSH, and the screen stays empty after the next login. Install rc.3 first. If it has already happened, this command helps while the package is still installed:
 
 ```sh
 alpe kde aus --jetzt

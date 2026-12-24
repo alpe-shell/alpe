@@ -297,6 +297,16 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
             env["MALLOC_ARENA_MAX"] = null;
             env["ALPE_SHELL_ARENA"] = null;
         }
+        // Ebenso die eine Verbindung zu CUDA, die der Dienst für den Video-Hintergrund setzt (core/internal/gpu)
+        if (Quickshell.env("ALPE_SHELL_CUDA") === "1") {
+            env["CUDA_DEVICE_MAX_CONNECTIONS"] = null;
+            env["ALPE_SHELL_CUDA"] = null;
+        }
+        // und seine Vorgaben für jemalloc (core/cmd/alpe-dienst/shellapp.go)
+        if (Quickshell.env("ALPE_SHELL_MALLOC") === "1") {
+            env["MALLOC_CONF"] = null;
+            env["ALPE_SHELL_MALLOC"] = null;
+        }
         return env;
     }
 
@@ -353,7 +363,8 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
         const cursorEnv = typeof SettingsData.getCursorEnvironment === "function" ? SettingsData.getCursorEnvironment() : {};
 
         const overrideEnv = override?.envVars ? parseEnvVars(override.envVars) : {};
-        const finalEnv = restoreWrapperEnv(Object.assign({}, cursorEnv, overrideEnv));
+        // Eigene Werte je Programm zuletzt: Sie gelten auch, wenn alpe die Variable für sich selbst setzt
+        const finalEnv = Object.assign(restoreWrapperEnv(Object.assign({}, cursorEnv)), overrideEnv);
 
         if (desktopEntry.runInTerminal) {
             const terminal = SessionData.resolveTerminal() || "xterm";

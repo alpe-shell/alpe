@@ -120,11 +120,11 @@ Singleton {
     }
 
     function _runInTerminal(name, argv) {
-        if (SettingsData.muxUseCustomCommand && SettingsData.muxCustomCommand) {
-            Quickshell.execDetached([Paths.expandTilde(SettingsData.muxCustomCommand), name]);
-            return;
-        }
-        Quickshell.execDetached(_terminalPrefix().concat(argv));
+        const custom = SettingsData.muxUseCustomCommand && SettingsData.muxCustomCommand;
+        Quickshell.execDetached({
+            command: custom ? [Paths.expandTilde(SettingsData.muxCustomCommand), name] : _terminalPrefix().concat(argv),
+            environment: SessionService.restoreWrapperEnv({})
+        });
     }
 
     function attachToSession(name) {

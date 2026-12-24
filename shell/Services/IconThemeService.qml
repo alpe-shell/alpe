@@ -23,7 +23,7 @@ Singleton {
     property string systemProbedTheme: ""
     readonly property string managedTheme: settingsTheme || systemProbedTheme
     property bool ready: false
-    property var _iconPaths: Object.create(null)
+    property var _iconPaths: IconIndex.pack(IconIndex.create())
     property bool _initialized: false
     property bool _probing: false
     property bool _building: false
@@ -118,7 +118,7 @@ printf '%s' "$v" | tr -d "'\\""`;
         _rebuildPending = false;
         const theme = managedTheme;
         if (!theme) {
-            _publishIndex(theme, Object.create(null));
+            _publishIndex(theme, IconIndex.pack(IconIndex.create()));
             return;
         }
         const script = `theme=$1
@@ -178,18 +178,14 @@ for t in $order; do for b; do d="$b/$t"; [ -d "$d" ] && echo "$d"; done; done`;
             function complete() {
                 if (finished || --remaining > 0)
                     return;
-                for (const name in looseIndex.paths) {
-                    if (!themeIndex.paths[name])
-                        themeIndex.paths[name] = looseIndex.paths[name];
-                }
-                publish();
+                publish(looseIndex);
             }
 
-            function publish() {
+            function publish(fallback) {
                 if (finished)
                     return;
                 finished = true;
-                root._publishIndex(theme, themeIndex.paths);
+                root._publishIndex(theme, IconIndex.pack(themeIndex, fallback));
                 destroy();
             }
 
@@ -231,7 +227,7 @@ for t in $order; do for b; do d="$b/$t"; [ -d "$d" ] && echo "$d"; done; done`;
     function resolve(name) {
         if (!name || !/^[\w.+-]+$/.test(name))
             return "";
-        const path = _iconPaths[name];
+        const path = IconIndex.find(_iconPaths, name);
         return path ? Paths.toFileUrl(path) : "";
     }
 }

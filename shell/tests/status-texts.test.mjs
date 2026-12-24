@@ -21,6 +21,30 @@ function block(source, start) {
     throw new Error("unbalanced: " + start);
 }
 
+test("fallback texts that have a translation go through it", () => {
+    const I18n = { tr: text => "de:" + text };
+    const signal = block(read("../Services/BluetoothService.qml"), "function getSignalStrength(device)");
+    const strength = device => vm.runInNewContext(`(function(device) ${signal})`, { I18n })(device);
+    assert.equal(strength({ signalStrength: 0 }), "de:Unknown");
+    assert.equal(strength(null), "de:Unknown");
+    const battery = read("../Modules/Settings/BatteryTab.qml");
+    const body = battery.slice(battery.lastIndexOf("text: {", battery.indexOf("BatteryService.formatTimeRemaining()")));
+    const remaining = (time, estimated) => vm.runInNewContext(`(function() ${block(body, "text:")})()`,
+        { I18n, BatteryService: { formatTimeRemaining: () => time, formatEstimatedTime: () => estimated } });
+    assert.equal(remaining("Unknown", ""), "de:Unknown");
+    assert.equal(remaining("1 h 20 min", "14:30"), "1 h 20 min (14:30)");
+    assert.doesNotMatch(read("../Modules/Notepad/NotepadTabs.qml"), /\|\| "Untitled"/);
+});
+
+test("an untitled note is saved as note.txt in every language", () => {
+    const body = block(read("../Modules/Notepad/Notepad.qml"), "defaultName: {");
+    const name = currentTab => vm.runInNewContext(`(function() ${body})()`, { currentTab, I18n: { tr: text => text === "Untitled" ? "Unbetitelt" : text } });
+    assert.equal(name({ title: "Unbetitelt", isTemporary: true }), "note.txt");
+    assert.equal(name({ title: "Untitled", isTemporary: true }), "note.txt");
+    assert.equal(name({ title: "Einkauf", isTemporary: true }), "Einkauf");
+    assert.equal(name({ title: "Unbetitelt", isTemporary: false, filePath: "/a/b.md" }), "b.md");
+});
+
 test("dates put the day first where the language does", () => {
     const body = block(read("../Common/I18n.qml"), "function dayMonthFormat()");
     const format = short => vm.runInNewContext(`(function() ${body})()`, { Locale: { ShortFormat: 1 }, locale: () => ({ dateFormat: () => short }) });

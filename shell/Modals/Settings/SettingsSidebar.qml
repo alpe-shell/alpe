@@ -19,6 +19,8 @@ Item {
     signal pageRequested(string pageId)
     signal searchEdited()
 
+    Component.onCompleted: PortalService.lookForProfileImage()
+
     property bool searchActive: searchField.text.length > 0
     property bool searchFocused: false
     property int searchSelectedIndex: 0

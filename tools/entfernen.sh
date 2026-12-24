@@ -298,13 +298,30 @@ oldest=""
 # Gibt es dabei keine Sicherung von fastfetch.py (auch keine mit Zeitstempel,
 # config.json*.vor-alpe-*), hatte fastfetch vor Alpe keine Einstellung – fastfetch.py legte config.jsonc neu an. Dann
 # wird programme/fastfetch der Sicherung übergangen (schon die Fassung von Alpe) und die config.jsonc von Alpe entfernt.
+# ff_fertig: alpe-logo.txt ist weg, aber fastfetch war von Alpe angepasst – ein früherer Lauf hat es zurückgestellt. Was
+# jetzt da ist, bleibt; programme/fastfetch der Sicherung brächte die Fassung von Alpe wieder.
 ff_vor=()
 ff_ohne=0
+ff_fertig=0
 if [ -e "$CONFIG/fastfetch/alpe-logo.txt" ]; then
     for b in "$CONFIG"/fastfetch/config.json*.vor-alpe; do [ -f "$b" ] && ff_vor+=("$b"); done
     ff_ohne=1
     for b in "$CONFIG"/fastfetch/config.json*.vor-alpe*; do [ -e "$b" ] && ff_ohne=0; done
+else
+    for b in "$CONFIG"/fastfetch/config.json*.vor-alpe "$oldest"/programme/fastfetch/alpe-logo.txt; do
+        [ -f "$b" ] && ff_fertig=1
+    done
 fi
+# Wo frühere Fassungen von fastfetch liegen. Ohne alpe-logo.txt entstand programme/fastfetch vor fastfetch.py: Wer das
+# Design vor «alpe einrichten» einspielte, hat seine eigene Fassung dort, und .vor-alpe hält die des Designs.
+ff_fassungen() {
+    local b
+    for b in "$CONFIG"/fastfetch/config.json*.vor-alpe "$oldest"/programme/fastfetch; do
+        [ -e "$b" ] && [ ! -e "$b/alpe-logo.txt" ] || continue
+        [ "$1" = ordner ] && [ ! -d "$b" ] && continue
+        say "   frühere Fassung, falls Dir Deine Einstellung fehlt: ${b/#"$HOME"/\~}"
+    done
+}
 
 # ---------------------------------------------------------------- Oberfläche
 if kde; then
@@ -567,40 +584,60 @@ vorige_behalten() {   # PFAD [QUELLE]
     if [ "$CHECK" = 1 ]; then say "würde sichern: $a als $a.vor-entfernen-<Zeit>.alpe-backup"; return 0; fi
     basis="$z.vor-entfernen-$(date '+%Y%m%d-%H%M%S')"; s="$basis.alpe-backup"
     while [ -e "$s" ] || [ -L "$s" ]; do s="$basis-$n.alpe-backup"; n=$((n + 1)); done
-    # erst unter einem Namen, der eine abgebrochene Kopie erkennen lässt; aufgeräumt wird nur, was dieser Lauf anlegte
+    # erst unter einem Namen, der eine abgebrochene Kopie erkennen lässt; aufgeräumt wird nur, was dieser Lauf anlegte.
+    # mv eines Ordners und ln scheitern, wenn ein gleichzeitiger Lauf den Namen inzwischen vergab; mv nur für
+    # Dateisysteme ohne harte Verweise
     t="${s%.alpe-backup}.unvollstaendig"
     if ! mkdir -- "$t" 2>/dev/null; then t=""; fi
     if [ -z "$t" ] || ! { if [ -d "$z" ]; then cp -a -- "$z/." "$t/"; else cp -pL -- "$z" "$t/kopie"; fi; } \
-        || ! { if [ -d "$z" ]; then mv -T -- "$t" "$s"; else mv -T -- "$t/kopie" "$s" && rmdir -- "$t"; fi; }; then
+        || ! { if [ -d "$z" ]; then mv -T -- "$t" "$s"; else { ln -T -- "$t/kopie" "$s" 2>/dev/null || mv -T --update=none-fail -- "$t/kopie" "$s"; } && rm -rf -- "$t"; fi; }; then
         [ -n "$t" ] && rm -rf -- "$t"
         say "FEHLER: vorige Fassung von $a nicht gesichert – sie bleibt, wie sie ist"
         zurueck_fehler=1; return 1
     fi
     say "vorige Fassung gesichert: ${s/#"$HOME"/\~}"
 }
-ff_kopie=1   # 0: die Kopie von fastfetch gelang nicht, dann bleibt der ganze Ordner, wie er ist
+nicht_zurueck() {   # ZIEL QUELLE
+    say "FEHLER: ${1/#"$HOME"/\~} nicht zurückgespielt – die Sicherung liegt in ${2/#"$HOME"/\~}"
+    zurueck_fehler=1
+}
+ff_kopie=1   # 0: Kopie oder Zurückspielen von fastfetch gelang nicht, dann bleibt alpe-logo.txt
 bold "Einstellungen von vor Alpe"
+for b in "$CONFIG"/*.vor-entfernen-*.unvollstaendig "$CONFIG"/hypr/*.vor-entfernen-*.unvollstaendig; do
+    [ -e "$b" ] && say "unvollständige Kopie eines abgebrochenen Laufs, kann weg: ${b/#"$HOME"/\~}"
+done
 if [ -n "$oldest" ]; then
     say "älteste Sicherung: ${oldest/#"$HOME"/\~}"
     for f in kwinrc kwinrulesrc kdeglobals kscreenlockerrc; do
-        [ -f "$oldest/$f" ] && vorige_behalten "$CONFIG/$f" "$oldest/$f" && run cp "$oldest/$f" "$CONFIG/$f" && say "zurück: $f"
+        [ -f "$oldest/$f" ] && vorige_behalten "$CONFIG/$f" "$oldest/$f" || continue
+        if run cp "$oldest/$f" "$CONFIG/$f"; then say "zurück: $f"; else nicht_zurueck "$CONFIG/$f" "$oldest/$f"; fi
     done
     # Die Einstellungen der Shell nur aus einer Sicherung mit Marke nach ~/.config/alpe bzw.
     # ~/.local/state/alpe (oben, einstellungen_zurueck) – mit --alles nicht (diese Ordner gehen ohnehin)
     [ "$ALL" = 0 ] && einstellungen_zurueck
-    [ -f "$oldest/hyprlock.conf" ] && vorige_behalten "$CONFIG/hypr/hyprlock.conf" "$oldest/hyprlock.conf" && run cp "$oldest/hyprlock.conf" "$CONFIG/hypr/hyprlock.conf" && say "zurück: hypr/hyprlock.conf"
+    if [ -f "$oldest/hyprlock.conf" ] && vorige_behalten "$CONFIG/hypr/hyprlock.conf" "$oldest/hyprlock.conf"; then
+        if run mkdir -p "$CONFIG/hypr" && run cp "$oldest/hyprlock.conf" "$CONFIG/hypr/hyprlock.conf"; then say "zurück: hypr/hyprlock.conf"
+        else nicht_zurueck "$CONFIG/hypr/hyprlock.conf" "$oldest/hyprlock.conf"; fi
+    fi
     for app in kitty fastfetch; do
         if [ "$app" = fastfetch ] && [ "${#ff_vor[@]}" -gt 0 ]; then
             # Die Sicherung von vor Alpe geht vor (unten); der Ordner bleibt, auch mit --alles
-            [ -d "$oldest/programme/$app" ] && say "fastfetch: programme/fastfetch der Sicherung übergangen – die eigene Sicherung von vor Alpe geht vor"
+            if [ -d "$oldest/programme/$app" ]; then
+                say "fastfetch: programme/fastfetch der Sicherung übergangen – die eigene Sicherung von vor Alpe geht vor"
+                ff_fassungen ordner
+            fi
         elif [ "$app" = fastfetch ] && [ "$ff_ohne" = 1 ]; then
             # fastfetch hatte vor Alpe keine Einstellung (unten)
             [ -d "$oldest/programme/$app" ] && say "fastfetch: programme/fastfetch der Sicherung übergangen – fastfetch hatte vor Alpe keine Einstellung"
+        elif [ "$app" = fastfetch ] && [ "$ff_fertig" = 1 ]; then
+            say "fastfetch: schon von einem früheren Lauf zurückgestellt – bleibt, wie es ist"
+            ff_fassungen alle
         elif [ -d "$oldest/programme/$app" ]; then
             # Sicherungen im Ordner bleiben (leeren) und werden nicht überschrieben (--update=none)
             vorige_behalten "$CONFIG/$app" "$oldest/programme/$app" || { [ "$app" = fastfetch ] && ff_kopie=0; continue; }
             leeren "$CONFIG/$app"
-            run mkdir -p "$CONFIG/$app" && run cp -r --update=none -- "$oldest/programme/$app/." "$CONFIG/$app/" && say "zurück: $app"
+            if run mkdir -p "$CONFIG/$app" && run cp -r --update=none -- "$oldest/programme/$app/." "$CONFIG/$app/"; then say "zurück: $app"
+            else nicht_zurueck "$CONFIG/$app" "$oldest/programme/$app"; fi
         elif [ "$ALL" = 1 ]; then
             # kam erst mit dem Design; Sicherungen darin (fastfetch/config.json*.vor-alpe) bleiben, unten
             # spielt die Schleife sie zurück
@@ -636,7 +673,8 @@ if [ "${#ff_vor[@]}" -gt 0 ] || [ "$ff_ohne" = 1 ]; then
     vorige_behalten "$CONFIG/fastfetch" || { ff_kopie=0; ff_vor=(); ff_ohne=0; }
 fi
 for b in "${ff_vor[@]}"; do
-    run cp -p --remove-destination -- "$b" "${b%.vor-alpe}" && say "zurück: fastfetch/$(basename "${b%.vor-alpe}")"
+    if run cp -p --remove-destination -- "$b" "${b%.vor-alpe}"; then say "zurück: fastfetch/$(basename "${b%.vor-alpe}")"
+    else nicht_zurueck "${b%.vor-alpe}" "$b"; ff_kopie=0; fi   # alpe-logo.txt bleibt, der nächste Lauf versucht es nochmals
 done
 # Ohne Einstellung von vor Alpe geht die von fastfetch.py neu angelegte config.jsonc, und der Ordner, wenn er
 # danach leer ist (fastfetch.py legte ihn an)
@@ -897,7 +935,12 @@ if [ "$ALL" = 1 ] && [ -d "$HERE/.git" -o -f "$HERE/bootstrap.sh" ]; then
     if [ "$entfernen_halb" = 1 ]; then
         # Hielt bootstrap.sh --undo an, zeigt der stehengebliebene Start von 1.0 noch in diesen
         # Ordner (shell/) – er bleibt, damit «alpe entfernen» danach nochmals laufen kann
-        say "bleibt: ${HERE/#"$HOME"/\~} – der Start der Shell ist noch umgelenkt (oben); erst danach nochmals «alpe entfernen --alles»"
+        # Der Befehl «alpe» (~/.local/bin, ein Verweis hierher) kann oben schon entfernt sein
+        say "bleibt: ${HERE/#"$HOME"/\~} – der Start der Shell ist noch umgelenkt (oben); erst danach nochmals:"
+        say "   bash \"$HERE/tools/entfernen.sh\" --alles"
+    elif [ "$zurueck_fehler" = 1 ]; then
+        say "bleibt: ${HERE/#"$HOME"/\~} – nicht alles kam zurück (oben); erst danach nochmals:"
+        say "   bash \"$HERE/tools/entfernen.sh\" --alles"
     else
         gone "$HERE"
     fi
@@ -905,11 +948,24 @@ fi
 
 # Bleibt plasmashell maskiert (in einer Sitzung von Hyprland; oder es war schon vor «alpe kde ein» maskiert bzw. blieb es),
 # hätte Plasma keine Leiste – dann nicht «wie vor Alpe», sondern der Befehl
+# wie masked und unmask_befehl in tools/kde-sitzung.sh (mit --alles ist ein Klon hier schon weg)
+plasma_maskiert() { case "$("$SYSTEMCTL" --user is-enabled plasma-plasmashell.service 2>/dev/null)" in masked|masked-runtime) return 0 ;; esac; return 1; }
+unmask_befehl() {
+    case "$("$SYSTEMCTL" --user show --value -p FragmentPath plasma-plasmashell.service 2>/dev/null)" in
+        /etc/*) say "   sudo systemctl --global unmask plasma-plasmashell.service" ;;
+        /run/systemd/*) say "   sudo systemctl --global --runtime unmask plasma-plasmashell.service" ;;
+        /run/*) say "   systemctl --user --runtime unmask plasma-plasmashell.service" ;;
+        *) say "   systemctl --user unmask plasma-plasmashell.service" ;;
+    esac
+}
+# Unter Hyprland zeigt auch das Sperrpaket, dass KDE noch auf Alpe steht: War plasmashell schon vor «ein» für alle Benutzer
+# maskiert, liegt keine Maske im Home
 maskiert=0
+heim_maske() { [ "$(readlink "$CONFIG/systemd/user/plasma-plasmashell.service" 2>/dev/null)" = /dev/null ]; }
 if ! kde; then
-    [ "$(readlink "$CONFIG/systemd/user/plasma-plasmashell.service" 2>/dev/null)" = /dev/null ] && maskiert=1
+    if heim_maske || grep -qs '^ShellPackage=org\.alpe\.desktop$' "$CONFIG/plasmashellrc"; then maskiert=1; fi
 # alpe-namen-ausnahme: umzug-ende – stellt DMS von vorher wieder die Oberfläche, gehört die Maske dazu
-elif [ "$CHECK" = 0 ] && [ -f "$HERE/tools/kde-sitzung.sh" ] && [ "$("$SYSTEMCTL" --user is-enabled plasma-plasmashell.service 2>/dev/null)" = masked ] \
+elif [ "$CHECK" = 0 ] && [ -f "$HERE/tools/kde-sitzung.sh" ] && plasma_maskiert \
     && ! "$SYSTEMCTL" --user is-enabled --quiet dms.service 2>/dev/null; then
     maskiert=1
 # alpe-namen-ausnahme: umzug-ende
@@ -935,14 +991,15 @@ else
 fi
 if [ "$maskiert" = 1 ] && kde; then
     say "KDE Plasma: plasmashell ist noch abgeschaltet (maskiert). Vor dem Abmelden:"
-    say "   systemctl --user unmask plasma-plasmashell.service"
+    unmask_befehl
 elif [ "$maskiert" = 1 ]; then
     # Unter Hyprland läuft der Teil für KDE nicht: Auch Shell-Paket, Sperre und Kürzel stehen noch auf Alpe
-    say "KDE Plasma: plasmashell ist noch abgeschaltet (maskiert), KDE ist noch auf Alpe eingestellt. Wenn Du KDE wieder benutzt,"
+    noch=""; { heim_maske || plasma_maskiert; } && noch="plasmashell ist noch abgeschaltet (maskiert), "
+    say "KDE Plasma: ${noch}KDE ist noch auf Alpe eingestellt. Wenn Du KDE wieder benutzt,"
     say "BEVOR Du das Paket alpe-shell entfernst, auf einer Textkonsole (Strg+Alt+F3) nochmals:"
     say "   alpe entfernen"
     say "Ist das Paket schon weg, vor der Anmeldung in Plasma:"
-    say "   systemctl --user unmask plasma-plasmashell.service"
+    [ -z "$noch" ] || unmask_befehl
     say "   kwriteconfig6 --file plasmashellrc --group Shell --key ShellPackage --delete"
 fi
 # Vor der Paketentfernung genannt: danach gibt es den Befehl nicht mehr, darum auch der Weg ohne ihn

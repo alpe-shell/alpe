@@ -267,7 +267,8 @@ BasePill {
             readonly property real fixedContentWidth: root.badgeExtent + (root.compactControls ? root.compactControlsWidth : root.fullControlsWidth)
             readonly property real textBudget: root.allottedPrimarySize > 0 ? Math.max(0, root.allottedPrimarySize - root.horizontalPadding * 2 - fixedContentWidth - Theme.spacingXS) : Infinity
             readonly property real measuredTextWidth: Math.min(naturalTextWidth, textBudget)
-            readonly property real naturalContentWidth: fixedContentWidth + (naturalTextWidth > 0 ? naturalTextWidth + Theme.spacingXS : 0)
+            // Immer mit allen Tasten: Aus der gekürzten Breite gerechnet, hielte sich die Kürzung ohne Titeltext selbst fest.
+            readonly property real naturalContentWidth: root.badgeExtent + root.fullControlsWidth + (naturalTextWidth > 0 ? naturalTextWidth + Theme.spacingXS : 0)
             readonly property int horizontalContentWidth: fixedContentWidth + (measuredTextWidth > 0 ? measuredTextWidth + Theme.spacingXS : 0)
 
             implicitWidth: root.playerAvailable ? (root.isVerticalOrientation ? root.currentContentWidth : horizontalContentWidth) : 0

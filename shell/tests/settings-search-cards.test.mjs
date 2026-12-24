@@ -123,6 +123,31 @@ test("a hidden group and inapplicable length controls are not offered", () => {
     assert.equal(data._searchEntries("bar height", 15)[0].section, "barLengthMode");
 });
 
+test("keywords are squashed once per word and give the same search fields", () => {
+    const data = searchIndex(false);
+    const delivered = JSON.parse(readFileSync(new URL("../translations/settings_search_index.json", import.meta.url), "utf8"));
+    vm.runInContext("String.prototype.arg = function (value) { return this.replace(/%\\d+/, value); }", data);
+    const before = JSON.stringify(delivered);
+    data.settingsIndex = data._shareKeywords(delivered);
+    assert.equal(JSON.stringify(data.settingsIndex), before);
+    const squash = data._squash;
+    let calls = 0;
+    data._squash = value => {
+        calls++;
+        return squash(value);
+    };
+    data._squashKeywords(["Night Light", "Night Light", "", "42 px", "–"], {});
+    assert.equal(calls, 3);
+    data._squash = squash;
+    data._rebuildTranslationCache();
+    assert.ok(data._translatedCache.length > 800);
+    for (const entry of data._translatedCache)
+        assert.deepEqual(Array.from(entry.keywordsSquash), Array.from(data._squashVariants(entry.keywords)), entry.section);
+    const clean = ["wallpaper", "theme"];
+    assert.equal(data._squashKeywords(clean, {}), clean);
+    assert.deepEqual(Array.from(data._squashKeywords(["constructor", "wi-fi", "wifi"], Object.create(null))), ["constructor", "wifi"]);
+});
+
 test("a bar result keeps its control when the previous row disappears", () => {
     const sidebar = readFileSync(new URL("../Modals/Settings/SettingsSidebar.qml", import.meta.url), "utf8");
     const code = sidebar.match(/^    function resultIndexAfterChange\([^\n]*\) \{\n[\s\S]*?^    \}/m);

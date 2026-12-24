@@ -2,7 +2,7 @@
 
 [Übersicht](README.md) · [English](PRIVACY.en.md)
 
-> **Für welchen Stand gilt das?** Für alpe 1.1.0-rc.2, den Quellcode in diesem Repository. Beschrieben ist ein neues Profil. Eine früher gespeicherte Auswahl, etwa von Liedtextanbietern, gilt nach einer Übernahme weiter.
+> **Für welchen Stand gilt das?** Für alpe 1.1.0-rc.3, den Quellcode in diesem Repository. Beschrieben ist ein neues Profil. Eine früher gespeicherte Auswahl, etwa von Liedtextanbietern, gilt nach einer Übernahme weiter.
 
 alpe speichert Einstellungen lokal. Du brauchst kein alpe-Konto, und alpe betreibt keinen eigenen Server für diese Funktionen. Onlinefunktionen fragen die Anbieter direkt an, teils auch bei geschlossenem Fenster. Der Empfänger sieht die öffentliche IP-Adresse des Anschlusses und die Angaben, die er für die Antwort benötigt.
 
@@ -36,7 +36,7 @@ Die Suche im Netz schaltest du unter «Sound & Medien» → «Medienplayer» mit
 
 ## Cover
 
-Nennt der Player eine Bildadresse im Netz, lädt alpe das Cover von dort. Fehlt sie bei einem YouTube-Video, lädt alpe das Vorschaubild anhand der Video-ID von img.youtube.com. Der fremde Server sieht dabei deine IP-Adresse. **Einen Schalter dafür gibt es in rc.2 noch nicht.**
+Nennt der Player eine Bildadresse im Netz, lädt alpe das Cover von dort. Fehlt sie bei einem YouTube-Video, lädt alpe das Vorschaubild anhand der Video-ID von img.youtube.com. Der fremde Server sieht dabei deine IP-Adresse. **Einen Schalter dafür gibt es in rc.3 noch nicht.**
 
 Animierte Cover sind aus. Eingeschaltet sendet alpe Interpret und Album für die Bildsuche an Apple. Die Schalter für Liedtexte betreffen nur die Texte.
 

@@ -58,6 +58,10 @@ Item {
     readonly property bool showBrand: brandFallback && avatarSource === ""
     readonly property color brandCircleColor: Theme.surfaceContainerHighest
 
+    Component.onCompleted: PortalService.lookForProfileImage()
+    onLiveChanged: if (live)
+        PortalService.lookForProfileImage()
+
     LayoutMirroring.enabled: I18n.isRtl
     LayoutMirroring.childrenInherit: true
     Accessible.role: Accessible.StaticText

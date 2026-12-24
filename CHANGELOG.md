@@ -4,6 +4,22 @@
 
 ## Deutsch
 
+### 1.1.0-rc.3 «Zugerberg» · 24. Dezember 2026
+
+Release Candidate, noch keine stabile Fassung. rc.3 behebt Fehler aus rc.2, der Umfang bleibt gleich.
+
+- **Sperre unter KDE mit zwei Bildschirmen.** Ein Bildschirm blieb schwarz, und beim Entsperren konnte die Sperre abstürzen, im schlimmsten Fall samt der Sitzung. Jeder Bildschirm zeigt jetzt seinen eigenen Hintergrund. Selten nahm die Sperre dort gar kein Passwort an, weil die Tasten in einem Fenster ohne Fokus landeten. Sie holt sich die Tastatur jetzt selbst zurück. Der Absturz ist seit 1.0 möglich.
+- **Weniger Arbeitsspeicher.** Auf einem Prüfstand mit NVIDIA-Karte braucht die Oberfläche frisch gestartet rund 22 Prozent weniger als rc.2, wenn ein Video in 3440 × 1440 als Hintergrund läuft, und rund 5 Prozent weniger mit einem Standbild. Mit zwei virtuellen Bildschirmen und Video sind es rund 29 Prozent. Andere Grafikkarten sind nicht gemessen. Das Video dekodiert mit einem Faden, wo das sicher reicht. Zwischenablage und Farbwähler entstehen erst beim ersten Öffnen, und nach dem Schliessen von Ansichten gibt die Oberfläche freien Speicher zurück.
+- **`alpe kde aus`** erkennt jetzt auch eine Sperre von plasmashell durch systemd (Maske), die für alle Benutzer oder nur bis zum Neustart gilt. Bisher meldete der Befehl dort Erfolg, und danach fehlte jede Oberfläche. Jetzt bleibt alpe eingeschaltet, und du siehst den Befehl, der die Maske am richtigen Ort wegnimmt.
+- **`alpe entfernen`** meldet, wenn eine Einstellung nicht zurückkam, und holt es beim nächsten Lauf nach. Ein weiterer Lauf lässt fastfetch, wie es ist.
+- **Prüfen.** `alpe doctor` und `alpe ram` trennen Hinweis, Warnung und Fehler. Sie zeigen den Speicher von Dienst, Oberfläche und Hilfsprozessen einzeln, samt ausgelagertem Teil.
+- **Tastenkürzel und Skripte.** Ein zweites `dash open` oder `control-center open` schliesst nicht mehr. Unbekannte Namen werden gemeldet. Das Kürzel «Kontrollzentrum schliessen» wirkt.
+- **Sport.** Bei älteren Daten steht nur noch ein Zeitpunkt da. `sport selftest --text --anbieter` prüft jede Quelle einmal und nennt den Grund einer Ablehnung.
+- **Leiste.** Die Musik-Tasten kommen zurück, sobald wieder Platz ist.
+- **Kleineres.** Text wie «-7» lässt sich kopieren und suchen. Ein fehlendes Kontobild füllt das Journal nicht mehr, ein später angelegtes erscheint. Zwölf Tippfehler sind berichtigt.
+
+Offene Punkte: [Bekannte Grenzen](docs/bekannte-grenzen.md).
+
 ### 1.1.0-rc.2 «Zugerberg» · 23. Dezember 2026
 
 Release Candidate, noch keine stabile Fassung. rc.2 behebt Fehler aus rc.1, der Umfang bleibt gleich.
@@ -36,6 +52,22 @@ Release Candidate, noch keine stabile Fassung.
 - **Umzug von 1.0.** `alpe umzug` ist enthalten, in rc.1 aber experimentell. Plugins von Dritten brauchen eine [Anpassung](docs/plugins-anpassen.md).
 
 ## English
+
+### 1.1.0-rc.3 «Zugerberg» · 24 December 2026
+
+Release candidate, not a stable release yet. rc.3 fixes bugs found in rc.2; its scope is unchanged.
+
+- **KDE lock screen with two displays.** One display stayed black, and unlocking could crash the lock screen, in the worst case together with the session. Each display now shows its own background. In rare cases, the lock screen accepted no password at all there, because the keys went to a window without focus. It now takes the keyboard back by itself. The crash has been possible since 1.0.
+- **Less memory.** On a test bench with an NVIDIA card, the freshly started interface needs about 22 percent less memory than rc.2 with a 3440 × 1440 video as wallpaper, and about 5 percent less with a still image. With two virtual displays and video, it needs about 29 percent less. Other graphics cards have not been measured. The video is decoded with one thread wherever that is sure to be enough. Clipboard and colour picker are created only when first opened, and after you close views, the interface returns free memory.
+- **`alpe kde aus` (off)** now also recognises when systemd blocks plasmashell (a mask) for all users or only until the next restart. Until now, the command reported success there, and afterwards there was no desktop at all. alpe now stays switched on and names the command that removes the mask in the right place.
+- **`alpe entfernen` (remove)** says when a setting was not restored and catches up on the next run. Running it again leaves fastfetch as it is.
+- **Checks.** `alpe doctor` and `alpe ram` distinguish notes, warnings and errors. They show the memory of the service, the interface and helper processes separately, including the part in swap.
+- **Shortcuts and scripts.** A second `dash open` or `control-center open` no longer closes the view. Unknown names are reported. The shortcut for closing the control centre works.
+- **Sport.** Older data now shows only one time. `sport selftest --text --anbieter` checks each source once and gives the reason for a refusal.
+- **Bar.** The music buttons return as soon as there is room again.
+- **Smaller fixes.** Text such as “-7” can be copied and searched for. A missing account picture no longer fills the journal, and one added later appears. Twelve typing errors in the German interface have been corrected.
+
+Open points: [Known limitations](docs/bekannte-grenzen.md#english).
 
 ### 1.1.0-rc.2 «Zugerberg» · 23 December 2026
 

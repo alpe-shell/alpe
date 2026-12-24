@@ -81,7 +81,7 @@ Singleton {
             return;
         }
 
-        const args = ["dsearch", "search", query, "--json"];
+        const args = ["dsearch", "search", "--json"];
 
         if (params) {
             if (params.limit !== undefined) {
@@ -115,6 +115,8 @@ Singleton {
                 args.push("--max-size", String(params.maxSize));
             }
         }
+        // «--»: Ein Suchtext mit «-» am Anfang ist nie eine Option.
+        args.push("--", query);
 
         const procId = "dsearch-search-" + (params?.type || "all");
         Proc.runCommand(procId, args, (stdout, exitCode) => {

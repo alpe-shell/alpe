@@ -106,6 +106,8 @@ Item {
     property bool animationsEnabled: true
     property bool _presentPending: false
     property bool _surfaceFrameReady: false
+    // keepContentLoaded hält den Inhalt ab dem ersten Öffnen; vorher kostet er nur Speicher und Startzeit.
+    property bool _contentRequested: false
 
     property bool _fullSyncPending: false
 
@@ -251,6 +253,8 @@ Item {
     onAlignedHeightChanged: _syncAlignedGeometry()
 
     function open() {
+        // Vor der Grössenberechnung: modalHeight darf vom Inhalt abhängen.
+        _contentRequested = true;
         if (!contentWindow.visible)
             _fluidMotionActive = Theme.isFluidEffect;
         closeTimer.stop();
@@ -883,7 +887,7 @@ Item {
                                 id: contentLoader
                                 sourceComponent: root.modalHandle.content
                                 anchors.fill: parent
-                                active: root.directContent === null && (root.keepContentLoaded || root.shouldBeVisible || contentWindow.visible)
+                                active: root.directContent === null && ((root.keepContentLoaded && root._contentRequested) || root.shouldBeVisible || contentWindow.visible)
                                 asynchronous: false
                                 focus: true
                                 clip: false

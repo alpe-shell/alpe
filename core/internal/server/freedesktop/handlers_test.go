@@ -388,6 +388,22 @@ func TestHandleSetLocation(t *testing.T) {
 	})
 }
 
+func TestPresentIcon(t *testing.T) {
+	dir := t.TempDir()
+	face := filepath.Join(dir, ".face")
+	assert.Empty(t, presentIcon(face), "missing picture")
+	assert.Empty(t, presentIcon(filepath.Join(dir, "none", ".face")), "missing folder")
+
+	require.NoError(t, os.WriteFile(face, []byte("x"), 0o600))
+	assert.Equal(t, face, presentIcon(face))
+
+	if os.Geteuid() != 0 {
+		require.NoError(t, os.Chmod(dir, 0))
+		assert.Equal(t, face, presentIcon(face), "no access: path stays")
+		require.NoError(t, os.Chmod(dir, 0o700))
+	}
+}
+
 func TestHandleGetUserIconFile(t *testing.T) {
 	t.Run("missing username parameter", func(t *testing.T) {
 		manager := &Manager{

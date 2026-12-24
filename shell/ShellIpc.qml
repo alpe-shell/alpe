@@ -253,7 +253,13 @@ Item {
         function open(): string {
             if (PopoutService.routeToIsland("controlcenter", null, false, ""))
                 return "CONTROL_CENTER_OPEN_SUCCESS";
+            const popout = root.controlCenterLoaderRef.item;
             const bar = root.getPreferredBar("controlCenterButtonRef");
+            // triggerControlCenter schaltet um: Am selben Ort schlösse es ein offenes Kontrollzentrum.
+            if (popout?.shouldBeVisible && (!bar || popout.screen?.name === bar.screen?.name)) {
+                popout.hoverDismissEnabled = false;
+                return "CONTROL_CENTER_OPEN_SUCCESS";
+            }
             if (bar) {
                 bar.triggerControlCenter();
                 return "CONTROL_CENTER_OPEN_SUCCESS";
@@ -298,6 +304,11 @@ Item {
             if (popoutOpen)
                 root.controlCenterLoaderRef.item.close();
             return islandClosed || popoutOpen ? "CONTROL_CENTER_HIDE_SUCCESS" : "CONTROL_CENTER_HIDE_FAILED";
+        }
+
+        // So heisst es bei den übrigen Fenstern und in der Auswahl der Tastenkürzel.
+        function close(): string {
+            return hide();
         }
 
         function toggle(): string {
@@ -392,9 +403,11 @@ Item {
             return false;
 
         const dash = root.dashPopoutLoaderRef.item;
-        if (dash && dash.shouldBeVisible && dash.triggerScreen?.name === bar.screen?.name) {
+        // screen, nicht triggerScreen: setTriggerPosition setzt nur screen.
+        if (dash && dash.shouldBeVisible && dash.screen?.name === bar.screen?.name) {
             if (position && bar.positionDash)
                 bar.positionDash(dash, position);
+            dash.hoverDismissEnabled = false;
             dash.requestTab(tabId);
             if (dash.updateSurfacePosition)
                 dash.updateSurfacePosition();
@@ -402,6 +415,12 @@ Item {
         }
 
         return bar.triggerDashTab(tabId, position);
+    }
+
+    function dashOpenResult(tab, opened) {
+        if (!opened)
+            return "DASH_OPEN_FAILED";
+        return DashRegistry.isUnknownName(tab) ? "DASH_OPEN_DEFAULT_TAB" : "DASH_OPEN_SUCCESS";
     }
 
     function toggleDash(tab, position) {
@@ -426,11 +445,11 @@ Item {
         }
 
         function open(tab: string): string {
-            return root.openDash(tab, "") ? "DASH_OPEN_SUCCESS" : "DASH_OPEN_FAILED";
+            return root.dashOpenResult(tab, root.openDash(tab, ""));
         }
 
         function openAt(tab: string, position: string): string {
-            return root.openDash(tab, root.resolveDashPosition(position)) ? "DASH_OPEN_SUCCESS" : "DASH_OPEN_FAILED";
+            return root.dashOpenResult(tab, root.openDash(tab, root.resolveDashPosition(position)));
         }
 
         function close(): string {

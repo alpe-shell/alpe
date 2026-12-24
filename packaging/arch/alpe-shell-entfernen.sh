@@ -3,15 +3,17 @@
 # Oberfläche von KDE ersetzt. Liest nur, ändert nichts – zurückstellen kann es nur der Benutzer in seiner Sitzung.
 set -uo pipefail
 
-# ALPE_PASSWD: Benutzerliste für die Tests
+# ALPE_PASSWD und ALPE_SYSTEMD_USER: Benutzerliste und Ordner für die Tests
 benutzer() { if [ -n "${ALPE_PASSWD:-}" ]; then cat "$ALPE_PASSWD"; else getent passwd; fi; }
+systemweit="${ALPE_SYSTEMD_USER:-/etc/systemd/user}"
+maskiert() { [ "$(readlink "$1/plasma-plasmashell.service" 2>/dev/null)" = /dev/null ]; }
 
 betroffen=()
 while IFS=: read -r name _ _ _ _ heim _; do
     k="$heim/.config"
     [ -n "$heim" ] && [ -d "$k" ] || continue
-    # plasmashell maskiert und alpe.service eingeschaltet («alpe kde ein»)
-    if [ "$(readlink "$k/systemd/user/plasma-plasmashell.service" 2>/dev/null)" = /dev/null ] \
+    # plasmashell maskiert (im Home oder für alle Benutzer) und alpe.service eingeschaltet («alpe kde ein»)
+    if { maskiert "$k/systemd/user" || maskiert "$systemweit"; } \
         && [ -L "$k/systemd/user/graphical-session.target.wants/alpe.service" ]; then
         betroffen+=("$name")
     # Sperrpaket von Alpe eingetragen: ohne das Paket startet plasmashell nicht – ausser mit einer Kopie im Home (so bei

@@ -13,7 +13,8 @@
                                       Spiele der Favoriten heute; meldet Tore, Beginn und Schluss
                                       als Mitteilung (Stand in ~/.cache/alpe/sport/watch.json)
   sport cache [clear]                 Grösse des Zwischenspeichers, mit clear leeren
-  sport selftest [--text]             jede Quelle einmal abrufen und die Zeit messen
+  sport selftest [--text [--anbieter]]
+                                      jede Quelle einmal abrufen und die Zeit messen (--anbieter: je Anbieter eine Zeile)
 
 Quellen (ohne Schluessel, nicht offiziell dokumentiert):
   - ESPN (site.api.espn.com): Fussball (Top-5-Ligen und Cups) und NBA
@@ -2636,12 +2637,16 @@ def command_selftest():
         try:
             size = len(open_get(url, manual=True, single=lambda: host in good))
             good.add(host)
-            out.append({"name": name, "ok": True, "ms": int((time.time() - started) * 1000), "bytes": size})
+            out.append({"name": name, "host": host, "ok": True, "ms": int((time.time() - started) * 1000), "bytes": size})
         except (urllib.error.URLError, OSError) as error:
-            entry = {"name": name, "ok": False, "ms": int((time.time() - started) * 1000),
-                     "error": str(getattr(error, "reason", error)), "url": url}
+            code = getattr(error, "code", None)
+            entry = {"name": name, "host": host, "ok": False, "ms": int((time.time() - started) * 1000),
+                     "error": str(getattr(error, "reason", error)), "url": url,
+                     "kind": "busy" if isinstance(error, SourceBusy) or code == 429 else
+                             getattr(error, "kind", None) or ("offline" if code is None else "down" if code >= 500 else "missing")}
             if isinstance(error, SourceClosed) or getattr(error, "code", None) in (403, 451):
-                entry.update({"closed": True, "error": "%s durch den Anbieter" % ("gesperrt" if host in CLOSED_FOR else "abgelehnt")})
+                entry.update({"closed": True, "error": "%s durch den Anbieter" % ("gesperrt" if host in CLOSED_FOR else "abgelehnt"),
+                              "kind": "refused" if isinstance(error, SourceClosed) or host not in good else "partial"})
                 if host not in refused:
                     refused.append(host)
             out.append(entry)
@@ -2651,6 +2656,26 @@ def command_selftest():
         if note not in notes:
             notes.append(note)
     return {"checks": out, "notes": notes}
+
+
+def provider_lines(checks):
+    """Für «alpe doctor»: je Anbieter eine Zeile, bei einem Ausfall mit denselben Sätzen wie in der Oberfläche."""
+    groups = {}
+    for check in checks:
+        groups.setdefault(provider(check["host"]), []).append(check)
+    lines = []
+    for name, rows in groups.items():
+        good = [c for c in rows if c["ok"]]
+        reasons = []
+        for c in rows:
+            if not c["ok"]:
+                text = refusal_text(c["host"]) if c["kind"] == "refused" else PROBLEM_TEXTS[c["kind"]] % name
+                if text not in reasons:
+                    reasons.append(text)
+        state = "erreichbar" if len(good) == len(rows) else "%d von %d Abfragen beantwortet" % (len(good), len(rows)) if good else "keine Antwort"
+        slowest = " (längste Antwort %d ms)" % max(c["ms"] for c in good) if good else ""
+        lines.append("%s: %s%s%s" % (name, state, slowest, " – " + " ".join(reasons) if reasons else ""))
+    return lines
 
 
 # ---------------------------------------------------------------------------- Aufruf
@@ -2666,6 +2691,10 @@ def main(argv):
             result = command_leagues()
         elif command == "selftest":
             result = command_selftest()
+            if "--text" in argv and "--anbieter" in argv:
+                for line in provider_lines(result["checks"]):
+                    print(line)
+                return 0 if all(c["ok"] or c.get("closed") for c in result["checks"]) else 1
             if "--text" in argv:
                 for c in result["checks"]:
                     print("%-24s %s  %5d ms  %s" % (c["name"], "ok    " if c["ok"] else "zu    " if c.get("closed") else "FEHLER",

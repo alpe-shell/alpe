@@ -598,7 +598,8 @@ Item {
             bucket: "notepad_save"
             mode: "save"
             defaultName: {
-                if (currentTab && currentTab.title && currentTab.title !== "Untitled") {
+                // der Vorgabetitel steht übersetzt in der Liste, in älteren englisch
+                if (currentTab && currentTab.title && currentTab.title !== "Untitled" && currentTab.title !== I18n.tr("Untitled")) {
                     return currentTab.title;
                 } else if (currentTab && !currentTab.isTemporary && currentTab.filePath) {
                     return currentTab.filePath.split('/').pop();

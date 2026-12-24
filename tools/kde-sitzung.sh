@@ -43,7 +43,22 @@ sitzung_fuer() {
     return 1
 }
 
-masked() { [ "$(sc is-enabled plasma-plasmashell.service 2>/dev/null)" = masked ]; }
+# «masked-runtime»: Maske unter /run, bis zum Neustart
+masked() { case "$(sc is-enabled plasma-plasmashell.service 2>/dev/null)" in masked|masked-runtime) return 0 ;; *) return 1 ;; esac; }
+# Nur sie gilt auch nach dem Neustart
+dauerhaft_maskiert() { [ "$(sc is-enabled plasma-plasmashell.service 2>/dev/null)" = masked ]; }
+# Die im Home, wie «ein» sie anlegt
+eigene_maske() { [ "$(readlink "$CONFIG/systemd/user/plasma-plasmashell.service" 2>/dev/null)" = /dev/null ]; }
+# Der Befehl, der die Maske wirklich wegnimmt: Eine für alle Benutzer (/etc, /run/systemd) oder nur bis zum Neustart (/run)
+# lässt «systemctl --user unmask» stehen (gleich in tools/entfernen.sh)
+unmask_befehl() {
+    case "$(sc show --value -p FragmentPath plasma-plasmashell.service 2>/dev/null)" in
+        /etc/*) say "sudo systemctl --global unmask plasma-plasmashell.service" ;;
+        /run/systemd/*) say "sudo systemctl --global --runtime unmask plasma-plasmashell.service" ;;
+        /run/*) say "systemctl --user --runtime unmask plasma-plasmashell.service" ;;
+        *) say "systemctl --user unmask plasma-plasmashell.service" ;;
+    esac
+}
 enabled() { sc is-enabled --quiet alpe.service 2>/dev/null; }
 systemd_boot() {
     command -v "$KREADCONFIG" >/dev/null 2>&1 || return 0
@@ -143,9 +158,10 @@ vorher_festhalten() {
     vorher_reste
     if [ -e "$VORHER" ] || [ -L "$VORHER" ]; then return 0; fi
     sc is-enabled --quiet dms.service 2>/dev/null && dms=an
-    masked && plasma=maskiert
+    # Eine Maske unter /run ist nach dem Neustart weg: Als «maskiert» festgehalten, liesse «aus» später die von «ein» stehen
+    dauerhaft_maskiert && plasma=maskiert
     dms_zu_10 && zu10=ja
-    if [ "$leer" = 1 ] || { masked && enabled; } || dropin_unser; then
+    if [ "$leer" = 1 ] || { dauerhaft_maskiert && enabled; } || dropin_unser; then
         # «ein» wirkt schon – was vorher galt, ist nicht mehr zu sehen
         plasma=unbekannt
         [ "$dms" = an ] || dms=unbekannt
@@ -265,7 +281,8 @@ alpe_herrichten() {
 case "${1:-status}" in
 status)
     bus_oder_ende
-    if masked && enabled; then say "Alpe stellt die Oberfläche (plasmashell abgeschaltet, alpe.service an)."
+    if dauerhaft_maskiert && enabled; then say "Alpe stellt die Oberfläche (plasmashell abgeschaltet, alpe.service an)."
+    elif masked && enabled; then say "Alpe stellt die Oberfläche, plasmashell ist aber nur bis zum Neustart abgeschaltet – danach liefen beide. Beheben: bash $0 ein"
     elif masked; then say "plasmashell ist abgeschaltet, alpe.service aber nicht eingeschaltet – nach der Anmeldung fehlt die Oberfläche. Beheben: bash $0 ein"
     elif enabled; then say "alpe.service ist an, plasmashell aber auch – beide Oberflächen laufen. Beheben: bash $0 ein"
     else say "Plasma stellt die Oberfläche. Wechseln: bash $0 ein"; fi
@@ -315,11 +332,14 @@ ein)
     fi
     abbruch ein-nach-dms
     # alpe-namen-ausnahme: umzug-ende
-    if ! sc mask plasma-plasmashell.service >/dev/null 2>&1; then
+    # Schon für alle Benutzer maskiert (/etc): keine zweite Maske im Home – «aus» lässt sie stehen wie die andere, und der
+    # Befehl, den es dann nennt, nähme nur eine von beiden weg
+    if dauerhaft_maskiert && ! eigene_maske; then say "plasmashell ist schon abgeschaltet (maskiert für alle Benutzer)"
+    elif sc mask plasma-plasmashell.service >/dev/null 2>&1; then say "plasmashell abgeschaltet (maskiert)"
+    else
         say "FEHLER: plasmashell liess sich nicht abschalten – nach der nächsten Anmeldung liefen beide Oberflächen. Zurück: alpe kde aus"
         exit 1
     fi
-    say "plasmashell abgeschaltet (maskiert)"
     abbruch ein-nach-mask
     alpe_herrichten
     if [ "${2:-}" = "--jetzt" ]; then
@@ -352,15 +372,23 @@ aus)
     fi
     aus_fehler=0
     sperre_fehler=0
-    if [ "$v_plasma" = maskiert ]; then
+    # Nahm inzwischen jemand die Maske von vor «ein» weg, startet Plasma wieder: Dann gehört auch seine Sperre zurück,
+    # sonst käme es ohne Leiste
+    if [ "$v_plasma" = maskiert ] && masked; then
         say "plasmashell bleibt maskiert (war es schon vor «alpe kde ein»)"
     else
         plasma_herrichten || sperre_fehler=1
         # Bleibt plasmashell maskiert, darf Alpe nicht ausgeschaltet werden: sonst gäbe es keine Oberfläche
+        im_home=0
+        eigene_maske && im_home=1
         if ! sc unmask plasma-plasmashell.service >/dev/null 2>&1 || masked; then
             alpe_herrichten >/dev/null
             say "FEHLER: plasmashell liess sich nicht wieder zulassen – nicht umgeschaltet, Alpe bleibt eingeschaltet. Von Hand:"
-            say "   systemctl --user unmask plasma-plasmashell.service"
+            say "   $(unmask_befehl)"
+            say "Danach nochmals «alpe kde aus» bzw. «alpe entfernen»."
+            # Die Maske von «ein» ist schon weg, die andere steht noch: ohne sie liefen beide Oberflächen, sobald die andere
+            # geht (unter /run mit dem Neustart). Erst nach unmask_befehl, der den Ort der anderen liest
+            if [ "$im_home" = 1 ]; then sc mask plasma-plasmashell.service >/dev/null 2>&1; fi
             exit 3
         fi
         say "plasmashell wieder zugelassen"
@@ -414,14 +442,14 @@ aus)
         elif masked; then
             say "plasmashell bleibt maskiert und dms.service ist nicht eingeschaltet – jetzt startet keine andere Oberfläche;"
             say "Alpe läuft bis zum Abmelden weiter. Wirksam ab der nächsten Anmeldung."
-            say "Damit Plasma dann eine Oberfläche hat, vorher: systemctl --user unmask plasma-plasmashell.service"
+            say "Damit Plasma dann eine Oberfläche hat, vorher: $(unmask_befehl)"
             rest_nennen "$aus_fehler"
         else zu_plasma; fi
     else
         say "Wirksam ab der nächsten Anmeldung."
         if masked && ! sc is-enabled --quiet dms.service 2>/dev/null; then
             say "ACHTUNG: plasmashell ist maskiert und keine andere Oberfläche eingeschaltet – der Bildschirm bliebe dann leer."
-            say "Vor dem Abmelden: systemctl --user unmask plasma-plasmashell.service"
+            say "Vor dem Abmelden: $(unmask_befehl)"
             rest_nennen "$aus_fehler"
         fi
     fi

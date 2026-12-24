@@ -231,7 +231,7 @@ Singleton {
                 if (path)
                     IconIndex.add(index, path, [request.dir], [request.dir]);
             }
-            const found = index.paths[request.name];
+            const found = IconIndex.find(IconIndex.pack(index), request.name);
             const url = found ? Paths.toFileUrl(found) : Paths.themedIconPath(request.name);
             if (url)
                 _iconFallbacks[icon] = url;

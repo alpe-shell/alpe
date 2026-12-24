@@ -420,7 +420,7 @@ Singleton {
 
     function getSignalStrength(device) {
         if (!device || device.signalStrength === undefined || device.signalStrength <= 0) {
-            return "Unknown";
+            return I18n.tr("Unknown");
         }
 
         const signal = device.signalStrength;

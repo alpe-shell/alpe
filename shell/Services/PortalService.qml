@@ -53,6 +53,12 @@ Singleton {
         });
     }
 
+    // Ohne Kontobild meldet der Dienst nichts, auch nicht, wenn später eines entsteht: Die Ansichten fragen beim Öffnen nach.
+    function lookForProfileImage() {
+        if (accountsServiceAvailable && profileImage === "" && pendingProfileImage === "")
+            getSystemProfileImage();
+    }
+
     function getUserProfileImage(username) {
         if (!username) {
             profileImage = "";

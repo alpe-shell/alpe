@@ -18026,7 +18026,7 @@
   {
     "term": "Unknown",
     "context": "Unknown",
-    "reference": "Alpe/Widgets/AlpeLocationSearch.qml, Common/Theme.qml, Modules/Bar/Popouts/BatteryPopoutContent.qml, Modules/Bar/Widgets/FocusedWindowContextMenu.qml, Modules/Bar/Widgets/TrayMenuContent.qml, Modules/ControlCenter/Details/NetworkDetail.qml, Modules/Lock/Widgets/LockNotificationsWidget.qml, Modules/ProcessList/ProcessRow.qml, Modules/Settings/NetworkCellularTab.qml, Modules/Settings/NetworkEthernetTab.qml, Modules/Settings/NetworkStatusTab.qml, Modules/Settings/NetworkWifiTab.qml, Modules/Settings/NotificationRulesTab.qml, Modules/Settings/NotificationsTab.qml, Modules/Settings/PluginsHubHeader.qml, Modules/Settings/PrinterTab.qml, Modules/Settings/WidgetsTab.qml, Services/BatteryService.qml, Services/BluetoothService.qml, Services/WeatherService.qml",
+    "reference": "Alpe/Widgets/AlpeLocationSearch.qml, Common/Theme.qml, Modules/Bar/Popouts/BatteryPopoutContent.qml, Modules/Bar/Widgets/FocusedWindowContextMenu.qml, Modules/Bar/Widgets/TrayMenuContent.qml, Modules/ControlCenter/Details/NetworkDetail.qml, Modules/Lock/Widgets/LockNotificationsWidget.qml, Modules/ProcessList/ProcessRow.qml, Modules/Settings/BatteryTab.qml, Modules/Settings/NetworkCellularTab.qml, Modules/Settings/NetworkEthernetTab.qml, Modules/Settings/NetworkStatusTab.qml, Modules/Settings/NetworkWifiTab.qml, Modules/Settings/NotificationRulesTab.qml, Modules/Settings/NotificationsTab.qml, Modules/Settings/PluginsHubHeader.qml, Modules/Settings/PrinterTab.qml, Modules/Settings/WidgetsTab.qml, Services/BatteryService.qml, Services/BluetoothService.qml, Services/WeatherService.qml",
     "comment": "battery status | power profile option | process network rate that could not be measured | unknown author"
   },
   {
@@ -18176,7 +18176,7 @@
   {
     "term": "Untitled",
     "context": "Untitled",
-    "reference": "Modules/Bar/Widgets/FocusedWindowContextMenu.qml, Services/NotepadStorageService.qml",
+    "reference": "Modules/Bar/Widgets/FocusedWindowContextMenu.qml, Modules/Notepad/NotepadTabs.qml, Services/NotepadStorageService.qml",
     "comment": "default title of a new notepad tab or untitled window"
   },
   {

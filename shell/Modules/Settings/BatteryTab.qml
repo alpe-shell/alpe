@@ -177,6 +177,9 @@ done
                                 StyledText {
                                     text: {
                                         const remaining = BatteryService.formatTimeRemaining();
+                                        // «Unknown» ist das Kennzeichen des Dienstes für «keine Schätzung», nicht der Text dafür
+                                        if (remaining === "Unknown")
+                                            return I18n.tr("Unknown");
                                         const estimated = BatteryService.formatEstimatedTime();
                                         return estimated ? `${remaining} (${estimated})` : remaining;
                                     }

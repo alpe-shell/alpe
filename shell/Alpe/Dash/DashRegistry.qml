@@ -696,10 +696,20 @@ Singleton {
             return defaultTabId;
         if (/^\d+$/.test(raw))
             return indexId(parseInt(raw));
-        if (hasTab(raw))
-            return raw;
-        const lower = raw.toLowerCase();
-        return tabIds.find(id => id.toLowerCase() === lower) ?? defaultTabId;
+        return namedId(raw) || defaultTabId;
+    }
+
+    function namedId(name) {
+        if (hasTab(name))
+            return name;
+        const lower = name.toLowerCase();
+        return tabIds.find(id => id.toLowerCase() === lower) ?? "";
+    }
+
+    // Ein Name, zu dem es keine Seite gibt; resolveId öffnet dann die erste.
+    function isUnknownName(tab) {
+        const raw = String(tab ?? "").trim();
+        return raw !== "" && !/^\d+$/.test(raw) && namedId(raw) === "";
     }
 
     function indexOf(id) {

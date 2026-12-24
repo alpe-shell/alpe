@@ -846,7 +846,8 @@ Item {
                 log.debug("FilePicker: Launching", script);
 
                 Quickshell.execDetached({
-                    command: ["sh", "-c", script, "sh", filePath, "file://" + filePath]
+                    command: ["sh", "-c", script, "sh", filePath, "file://" + filePath],
+                    environment: SessionService.restoreWrapperEnv({})
                 });
             }
         }

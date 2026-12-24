@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alpe-shell/alpe/core/internal/brand"
 	"github.com/alpe-shell/alpe/core/internal/log"
 	"github.com/alpe-shell/alpe/core/internal/proto/linux_dmabuf"
 	wlclient "github.com/duxlabs-dev/dux-go/wayland/client"
@@ -26,7 +27,10 @@ const (
 	sysDevCharDir              = "/sys/dev/char"
 )
 
-const decodeDeviceTypesVar = "QT_FFMPEG_DECODING_HW_DEVICE_TYPES"
+const (
+	decodeDeviceTypesVar = "QT_FFMPEG_DECODING_HW_DEVICE_TYPES"
+	cudaConnectionsVar   = "CUDA_DEVICE_MAX_CONNECTIONS"
+)
 
 // ShellEnv picks GPU driver env for the shell from the device the compositor renders on.
 func ShellEnv() []string {
@@ -59,11 +63,17 @@ func decodeEnv(driver string, lookupEnv func(string) (string, bool)) []string {
 	if envSet(lookupEnv, decodeDeviceTypesVar) {
 		return nil
 	}
-	if driver == "nvidia" {
-		log.Infof("gpu: compositor renders on nvidia, decoding video on cuda")
-		return []string{decodeDeviceTypesVar + "=cuda"}
+	if driver != "nvidia" {
+		return []string{decodeDeviceTypesVar + "=vaapi"}
 	}
-	return []string{decodeDeviceTypesVar + "=vaapi"}
+	log.Infof("gpu: compositor renders on nvidia, decoding video on cuda")
+	env := []string{decodeDeviceTypesVar + "=cuda"}
+	if envSet(lookupEnv, cudaConnectionsVar) {
+		return env
+	}
+	// CUDA blendet je Verbindung zur Grafikkarte Puffer in den Prozess ein, ab Werk für acht; das Dekodieren braucht eine
+	// (rund 40 MB weniger). SHELL_CUDA sagt der Shell, dass sie den Wert nicht an gestartete Programme weitergibt.
+	return append(env, cudaConnectionsVar+"=1", brand.Env("SHELL_CUDA")+"=1")
 }
 
 func envSet(lookupEnv func(string) (string, bool), name string) bool {

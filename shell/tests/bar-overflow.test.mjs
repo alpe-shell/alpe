@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { loadScript } from "./qml-script.mjs";
 
@@ -7,6 +8,30 @@ const entry = (size, mode = "bar", priority = 0) => ({ size, mode, priority });
 const options = { length: 400, spacing: 4, triggerSize: 30, restoreMargin: 8 };
 const plain = value => JSON.parse(JSON.stringify(value));
 const solve = (left, center, right, extra = {}, previous = {}) => layout.resolve({ left, center, right }, { ...options, ...extra }, previous);
+
+test("die Medien-Kapsel bekommt ihre Sprungtasten zurück, sobald wieder Platz ist", () => {
+    // Die Rechnung aus Media.qml mit der echten Verteilung im Wechsel, bis sich nichts mehr ändert
+    const source = readFileSync(new URL("../Modules/Bar/Widgets/Media.qml", import.meta.url), "utf8");
+    const rule = name => source.match(new RegExp(`readonly property \\w+ ${name}: (.+(?:\\n\\s+&& .+)*)`))[1];
+    const Theme = { spacingXS: 4 };
+    const capsule = (naturalTextWidth, allottedPrimarySize) => {
+        const root = { isVerticalOrientation: false, horizontalPadding: 8, badgeExtent: 56, fullControlsWidth: 72, compactControlsWidth: 24, allottedPrimarySize };
+        root.compactControls = new Function("root", `with (root) return ${rule("compactControls")}`)(root);
+        const fixedContentWidth = new Function("root", `return ${rule("fixedContentWidth")}`)(root);
+        const natural = new Function("root", "Theme", "naturalTextWidth", "fixedContentWidth", `return ${rule("naturalContentWidth")}`)(root, Theme, naturalTextWidth, fixedContentWidth);
+        return { compact: root.compactControls, size: natural + 16, min: 56 + 24 + 16 };
+    };
+    for (const text of [0, 120]) {
+        let allotted = 0;
+        for (const [length, compact] of [[1200, false], [200, true], [1200, false]]) {
+            for (let round = 0; round < 6; round++) {
+                const { size, min } = capsule(text, allotted);
+                allotted = solve([entry(100), { size, min, mode: "bar" }], [], [], { length }).sizes.left[1];
+            }
+            assert.equal(capsule(text, allotted).compact, compact, `Text ${text}, Leiste ${length}`);
+        }
+    }
+});
 
 test("colliding sections overflow the nearest eligible occurrence and reserve their button", () => {
     const result = solve([entry(100), entry(90, "auto"), entry(20, "auto")], [entry(80)], []);

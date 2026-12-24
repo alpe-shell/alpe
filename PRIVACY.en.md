@@ -2,7 +2,7 @@
 
 [Overview](README.en.md) · [Deutsch](PRIVACY.md)
 
-> **Which version does this cover?** alpe 1.1.0-rc.2, the source code in this repository. It describes a new profile. Choices saved earlier, such as lyrics providers, stay in effect when settings are carried over.
+> **Which version does this cover?** alpe 1.1.0-rc.3, the source code in this repository. It describes a new profile. Choices saved earlier, such as lyrics providers, stay in effect when settings are carried over.
 
 alpe stores settings locally. There is no alpe account, and alpe runs no server of its own for these features. Online features contact the providers directly, in some cases while their panel is closed. The recipient sees the connection’s public IP address as well as the information needed to answer the request.
 
@@ -36,7 +36,7 @@ To search online, turn on “Search lyrics online” under Sound & media → Med
 
 ## Cover art
 
-If the player supplies an image address on the internet, alpe loads the cover from there. If a YouTube video has none, alpe uses the video ID to load the thumbnail from img.youtube.com. The remote server sees your IP address. **rc.2 has no switch for this yet.**
+If the player supplies an image address on the internet, alpe loads the cover from there. If a YouTube video has none, alpe uses the video ID to load the thumbnail from img.youtube.com. The remote server sees your IP address. **rc.3 has no switch for this yet.**
 
 Animated covers are off. When turned on, alpe sends the artist and album to Apple to search for artwork. The lyrics switches affect lyrics only.
 

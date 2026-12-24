@@ -116,7 +116,7 @@ vermutlich ein anderer Fehler vor – `alpe doctor` und `alpe log` helfen weiter
 ## Fedora
 
 Unter Fedora kommt `quickshell` aus dem COPR von Alpe. Wer das COPR pflegt, baut Quickshell nach jedem Update von Qt in
-Fedora neu. Für rc.2 ist Fedora nicht freigegeben.
+Fedora neu. Für rc.3 ist Fedora nicht freigegeben.
 
 1. Aktualisieren:
 

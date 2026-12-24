@@ -800,10 +800,7 @@ DashTabComponent {
                 StyledText {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: main.width >= 560
-                    text: {
-                        const stamp = root.view === "league" ? root.currentLeagueData?.updated : root.dayData?.updated;
-                        return stamp ? "Stand " + S.stamp(stamp, root.today) : "";
-                    }
+                    text: S.headerStamp(failureText.shown, root.today, failureText.overview, failureText.broken !== "")
                     font.pixelSize: Theme.fontSizeSmall
                     color: Theme.surfaceVariantText
                 }

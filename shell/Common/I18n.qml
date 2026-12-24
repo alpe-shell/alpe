@@ -73,7 +73,7 @@ Singleton {
 
         onLoaded: {
             try {
-                root.translations = JSON.parse(text());
+                root.translations = root._compact(JSON.parse(text()));
                 root.translationsLoaded = true;
                 log.info(`I18n: Loaded translations for '${root._resolvedLocale}' (${Object.keys(root.translations).length} contexts)`);
             } catch (e) {
@@ -95,7 +95,7 @@ Singleton {
 
         onLoaded: {
             try {
-                root.commonTranslations = JSON.parse(text());
+                root.commonTranslations = root._compact(JSON.parse(text()));
                 root.commonTranslationsLoaded = true;
                 log.info(`I18n: Loaded Alpe translations (${Object.keys(root.commonTranslations).length} contexts)`);
             } catch (e) {
@@ -234,7 +234,8 @@ Singleton {
         const index = {};
         for (const c in table) {
             const bucket = table[c];
-            if (!bucket)
+            // Ein Text gehört zum gleichnamigen Begriff; den hat _lookup schon gefunden.
+            if (!bucket || typeof bucket === "string")
                 continue;
             for (const term in bucket) {
                 if (!index[term] && bucket[term])
@@ -248,11 +249,26 @@ Singleton {
     function _lookup(catalog, table, term, context) {
         if (!table)
             return "";
-        if (context && table[context] && table[context][term])
-            return table[context][term];
-        if (table[term] && table[term][term])
-            return table[term][term];
-        return _termIndex(catalog, table)[term] || "";
+        return (context && _entry(table, context, term)) || _entry(table, term, term) || _termIndex(catalog, table)[term] || "";
+    }
+
+    // Alpe: Fast jeder Kontext der Kataloge enthält nur den gleichnamigen Begriff. Statt eines Objekts
+    // mit einer Eigenschaft (samt eigener Form im JS-Heap) steht dann der Text selbst im Katalog.
+    function _compact(table) {
+        for (const context in table) {
+            const bucket = table[context];
+            const terms = bucket ? Object.keys(bucket) : [];
+            if (terms.length === 1 && terms[0] === context && typeof bucket[context] === "string")
+                table[context] = bucket[context];
+        }
+        return table;
+    }
+
+    function _entry(table, context, term) {
+        const bucket = table[context];
+        if (typeof bucket === "string")
+            return context === term ? bucket : "";
+        return bucket ? bucket[term] : "";
     }
 
     // isRealContext is consumed by translations/extract_translations.py only:
@@ -310,10 +326,6 @@ Singleton {
     }
 
     function trContext(context, term) {
-        if (translationsLoaded && translations[context] && translations[context][term])
-            return translations[context][term];
-        if (commonTranslationsLoaded && commonTranslations[context] && commonTranslations[context][term])
-            return commonTranslations[context][term];
-        return term;
+        return (translationsLoaded && _entry(translations, context, term)) || (commonTranslationsLoaded && _entry(commonTranslations, context, term)) || term;
     }
 }

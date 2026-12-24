@@ -91,7 +91,7 @@ AlpePopout {
     function copyValue(value) {
         if (!value)
             return;
-        Quickshell.execDetached([Proc.backendBin, "cl", "copy", value.toString()]);
+        Quickshell.execDetached([Proc.backendBin, "cl", "copy", "--", value.toString()]);
         ToastService.showInfo(I18n.tr("Copied to clipboard"));
         close();
     }

@@ -38,7 +38,7 @@ test("only tmux can rename and each backend builds argv from the session name un
     assert.deepEqual(plain(mux.BACKENDS.herdr.attach(name)), ["herdr", "session", "attach", name]);
     assert.deepEqual(plain(mux.BACKENDS.herdr.create(name)), ["herdr", "--session", name]);
     assert.deepEqual(plain(mux.BACKENDS.herdr.kill(name)), ["herdr", "session", "stop", name]);
-    assert.deepEqual(plain(mux.BACKENDS.tmux.rename(name, "renamed")), ["tmux", "rename-session", "-t", name, "renamed"]);
+    assert.deepEqual(plain(mux.BACKENDS.tmux.rename(name, "-renamed")), ["tmux", "rename-session", "-t", name, "--", "-renamed"]);
 });
 
 test("session filter matches names case-insensitively and by /regex/, ignoring bad patterns", () => {

@@ -2890,13 +2890,14 @@ Item {
         var terminal = SessionData.resolveTerminal() || "xterm";
         Quickshell.execDetached({
             command: [terminal],
-            workingDirectory: path
+            workingDirectory: path,
+            environment: SessionService.restoreWrapperEnv({})
         });
     }
 
     function copyToClipboard(text) {
         if (!text)
             return;
-        Quickshell.execDetached([Proc.backendBin, "cl", "copy", text]);
+        Quickshell.execDetached([Proc.backendBin, "cl", "copy", "--", text]);
     }
 }

@@ -121,6 +121,11 @@ func wantsSimpleAnimationDriver(settings []byte) bool {
 // creating it, which overflows the 4 MiB default and breaks early handlers (#4175).
 const qmlJSStackSize = 16 << 20
 
+// jemalloc gibt freie Seiten sonst nur zurück, während die Oberfläche gerade Speicher anfordert oder
+// freigibt. Nach dem Schliessen einer Ansicht ruht sie aber: Ohne background_thread blieben so dauerhaft
+// rund 95 MB freie Seiten belegt. Die Hintergrundfäden schlafen, solange es nichts zurückzugeben gibt.
+const shellMallocConf = "MALLOC_CONF=thp:never,narenas:4,dirty_decay_ms:3000,background_thread:true"
+
 func shellExtraEnv(string) []string {
 	var env []string
 	if selfPath, err := os.Executable(); err == nil {
@@ -130,7 +135,8 @@ func shellExtraEnv(string) []string {
 		env = append(env, "QSG_USE_SIMPLE_ANIMATION_DRIVER=1")
 	}
 	if _, set := os.LookupEnv("MALLOC_CONF"); !set {
-		env = append(env, "MALLOC_CONF=thp:never,narenas:4,dirty_decay_ms:3000")
+		// SHELL_MALLOC sagt der Oberfläche, dass sie den Wert nicht an gestartete Programme weitergibt.
+		env = append(env, shellMallocConf, brand.Env("SHELL_MALLOC")+"=1")
 	}
 	if os.Getenv("QV4_JS_MAX_STACK_SIZE") == "" {
 		env = append(env, "QV4_JS_MAX_STACK_SIZE="+strconv.Itoa(qmlJSStackSize))

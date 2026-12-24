@@ -41,7 +41,7 @@ var BACKENDS = {
         attach: name => ["tmux", "attach", "-t", name],
         create: name => ["tmux", "new-session", "-s", name],
         kill: name => ["tmux", "kill-session", "-t", name],
-        rename: (oldName, newName) => ["tmux", "rename-session", "-t", oldName, newName]
+        rename: (oldName, newName) => ["tmux", "rename-session", "-t", oldName, "--", newName]
     },
     zellij: {
         displayName: "Zellij",
