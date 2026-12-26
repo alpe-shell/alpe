@@ -1,6 +1,6 @@
 # Installing alpe 1.1.0-rc.3
 
-[Overview](../README.en.md) · [Deutsch](installation.md) · [Systems and devices](geraete.md#english) · [Known limitations](bekannte-grenzen.md#english)
+[Overview](../README.en.md) · [Deutsch](installation.md) · [Systems and devices](geraete.md#english) · [Troubleshooting](diagnose.en.md) · [Known limitations](bekannte-grenzen.md#english)
 
 For **CachyOS and Arch Linux on x86_64 with KDE Plasma 6.8, KWin and Wayland**. rc.3 is a release candidate. Back up your data and make sure you know how to return to Plasma.
 
@@ -234,6 +234,7 @@ If the [package check](../packaging/arch/alpe-shell-entfernen.hook) stops remova
 - **Bar and dock missing.** Press `Ctrl+Alt+F3` for a text console and log in directly as yourself. Check `alpe kde status` and `alpe doctor dienst`. If alpe was active, try `alpe restart`. Otherwise, or if it fails again, [return to Plasma](#back-to-plasma).
 - **The package is already gone and the desktop is empty.** Reinstall the verified [package](#option-a-ready-made-package). Log in directly to the affected account and restore Plasma with `/usr/bin/alpe kde aus --jetzt`. Read the output before logging out. Ask the system administrator about any system-wide mask.
 - **Lock screen unresponsive.** Check the keyboard layout and Caps Lock. With two displays, wait a moment before typing. Leave other users’ sessions locked.
-- **Bar missing after a Qt update.** Check [Quickshell and Qt](nach-qt-update.md) (in German).
+- **Bar missing after a Qt update.** Check [Quickshell and Qt](nach-qt-update.md#english).
+- **Missing plugin, radar or video.** See [troubleshooting](diagnose.en.md) to narrow down the cause.
 
 A [bug report](../CONTRIBUTING.md) only needs the version, steps and relevant message with personal details removed. Leave out full logs and backups.

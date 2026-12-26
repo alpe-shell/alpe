@@ -44,7 +44,7 @@ Animated covers are off. When turned on, alpe sends the artist and album to Appl
 
 The plugin retrieves fixtures, scores and standings from ESPN and the Swiss Ice Hockey Federation (data.sihf.ch and sihf.ch). Requests can identify the competition, date or match. Team images may come from ESPN and TheSportsDB.
 
-If you have chosen favourites, the plugin also makes requests while the dashboard is closed, following the fixture list. When the screen is locked, it pauses only if no notifications are wanted. Disable the plugin to stop these requests. Only `alpe doctor` still contacts the sport sources once, to check them.
+If you have chosen favourites, the plugin also makes requests while the dashboard is closed, following the fixture list. When the screen is locked, it pauses only if no notifications are wanted. Disable the plugin to stop these requests. The [diagnostic checks](docs/diagnose.en.md#sport-data) `alpe doctor` and `alpe doctor sport` contact the providers over the network even when the plugin is disabled. `alpe doctor dienst` and `alpe doctor pakete` skip sport requests.
 
 If a provider refuses a request for match data, alpe waits five minutes at first and twice as long after each further refusal, up to one hour. For data.sihf.ch the limit is 24 hours. If that server has not answered at all in the past 24 hours, alpe waits that long straight away. alpe asks sooner only after a change of network and, except for data.sihf.ch, when you refresh. To notice a change, alpe stores a checksum of the local network address and the default route in `~/.cache/alpe/sport`. It is not sent anywhere.
 

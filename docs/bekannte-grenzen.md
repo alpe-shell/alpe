@@ -1,6 +1,6 @@
 # Bekannte Grenzen von alpe 1.1.0-rc.3
 
-[Übersicht](../README.md) · [Installation](installation.md) · [English](#english)
+[Übersicht](../README.md) · [Installation](installation.md) · [Fehlerdiagnose](diagnose.md) · [English](#english)
 
 ## Stand der Prüfung
 
@@ -35,9 +35,9 @@ Die [Übersicht der Systeme und Geräte](geraete.md) trennt die Ergebnisse auf e
 
 - In der englischen Oberfläche stehen noch deutsche Texte: in den Plugins Sport und Radar, auf mehreren Einstellungsseiten (etwa Sperrbildschirm, Gerät und Tastenkürzel), im Passwortfeld der Sperre, bei einigen Themennamen und Wetterangaben. Auch Befehle und Ausgaben von `alpe` sind deutsch.
 - Bei 200 % Schrift fehlen im Kontrollzentrum und Systemmonitor einzelne Angaben.
-- Nach einer automatischen Anmeldung sperrt das Design den Bildschirm einmal. Nach einer Anmeldung mit Passwort entfällt das, wenn sie über SDDM oder den Plasma Login Manager läuft. Abschalten: «Nach der Anmeldung sperren». Nach `alpe kde aus` sperrt Plasma auch nach einer Anmeldung mit Passwort. Willst du das nicht, schalte es vorher in alpe aus, oder danach mit `kwriteconfig6 --file kscreenlockerrc --group Daemon --key LockOnStart false`.
+- Nach einer automatischen Anmeldung sperrt das Design den Bildschirm einmal. Nach einer Anmeldung mit Passwort entfällt das, wenn sie über SDDM oder den Plasma Login Manager läuft. Nach `alpe kde aus` kann Plasma auch nach einer Anmeldung mit Passwort sperren. Prüfe die [Einstellungen für Anmeldung und Standby](diagnose.md#anmeldung-und-standby) und nach dem Wechsel die Bildschirmsperre in den Systemeinstellungen.
 - **Sperre mit zwei Bildschirmen:** Warte nach dem Sperren eine Sekunde, bevor du tippst. Sonst gehen Zeichen verloren, und das Passwort wird zuerst abgelehnt.
-- Manche AVI-Videos als Hintergrund füllen das Journal. Nimm MP4, MKV oder WebM.
+- Manche AVI-Videos als Hintergrund füllen das Journal. Versuche [MP4, MKV oder WebM](diagnose.md#video-und-standbild).
 - Bildschirme ordnest du in den Systemeinstellungen von Plasma an.
 
 Etwas gefunden, das hier fehlt? Eröffne ein [Issue](https://github.com/alpe-shell/alpe/issues).
@@ -46,7 +46,7 @@ Etwas gefunden, das hier fehlt? Eröffne ein [Issue](https://github.com/alpe-she
 
 ## English
 
-[Overview](../README.en.md) · [Installation](installation.en.md)
+[Overview](../README.en.md) · [Installation](installation.en.md) · [Troubleshooting](diagnose.en.md)
 
 ### State of testing
 
@@ -81,9 +81,9 @@ The [systems and devices overview](geraete.md#english) separates physical hardwa
 
 - Some German text remains in the English interface: in the sport and radar plugins, on several settings pages (such as lock screen, device and shortcuts), the lock screen’s password field, some theme names and a few weather labels. The `alpe` command and its output are also in German.
 - At 200% text size, some details are missing from the control centre and system monitor.
-- After an automatic login, the design locks the screen once. After a login with a password it does not, provided the login goes through SDDM or Plasma Login Manager. You can turn this off in the lock screen settings: «Nach der Anmeldung sperren» (lock after login). After `alpe kde aus`, Plasma also locks after a login with a password. If you do not want that, switch it off in alpe beforehand, or afterwards with `kwriteconfig6 --file kscreenlockerrc --group Daemon --key LockOnStart false`.
+- After an automatic login, the design locks the screen once. After a login with a password it does not, provided the login goes through SDDM or Plasma Login Manager. After `alpe kde aus`, Plasma can lock even after a password login. Check the [login and suspend settings](diagnose.en.md#login-and-suspend) and review the screen lock in System Settings after switching back.
 - **Lock screen with two displays:** Wait a second after locking before you type. Otherwise characters are lost and the password is rejected at first.
-- Some AVI videos used as wallpaper flood the journal. Use MP4, MKV or WebM.
+- Some AVI videos used as wallpaper flood the journal. Try [MP4, MKV or WebM](diagnose.en.md#video-and-still-images).
 - Displays are arranged in Plasma’s System Settings.
 
 Found something that is not listed? Open an [issue](https://github.com/alpe-shell/alpe/issues).

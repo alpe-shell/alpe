@@ -124,20 +124,22 @@ So gehst du bei einer Neuinstallation vor.
 | Zurück zu Plasma, alpe bleibt installiert | `alpe kde aus --jetzt` |
 | Ansehen, was beim Entfernen geschieht | `alpe entfernen --check` |
 | Entfernen | zuerst `alpe entfernen`, dann das Paket |
-| Zustand prüfen | `alpe doctor` |
+| Dienst und Speicher prüfen | [`alpe doctor dienst` und `alpe ram`](docs/diagnose.md) |
 
 `alpe entfernen` geht seit rc.2 auch auf einer Textkonsole oder über SSH. In rc.1 bleibt Plasma dort danach ausgeschaltet. Dann hilft `alpe kde aus --jetzt`, solange das Paket noch installiert ist.
 
 ## Bekannte Grenzen
 
 - Standby auf dem PC, externe Bildschirme am MacBook, die Akkulaufzeit und Bildschirmleser sind noch nicht geprüft.
-- Plugins für alpe 1.0 oder die Dux Modular Shell laden erst nach einer [Anpassung](docs/plugins-anpassen.md).
+- Plugins für alpe 1.0 oder die Dux Modular Shell laden meist erst nach einer [Anpassung](docs/plugins-anpassen.md).
 - Die englische Oberfläche enthält noch deutsche Texte, etwa in Sport und Radar, in den Einstellungen und auf dem Sperrbildschirm.
-- Nach einer automatischen Anmeldung sperrt das Design den Bildschirm einmal. Abschalten: «Nach der Anmeldung sperren».
+- Nach einer automatischen Anmeldung sperrt das Design den Bildschirm einmal. Die Option heisst «Nach der Anmeldung sperren».
 - Bei sehr grosser Schrift fehlen im Systemmonitor Spalten.
 - Bildschirme ordnest du weiterhin in den Systemeinstellungen von Plasma an.
 
-Die vollständige Liste: [Bekannte Grenzen](docs/bekannte-grenzen.md).
+[Fehlerdiagnose](docs/diagnose.md) · [Bekannte Grenzen](docs/bekannte-grenzen.md)
+
+Die vollständige Prüfung mit `alpe doctor` ruft auch bei deaktiviertem Sport-Plugin die [Sportquellen](PRIVACY.md#sport) ab.
 
 ## Technik und Mitarbeit
 

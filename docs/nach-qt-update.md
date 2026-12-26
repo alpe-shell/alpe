@@ -1,150 +1,69 @@
-# Nach einem Update von Qt: quickshell neu bauen
+# Quickshell nach einem Qt-Update prüfen
 
-Alpe läuft auf [Quickshell](https://quickshell.org). Diese Seite erklärt, warum Quickshell nach jedem Update von Qt
-neu gebaut sein muss, woran du merkst, dass das fehlt, und was du unter Arch Linux bzw. CachyOS und unter Fedora tust.
+[Deutsch](#deutsch) · [English](#english)
 
-## Warum
+## Deutsch
 
-Quickshell benutzt neben den öffentlichen auch **private Schnittstellen von Qt** (etwa von QtQuick). Für diese sagt Qt
-nicht zu, dass sie von einer Fassung zur nächsten gleich bleiben – auch nicht zwischen zwei Patch-Fassungen wie 6.12.0
-und 6.12.1. Darum muss Quickshell gegen genau die Fassung von Qt gebaut sein, mit der es läuft; die Anleitung zum
-Bauen von Quickshell verlangt ausdrücklich, es gegen jede Fassung von Qt neu zu bauen.
+**Gilt für alpe 1.1.0-rc.3 auf CachyOS und Arch Linux.** Wenn die Leiste nach einem Update verschwindet oder wiederholt abstürzt, können Quickshell und Qt auseinanderliegen. Quickshell nutzt auch private Schnittstellen von Qt. Nach einem Qt-Update kann ein Neubau des Quickshell-Pakets nötig sein. Das betrifft auch [selbst gebaute Pakete](https://quickshell.org/docs/v0.3.0/guide/install-setup/).
 
-Die Distribution baut ihr Paket `quickshell` bei jedem Update von Qt neu. Dazwischen gerät ein Rechner, wenn Qt schon
-neu ist, Quickshell aber noch nicht: bei einem Update genau zwischen den beiden Paketen, mit einem Quickshell aus dem
-AUR oder aus einem COPR, das noch nicht nachgebaut ist.
+### Die letzte Meldung finden
 
-## Woran du es merkst
+Melde dich mit deinem eigenen Konto an. Bei einer leeren Oberfläche geht das auch auf einer Textkonsole mit `Strg+Alt+F3`.
 
-- Nach dem Update startet die Leiste nicht, stürzt ab oder zeigt nur Teile.
-- Im Protokoll von Alpe steht die Warnung von Quickshell selbst:
+```sh
+alpe doctor dienst
+pacman -Q qt6-base qt6-declarative quickshell
+journalctl --user -u alpe.service -I --no-pager -g 'built against Qt'
+```
 
-  ```
-  journalctl --user -u alpe.service -b -g "built against Qt"
-  ```
+- Vergleiche die beiden Qt-Pakete. Quickshell hat eine eigene Versionsnummer. An ihr allein erkennst du nicht, gegen welche Qt-Version es gebaut wurde.
+- Nennt die Warnung zwei verschiedene Qt-Versionen, passen Bau und Laufzeit nicht zusammen. `-I` durchsucht nur den letzten Start des Dienstes. Dazu muss alpe nach dem Update schon einen Start versucht haben.
+- Kein Treffer beweist noch keinen erfolgreichen Start. Lies bei Bedarf die letzten Zeilen mit `alpe log` und beende die Anzeige mit `Strg+C`.
 
-  Beim Start von Alpe lautet sie «Quickshell was built against Qt 6.x.y but the system has updated to Qt 6.x.z
-  without rebuilding the package. This is likely to cause crashes, so the quickshell package must be rebuilt.»
-  Sie steht nur dort, wenn Alpe nach dem Update schon einmal gestartet ist (nach dem Anmelden oder mit `alpe restart`).
-- Die Fassungen der Pakete:
+Kennt dein [`journalctl`](https://man.archlinux.org/man/journalctl.1.en) die Option `-I` nicht, suche seit dem letzten Systemstart. Vergleiche die Zeitstempel. Frühere Versuche stehen ebenfalls im Journal.
 
-  ```
-  pacman -Q qt6-base qt6-declarative quickshell
-  ```
+```sh
+journalctl --user -u alpe.service -b --no-pager -g 'built against Qt'
+```
 
-  unter Fedora:
+### Passende Pakete einspielen
 
-  ```
-  rpm -q qt6-qtbase qt6-qtdeclarative quickshell
-  ```
+1. Sichere offene Arbeiten und aktualisiere das ganze System mit `sudo pacman -Syu`. Lies die Paketmeldungen. Bei Konflikten anhalten. Ein einzelnes Qt-Paket zurückzustufen kann andere Programme beeinträchtigen.
+2. **Paket aus der Distribution** · Prüfe mit `pacman -Si quickshell`, welche Fassung die Paketquelle anbietet. Fehlt der passende Neubau, warte auf ihn. Eine manuell erhöhte Paketversion kann spätere Korrekturen verdecken.
+3. **Eigener Bau oder AUR** · Prüfe den tatsächlichen Paketnamen. Bei `quickshell-git` findet `pacman -Q quickshell` unter Umständen nichts. Baue deine Variante nach ihrer eigenen Anleitung gegen das installierte Qt neu.
+4. Starte den Rechner neu, wenn die Aktualisierung es erfordert. Andernfalls genügt für eine bereits eingeschaltete alpe-Sitzung `alpe restart`. Prüfe die letzte Meldung erneut. Bleibt die Oberfläche leer, kehre unter KDE mit `alpe kde aus --jetzt` zu Plasma zurück und beachte die Ausgabe vor dem Abmelden.
 
-Gibt der Befehl mit `journalctl` nach einem Start von Alpe nichts aus und nennen die Fassungen dieselbe Qt, liegt
-vermutlich ein anderer Fehler vor – `alpe doctor` und `alpe log` helfen weiter.
+alpe baut Quickshell nicht selbst neu. Die Erprobung auf Fedora Asahi Remix verwendete einen eigenen Paketaufbau. Für rc.3 gibt es kein alpe-COPR und keinen freigegebenen Fedora-Installationsweg.
 
-## Arch Linux und CachyOS
+## English
 
-`quickshell` kommt aus den Paketquellen (Arch: `extra`, CachyOS: die eigenen Quellen von CachyOS).
+**For alpe 1.1.0-rc.3 on CachyOS and Arch Linux.** If the bar disappears or keeps crashing after an update, Quickshell and Qt may be out of sync. Quickshell uses some private Qt interfaces. A Qt update can require a Quickshell rebuild. This also affects [locally built packages](https://quickshell.org/docs/v0.3.0/guide/install-setup/).
 
-1. Das ganze System aktualisieren, nie nur einzelne Pakete:
+### Find the latest message
 
-   ```
-   sudo pacman -Syu
-   ```
+Log in as yourself. If the desktop is blank, use `Ctrl+Alt+F3` to reach a text console.
 
-   Meist bringt das den nachgebauten Quickshell mit. Danach Alpe neu starten und die Warnung erneut suchen – nur im
-   jüngsten Start von Alpe (`-I`; mit `-b` fände der Befehl die Warnung von vor dem Neustart wieder; `-a` zeigt die
-   Zeile auch mit ihren Farbzeichen im Wortlaut):
+```sh
+alpe doctor dienst
+pacman -Q qt6-base qt6-declarative quickshell
+journalctl --user -u alpe.service -I --no-pager -g 'built against Qt'
+```
 
-   ```
-   alpe restart
-   journalctl --user -u alpe.service -I -a -g "built against Qt"
-   ```
+- Compare the two Qt packages. Quickshell has its own version number. That number alone cannot tell you which Qt version it was built against.
+- If the warning mentions two different Qt versions, the build and runtime versions differ. `-I` searches only the most recent service invocation. There must have been a startup attempt since the update.
+- An empty result does not prove that startup succeeded. For more context, read the latest lines with `alpe log` and press `Ctrl+C` to stop following.
 
-2. Steht die Warnung noch da, ist der Nachbau in den Paketquellen noch nicht angekommen. Dann baust du Quickshell aus
-   der Paketvorlage von Arch selbst (der Ordner `/tmp/quickshell-paket` darf noch nicht bestehen):
+If [`journalctl`](https://man.archlinux.org/man/journalctl.1.en) does not recognise `-I`, search the current boot instead. Check timestamps as the results can include earlier attempts.
 
-   ```
-   git clone https://gitlab.archlinux.org/archlinux/packaging/packages/quickshell.git /tmp/quickshell-paket
-   pacman -Q quickshell
-   ```
+```sh
+journalctl --user -u alpe.service -b --no-pager -g 'built against Qt'
+```
 
-   **Vor dem Bau die Release-Nummer heben:** In `/tmp/quickshell-paket/PKGBUILD` die Zeile `pkgrel=…` mit einem Editor auf
-   einen Wert setzen, der über der Release des installierten Pakets liegt, die `pacman -Q quickshell` zeigt (die Zahl
-   nach dem letzten Bindestrich) – etwa `pkgrel=1.9`, wenn dort `0.3.2-1.1` steht. Sonst trägt das eigene Paket die
-   Release der Vorlage von Arch; unter CachyOS liegt die tiefer als die eigene von CachyOS (etwa `0.3.2-1` gegen
-   `0.3.2-1.1`), `makepkg -si` stufte herunter, und das nächste `sudo pacman -Syu` holte wieder das alte Paket von
-   CachyOS. Dann bauen und installieren (`-s` installiert fehlende Abhängigkeiten zum Bauen, `-i` danach das Paket):
+### Get matching packages
 
-   ```
-   makepkg -si -D /tmp/quickshell-paket
-   alpe restart
-   journalctl --user -u alpe.service -I -a -g "built against Qt"
-   ```
+1. Save your work and update the whole system with `sudo pacman -Syu`. Read the package messages. Stop on conflicts. Downgrading just one Qt package can affect other applications.
+2. **Distribution package** · Use `pacman -Si quickshell` to see the version your repository offers. If a matching rebuild is pending, wait for it. Artificially raising the package version can hide later fixes.
+3. **Local or AUR build** · Check the actual package name. For `quickshell-git`, `pacman -Q quickshell` may find nothing. Rebuild your variant against the installed Qt version following its own instructions.
+4. Reboot if the update requires it. Otherwise, for a session already using alpe, run `alpe restart`. Check the latest message again. If the desktop is still blank, use `alpe kde aus --jetzt` on KDE to return to Plasma. Read the output before logging out.
 
-   Ist Quickshell jetzt gegen das installierte Qt gebaut, findet der letzte Befehl nichts (er sucht nur im jüngsten
-   Start von Alpe).
-
-   **Die Folge der höheren Release:** Dein Paket verdeckt danach jeden Nachbau der Paketquelle mit einer tieferen
-   Release – kommt dort etwa nach dem nächsten Update von Qt `0.3.2-1.2`, behält `sudo pacman -Syu` dein `0.3.2-1.9`, das
-   gegen das alte Qt gebaut ist, und meldet dabei «quickshell: local (0.3.2-1.9) is newer than … (0.3.2-1.2)». Erreicht
-   die Paketquelle genau deine Release, behält `-Syu` dein Paket ohne jede Meldung. Nach jedem Update von Qt darum die
-   Warnung erneut suchen. Ist der Nachbau der Paketquelle da (`pacman -Si quickshell` zeigt seine Release), holst du ihn
-   ausdrücklich zurück; pacman warnt dabei mit «downgrading package …» und fragt wie bei jeder Installation, ob es
-   weitergehen soll:
-
-   ```
-   sudo pacman -S quickshell
-   alpe restart
-   ```
-
-   Fehlt der Nachbau noch, baust du wie oben neu, mit einer noch höheren Release: nach `1.9` etwa `1.10` (pacman
-   vergleicht die Teile als Zahlen, `1.10` liegt über `1.9`; nicht `1.9.1`, das lässt makepkg nicht zu, und nicht `2`,
-   sonst verdeckte dein Paket einen späteren Nachbau von Arch mit derselben Release). Prüfen lässt sich ein Vergleich
-   mit `vercmp`, das `1` ausgibt, wenn die erste Fassung höher ist:
-
-   ```
-   vercmp 0.3.2-1.10 0.3.2-1.9
-   ```
-
-3. Hast du Quickshell aus dem AUR (etwa `quickshell-git`), baut dein AUR-Helfer es neu, mit `paru` so:
-
-   ```
-   paru -S --rebuild quickshell-git
-   alpe restart
-   ```
-
-## Fedora
-
-Unter Fedora kommt `quickshell` aus dem COPR von Alpe. Wer das COPR pflegt, baut Quickshell nach jedem Update von Qt in
-Fedora neu. Für rc.3 ist Fedora nicht freigegeben.
-
-1. Aktualisieren:
-
-   ```
-   sudo dnf upgrade --refresh
-   alpe restart
-   ```
-
-   Das Paket verlangt die Minor-Fassung von Qt, gegen die es gebaut ist: Bei einem Sprung etwa von 6.12 auf 6.13 hält
-   dnf das Update von Qt zurück oder meldet einen Konflikt, bis der Nachbau im COPR liegt. Bei einer neuen Patch-Fassung
-   greift diese Sperre nicht – dann zeigt sich das Problem nur an der Warnung oben.
-
-2. Liegt der Nachbau noch nicht im COPR, baust du Quickshell aus seinem Quellpaket selbst (der Ordner
-   `/tmp/quickshell-srpm` darf noch nicht bestehen):
-
-   ```
-   sudo dnf install rpm-build dnf5-plugins
-   dnf download --srpm quickshell --destdir /tmp/quickshell-srpm
-   sudo dnf builddep /tmp/quickshell-srpm/quickshell-*.src.rpm
-   rpmbuild --rebuild /tmp/quickshell-srpm/quickshell-*.src.rpm
-   ```
-
-   (Fedora 41 und neuer benutzen dnf5; unter dnf4 heisst die Option `--source` statt `--srpm` und das Paket
-   `dnf-plugins-core`.) Danach das gebaute Paket aus `~/rpmbuild/RPMS/` (Ordner der Architektur, etwa `aarch64`)
-   installieren. Weil es dieselbe Fassung samt Release trägt wie das installierte, geht das mit `sudo dnf reinstall`
-   und dem Pfad der Datei, nicht mit `install`; danach `alpe restart`.
-
-## Was Alpe dabei nicht tut
-
-Alpe baut Quickshell nie selbst und hält Qt nicht zurück. Ein Update der Distribution entscheidet, wann ein neues Qt
-kommt; diese Seite beschreibt nur, wie Quickshell nachzieht.
+alpe does not rebuild Quickshell itself. The Fedora Asahi Remix trial used a custom package setup. There is no alpe COPR or supported Fedora installation path for rc.3.

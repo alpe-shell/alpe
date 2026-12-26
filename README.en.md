@@ -126,20 +126,22 @@ The commands are in German: *einrichten* means set up, *ein* on, *aus* off, *jet
 | Return to Plasma and keep alpe installed | `alpe kde aus --jetzt` |
 | Preview what removal would do | `alpe entfernen --check` |
 | Remove alpe | `alpe entfernen` first, then the package |
-| Check its state | `alpe doctor` |
+| Check service and memory use | [`alpe doctor dienst` and `alpe ram`](docs/diagnose.en.md) |
 
 Since rc.2, `alpe entfernen` also works from a text console or over SSH. There, rc.1 leaves Plasma switched off afterwards. `alpe kde aus --jetzt` then helps, while the package is still installed.
 
 ## Known limitations
 
 - Suspend on the PC, external displays on the MacBook, battery life and screen readers remain untested.
-- Plugins written for alpe 1.0 or Dux Modular Shell need [changes](docs/plugins-anpassen.md) (in German) before they load.
+- Plugins written for alpe 1.0 or Dux Modular Shell often need [changes](docs/plugins-anpassen.md) (in German) before they load.
 - The sport and radar plugins, several settings pages, the lock screen’s password field, some theme names and a few weather labels are still in German.
-- After an automatic login, the design locks the screen once. You can turn this off in Settings.
+- After an automatic login, the design locks the screen once. Look for “Nach der Anmeldung sperren” (lock after login) in Settings.
 - At very large text sizes, the system monitor loses columns.
 - Displays are still arranged in Plasma’s System Settings.
 
-The full list: [Known limitations](docs/bekannte-grenzen.md#english).
+[Troubleshooting](docs/diagnose.en.md) · [Known limitations](docs/bekannte-grenzen.md#english)
+
+The full `alpe doctor` check contacts the [sport providers](PRIVACY.en.md#sport) even if the sport plugin is disabled.
 
 ## Technology and contributing
 

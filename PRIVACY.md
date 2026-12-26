@@ -44,7 +44,7 @@ Animierte Cover sind aus. Eingeschaltet sendet alpe Interpret und Album für die
 
 Das Plugin lädt Spielpläne, Resultate und Tabellen von ESPN und von der Swiss Ice Hockey Federation (data.sihf.ch und sihf.ch). Anfragen können Wettbewerb, Datum oder Spiel erkennen lassen. Mannschaftsbilder können von ESPN und TheSportsDB stammen.
 
-Mit gewählten Favoriten fragt das Plugin auch bei geschlossenem Dashboard an, je nach Spielplan. Bei gesperrtem Bildschirm ruht es nur, wenn keine Mitteilungen gewünscht sind. Deaktiviere das Plugin, um diese Abfragen zu stoppen. Nur `alpe doctor` fragt die Sportquellen auch dann einmal ab, um sie zu prüfen.
+Mit gewählten Favoriten fragt das Plugin auch bei geschlossenem Dashboard an, je nach Spielplan. Bei gesperrtem Bildschirm ruht es nur, wenn keine Mitteilungen gewünscht sind. Deaktiviere das Plugin, um diese Abfragen zu stoppen. Die [Diagnose](docs/diagnose.md#sportdaten) mit `alpe doctor` oder `alpe doctor sport` prüft die Anbieter auch bei deaktiviertem Plugin über das Netz. `alpe doctor dienst` und `alpe doctor pakete` lassen die Sportabfragen aus.
 
 Lehnt ein Anbieter die Abfrage von Spieldaten ab, wartet alpe zuerst fünf Minuten und nach jeder weiteren Ablehnung doppelt so lang, höchstens eine Stunde. Bei data.sihf.ch sind es höchstens 24 Stunden. Hat dieser Server in den letzten 24 Stunden nie geantwortet, wartet alpe sofort so lange. Früher fragt alpe nur nach einem Wechsel des Netzes und, ausser bei data.sihf.ch, wenn du aktualisierst. Um einen Wechsel zu erkennen, speichert alpe unter `~/.cache/alpe/sport` eine Prüfsumme aus der lokalen Netzadresse und der Standardroute. Sie wird nicht verschickt.
 

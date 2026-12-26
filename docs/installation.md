@@ -1,6 +1,6 @@
 # alpe 1.1.0-rc.3 installieren
 
-[Übersicht](../README.md) · [English](installation.en.md) · [Systeme und Geräte](geraete.md) · [Bekannte Grenzen](bekannte-grenzen.md)
+[Übersicht](../README.md) · [English](installation.en.md) · [Systeme und Geräte](geraete.md) · [Fehlerdiagnose](diagnose.md) · [Bekannte Grenzen](bekannte-grenzen.md)
 
 Für **CachyOS und Arch Linux auf x86_64 mit KDE Plasma 6.8, KWin und Wayland**. rc.3 ist eine Vorabversion. Sichere deine Daten und halte einen Weg zurück zu Plasma bereit.
 
@@ -233,5 +233,6 @@ Hält die [Paketprüfung](../packaging/arch/alpe-shell-entfernen.hook) an, stell
 - **Das Paket fehlt schon und der Desktop bleibt leer.** Spiele das geprüfte [Paket](#weg-a-fertiges-paket) erneut ein. Melde dich direkt mit dem betroffenen Konto an und stelle mit `/usr/bin/alpe kde aus --jetzt` Plasma wieder her. Lies vor dem Abmelden die Ausgabe. Wende dich bei einer systemweiten Sperre an die Systemverwaltung.
 - **Die Sperre reagiert nicht.** Prüfe Tastaturbelegung und Feststelltaste. Warte bei zwei Bildschirmen kurz, bevor du tippst. Entsperre keine fremden Sitzungen.
 - **Nach einem Qt-Update fehlt die Leiste.** Prüfe [Quickshell und Qt](nach-qt-update.md).
+- **Ein Plugin, das Radar oder ein Video fehlt.** Die [Fehlerdiagnose](diagnose.md) hilft dir, die Ursache einzugrenzen.
 
 Für einen [Fehlerbericht](../CONTRIBUTING.md) genügen die Version, die Schritte und die relevante, bereinigte Meldung. Keine vollständigen Protokolle oder Sicherungen anhängen.

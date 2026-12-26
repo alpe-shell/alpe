@@ -23,8 +23,8 @@ das:
   `~/.config/alpe/plugins.beiseite/<Zeit>/`, wo sie unverändert bleibt. Kopien davon unter `~/.config/dms/plugins/`
   bleiben liegen, bis `alpe umzug aufraeumen` (nach dem Neustart) sie entfernt.
 - **Fremde Plugins:** Er kopiert sie nicht und ändert nichts an ihnen. Sie bleiben unter `~/.config/dms/plugins/`, wo
-  Alpe 1.0 sie liest. Jedes, das unter 1.1 nicht ohne Anpassung lädt, nennt der Probelauf und der Umzug mit Namen
-  (auch eine Kopie unter `~/.config/alpe/plugins/`, die noch alte Namen trägt), dazu diese Anleitung – im Paket unter
+  Alpe 1.0 sie liest. Der Probelauf kann auf alte Namen hinweisen. Prüfe auch schon vorhandene Kopien unter
+  `~/.config/alpe/plugins/`. Die Anleitung findest du im Paket unter
   `/usr/share/doc/alpe-shell/plugins-anpassen.md`, im Netz auf GitHub zur Fassung von Alpe.
 - **Was er nicht tut:** Er schreibt kein fremdes Plugin um. Das ist deine Kopie (unten) bzw. Sache des Autors.
 
@@ -51,19 +51,14 @@ nach `fish` im Terminal; falls nicht installiert: Paket `fish`).
 2. **Kein `cd`, keine relativen Muster.** Jeder `sed`-Befehl nennt den vollen Pfad unter
    `~/.config/alpe/plugins/<Plugin>/`. Einen Befehl nie auf ein Muster wie `**.qml` ohne Pfad
    davor kürzen – er träfe alle QML-Dateien unter dem Ordner, in dem das Terminal gerade steht.
-3. **`cp -r` nur in einen Zielordner, den es noch nicht gibt.** Gibt es ihn schon (etwa von einem
-   früheren Versuch), legt `cp -r` eine verschachtelte Kopie *in* den vorhandenen Ordner
-   (`…/hueManager/hueManager`). Darum vor einem zweiten Versuch nicht erneut kopieren, sondern die
-   Kopie zuerst ganz löschen – mit festem Pfad und `rm -rf`, weil die Git-Packdateien in der Kopie
-   schreibgeschützt sind und `rm -r` bei jeder nachfragt:
+3. **Nur mit einem freien Zielpfad fortfahren.** Ist schon eine Kopie vorhanden, sichere sie unter einem
+   neuen Namen ausserhalb beider Plugin-Ordner. Prüfe vor dem nächsten Versuch, ob die Sicherung vollständig
+   ist und das Ziel frei ist. Unterbrich die Arbeit bei unerwarteten Verknüpfungen oder einem Kopierfehler.
+   Die Beispiele verwenden GNU `cp` mit `-T` gegen verschachtelte Kopien und `--update=none-fail` gegen
+   das Überschreiben von Dateien. Ändere nur die neue Kopie. Prüfe fremden Code vor dem Einschalten.
 
-```
-ls ~/.config/alpe/plugins
-rm -rf ~/.config/alpe/plugins/hueManager
-```
-
-(Die zweite Zeile nur für das Plugin, das neu kopiert werden soll, und nur unter
-`~/.config/alpe/plugins/` – nie unter `~/.config/dms/plugins/`.)
+Die Pfade setzen den Standardort `~/.config` voraus. Hast du `XDG_CONFIG_HOME` geändert, passe die
+Pfade an. Führe nur Befehle für die von dir verwendete Fassung des Plugins aus.
 
 ## Was sich ändert
 
@@ -98,8 +93,10 @@ gegen den Stand des Ursprungs für `Button`, `Dropdown`, `Toggle`, `ListView`, `
 Ausgabe von `alpe version`, im Quelltext `Brand.version`). Erlaubt sind `>=`, `>`, `<=`, `<` und `=` vor einer Fassung
 wie `1.1`; ohne Zeichen gilt `>=`. Passt sie nicht, zeigt die Seite «Plugins» einen Hinweis («Braucht Alpe …», in
 englischer Oberfläche «Requires Alpe …»),
-geladen wird das Plugin trotzdem – die Angabe ist ein Hinweis, keine Sperre. In dieser Anleitung steht `">=1.1"`: Alpe
-meldet die Fassung 1.1, und die Plugins im Repository verlangen dieselbe.
+geladen wird das Plugin trotzdem – die Angabe ist ein Hinweis, keine Sperre. In dieser Anleitung steht `">=1.1"`.
+Die Prüfung vergleicht nur die drei Zahlen. Eine fehlende dritte Zahl wird zu null, der Zusatz
+`-rc.3` bleibt ausser Betracht. Für `1.1.0-rc.3` sind `>=1.1` und `>=1.1.0` daher beide erfüllt.
+Die mitgelieferten Plugins verwenden `>=1.1.0`.
 
 `import qs.Widgets` bleibt nur stehen, wenn die Datei ausser den `Dank*`-Typen noch andere Typen
 daraus benutzt. Steht beides da, gewinnt bei gleichen Namen der zuletzt importierte Typ.
@@ -127,7 +124,7 @@ Nur dann:
 
 ```
 mkdir -p ~/.config/alpe/plugins
-cp -r ~/.config/dms/plugins/hueManager ~/.config/alpe/plugins/hueManager
+cp -rT --update=none-fail ~/.config/dms/plugins/hueManager ~/.config/alpe/plugins/hueManager
 sed -i -E 's/\bDank(Icon|Slider|ListView|Toggle|Dropdown|Button)\b/Alpe\1/g' ~/.config/alpe/plugins/hueManager/src/**.qml
 sed -i -E 's/^import qs\.Widgets$/import qs.Widgets\nimport qs.Alpe.Widgets/' ~/.config/alpe/plugins/hueManager/src/**.qml
 ```
@@ -170,7 +167,7 @@ Nur dann:
 
 ```
 mkdir -p ~/.config/alpe/plugins
-cp -r ~/.config/dms/plugins/sathiAi ~/.config/alpe/plugins/sathiAi
+cp -rT --update=none-fail ~/.config/dms/plugins/sathiAi ~/.config/alpe/plugins/sathiAi
 sed -i -E 's/^(\s*)import qs\.DCommon\.Widgets/\1import qs.Alpe.Widgets/' ~/.config/alpe/plugins/sathiAi/**.qml
 sed -i -E 's/\bD(ActionButton|TextField|Dropdown|Button|Toggle|Spinner)\b/Alpe\1/g' ~/.config/alpe/plugins/sathiAi/**.qml
 sed -i -E 's/\["dms", /["alpe-dienst", /' ~/.config/alpe/plugins/sathiAi/**.qml
@@ -209,7 +206,7 @@ Nur dann:
 
 ```
 mkdir -p ~/.config/alpe/plugins
-cp -r ~/.config/dms/plugins/calculator ~/.config/alpe/plugins/calculator
+cp -rT --update=none-fail ~/.config/dms/plugins/calculator ~/.config/alpe/plugins/calculator
 sed -i -E 's/\["dms", "cl", "copy"/["alpe-dienst", "cl", "copy", "--"/' ~/.config/alpe/plugins/calculator/CalculatorLauncher.qml
 sed -i -E 's/"requires_dms": "[^"]*"/"requires_alpe": ">=1.1"/' ~/.config/alpe/plugins/calculator/plugin.json
 sed -i -E 's/"requires": \["dms"\]/"requires": ["alpe-dienst"]/' ~/.config/alpe/plugins/calculator/plugin.json
@@ -223,11 +220,11 @@ Protokoll beim ersten Start «Read of ~/.config/alpe/plugins/calculator_history.
 Verlauf im Sammelordner der Plugins ab statt im eigenen Ordner; gibt es die Datei noch nicht, meldet Quickshell das
 Lesen als gescheitert, und das Plugin beginnt mit leerem Verlauf. Das ist kein Fehler. Der Umzug kopiert den Ordner
 `plugins/` nicht, also auch diese Datei nicht. Wer den alten Verlauf behalten will, kopiert ihn selbst (nur, wenn die
-erste Zeile die Datei nennt):
+erste Zeile die Datei nennt und am Ziel noch kein Verlauf liegt):
 
 ```
 ls ~/.config/dms/plugins/calculator_history.json
-cp ~/.config/dms/plugins/calculator_history.json ~/.config/alpe/plugins/calculator_history.json
+cp -T --update=none-fail ~/.config/dms/plugins/calculator_history.json ~/.config/alpe/plugins/calculator_history.json
 ```
 
 Gibst du die angepasste Fassung weiter (auch, wenn du ein Repository damit veröffentlichst),
@@ -345,12 +342,21 @@ So lädt ein Plugin mit den echten Modulen von Alpe, ohne dass die laufende Ober
 beteiligt sind. Nötig ist `kwin_wayland`; `QT_QPA_PLATFORM=offscreen` allein genügt nicht, weil die Module ein
 Wayland-Fenster brauchen. Der virtuelle Compositor öffnet kein sichtbares Fenster.
 
-Den Probeordner anlegen, die Oberfläche verlinken und das Plugin hineinkopieren:
+Verwende für die Probe eine eigene Testsitzung ohne persönliche Daten und nur ein geprüftes Plugin.
+Die folgenden Befehle setzen das installierte Arch-Paket und den Standardpfad für die Konfiguration voraus.
+Lege zuerst einen leeren Ordner an, auf den nur du Zugriff hast.
+
+```fish
+mkdir -m 700 /tmp/plugin-probe
+```
+
+**Bei einem Fehler sofort anhalten.** Verwende keinen bestehenden Probeordner. Führe die
+folgenden Zeilen einzeln aus. `unlink` entfernt nur den eben erstellten Verweis auf `shell.qml`.
 
 ```
 mkdir -p -m 700 /tmp/plugin-probe/shell /tmp/plugin-probe/config/alpe/plugins /tmp/plugin-probe/laufzeit
 ln -s /usr/share/alpe/shell/* /tmp/plugin-probe/shell/
-rm /tmp/plugin-probe/shell/shell.qml
+unlink /tmp/plugin-probe/shell/shell.qml
 cp -r ~/.config/alpe/plugins/beispielZaehler /tmp/plugin-probe/config/alpe/plugins/
 echo '{"beispielZaehler": {"enabled": true}}' > /tmp/plugin-probe/config/alpe/plugin_settings.json
 ```
@@ -416,10 +422,10 @@ letzte Zeile gibt nichts aus, sie zeigt sonst Warnungen aus dem Plugin mit Datei
 mit PROBE, hat die Probe selbst nicht funktioniert – dann das ganze Protokoll lesen. Ist kein Grafikgerät da (etwa in
 einem Container), lädt das Plugin trotzdem, gezeichnet wird dann nichts.
 
-Die Probe zeigt, ob ein Plugin lädt, nicht, ob es richtig arbeitet. Programme und Netzzugriffe des Plugins laufen dabei
-echt; wer das nicht will, legt eine Attrappe des Programms in einen Ordner und stellt ihn mit `PATH=…` voran.
+Die Probe prüft das Laden. Prüfe die Funktionen getrennt. **Programme und Netzzugriffe des Plugins laufen dabei echt.**
+Veröffentliche weder das vollständige Protokoll noch persönliche Daten daraus.
 
-Danach den Ordner `/tmp/plugin-probe` löschen; vor einer neuen Probe muss er weg sein.
+Bewahre bei Bedarf deine eigenen Ergebnisse privat auf. Beginne eine neue Probe nur mit einem freien Zielpfad.
 
 Unter 1.1 liest `alpe-dienst ipc call plugin-scan reload beispielZaehler` ein eingeschaltetes Plugin nach einer Änderung
 an seiner Hauptdatei neu, ohne Neustart der Oberfläche. Nach Änderungen an weiteren QML-Dateien des Plugins braucht es
@@ -510,8 +516,9 @@ mit dem alten Namen und dem Pfad dieser Anleitung, darunter die Meldung von Qt m
 Ursache in der nächsten Zeile. Lag sie in einer weiteren QML-Datei, verschwindet die Meldung nach der Korrektur erst mit
 `alpe restart`.
 
-Erscheint ein neu kopiertes Plugin nicht auf der Seite, zwei Dinge prüfen: Der Filter steht als Vorgabe auf «Aktiviert»
-und zeigt ausgeschaltete Plugins nicht. Und Alpe sucht neu, wenn du es verlangst:
+Erscheint ein neu kopiertes Plugin nicht auf der Seite, prüfe zuerst den Filter. Die Vorgabe «Aktiviert»
+blendet ausgeschaltete Plugins aus. Stosse bei Bedarf eine neue Suche an. Warte einen Moment vor dem
+zweiten Befehl, da die Suche asynchron läuft. Die Liste umfasst höchstens 256 Einträge.
 
 ```
 alpe-dienst ipc call plugin-scan scan
