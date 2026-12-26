@@ -25,7 +25,7 @@ Fedora, Fedora Asahi Remix, ARM64 und Hyprland sind für rc.3 nicht freigegeben.
 
 ### MacBook Air M2 (experimentell)
 
-Neben dem PC ist das MacBook Air M2 mit Fedora Asahi Remix und Hyprland ein Entwicklungsziel von alpe. Die Erprobung von rc.3 umfasst ein Gerät und einen Tag. Die Sperre unter Hyprland ist nicht freigegeben.
+Neben dem PC ist das MacBook Air M2 mit Fedora Asahi Remix und Hyprland ein strategisches Entwicklungsziel von alpe. Die Erprobung von rc.3 umfasst ein Gerät und einen Tag. Die Sperre unter Hyprland ist nicht freigegeben. Für 1.1.1 ist eine Paketvorlage zum Selbstbauen und Ausprobieren auf Fedora geplant.
 
 Das RPM wurde vor Ort aus dem unveränderten Quelltext gebaut. Die Go-Tests bestanden, und alpe lief mit 16 KiB grossen Speicherseiten. Bildschirmsperre und Verhalten beim Zuklappen waren auf dem Gerät lokal angepasst. Diese Einstellungen gehören nicht zur Veröffentlichung.
 
@@ -64,7 +64,7 @@ Fedora, Fedora Asahi Remix, ARM64 and Hyprland are unsupported in rc.3. The [PKG
 
 ### MacBook Air M2 (experimental)
 
-Alongside the PC, the MacBook Air M2 running Fedora Asahi Remix and Hyprland is a development target for alpe. The rc.3 trial covered one device for one day. Screen locking on Hyprland is unsupported.
+Alongside the PC, the MacBook Air M2 running Fedora Asahi Remix and Hyprland is a strategic development target for alpe. The rc.3 trial covered one device for one day. Screen locking on Hyprland is unsupported. A package recipe for building and trying alpe on Fedora is planned for 1.1.1.
 
 The RPM was built locally from unmodified source. The Go tests passed and alpe ran with 16 KiB memory pages. The screen lock and lid behaviour were customised on the device. Those settings are separate from the release.
 

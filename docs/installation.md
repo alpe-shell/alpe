@@ -1,49 +1,64 @@
 # alpe 1.1.0-rc.3 installieren
 
-[Übersicht](../README.md) · [English](installation.en.md) · [Bekannte Grenzen](bekannte-grenzen.md)
+[Übersicht](../README.md) · [English](installation.en.md) · [Systeme und Geräte](geraete.md) · [Bekannte Grenzen](bekannte-grenzen.md)
 
-Diese Anleitung gilt für CachyOS und Arch Linux auf x86_64 mit KDE Plasma, KWin und Wayland. Sichere deine Daten, bevor du diese Vorabversion ausprobierst.
+Für **CachyOS und Arch Linux auf x86_64 mit KDE Plasma 6.8, KWin und Wayland**. rc.3 ist eine Vorabversion. Sichere deine Daten und halte einen Weg zurück zu Plasma bereit.
 
-Für die [Erprobung am MacBook Air M2](geraete.md#macbook-air-m2-experimentell) kam ein selbst gebautes RPM zum Einsatz. Die Sperre und das Verhalten beim Zuklappen waren lokal angepasst. Fedora, Hyprland und ARM64 sind für rc.3 nicht freigegeben. Ein RPM von alpe gehört nicht zu dieser Veröffentlichung.
+| Wo stehst du? | So geht es weiter |
+|---|---|
+| Noch kein alpe | [Voraussetzungen](#voraussetzungen), [Arch-Paket](#weg-a-fertiges-paket), dann [erster Start](#erster-start) |
+| alpe 1.1.0-rc.1 oder rc.2 | [Aktualisieren](#aktualisieren). Deine Einrichtung bleibt bestehen. |
+| alpe 1.0 | Zuerst den [experimentellen Umzug](#wechsel-von-alpe-10-experimentell) lesen. Der erste Start ist hier anders. |
+| Zurück zur gewohnten Oberfläche | [Zu Plasma wechseln](#zurück-zu-plasma) oder [alpe entfernen](#entfernen) |
+| Leiste oder Dock fehlen | [Hilfe beim Start](#wenn-etwas-schiefgeht) |
 
-Die Befehle gehen in fish und in bash. Führe sie einzeln aus.
+Die [Erprobung am MacBook Air M2](geraete.md#macbook-air-m2-experimentell) beruhte auf einem selbst gebauten RPM und lokalen Anpassungen. Für Fedora, Hyprland und ARM64 gibt es in rc.3 keinen freigegebenen Installationsweg. Das mitgelieferte Design setzt KDE-Werkzeuge voraus.
+
+Führe die Befehle im Terminal in fish oder Bash **einzeln** aus. Lies die Meldungen und halte bei Fehlern an. Die Befehle von alpe laufen immer unter deinem eigenen Konto, ohne `sudo`.
 
 ## Voraussetzungen
 
-- CachyOS oder Arch Linux auf x86_64, aktuell gehalten
-- KDE Plasma 6.8 mit KWin unter Wayland
-- `kora-icon-theme` aus dem AUR
-
-Alle übrigen Pflichtpakete holt `pacman` selbst: `quickshell` ab 0.3.2, `qt6-base`, `qt6-declarative`, `qt6-multimedia`, `qt6-svg`, `accountsservice`, `python`, `matugen` ab 4.1, `wireplumber`, `breeze-icons`, `hicolor-icon-theme` und `sound-theme-freedesktop`. Wahlweise Pakete nennt `optdepends` im [PKGBUILD](../packaging/arch/PKGBUILD). Für das Niederschlagsradar brauchst du `python-h5py`.
-
-System aktualisieren und das Symbolthema installieren, hier mit `paru` (`yay` geht ebenso):
+KDE muss seine Sitzung über systemd starten. Das ist die Voreinstellung. Aktualisiere zuerst das ganze System. Ist ein Neustart nötig, erledige ihn vor dem Wechsel der Oberfläche.
 
 ```sh
 sudo pacman -Syu
+```
+
+Das Pflichtpaket [`kora-icon-theme`](https://aur.archlinux.org/packages/kora-icon-theme) kommt aus dem AUR. Prüfe die Bauanleitung vor dem Bau. Mit bereits eingerichtetem `paru` geht das so.
+
+```sh
 paru -S kora-icon-theme
-sudo pacman -S python-h5py
+```
+
+`pacman` löst die weiteren Abhängigkeiten aus den eingerichteten Paketquellen auf. Dazu gehören `quickshell` ab 0.3.2, `qt6-base`, `qt6-declarative`, `qt6-multimedia`, `qt6-svg`, `accountsservice`, `python`, `matugen` ab 4.1, `wireplumber`, `breeze-icons`, `hicolor-icon-theme` und `sound-theme-freedesktop`. Die vollständigen Listen stehen im [PKGBUILD](../packaging/arch/PKGBUILD). Fehlt ein Pflichtpaket, kläre die Ursache vor der Installation.
+
+**Optional** ist `python-h5py` für das Niederschlagsradar. `ffmpeg` erzeugt für die Sperre ein Standbild aus einem Video.
+
+```sh
+sudo pacman -S --needed python-h5py ffmpeg
 ```
 
 ## Weg A: fertiges Paket
 
-Lade von [Releases](https://github.com/alpe-shell/alpe/releases) das Arch-Paket und `SHA256SUMS` in denselben Ordner. Ist dort kein Arch-Paket aufgeführt, nimm Weg B.
+1. Öffne die [Downloads von rc.3](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.3). Lade `alpe-shell-1.1.0rc3-1-x86_64.pkg.tar.zst` und `SHA256SUMS` in einen neuen, leeren Ordner.
+2. Öffne dort ein Terminal. Prüfe genau den Eintrag für das Paket.
 
 ```sh
-cd ~/Downloads
-sha256sum --check --ignore-missing SHA256SUMS
+awk '$2 == "alpe-shell-1.1.0rc3-1-x86_64.pkg.tar.zst"' SHA256SUMS | sha256sum --check --strict -
 ```
 
-Hinter dem Paketnamen muss «OK» stehen. Sonst lade die Datei nochmals und installiere sie nicht. Die Prüfsumme zeigt, ob die Datei vollständig und unverändert angekommen ist. Eine Signatur ersetzt sie nicht.
+Nur bei **`alpe-shell-1.1.0rc3-1-x86_64.pkg.tar.zst: OK`** und fehlerfreier Prüfung weitergehen. Fehlt der Eintrag oder stimmt die Summe nicht, halte an und kontrolliere Version und Download. Die Summe prüft die Datei gegen die veröffentlichte Liste. rc.3 ist nicht signiert.
 
 ```sh
 sudo pacman -U ./alpe-shell-1.1.0rc3-1-x86_64.pkg.tar.zst
+pacman -Q alpe-shell
 ```
 
-An deinem Desktop ändert sich damit noch nichts. Weiter mit [Erster Start](#erster-start).
+Erwartet wird `alpe-shell 1.1.0rc3-1`. Das ist die Paketbezeichnung für `1.1.0-rc.3`. Die Installation allein schaltet deinen Desktop nicht um. Weiter mit [erster Start](#erster-start), [Aktualisieren](#aktualisieren) oder [Umzug](#wechsel-von-alpe-10-experimentell).
 
 ## Weg B: aus den Quellen
 
-Für den Bau brauchst du `base-devel`, `git`, `go` und `make`. `kora-icon-theme` muss schon installiert sein, `makepkg` holt nichts aus dem AUR.
+Wähle **eine** der beiden Varianten. Du brauchst die obigen Voraussetzungen, `base-devel`, `git`, `go` und `make`. Die benötigte Go-Version steht in [go.mod](../core/go.mod). Starte `makepkg` als normaler Benutzer. Es kann für Abhängigkeiten und Installation nach Berechtigungen fragen.
 
 ```sh
 sudo pacman -S --needed base-devel git go make
@@ -51,21 +66,24 @@ sudo pacman -S --needed base-devel git go make
 
 ### Mit dem Quellarchiv
 
-Lade `alpe-shell-1.1.0-rc.3.tar.gz` und `SHA256SUMS` von [Releases](https://github.com/alpe-shell/alpe/releases) sowie das [PKGBUILD](../packaging/arch/PKGBUILD) in einen leeren Ordner. Nimm nicht das Archiv «Source code» von GitHub: Ihm fehlen die Go-Module.
+Lade aus den [Dateien von rc.3](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.3) das Archiv `alpe-shell-1.1.0-rc.3.tar.gz` und `SHA256SUMS` herunter. Speichere dazu die [Bauanleitung von rc.3](https://raw.githubusercontent.com/alpe-shell/alpe/v1.1.0-rc.3/packaging/arch/PKGBUILD) als `PKGBUILD` im selben, sonst leeren Ordner. Den automatisch erzeugten «Source code»-Archiven von GitHub fehlen die Go-Module.
 
 ```sh
-sha256sum --check --ignore-missing SHA256SUMS
+awk '$2 == "alpe-shell-1.1.0-rc.3.tar.gz"' SHA256SUMS | sha256sum --check --strict -
+```
+
+Warte auf **`alpe-shell-1.1.0-rc.3.tar.gz: OK`** und prüfe das `PKGBUILD`. Seine Prüfsumme steht auf `SKIP`. Es prüft das Archiv also nicht selbst. Lass die geprüfte Datei beim Bau in diesem Ordner.
+
+```sh
 makepkg --syncdeps --install
 ```
 
-Das PKGBUILD in diesem Repository prüft die Summe des Archivs nicht selbst (`SKIP`). Darum gehört der erste Befehl dazu.
-
 ### Mit dem Repository
 
-`make dist` erzeugt dasselbe Quellarchiv aus dem eingecheckten Stand und lädt dafür die Go-Module aus dem Netz.
+Beginne in einem Ordner, der noch kein Verzeichnis `alpe` enthält. `make dist` nimmt den eingecheckten Stand von `HEAD` und kann Go-Module aus dem Netz laden. Die Go-Version kann das erzeugte Archiv beeinflussen.
 
 ```sh
-git clone --branch v1.1.0-rc.3 https://github.com/alpe-shell/alpe.git
+git clone --branch v1.1.0-rc.3 --single-branch https://github.com/alpe-shell/alpe.git
 cd alpe
 make dist
 cp build/alpe-shell-1.1.0-rc.3.tar.gz packaging/arch/
@@ -75,109 +93,145 @@ makepkg --syncdeps --install
 
 ## Erster Start
 
-Öffne die Konsole in deiner Plasma-Sitzung. Die Befehle laufen **ohne** `sudo`:
+Nur für eine Neuinstallation. Speichere offene Arbeiten und öffne in deiner Plasma-Sitzung ein Terminal. Lass es offen, bis die Leiste läuft.
+
+```sh
+alpe einrichten --check
+```
+
+Lies die Vorschau. Wird eine ältere Einrichtung erkannt, prüfe zuerst den [Umzug](#wechsel-von-alpe-10-experimentell). Sonst richte dein Konto ein und schalte danach um.
 
 ```sh
 alpe einrichten
 alpe kde ein --jetzt
-alpe design apply
-alpe einrichten
 ```
 
-1. `alpe einrichten` schaltet MeteoSchweiz, Radar und Sport ein. `alpe einrichten --check` zeigt vorher, was geschieht.
-2. `alpe kde ein --jetzt` ersetzt Leiste und Desktop von Plasma durch alpe, auch nach jeder Anmeldung. KWin und deine Programme bleiben.
-3. `alpe design apply` spielt das Aussehen von alpe ein. Es fragt nach und legt vorher eine Sicherung an.
-4. Das zweite `alpe einrichten` setzt `Meta+Q` (Fenster schliessen) und `Meta+M` (Systemmonitor). Das geht erst, wenn alpe läuft.
+- `alpe einrichten` aktiviert Wetter, Radar und Sport. Es kann auch die Sperre, Titelleisten, fastfetch und die Kopfleiste von Proton VPN anpassen. Einzelheiten zu den [Netzabfragen](../PRIVACY.md).
+- `alpe kde ein --jetzt` ersetzt die Leiste und den Desktop von Plasma sofort und ab der nächsten Anmeldung. KWin und deine Programme bleiben. Fehlt die Oberfläche, geh [zurück zu Plasma](#zurück-zu-plasma).
+- **Optional** übernimmt `alpe design apply` nach Rückfrage im Terminal das gezeigte Design. Dabei sichert alpe bestehende Einstellungen unter `~/.config/alpe/design-sicherung/` und kann eigene Farben, Tastenkürzel und Programmeinstellungen ändern. Überspringe diesen Schritt, wenn du deine Gestaltung behalten willst.
 
-Wähle danach in den Einstellungen unter «Wetter» deinen Ort, zum Beispiel Bern. Vorher ruft alpe kein Wetter ab. Nach einer automatischen Anmeldung sperrt das Design den Bildschirm einmal. Abschalten: «Nach der Anmeldung sperren».
-
-`alpe doctor` prüft die Einrichtung, `alpe log` zeigt das Protokoll.
-
-## Aktualisieren
-
-Spiele das neue Paket wie oben mit `pacman -U` ein. Deine Einstellungen bleiben.
+Sobald alpe läuft, setzt ein erneutes Einrichten die vorgesehenen Tastenkürzel, darunter `Meta+Q` zum Schliessen eines Fensters und `Meta+M` für den Systemmonitor.
 
 ```sh
 alpe einrichten
-alpe restart
+alpe version --short
+alpe doctor dienst
 ```
 
-Von rc.1 oder rc.2 auf rc.3 genügt `alpe restart`. Erst danach läuft der neue Hintergrunddienst, für rc.1 auch mit der Korrektur für die VPN-Anmeldung. Leiste und Dock verschwinden dabei kurz, deine Programme bleiben offen. `alpe version` nennt die Fassung.
+Die Ausgabe sollte `1.1.0-rc.3` nennen und der Dienst sollte laufen. Wähle unter «Wetter» deinen Ort. Nach einer automatischen Anmeldung sperrt das Design den Bildschirm einmal. Prüfe die Einstellung «Nach der Anmeldung sperren», bevor du dich abmeldest.
+
+## Aktualisieren
+
+**Von rc.1 oder rc.2** kannst du direkt auf rc.3 wechseln. Wer von rc.1 kommt, liest zuerst den [Hinweis zu früheren Journaleinträgen](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.2). Ein Update entfernt alte Einträge nicht.
+
+Sichere deine Daten. Spiele das geprüfte Paket über [Weg A](#weg-a-fertiges-paket) oder [Weg B](#weg-b-aus-den-quellen) ein. Starte in der laufenden Plasma-Sitzung danach nur alpe neu.
+
+```sh
+alpe restart
+alpe version --short
+alpe doctor dienst
+```
+
+Erst der Neustart übernimmt den neuen Dienst und die Oberfläche. Leiste und Dock verschwinden kurz, die Programme bleiben offen. Deine Einstellungen bleiben erhalten. Du brauchst weder die Einrichtung noch das Design erneut einzuspielen.
 
 ## Wechsel von alpe 1.0 (experimentell)
 
-**Nur nach einer Sicherung.** Der Umzug ist auch in rc.3 experimentell. Sichere dein Home-Verzeichnis vollständig auf ein anderes Laufwerk und prüfe, ob du es zurückspielen kannst.
-
-Installiere zuerst das Paket von 1.1. Die Pakete von 1.0 lässt du installiert. Benutze den vollen Pfad, denn `alpe` allein kann noch 1.0 meinen:
+1. **Sichere dein vollständiges Home-Verzeichnis auf ein anderes Laufwerk.** Prüfe, ob du die Daten zurückspielen kannst. `alpe backup` erfasst ausgewählte Einstellungen. Es lässt unter anderem die Design- und Umzugssicherungen aus.
+2. Installiere das Paket von 1.1 nach [Weg A](#weg-a-fertiges-paket) oder [Weg B](#weg-b-aus-den-quellen). Lass die Pakete von 1.0 installiert. Überspringe «Erster Start». `alpe` allein kann noch auf 1.0 zeigen, deshalb gilt hier der volle Pfad.
+3. Lies den Probelauf bis zum Ende. Er verändert nichts. Auch ein erfolgreicher Aufruf kann auf ein Hindernis hinweisen.
 
 ```sh
 /usr/bin/alpe umzug --check
 ```
 
-`--check` ändert nichts. Lies die Ausgabe ganz. Nennt sie ein Hindernis, behebe es zuerst. Danach:
+Kläre zuerst, ob ein Paket fehlt, ein ungeeigneter Verweis vorliegt oder bereits ein Umzug läuft. Erscheint «DMS erkannt» oder «Keine Einrichtung von Alpe 1.0 gefunden», prüfe deine Ausgangslage. Fahre nur mit einer erkannten 1.0-Einrichtung fort.
 
 ```sh
 /usr/bin/alpe umzug
 ```
 
-Meldet der Befehl, dass der Umzug fertig ist, starte den Rechner neu und prüfe mit `alpe version` und `alpe doctor`. Hält er an, kannst du ihn nach dem Beheben erneut aufrufen; er setzt fort.
+Das Protokoll `protokoll.json` und das Archiv `sicherung.tar.gz` liegen normalerweise unter `~/.config/alpe/umzug-1.1/`. Nach einer Rückkehr zu 1.0 legt ein neuer Umzug darin einen eigenen Unterordner an. Bewahre diesen Ordner privat auf. Bei «wartet» oder «angehalten» behebe die gemeldete Ursache und wiederhole denselben Befehl. Der Umzug geht an der letzten Stelle weiter. Starte keinen zweiten Umzug gleichzeitig.
 
-- Zurück: `/usr/bin/alpe umzug --zurueck` nimmt die Schritte zurück. `/usr/bin/alpe umzug --zurueck --check` zeigt sie nur.
-- Entferne die Pakete von 1.0 und führe `alpe umzug aufraeumen` erst aus, wenn 1.1 bei dir zuverlässig läuft. Bis dahin bleibt der Rückweg einfacher.
-- Plugins von Dritten übernimmt der Umzug nicht. Sie brauchen eine [Anpassung](plugins-anpassen.md).
+Wenn «Umzug fertig» erscheint, **starte den Rechner neu**. Bis dahin können alte Kürzel ausser Betrieb sein. Prüfe danach die Fassung, den Dienst, deine Einstellungen und die wichtigsten Kürzel.
+
+```sh
+/usr/bin/alpe version --short
+/usr/bin/alpe doctor dienst
+```
+
+Plugin-Einstellungen ziehen mit. Eigene Kopien mitgelieferter Plugins können unter `~/.config/alpe/plugins.beiseite/` landen. Fremde Plugins bleiben im alten Ordner. [Passe eine Kopie an](plugins-anpassen.md), bevor du sie in 1.1 verwendest.
+
+### Zurück zu 1.0
+
+Sichere auch die seit dem Wechsel entstandenen Daten. Der Rückweg macht protokollierte Schritte rückgängig. 1.0 liest wieder die alten Einstellungen. Neuere Einstellungen, Plugins, Zwischenablage und Mitteilungsverlauf aus 1.1 werden nicht nach 1.0 übertragen. Die Vorschau nennt Änderungen, die er zurücksetzt oder stehen lässt.
+
+```sh
+/usr/bin/alpe umzug --zurueck --check
+```
+
+Nur wenn du wirklich zurückkehren willst und die Voraussetzungen erfüllt sind, führe den Rückweg aus.
+
+```sh
+/usr/bin/alpe umzug --zurueck
+```
+
+Starte den Rechner nach «Rückweg fertig» neu. Erst dann wechseln Dienste und Kürzel. Das Paket `alpe-shell` bleibt installiert. Prüfe zuerst, ob 1.0 wieder wie erwartet funktioniert.
+
+### Bei 1.1 bleiben
+
+Warte, bis 1.1 nach einem Neustart zuverlässig funktioniert. Die folgende Vorschau zeigt, welche alten Dateien betroffen wären.
+
+```sh
+/usr/bin/alpe umzug aufraeumen --check
+```
+
+`/usr/bin/alpe umzug aufraeumen` entfernt nach Rückfrage den alten Bau und umgezogene Dateien. Die alten Pakete entfernt dieser Befehl nicht. Solange du den Rückweg brauchst, behalte die Pakete, Dateien und Sicherungen von 1.0.
 
 ## Zurück zu Plasma
 
+Für den Wechsel der Oberfläche bei installiertem alpe genügt in deiner KDE-Sitzung dieser Befehl.
+
 ```sh
 alpe kde aus --jetzt
 ```
 
-Leiste und Desktop von Plasma sind wieder da, alpe bleibt installiert. Wieder einschalten: `alpe kde ein --jetzt`. Prüfe danach in den Systemeinstellungen von Plasma unter «Bildschirmsperre», wann der Bildschirm sperrt. Die Tastenkürzel von alpe gibt `alpe kuerzel zurueck --abmelden` frei.
+Prüfe, ob die Leiste von Plasma wieder da ist. Beachte Meldungen über eine gesperrte oder «maskierte» `plasmashell`, bevor du dich abmeldest. Prüfe in den Systemeinstellungen die Bildschirmsperre. Belegte alpe-Kürzel kannst du in Plasma mit `alpe kuerzel zurueck --abmelden` freigeben. `alpe kde ein --jetzt` schaltet wieder zu alpe um.
 
 ## Entfernen
 
-Die Reihenfolge zählt: zuerst alpe zurückbauen, dann das Paket entfernen. Am einfachsten geht das in der grafischen Sitzung, seit rc.2 auch auf einer Textkonsole oder über SSH.
+Führe den Rückbau zuerst für jedes betroffene Konto aus. Am einfachsten geht das in der grafischen Sitzung. Seit rc.2 geht es auch auf einer Textkonsole oder über SSH mit direkter Anmeldung als dieser Benutzer. Vermeide `su` und `sudo` für die alpe-Befehle.
+
+**Noch auf rc.1?** Aktualisiere vor dem Entfernen auf rc.3. Auf einer Textkonsole oder über SSH lässt rc.1 Plasma sonst ausgeschaltet. Ist es schon passiert, hilft `alpe kde aus --jetzt`, solange das Paket noch installiert ist.
 
 ```sh
 alpe entfernen --check
-alpe entfernen
-pacman -Rs --print alpe-shell
-sudo pacman -Rns alpe-shell
 ```
 
-`--check` zeigt nur, was geschehen würde. `alpe entfernen` stellt Plasma wieder her. Deine Sicherungen bleiben liegen. Dateien von KDE, kitty, fastfetch und hyprlock kommen auf den Stand von vor alpe zurück; hast du sie seither geändert, liegt deine Fassung daneben, mit der Endung `.vor-entfernen-<Zeit>.alpe-backup`. `alpe entfernen --alles` nimmt auch die Einstellungen von alpe weg. Melde dich danach einmal ab und wieder an.
-
-Nennt `alpe entfernen` am Schluss noch einen Schritt von Hand, erledige ihn, bevor du das Paket entfernst. Melde dich auf der Textkonsole oder über SSH direkt mit deinem Benutzer an, nicht über `su`, und führe `alpe entfernen` ohne `sudo` aus.
-
-**Noch auf rc.1?** Dort lässt `alpe entfernen` Plasma auf einer Textkonsole oder über SSH ausgeschaltet, und nach der nächsten Anmeldung bleibt der Bildschirm leer. Spiele zuerst rc.3 ein. Ist es schon passiert, hilft dieser Befehl, solange das Paket installiert ist:
+Lies die Vorschau. Die normale Entfernung bewahrt Sicherungen auf. Beim Wiederherstellen überschriebene Einstellungen können daneben als `*.vor-entfernen-<Zeit>.alpe-backup` liegen. Verzichte für den normalen Rückbau auf `--alles`. Diese Option kann zusätzlich Einstellungen, Sitzungsdaten, Zwischenspeicher und bei einem Aufruf aus einem Klon sogar diesen Klon entfernen.
 
 ```sh
-alpe kde aus --jetzt
+alpe entfernen
 ```
 
-Stellt alpe noch die Oberfläche, hält `pacman` das Entfernen des Pakets mit einem Hinweis an.
+Erledige alle gemeldeten Handschritte, solange das Paket vorhanden ist. Achte besonders auf Tastenkürzel und die Rückkehr von Plasma. Melde dich einmal ab und wieder an. Bleibt ein Fehler, entferne das Paket noch nicht.
+
+```sh
+pacman -R --print alpe-shell
+```
+
+Stimmt die Vorschau, entferne nur das Paket. So bleiben seine Abhängigkeiten installiert.
+
+```sh
+sudo pacman -R alpe-shell
+```
+
+Hält die [Paketprüfung](../packaging/arch/alpe-shell-entfernen.hook) an, stelle im genannten Konto zuerst Plasma wieder her. Wiederhole die Entfernung erst danach.
 
 ## Wenn etwas schiefgeht
 
-**Die Oberfläche fehlt oder hängt.** Wechsle mit `Strg+Alt+F3` auf eine Textkonsole und melde dich an.
+- **Leiste und Dock fehlen.** Wechsle mit `Strg+Alt+F3` auf eine Textkonsole und melde dich direkt mit deinem Konto an. Prüfe `alpe kde status` und `alpe doctor dienst`. War alpe aktiv, versuche `alpe restart`. Andernfalls oder bei erneutem Fehler hilft der [Rückweg zu Plasma](#zurück-zu-plasma).
+- **Das Paket fehlt schon und der Desktop bleibt leer.** Spiele das geprüfte [Paket](#weg-a-fertiges-paket) erneut ein. Melde dich direkt mit dem betroffenen Konto an und stelle mit `/usr/bin/alpe kde aus --jetzt` Plasma wieder her. Lies vor dem Abmelden die Ausgabe. Wende dich bei einer systemweiten Sperre an die Systemverwaltung.
+- **Die Sperre reagiert nicht.** Prüfe Tastaturbelegung und Feststelltaste. Warte bei zwei Bildschirmen kurz, bevor du tippst. Entsperre keine fremden Sitzungen.
+- **Nach einem Qt-Update fehlt die Leiste.** Prüfe [Quickshell und Qt](nach-qt-update.md).
 
-```sh
-alpe restart
-```
-
-Hilft das nicht, geh mit `alpe kde aus --jetzt` zurück zu Plasma.
-
-**Das Paket ist weg, und der Bildschirm bleibt nach der Anmeldung leer.** So schaltest du Plasma von Hand wieder ein:
-
-```sh
-kwriteconfig6 --file plasmashellrc --group Shell --key ShellPackage --delete
-systemctl --user unmask plasma-plasmashell.service
-systemctl --user reset-failed plasma-plasmashell.service
-systemctl --user restart plasma-plasmashell.service
-```
-
-**Der Sperrbildschirm geht nicht auf.** Melde dich auf einer Textkonsole an und führe `loginctl unlock-sessions` aus.
-
-**Nach einem Update von Qt startet alpe nicht.** Siehe [Nach einem Update von Qt](nach-qt-update.md).
-
-Etwas anderes? Eröffne ein [Issue](https://github.com/alpe-shell/alpe/issues) mit der Ausgabe von `alpe version` und `alpe doctor`. Entferne vorher persönliche Angaben.
+Für einen [Fehlerbericht](../CONTRIBUTING.md) genügen die Version, die Schritte und die relevante, bereinigte Meldung. Keine vollständigen Protokolle oder Sicherungen anhängen.
