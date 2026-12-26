@@ -2,7 +2,9 @@
 
 [Overview](../README.en.md) · [Deutsch](installation.md) · [Known limitations](bekannte-grenzen.md#english)
 
-This guide is for CachyOS and Arch Linux on x86_64 with KDE Plasma and Wayland. rc.3 is a release candidate: back up your data first. Hyprland, Fedora and aarch64 are not cleared for rc.3.
+This guide covers CachyOS and Arch Linux on x86_64 with KDE Plasma, KWin and Wayland. Back up your data before trying this release candidate.
+
+The [MacBook Air M2 trial](geraete.md#macbook-air-m2-experimental) used a locally built RPM and custom lock and lid settings. Fedora, Hyprland and ARM64 are unsupported in rc.3. There is no alpe RPM in this release.
 
 The commands work in fish and bash. Run them one at a time.
 

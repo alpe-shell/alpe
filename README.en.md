@@ -11,7 +11,9 @@ alpe puts a quiet interface on top of KDE Plasma: a slim bar, a dock, and a dash
 
 [Deutsch](README.md) · English
 
-> **Status: release candidate.** This repository contains version 1.1.0-rc.3. It is meant for trying out and is not a stable release yet. Downloads: [Releases](https://github.com/alpe-shell/alpe/releases) · [Guide](docs/installation.en.md) · [Known limitations](docs/bekannte-grenzen.md#english)
+> **1.1.0-rc.3 is a release candidate** for CachyOS and Arch Linux on x86_64 with KDE Plasma. It is intended for testing. A stable 1.1 release is still pending.
+
+**[Download rc.3](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.3)** · [Install or update](docs/installation.en.md) · [Systems and devices](docs/geraete.md#english) · [Known limitations](docs/bekannte-grenzen.md#english)
 
 ## The desktop
 
@@ -92,16 +94,24 @@ alpe is meant to use little power. This has not yet been measured on physical de
 - KDE Plasma 6.8 with KWin on Wayland
 - preferably a new installation, with no earlier version of alpe
 
-rc.3 has been tested in a virtual machine only. So far, only rc.1 and rc.2 have run on physical hardware, on a single PC: a first personal trial of rc.1 with CachyOS, KDE Plasma, Wayland and two displays was successful. Hyprland, Fedora, Fedora Asahi Remix and ARM (aarch64) are not cleared for rc.3. Moving from alpe 1.0 is experimental.
+### On physical hardware
+
+rc.3 was used day to day on a **CachyOS PC with NVIDIA graphics**. Installation, upgrades, locking with two displays and removal were tested in a virtual machine.
+
+On a **MacBook Air M2** running Fedora Asahi Remix 45 and Hyprland, a locally built RPM was used with custom lock and lid settings. Migration from alpe 1.0, login, locking and suspend worked. After a system update, login and locking at startup worked again. The full lock and suspend checks were not repeated.
+
+The MacBook trial was experimental. Fedora, Hyprland and ARM64 are unsupported in rc.3. See [systems and devices](docs/geraete.md#english) for the scope of each check.
 
 ## Installation and first steps
 
-The files are under [Releases](https://github.com/alpe-shell/alpe/releases): the source archive, the `SHA256SUMS` checksums and, if listed there, an Arch package for x86_64. You can also build the package yourself with the [PKGBUILD](packaging/arch/PKGBUILD). The [guide](docs/installation.en.md) lists every command.
+[Download the x86_64 Arch package and `SHA256SUMS`](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.3). The [installation guide](docs/installation.en.md) covers verification, requirements and building from the source archive with the [PKGBUILD](packaging/arch/PKGBUILD).
 
-The sequence in brief:
+**Already using alpe 1.0?** Start with the [experimental migration guide](docs/installation.en.md#moving-from-alpe-10-experimental). Back up your entire home directory first.
+
+For a fresh installation, follow these steps.
 
 1. Install `kora-icon-theme` from the AUR, then the alpe package with `pacman`. Your desktop does not change yet. The radar also needs `python-h5py`.
-2. `alpe einrichten` turns on weather, radar and sport.
+2. `alpe einrichten --check` previews the changes. `alpe einrichten` enables weather, radar and sport and sets up the lock screen and title bars in KDE, among other things.
 3. `alpe kde ein --jetzt` replaces Plasma’s panel and desktop with alpe.
 4. `alpe design apply` applies the look shown here, after making a backup. Run `alpe einrichten` once more to set the keyboard shortcuts.
 5. Choose your location under Weather in Settings. Until then, alpe requests no weather.
@@ -112,17 +122,17 @@ The commands are in German: *einrichten* means set up, *ein* on, *aus* off, *jet
 
 | Task | Command |
 |---|---|
-| Move to a new version | Install the package with `pacman`, then run `alpe einrichten` and `alpe restart` |
+| Update from rc.1 or rc.2 to rc.3 | [Install the package](docs/installation.en.md#updating), then run `alpe restart` |
 | Return to Plasma and keep alpe installed | `alpe kde aus --jetzt` |
 | Preview what removal would do | `alpe entfernen --check` |
 | Remove alpe | `alpe entfernen` first, then the package |
 | Check its state | `alpe doctor` |
 
-From rc.1 or rc.2 to rc.3, `alpe restart` is enough after installing the package. Since rc.2, `alpe entfernen` also works from a text console or over SSH. There, rc.1 leaves Plasma switched off afterwards. `alpe kde aus --jetzt` then helps, while the package is still installed.
+Since rc.2, `alpe entfernen` also works from a text console or over SSH. There, rc.1 leaves Plasma switched off afterwards. `alpe kde aus --jetzt` then helps, while the package is still installed.
 
 ## Known limitations
 
-- rc.3 has not run on physical hardware yet. Batteries, suspend and screen readers were not tested with rc.1 or rc.2 either.
+- Suspend on the PC, external displays on the MacBook, battery life and screen readers remain untested.
 - Plugins written for alpe 1.0 or Dux Modular Shell need [changes](docs/plugins-anpassen.md) (in German) before they load.
 - The sport and radar plugins, several settings pages, the lock screen’s password field, some theme names and a few weather labels are still in German.
 - After an automatic login, the design locks the screen once. You can turn this off in Settings.

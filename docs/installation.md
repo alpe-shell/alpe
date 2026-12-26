@@ -2,7 +2,9 @@
 
 [Übersicht](../README.md) · [English](installation.en.md) · [Bekannte Grenzen](bekannte-grenzen.md)
 
-Diese Anleitung gilt für CachyOS und Arch Linux auf x86_64 mit KDE Plasma und Wayland. rc.3 ist ein Release Candidate: Sichere vorher deine Daten. Hyprland, Fedora und aarch64 sind für rc.3 nicht freigegeben.
+Diese Anleitung gilt für CachyOS und Arch Linux auf x86_64 mit KDE Plasma, KWin und Wayland. Sichere deine Daten, bevor du diese Vorabversion ausprobierst.
+
+Für die [Erprobung am MacBook Air M2](geraete.md#macbook-air-m2-experimentell) kam ein selbst gebautes RPM zum Einsatz. Die Sperre und das Verhalten beim Zuklappen waren lokal angepasst. Fedora, Hyprland und ARM64 sind für rc.3 nicht freigegeben. Ein RPM von alpe gehört nicht zu dieser Veröffentlichung.
 
 Die Befehle gehen in fish und in bash. Führe sie einzeln aus.
 

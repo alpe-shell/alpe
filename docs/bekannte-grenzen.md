@@ -4,12 +4,13 @@
 
 ## Stand der Prüfung
 
-- Der Schwerpunkt liegt auf CachyOS und Arch Linux, x86_64, KDE Plasma und Wayland.
-- **rc.3 ist nur in einer virtuellen Maschine geprüft:** Neuinstallation, Update von rc.1 und rc.2, Anmelden, Sperren (auch mit einem zweiten virtuellen Bildschirm) und Entfernen.
-- Auf echter Hardware liefen bisher nur rc.1 und rc.2, auf einem einzigen PC. Eine erste persönliche Erprobung von rc.1 mit CachyOS, KDE Plasma, Wayland und zwei Bildschirmen war erfolgreich. WLAN, Bluetooth, Ton sowie Sperren und Entsperren haben dabei funktioniert. Für rc.3 ist das nicht wiederholt.
-- Akku, Ruhezustand auf echter Hardware, Bildschirmleser und Energieverbrauch sind nicht geprüft.
+Die [Übersicht der Systeme und Geräte](geraete.md) trennt die Ergebnisse auf echter Hardware von den Prüfungen in der virtuellen Maschine.
+
+- **PC mit CachyOS, KDE Plasma und NVIDIA** · rc.3 lief im Alltag. Die Prüfung mit zwei echten Bildschirmen stammt von rc.1. Mit rc.3 wurde diese Kombination nur mit virtuellen Bildschirmen geprüft.
+- **[MacBook Air M2](geraete.md#macbook-air-m2-experimentell)** · Umzug, Anmeldung, Sperre und Standby funktionierten mit lokalen Anpassungen. Nach dem Systemupdate sind die Anmeldung und die Sperre beim Start erneut bestätigt. Die vollständige Prüfung von Sperre und Standby steht danach noch aus.
+- **Offen** sind Standby auf dem PC, externe Bildschirme am MacBook, Akkulaufzeit, Energieverbrauch und Bildschirmleser.
 - Nur nachgestellt geprüft sind die VPN-Anmeldung über den Browser, die Rückkehr von ESPN nach einer Ablehnung und die Anmeldung über SDDM. In der virtuellen Maschine lief der Plasma Login Manager.
-- Fedora, aarch64 und Hyprland sind für rc.3 nicht freigegeben, auch wenn der Quellcode Teile dafür enthält.
+- Fedora, ARM64 (aarch64) und Hyprland sind für rc.3 nicht freigegeben.
 
 ## Entfernen und zurückkehren
 
@@ -49,12 +50,13 @@ Etwas gefunden, das hier fehlt? Eröffne ein [Issue](https://github.com/alpe-she
 
 ### State of testing
 
-- The focus is on CachyOS and Arch Linux, x86_64, KDE Plasma and Wayland.
-- **rc.3 has been tested in a virtual machine only:** new installation, update from rc.1 and rc.2, logging in, locking (also with a second virtual display) and removal.
-- So far, only rc.1 and rc.2 have run on physical hardware, on a single PC. A first personal trial of rc.1 with CachyOS, KDE Plasma, Wayland and two displays was successful. Wi-Fi, Bluetooth, sound, and locking and unlocking worked in that trial. This has not been repeated for rc.3.
-- Batteries, suspend on physical hardware, screen readers and power use have not been tested.
+The [systems and devices overview](geraete.md#english) separates physical hardware trials from virtual machine tests.
+
+- **PC with CachyOS, KDE Plasma and NVIDIA graphics** · rc.3 was used day to day. The trial with two physical displays was on rc.1. The two-display test with rc.3 used virtual displays only.
+- **[MacBook Air M2](geraete.md#macbook-air-m2-experimental)** · Migration, login, locking and suspend worked on a locally customised system. Login and locking at startup worked again after the system update. The full lock and suspend checks were not repeated afterwards.
+- **Still untested** are suspend on the PC, external displays on the MacBook, battery life, power consumption and screen readers.
 - VPN login through the browser, recovery after a refusal by ESPN and login through SDDM have been tested only in simulation. The virtual machine used Plasma Login Manager.
-- Fedora, aarch64 and Hyprland are not cleared for rc.3, even though the source code contains parts for them.
+- Fedora, ARM64 (aarch64) and Hyprland are unsupported in rc.3.
 
 ### Removing alpe and going back
 
