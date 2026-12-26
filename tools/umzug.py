@@ -1068,13 +1068,17 @@ def os_familie():
 
 
 def paket_befehle():
-    """Die Befehle zum Installieren je Distribution, nach os-release unter der Wurzel (nur gelesen)."""
+    """Die Befehle zum Installieren je Distribution, nach os-release unter der Wurzel (nur gelesen). Unter Arch sind es
+    Schritte von Hand wie bei «alpe update»: Im AUR gibt es alpe-shell nicht, und den Namen könnte dort jeder anmelden.
+    Ausführen darf tools/alpe nur Zeilen, die mit «sudo dnf» beginnen."""
     familie = os_familie()
     if familie == "fedora":
         return ["sudo dnf copr enable alpe-shell/alpe", "sudo dnf install alpe-shell"]
     if familie == "arch":
-        return ["paru -S alpe-shell"]
-    return ["Paket alpe-shell über die Paketverwaltung installieren (Arch: paru -S alpe-shell; Fedora: COPR "
+        return ["1. Paket und SHA256SUMS in denselben Ordner laden: https://github.com/alpe-shell/alpe/releases",
+                "2. dort prüfen:   sha256sum --check --ignore-missing SHA256SUMS",
+                "3. einspielen:    sudo pacman -U ./alpe-shell-FASSUNG-x86_64.pkg.tar.zst"]
+    return ["Paket alpe-shell von Hand installieren (Arch: von https://github.com/alpe-shell/alpe/releases; Fedora: COPR "
             "alpe-shell/alpe, dann sudo dnf install alpe-shell)"]
 
 
@@ -1087,26 +1091,18 @@ class SchrittWartet(Exception):
         self.worauf = worauf
 
 
-def paket_anzeige():
-    """Die Befehle, wie der Umzug sie anzeigt (Schritt 3, Probe und Halt) – unter Arch mit
-    «(oder yay -S alpe-shell)». get.sh zeigt für alpe-shell selbst den vorhandenen Helfer
-    («paru -S --needed …» bzw. «yay -S --needed …») und «(oder yay)» nur bei Abhängigkeiten aus dem AUR.
-    paket_befehle() bleibt unverändert (Ausgabe von «--paket», paket_installieren in tools/alpe, Vergleich mit get.sh)."""
-    return [b + " (oder yay -S alpe-shell)" if b == "paru -S alpe-shell" else b for b in paket_befehle()]
-
-
 def paket_probe(ctx):
     if paket_da():
         return ["alpe-shell ist installiert (%s)" % ", ".join("/" + p for p in PAKET_DATEIEN)]
     return ["alpe-shell fehlt – der Umzug zeigt den Befehl und hält an (Status «wartet auf Paket»):"] + \
-        ["    " + b for b in paket_anzeige()]
+        ["    " + b for b in paket_befehle()]
 
 
 def paket_aus(ctx):
     """Installiert nichts: zeigt den Befehl und hält an, bis das Paket da ist."""
     if not paket_da():
         raise SchrittWartet("wartet auf Paket – zuerst installieren, dann nochmals «alpe umzug»:\n" +
-                            "\n".join("    " + b for b in paket_anzeige()), "Paket")
+                            "\n".join("    " + b for b in paket_befehle()), "Paket")
     return {"paket": True, "dateien": ["/" + p for p in PAKET_DATEIEN]}
 
 

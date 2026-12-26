@@ -38,7 +38,7 @@ DashTabComponent {
     readonly property var streams: pluginData.streams ?? ({})
     // Alpe: Nachladen laufender Spiele (Sekunden) aus den Sport-Einstellungen
     readonly property int liveSeconds: Math.max(15, Math.min(300, Number(pluginData.refreshLive) || 30))
-    readonly property var enabledLeagues: S.ordered(leagues, pluginData.order).filter(l => {
+    readonly property var enabledLeagues: S.ordered(S.usable(leagues, pluginData.espn), pluginData.order).filter(l => {
         const value = options[S.optionKey(l.id)];
         return value === undefined ? l["default"] !== false : value === true || value === "true";
     })
@@ -93,12 +93,12 @@ DashTabComponent {
 
     readonly property var fallbackLeagues: [
         {"id": "nl", "name": "National League", "short": "NL", "sport": "hockey", "kind": "league", "country": "Schweiz", "default": true},
-        {"id": "nba", "name": "NBA", "short": "NBA", "sport": "basketball", "kind": "league", "country": "USA", "default": true},
-        {"id": "eng.1", "name": "Premier League", "short": "PL", "sport": "soccer", "kind": "league", "country": "England", "default": true},
-        {"id": "esp.1", "name": "LaLiga", "short": "LaLiga", "sport": "soccer", "kind": "league", "country": "Spanien", "default": true},
-        {"id": "ger.1", "name": "Bundesliga", "short": "BL", "sport": "soccer", "kind": "league", "country": "Deutschland", "default": true},
-        {"id": "ita.1", "name": "Serie A", "short": "Serie A", "sport": "soccer", "kind": "league", "country": "Italien", "default": true},
-        {"id": "fra.1", "name": "Ligue 1", "short": "Ligue 1", "sport": "soccer", "kind": "league", "country": "Frankreich", "default": true}
+        {"id": "nba", "name": "NBA", "short": "NBA", "sport": "basketball", "kind": "league", "country": "USA", "default": true, "provider": "ESPN"},
+        {"id": "eng.1", "name": "Premier League", "short": "PL", "sport": "soccer", "kind": "league", "country": "England", "default": true, "provider": "ESPN"},
+        {"id": "esp.1", "name": "LaLiga", "short": "LaLiga", "sport": "soccer", "kind": "league", "country": "Spanien", "default": true, "provider": "ESPN"},
+        {"id": "ger.1", "name": "Bundesliga", "short": "BL", "sport": "soccer", "kind": "league", "country": "Deutschland", "default": true, "provider": "ESPN"},
+        {"id": "ita.1", "name": "Serie A", "short": "Serie A", "sport": "soccer", "kind": "league", "country": "Italien", "default": true, "provider": "ESPN"},
+        {"id": "fra.1", "name": "Ligue 1", "short": "Ligue 1", "sport": "soccer", "kind": "league", "country": "Frankreich", "default": true, "provider": "ESPN"}
     ]
 
     focusTarget: root
@@ -909,6 +909,26 @@ DashTabComponent {
                 width: dayList.width
                 spacing: Theme.spacingS
 
+                // Bis man sich in den Einstellungen für oder gegen ESPN entscheidet, steht hier, warum Fussball und NBA fehlen.
+                StyledText {
+                    id: espnHint
+
+                    objectName: "espnHint"
+                    width: parent.width
+                    visible: root.pluginData.espn === undefined
+                    text: "Fussball und NBA (ESPN) sind ausgeschaltet: Einstellungen → Sport"
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.surfaceVariantText
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: PopoutService.openSettingsWithTab("alpe_sport")
+                    }
+                }
+
                 Repeater {
                     model: dayList.blocks
 
@@ -930,7 +950,7 @@ DashTabComponent {
 
                 Item {
                     width: dayColumn.width
-                    height: Math.max(160, dayList.height - 20)
+                    height: Math.max(160, dayList.height - 20 - (espnHint.visible ? espnHint.height + dayColumn.spacing : 0))
                     visible: dayList.blocks.length === 0
 
                     Column {

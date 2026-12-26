@@ -1,18 +1,18 @@
-# alpe 1.1.0-rc.3 installieren
+# alpe 1.1.0-rc.4 installieren
 
 [Übersicht](../README.md) · [English](installation.en.md) · [Systeme und Geräte](geraete.md) · [Fehlerdiagnose](diagnose.md) · [Bekannte Grenzen](bekannte-grenzen.md)
 
-Für **CachyOS und Arch Linux auf x86_64 mit KDE Plasma 6.8, KWin und Wayland**. rc.3 ist eine Vorabversion. Sichere deine Daten und halte einen Weg zurück zu Plasma bereit.
+Für **CachyOS und Arch Linux auf x86_64 mit KDE Plasma 6.8, KWin und Wayland**. rc.4 ist eine Vorabversion. Sichere deine Daten und halte einen Weg zurück zu Plasma bereit.
 
 | Wo stehst du? | So geht es weiter |
 |---|---|
 | Noch kein alpe | [Voraussetzungen](#voraussetzungen), [Arch-Paket](#weg-a-fertiges-paket), dann [erster Start](#erster-start) |
-| alpe 1.1.0-rc.1 oder rc.2 | [Aktualisieren](#aktualisieren). Deine Einrichtung bleibt bestehen. |
+| alpe 1.1.0-rc.1, rc.2 oder rc.3 | [Aktualisieren](#aktualisieren). Deine Einrichtung bleibt bestehen. |
 | alpe 1.0 | Zuerst den [experimentellen Umzug](#wechsel-von-alpe-10-experimentell) lesen. Der erste Start ist hier anders. |
 | Zurück zur gewohnten Oberfläche | [Zu Plasma wechseln](#zurück-zu-plasma) oder [alpe entfernen](#entfernen) |
 | Leiste oder Dock fehlen | [Hilfe beim Start](#wenn-etwas-schiefgeht) |
 
-Die [Erprobung am MacBook Air M2](geraete.md#macbook-air-m2-experimentell) beruhte auf einem selbst gebauten RPM und lokalen Anpassungen. Für Fedora, Hyprland und ARM64 gibt es in rc.3 keinen freigegebenen Installationsweg. Das mitgelieferte Design setzt KDE-Werkzeuge voraus.
+Die [Erprobung am MacBook Air M2](geraete.md#macbook-air-m2-experimentell) beruhte auf einem selbst gebauten RPM von rc.3 und lokalen Anpassungen. Für Fedora, Hyprland und ARM64 gibt es in rc.4 keinen freigegebenen Installationsweg. Das mitgelieferte Design setzt KDE-Werkzeuge voraus.
 
 Führe die Befehle im Terminal in fish oder Bash **einzeln** aus. Lies die Meldungen und halte bei Fehlern an. Die Befehle von alpe laufen immer unter deinem eigenen Konto, ohne `sudo`.
 
@@ -30,7 +30,7 @@ Das Pflichtpaket [`kora-icon-theme`](https://aur.archlinux.org/packages/kora-ico
 paru -S kora-icon-theme
 ```
 
-`pacman` löst die weiteren Abhängigkeiten aus den eingerichteten Paketquellen auf. Dazu gehören `quickshell` ab 0.3.2, `qt6-base`, `qt6-declarative`, `qt6-multimedia`, `qt6-svg`, `accountsservice`, `python`, `matugen` ab 4.1, `wireplumber`, `breeze-icons`, `hicolor-icon-theme` und `sound-theme-freedesktop`. Die vollständigen Listen stehen im [PKGBUILD](../packaging/arch/PKGBUILD). Fehlt ein Pflichtpaket, kläre die Ursache vor der Installation.
+`pacman` löst die weiteren Abhängigkeiten aus den eingerichteten Paketquellen auf. Dazu gehören `quickshell` ab 0.3.2, `qt6-base`, `qt6-declarative`, `qt6-multimedia`, `qt6-svg`, `accountsservice`, `python`, `matugen` ab 4.1, `bubblewrap`, `wireplumber`, `breeze-icons`, `hicolor-icon-theme` und `sound-theme-freedesktop`. Die vollständigen Listen stehen im [PKGBUILD](../packaging/arch/PKGBUILD). Fehlt ein Pflichtpaket, kläre die Ursache vor der Installation.
 
 **Optional** ist `python-h5py` für das Niederschlagsradar. `ffmpeg` erzeugt für die Sperre ein Standbild aus einem Video.
 
@@ -40,21 +40,21 @@ sudo pacman -S --needed python-h5py ffmpeg
 
 ## Weg A: fertiges Paket
 
-1. Öffne die [Downloads von rc.3](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.3). Lade `alpe-shell-1.1.0rc3-1-x86_64.pkg.tar.zst` und `SHA256SUMS` in einen neuen, leeren Ordner.
+1. Öffne die [Downloads von rc.4](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.4). Lade `alpe-shell-1.1.0rc4-1-x86_64.pkg.tar.zst` und `SHA256SUMS` in einen neuen, leeren Ordner.
 2. Öffne dort ein Terminal. Prüfe genau den Eintrag für das Paket.
 
 ```sh
-awk '$2 == "alpe-shell-1.1.0rc3-1-x86_64.pkg.tar.zst"' SHA256SUMS | sha256sum --check --strict -
+awk '$2 == "alpe-shell-1.1.0rc4-1-x86_64.pkg.tar.zst"' SHA256SUMS | sha256sum --check --strict -
 ```
 
-Nur bei **`alpe-shell-1.1.0rc3-1-x86_64.pkg.tar.zst: OK`** und fehlerfreier Prüfung weitergehen. Fehlt der Eintrag oder stimmt die Summe nicht, halte an und kontrolliere Version und Download. Die Summe prüft die Datei gegen die veröffentlichte Liste. rc.3 ist nicht signiert.
+Nur bei **`alpe-shell-1.1.0rc4-1-x86_64.pkg.tar.zst: OK`** und fehlerfreier Prüfung weitergehen. Fehlt der Eintrag oder stimmt die Summe nicht, halte an und kontrolliere Version und Download. Die Summe prüft die Datei gegen die veröffentlichte Liste. rc.4 ist nicht signiert.
 
 ```sh
-sudo pacman -U ./alpe-shell-1.1.0rc3-1-x86_64.pkg.tar.zst
+sudo pacman -U ./alpe-shell-1.1.0rc4-1-x86_64.pkg.tar.zst
 pacman -Q alpe-shell
 ```
 
-Erwartet wird `alpe-shell 1.1.0rc3-1`. Das ist die Paketbezeichnung für `1.1.0-rc.3`. Die Installation allein schaltet deinen Desktop nicht um. Weiter mit [erster Start](#erster-start), [Aktualisieren](#aktualisieren) oder [Umzug](#wechsel-von-alpe-10-experimentell).
+Erwartet wird `alpe-shell 1.1.0rc4-1`. Das ist die Paketbezeichnung für `1.1.0-rc.4`. Die Installation allein schaltet deinen Desktop nicht um. Weiter mit [erster Start](#erster-start), [Aktualisieren](#aktualisieren) oder [Umzug](#wechsel-von-alpe-10-experimentell).
 
 ## Weg B: aus den Quellen
 
@@ -66,13 +66,13 @@ sudo pacman -S --needed base-devel git go make
 
 ### Mit dem Quellarchiv
 
-Lade aus den [Dateien von rc.3](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.3) das Archiv `alpe-shell-1.1.0-rc.3.tar.gz` und `SHA256SUMS` herunter. Speichere dazu die [Bauanleitung von rc.3](https://raw.githubusercontent.com/alpe-shell/alpe/v1.1.0-rc.3/packaging/arch/PKGBUILD) als `PKGBUILD` im selben, sonst leeren Ordner. Den automatisch erzeugten «Source code»-Archiven von GitHub fehlen die Go-Module.
+Lade aus den [Dateien von rc.4](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.4) das Archiv `alpe-shell-1.1.0-rc.4.tar.gz` und `SHA256SUMS` herunter. Speichere dazu die [Bauanleitung von rc.4](https://raw.githubusercontent.com/alpe-shell/alpe/v1.1.0-rc.4/packaging/arch/PKGBUILD) als `PKGBUILD` im selben, sonst leeren Ordner. Den automatisch erzeugten «Source code»-Archiven von GitHub fehlen die Go-Module.
 
 ```sh
-awk '$2 == "alpe-shell-1.1.0-rc.3.tar.gz"' SHA256SUMS | sha256sum --check --strict -
+awk '$2 == "alpe-shell-1.1.0-rc.4.tar.gz"' SHA256SUMS | sha256sum --check --strict -
 ```
 
-Warte auf **`alpe-shell-1.1.0-rc.3.tar.gz: OK`** und prüfe das `PKGBUILD`. Seine Prüfsumme steht auf `SKIP`. Es prüft das Archiv also nicht selbst. Lass die geprüfte Datei beim Bau in diesem Ordner.
+Warte auf **`alpe-shell-1.1.0-rc.4.tar.gz: OK`** und prüfe das `PKGBUILD`. Seine Prüfsumme steht auf `SKIP`. Es prüft das Archiv also nicht selbst. Lass die geprüfte Datei beim Bau in diesem Ordner.
 
 ```sh
 makepkg --syncdeps --install
@@ -83,10 +83,10 @@ makepkg --syncdeps --install
 Beginne in einem Ordner, der noch kein Verzeichnis `alpe` enthält. `make dist` nimmt den eingecheckten Stand von `HEAD` und kann Go-Module aus dem Netz laden. Die Go-Version kann das erzeugte Archiv beeinflussen.
 
 ```sh
-git clone --branch v1.1.0-rc.3 --single-branch https://github.com/alpe-shell/alpe.git
+git clone --branch v1.1.0-rc.4 --single-branch https://github.com/alpe-shell/alpe.git
 cd alpe
 make dist
-cp build/alpe-shell-1.1.0-rc.3.tar.gz packaging/arch/
+cp build/alpe-shell-1.1.0-rc.4.tar.gz packaging/arch/
 cd packaging/arch
 makepkg --syncdeps --install
 ```
@@ -118,11 +118,11 @@ alpe version --short
 alpe doctor dienst
 ```
 
-Die Ausgabe sollte `1.1.0-rc.3` nennen und der Dienst sollte laufen. Wähle unter «Wetter» deinen Ort. Nach einer automatischen Anmeldung sperrt das Design den Bildschirm einmal. Prüfe die Einstellung «Nach der Anmeldung sperren», bevor du dich abmeldest.
+Die Ausgabe sollte `1.1.0-rc.4` nennen und der Dienst sollte laufen. Wähle unter «Wetter» deinen Ort. Nach einer automatischen Anmeldung sperrt das Design den Bildschirm einmal. Prüfe die Einstellung «Nach der Anmeldung sperren», bevor du dich abmeldest.
 
 ## Aktualisieren
 
-**Von rc.1 oder rc.2** kannst du direkt auf rc.3 wechseln. Wer von rc.1 kommt, liest zuerst den [Hinweis zu früheren Journaleinträgen](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.2). Ein Update entfernt alte Einträge nicht.
+**Von rc.1, rc.2 oder rc.3** kannst du direkt auf rc.4 wechseln. Wer von rc.1 kommt, liest zuerst den [Hinweis zu früheren Journaleinträgen](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.2). Ein Update entfernt alte Einträge nicht. Lies vor dem Update auch die [Sicherheitshinweise](../SECURITY.md#stand-der-versionen). Bei einigen älteren Einstellungen sind weitere Schritte nötig.
 
 Sichere deine Daten. Spiele das geprüfte Paket über [Weg A](#weg-a-fertiges-paket) oder [Weg B](#weg-b-aus-den-quellen) ein. Starte in der laufenden Plasma-Sitzung danach nur alpe neu.
 
@@ -133,6 +133,8 @@ alpe doctor dienst
 ```
 
 Erst der Neustart übernimmt den neuen Dienst und die Oberfläche. Leiste und Dock verschwinden kurz, die Programme bleiben offen. Deine Einstellungen bleiben erhalten. Du brauchst weder die Einrichtung noch das Design erneut einzuspielen.
+
+Fussball und NBA von ESPN sind nach dem Aktualisieren aus. Deine Ligen und Favoriten bleiben gespeichert. Wieder einschalten: «Einstellungen → Sport» → «Fussball und NBA von ESPN». Was dann übertragen wird, steht im [Datenschutz](../PRIVACY.md#sport).
 
 ## Wechsel von alpe 1.0 (experimentell)
 
@@ -201,7 +203,7 @@ Prüfe, ob die Leiste von Plasma wieder da ist. Beachte Meldungen über eine ges
 
 Führe den Rückbau zuerst für jedes betroffene Konto aus. Am einfachsten geht das in der grafischen Sitzung. Seit rc.2 geht es auch auf einer Textkonsole oder über SSH mit direkter Anmeldung als dieser Benutzer. Vermeide `su` und `sudo` für die alpe-Befehle.
 
-**Noch auf rc.1?** Aktualisiere vor dem Entfernen auf rc.3. Auf einer Textkonsole oder über SSH lässt rc.1 Plasma sonst ausgeschaltet. Ist es schon passiert, hilft `alpe kde aus --jetzt`, solange das Paket noch installiert ist.
+**Noch auf rc.1?** Aktualisiere vor dem Entfernen auf rc.4. Auf einer Textkonsole oder über SSH lässt rc.1 Plasma sonst ausgeschaltet. Ist es schon passiert, hilft `alpe kde aus --jetzt`, solange das Paket noch installiert ist.
 
 ```sh
 alpe entfernen --check

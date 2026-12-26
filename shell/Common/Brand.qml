@@ -9,7 +9,7 @@ Singleton {
     readonly property string name: "Alpe"
     // App-ID, Desktop-Datei und Wayland-app_id.
     readonly property string appId: "io.github.alpe_shell.Alpe"
-    readonly property string version: "1.1.0-rc.3"
+    readonly property string version: "1.1.0-rc.4"
     readonly property string codename: "Zugerberg"
 
     // Freigestelltes Zeichen auf der tatsächlichen Fläche, unabhängig vom globalen Modus.

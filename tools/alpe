@@ -12,7 +12,7 @@
 #   alpe titelleisten [M]   KDE: Titelleisten aller Fenster status|aus|an (KWin-Regel)
 #   alpe kde [ein|aus]      KDE: Plasmas Oberfläche durch Alpe ersetzen bzw. zurück (status)
 #   alpe kuerzel [M]        KDE: Alpe-Kürzel status|vorgaben|zurueck (Meta+Q schliesst, Meta+M Systemmonitor)
-#   alpe update             neue Fassung: Paket (paru oder yay bzw. dnf), danach alpe einrichten; im Entwicklungsmodus
+#   alpe update             neue Fassung: Paket (Fedora: dnf; Arch: nennt die Schritte), danach alpe einrichten; im Entwicklungsmodus
 #                           git pull und Neubau (Alpe wird dafür angehalten und wieder gestartet); im Repository von
 #                           Alpe 1.0: git pull, das Paket nach Rückfrage, dann alpe umzug
 #   alpe design [BEFEHL]    Aussehen festhalten oder einspielen: status|export|apply (tools/design.py)
@@ -50,9 +50,8 @@ RPM="${ALPE_RPM:-rpm}"
 DNF="${ALPE_DNF:-dnf}"
 MAKE="${ALPE_MAKE:-make}"
 GIT="${ALPE_GIT:-git}"
-PARU="${ALPE_PARU:-paru}"
-YAY="${ALPE_YAY:-yay}"                    # wie get.sh – paru, sonst yay
 SUDO="${ALPE_SUDO:-sudo}"
+BWRAP="${ALPE_BWRAP:-bwrap}"
 TIMEOUT="${ALPE_TIMEOUT:-timeout}"
 PROC="${ALPE_PROC:-/proc}"
 
@@ -452,6 +451,9 @@ doctor_dienst() {
 doctor_pakete() {
     local p herkunft
     say "Pakete"
+    # Ohne bubblewrap erzeugt der Dienst keine Vorschauen mit fremden Programmen (core/internal/server/files_vorschau.go)
+    if have "$BWRAP"; then ok "bubblewrap (sperrt die Programme für Dateivorschauen ein)"
+    else warn "bubblewrap fehlt – Vorschauen von Videos und Dokumenten sind darum aus (das Paket heisst bubblewrap; danach alpe restart)"; fi
     if command -v "$PACMAN" >/dev/null 2>&1; then
         for p in kora-icon-theme breeze-icons; do
             if ! "$PACMAN" -Q "$p" >/dev/null 2>&1; then
@@ -636,8 +638,8 @@ for key, e in s.get("effects", {}).items():
 # Archiv-Weg von 1.0 entfällt. Entwicklungsmodus (eigener Drop-in von «alpe entwicklung»): alpe.service anhalten (nie in
 # den laufenden Baum schreiben), git pull im Repository aus dem Drop-in, Neubau über «alpe entwicklung ein <Repo>», wieder
 # starten, wenn es lief – aus einem Terminal in alpe.service heraus Abbruch (wie «alpe design apply»). Paket:
-# paru oder yay -S alpe-shell bzw. sudo dnf upgrade alpe-shell, dann «alpe einrichten»; neu gestartet wird nichts («alpe
-# restart»). Weg ohne Paket (unter ~, angelegt von «get.sh --aus-quelle»): Abbruch mit den Handgriffen –
+# unter Arch die Schritte von Hand (kein eigenes AUR-Paket), unter Fedora sudo dnf upgrade alpe-shell, dann «alpe einrichten»;
+# neu gestartet wird nichts («alpe restart»). Weg ohne Paket (unter ~, angelegt von «get.sh --aus-quelle»): Abbruch mit den Handgriffen –
 # «alpe update» für diesen Weg kommt erst nach Alpe 1.1.
 in_alpe_service() {
     local datei="${ALPE_PROC_CGROUP:-/proc/self/cgroup}" z t teile=()
@@ -683,15 +685,24 @@ update_entwicklung() {
 
 update_paket() {
     if have "$PACMAN"; then
-        # Wie get.sh – paru, sonst yay; ohne beide von Hand (etwa mit makepkg aus dem AUR)
-        local aur="" aur_name=""
-        if have "$PARU"; then aur="$PARU"; aur_name=paru; elif have "$YAY"; then aur="$YAY"; aur_name=yay; fi
-        [ -n "$aur" ] || { say "weder paru noch yay gefunden – von Hand: das Paket alpe-shell aus dem AUR aktualisieren (etwa mit makepkg), dann alpe einrichten"; exit 1; }
-        say "== $aur_name -S alpe-shell"
-        "$aur" -S alpe-shell || { say "Paket nicht aktualisiert – nichts weiter getan"; exit 1; }
+        # Im AUR gibt es alpe-shell noch nicht. Den Namen dort kann jeder anmelden – darum ruft «alpe update» keinen
+        # Helfer dafür auf, sondern nennt den Weg über die Releases. Das ändert sich erst mit einem eigenen AUR-Paket.
+        say "Für Arch Linux und CachyOS liegt alpe-shell in keiner Paketquelle. Die neue Fassung holst du von Hand:"
+        say "  1. Paket und SHA256SUMS in denselben Ordner laden: https://github.com/alpe-shell/alpe/releases"
+        say "  2. dort prüfen:   sha256sum --check --ignore-missing SHA256SUMS"
+        say "  3. einspielen:    sudo pacman -U ./alpe-shell-FASSUNG-x86_64.pkg.tar.zst"
+        say "  4. danach:        alpe einrichten"
+        say "  5. und zuletzt:   alpe restart"
+        say "Nichts geändert."
+        exit 1
     elif have "$DNF"; then
+        local vorher
+        vorher="$("$RPM" -q alpe-shell 2>/dev/null)"
         say "== sudo dnf upgrade alpe-shell"
         "$SUDO" "$DNF" upgrade alpe-shell || { say "Paket nicht aktualisiert – nichts weiter getan"; exit 1; }
+        # Ein selbst gebautes RPM ohne eigene Paketquelle: dnf endet ohne Fehler und hat nichts getan
+        [ -n "$vorher" ] && [ "$vorher" = "$("$RPM" -q alpe-shell 2>/dev/null)" ] \
+            && say "Hinweis: In deinen Paketquellen liegt keine neuere Fassung, installiert bleibt $vorher. Ein selbst gebautes RPM spielst du von Hand ein."
     else
         say "Keine bekannte Paketverwaltung (pacman, dnf) – das Paket alpe-shell bitte von Hand aktualisieren."
         exit 1
@@ -713,24 +724,14 @@ update_paket() {
 }
 
 # Die Befehle aus «alpe umzug --paket», je Zeile, über die Attrappen-Variablen
-# ausführen. Nur paru (ohne paru: yay) und «sudo dnf»; alles andere nennt es zum Ausführen von Hand.
+# ausführen. Nur «sudo dnf»; alles andere nennt es zum Ausführen von Hand. Ein AUR-Helfer kommt hier nie vor: Im AUR
+# gibt es alpe-shell nicht, und den Namen könnte dort jeder anmelden (wie update_paket).
 paket_installieren() {
     local z w=()
     while IFS= read -r z; do
         [ -n "$z" ] || continue
         read -ra w <<<"$z"
         case "${w[0]} ${w[1]:-}" in
-            "paru "*)
-                # Ohne paru mit yay (dieselben Argumente), wie get.sh
-                if have "$PARU"; then
-                    say "== $z"
-                    "$PARU" "${w[@]:1}" || return 1
-                elif have "$YAY"; then
-                    say "== yay ${w[*]:1}"
-                    "$YAY" "${w[@]:1}" || return 1
-                else
-                    say "weder paru noch yay gefunden – von Hand: $z (oder ein anderer AUR-Helfer, etwa makepkg)"; return 1
-                fi ;;
             "sudo dnf")
                 say "== $z"
                 "$SUDO" "$DNF" "${w[@]:2}" || return 1 ;;
@@ -750,6 +751,8 @@ update_von_10() {
         say "Ein Umzug von Alpe 1.0 auf 1.1 steht an – zuerst der neue Stand, dann der Übergang (install.sh)."
         say "== git pull in $ALPE_DIR"
         "$GIT" -C "$ALPE_DIR" pull --ff-only || { say "git pull fehlgeschlagen – nichts weiter getan"; exit 1; }
+        # Der veröffentlichte Stand enthält kein install.sh; der Übergang ist derselbe
+        [ -f "$ALPE_DIR/install.sh" ] || exec bash "$ALPE_DIR/tools/alpe" update --ohne-pull
         exec bash "$ALPE_DIR/install.sh"
     fi
     # Liegt ein XDG-Ordner ausserhalb von HOME, hielte der Umzug in Schritt 1 an –
@@ -769,7 +772,7 @@ update_von_10() {
         verw="${verw//, dann nochmals «alpe umzug»/}"
         say "$grund – aber: $verw."
         say "Nichts geändert (kein Paket, kein Umzug)."
-        say "Danach nicht «alpe umzug», sondern nochmals: alpe update (bzw. bash ${ALPE_DIR/#"$HOME"/\~}/install.sh) – erst damit kommt das Paket, dann der Umzug."
+        say "Danach nicht «alpe umzug», sondern nochmals: alpe update – erst damit kommt das Paket, dann der Umzug."
         exit 4
     fi
     # Nach einem Rückweg (jüngste Generation zurückgenommen, 1.0 wieder eingerichtet) nicht ohne Frage erneut
@@ -792,13 +795,12 @@ update_von_10() {
     rc=$?
     if [ "$rc" = 1 ]; then
         say "== Paket alpe-shell fehlt"
-        # Angezeigt wird der Helfer, den paket_installieren wirklich nimmt (ohne paru: yay)
         while IFS= read -r antwort; do
-            [ -n "$antwort" ] || continue
-            case "$antwort" in "paru "*) have "$PARU" || { have "$YAY" && antwort="yay ${antwort#paru }"; } ;; esac
-            say "   $antwort"
+            [ -n "$antwort" ] && say "   $antwort"
         done <<<"$befehle"
-        if [ -t 0 ]; then
+        if [ "${befehle#sudo dnf }" = "$befehle" ]; then
+            say "Diese Schritte machst du von Hand; «alpe umzug» hält bei Schritt 3 an, bis das Paket da ist."
+        elif [ -t 0 ]; then
             read -r -p "Jetzt installieren (sudo fragt nach dem Passwort)? [j/N] " antwort || antwort=""
             case "$antwort" in
                 j|J|ja|Ja)

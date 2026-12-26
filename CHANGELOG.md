@@ -4,6 +4,29 @@
 
 ## Deutsch
 
+### 1.1.0-rc.4 «Zugerberg» · 26. Dezember 2026
+
+Release Candidate, noch keine stabile Fassung. Neu gegenüber rc.3 sind nur die ersten zehn Punkte. Danach das Wichtigste seit rc.2, Einzelheiten unter rc.3:
+
+- **Sport: ESPN ist ab Werk aus.** Die Bedingungen von ESPN untersagen Abfragen durch Programme. Fussball und NBA erscheinen darum erst, wenn du unter «Einstellungen → Sport» den Schalter «Fussball und NBA von ESPN» umlegst. Das gilt auch nach dem Aktualisieren. Deine Ligen und Favoriten bleiben gespeichert. Was dann übertragen wird, steht im [Datenschutz](PRIVACY.md#sport).
+- **National League ohne Vereinslogos.** alpe zeigt Kürzel in den Farben der Vereine und fragt TheSportsDB nicht mehr an. Die Rechte an den Logos sind nicht geklärt.
+- **Sicherheit: fremde Namen.** Ein bösartiger Name eines Klang-, Symbol- oder Zeigerthemas oder eines Tongeräts konnte einen Befehl mit deinen Rechten ausführen, wenn du das Thema gewählt oder den Namen im Umbenennen-Dialog gespeichert hast. Solche Namen gelten jetzt immer als Text. Namen mit Leer- und Sonderzeichen funktionieren dadurch auch. Unter Hyprland konnte ein Programm auf ähnliche Weise über den Namen seines Fensters eigenen Code in die Konfiguration bringen, sobald du für das Fenster eine Regel gespeichert hast. Auch das ist behoben.
+- **Sicherheit: Bilder im Verlauf der Zwischenablage.** Ein bösartiges Programm, auch eines aus einer Sandbox wie Flatpak, konnte mit einem erfundenen Bildtyp bestimmen, wohin alpe eine Datei schreibt, sobald du sein Bild aus dem Verlauf wieder kopiert hast. alpe schreibt jetzt nur noch in den eigenen Ordner, und den kann nur noch dein Konto lesen. Ausserdem konnte ein solches Programm mit einem Verweis auf eine endlose Datei den Arbeitsspeicher füllen. alpe liest jetzt nur noch gewöhnliche Dateien bis zur eingestellten Grösse.
+- **Sicherheit: Firmen- und Hochschul-WLAN.** Richtest du ein solches Netz neu ein, verlangt alpe die Domain des Anmeldeservers. Das Zertifikat der IT-Stelle kannst du zusätzlich wählen. Bisher prüfte das Profil den Server nicht, und ein nachgemachtes Netz mit demselben Namen hätte deine Anmeldung entgegennehmen können. Schon eingerichtete Netze ändert alpe nicht: Was du mit einem Release Candidate eingerichtet hast, lösche einmal und richte es neu ein.
+- **Sicherheit: Dateivorschauen.** Vorschauen von Videos und Dokumenten erzeugen fremde Programme. `bubblewrap` sperrt sie ein und ist jetzt ein Pflichtpaket. Fehlt es trotzdem, startet alpe diese Programme nicht mehr ungeschützt, sondern zeigt ein Symbol und sagt, warum.
+- **Sicherheit: WLAN-Passwort im Journal.** Auf Rechnern ohne NetworkManager und ohne iwd konnte das Passwort im Journal landen, wenn wpa_supplicant beim Verbinden nicht antwortete. Fehlermeldungen nennen jetzt nur noch den Befehl. Ein alter Eintrag bleibt im Journal, bis er abläuft oder du ihn löschst.
+- **Versteckte WLANs** lassen sich jetzt über alpe einrichten.
+- **Lange Systemupdates.** alpe bricht ein Update nicht mehr nach 30 Minuten ab, auch nicht im Terminal. Es gibt nur noch auf, wenn ein Update im Hintergrund eine halbe Stunde lang gar nichts mehr ausgibt.
+- **`alpe update` und `alpe umzug`** nennen unter CachyOS und Arch Linux die Schritte über die Releases. Bisher suchten sie ein Paket im AUR, das es dort nicht gibt.
+- **Sperre unter KDE mit zwei Bildschirmen.** Ein Bildschirm blieb schwarz, und beim Entsperren konnte die Sperre abstürzen, im schlimmsten Fall samt der Sitzung. Selten nahm sie dort gar kein Passwort an. Beides ist behoben. Der Absturz ist seit 1.0 möglich.
+- **Weniger Arbeitsspeicher.** Auf einem Prüfstand mit NVIDIA-Karte braucht die Oberfläche frisch gestartet rund 22 Prozent weniger als rc.2, wenn ein Video in 3440 × 1440 als Hintergrund läuft, und rund 5 Prozent weniger mit einem Standbild. Andere Grafikkarten sind nicht gemessen.
+- **`alpe kde aus`** lässt dich nicht mehr ohne Oberfläche zurück, wenn plasmashell für alle Benutzer oder nur bis zum Neustart gesperrt ist. alpe bleibt dann eingeschaltet und nennt den passenden Befehl.
+- **`alpe entfernen`** meldet, wenn eine Einstellung nicht zurückkam, und holt es beim nächsten Lauf nach.
+- **`alpe doctor` und `alpe ram`** trennen Hinweis, Warnung und Fehler und zeigen den Speicher von Dienst, Oberfläche und Hilfsprozessen einzeln.
+- **Tastenkürzel und Skripte.** Ein zweites `dash open` oder `control-center open` schliesst nicht mehr. Das Kürzel «Kontrollzentrum schliessen» wirkt.
+
+Offene Punkte: [Bekannte Grenzen](docs/bekannte-grenzen.md).
+
 ### 1.1.0-rc.3 «Zugerberg» · 24. Dezember 2026
 
 Release Candidate, noch keine stabile Fassung. rc.3 behebt Fehler aus rc.2, der Umfang bleibt gleich.
@@ -52,6 +75,29 @@ Release Candidate, noch keine stabile Fassung.
 - **Umzug von 1.0.** `alpe umzug` ist enthalten, in rc.1 aber experimentell. Plugins von Dritten brauchen eine [Anpassung](docs/plugins-anpassen.md).
 
 ## English
+
+### 1.1.0-rc.4 «Zugerberg» · 26 December 2026
+
+Release candidate, not a stable release yet. Only the first ten points are new compared with rc.3. The others are the main points since rc.2, with details under rc.3:
+
+- **Sport: ESPN is off by default.** ESPN’s terms prohibit requests by automated programs. Football and the NBA therefore appear only once you turn on «Fussball und NBA von ESPN» under Sport in Settings. This also applies after an update. Your leagues and favourites stay saved. [Privacy](PRIVACY.en.md#sport) says what is then sent.
+- **National League without club logos.** alpe shows abbreviations in the clubs’ colours and no longer contacts TheSportsDB. The rights to the logos are unclear.
+- **Security: names from elsewhere.** A malicious name of a sound, icon or cursor theme or of an audio device could run a command with your rights if you selected the theme or saved the name in the rename dialog. Such names are now always treated as text. As a result, names with spaces and special characters work too. On Hyprland, a program could use the name of its window in a similar way to put its own code into the configuration once you saved a rule for that window. This is fixed as well.
+- **Security: images in the clipboard history.** A malicious program, even one in a sandbox such as Flatpak, could use a made-up image type to choose where alpe writes a file once you copied its image from the history again. alpe now writes only to its own folder, and only your account can read that folder. Such a program could also fill up memory by pointing to an endless file. alpe now reads only ordinary files up to the size you set.
+- **Security: company and university Wi-Fi.** When you set up such a network, alpe now asks for the domain of the login server. You can also choose the certificate your IT department gave you. Until now the profile did not check the server, and a fake network with the same name could have received your login. alpe does not change networks you already set up: forget those created with a release candidate once and set them up again.
+- **Security: file previews.** Previews of videos and documents are made by other programs. `bubblewrap` confines them and is now a required package. If it is missing anyway, alpe no longer starts these programs unprotected. It shows an icon and says why.
+- **Security: Wi-Fi password in the journal.** On computers without NetworkManager and without iwd, the password could end up in the journal if wpa_supplicant did not answer while connecting. Error messages now name only the command. An old entry stays in the journal until it expires or you delete it.
+- **Hidden Wi-Fi networks** can now be set up through alpe.
+- **Long system updates.** alpe no longer stops an update after 30 minutes, nor in the terminal. It only gives up when an update in the background has printed nothing at all for half an hour.
+- **`alpe update` and `alpe umzug`** name the steps through the releases page on CachyOS and Arch Linux. Until now, they looked for a package in the AUR that does not exist there.
+- **KDE lock screen with two displays.** One display stayed black, and unlocking could crash the lock screen, in the worst case together with the session. In rare cases, it accepted no password at all there. Both are fixed. The crash has been possible since 1.0.
+- **Less memory.** On a test bench with an NVIDIA card, the freshly started interface needs about 22 percent less memory than rc.2 with a 3440 × 1440 video as wallpaper, and about 5 percent less with a still image. Other graphics cards have not been measured.
+- **`alpe kde aus` (off)** no longer leaves you without a desktop when plasmashell is blocked for all users or only until the next restart. alpe then stays switched on and names the right command.
+- **`alpe entfernen` (remove)** says when a setting was not restored and catches up on the next run.
+- **`alpe doctor` and `alpe ram`** distinguish notes, warnings and errors and show the memory of the service, the interface and helper processes separately.
+- **Shortcuts and scripts.** A second `dash open` or `control-center open` no longer closes the view. The shortcut for closing the control centre works.
+
+Open points: [Known limitations](docs/bekannte-grenzen.md#english).
 
 ### 1.1.0-rc.3 «Zugerberg» · 24 December 2026
 

@@ -123,10 +123,13 @@ Initiate a WiFi connection.
 - `eapMethod` (string, optional): 802.1X EAP method (`peap`, `ttls`, `pwd`, `tls`); defaults to `peap`
 - `phase2Auth` (string, optional): Inner authentication for `peap`/`ttls` (`mschapv2`, `pap`, `mschap`, `chap`, `gtc`, `md5`); defaults to `mschapv2`
 - `anonymousIdentity` (string, optional): 802.1X anonymous outer identity
-- `domainSuffixMatch` (string, optional): Required suffix of the RADIUS server certificate domain
-- `caCertPath` (string, optional): CA certificate file for server validation
-- `useSystemCACerts` (boolean, optional): Validate the server against the system CA store; defaults to `false`
+- `domainSuffixMatch` (string): Required suffix of the RADIUS server certificate domain, several separated by `;`. A public suffix such as `ch` is rejected
+- `caCertPath` (string): Absolute path of the CA certificate (PEM or DER) for server validation
+- `useSystemCACerts` (boolean, optional): Validate the server against the system CA store. Always on without `caCertPath`; `false` is rejected then
+- `hidden` (boolean, optional): The network does not broadcast its name
 - `clientCertPath`, `privateKeyPath` (string, optional): Client certificate and key for `tls`
+
+A new enterprise profile is only created with a server check: `caCertPath`, or `domainSuffixMatch` against the system CA store. Otherwise the call fails with `enterprise-wifi: …`. Only `pwd` needs neither. Saved profiles keep their settings until a new domain or file is given.
 
 **Response:**
 ```json

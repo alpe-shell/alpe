@@ -9,7 +9,10 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -18,6 +21,8 @@ import (
 	"github.com/stretchr/testify/require"
 	bolt "go.etcd.io/bbolt"
 
+	"github.com/alpe-shell/alpe/core/internal/brand"
+	clipboardstore "github.com/alpe-shell/alpe/core/internal/clipboard"
 	mocks_wlcontext "github.com/alpe-shell/alpe/core/internal/mocks/wlcontext"
 	"github.com/alpe-shell/alpe/core/internal/server/models"
 	"github.com/duxlabs-dev/dux-go/ipc"
@@ -924,6 +929,97 @@ func TestCopyFile_DirectoryStoresURI(t *testing.T) {
 	entry, err := m.GetEntry(history[0].ID)
 	require.NoError(t, err)
 	assert.Equal(t, dir, m.EntryToFile(entry))
+}
+
+// Den Pfad nennt das Programm, das kopiert hat: Er darf den Dienst weder endlos lesen noch hängen lassen.
+func TestFileURI_NurGewoehnlicheDateienBisZurGrenze(t *testing.T) {
+	pipe := filepath.Join(t.TempDir(), "pipe")
+	require.NoError(t, syscall.Mkfifo(pipe, 0o600))
+	bild := filepath.Join(t.TempDir(), "bild.png")
+	var buf bytes.Buffer
+	require.NoError(t, png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 2, 2))))
+	require.NoError(t, os.WriteFile(bild, buf.Bytes(), 0o600))
+
+	// /proc/self/status ist eine gewöhnliche Datei und meldet trotzdem die Grösse 0.
+	for _, pfad := range []string{"/dev/zero", pipe, "/proc/self/status"} {
+		m := newTestManagerWithDB(t)
+		m.config.MaxEntrySize = 100
+		uri := []byte(encodeFileURI(pfad))
+		fertig := make(chan struct{})
+		go func() {
+			defer close(fertig)
+			_, _, ok := m.tryReadImageFromURI(uri)
+			assert.False(t, ok, pfad)
+			vorschau, istBild := m.uriListPreview(uri)
+			assert.False(t, istBild, pfad)
+			assert.Equal(t, "[[ file "+filepath.Base(pfad)+" ]]", vorschau)
+			m.storeClipboardEntry(uri, "text/uri-list", nil, "")
+			assert.NoError(t, m.CopyFile(pfad), pfad)
+		}()
+		select {
+		case <-fertig:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("%s: der Dienst hängt", pfad)
+		}
+		for _, eintrag := range m.GetHistory() {
+			assert.LessOrEqual(t, eintrag.Size, 100, pfad)
+		}
+	}
+
+	m := newTestManagerWithDB(t)
+	m.config.MaxEntrySize = int64(buf.Len())
+	daten, typ, ok := m.tryReadImageFromURI([]byte(encodeFileURI(bild)))
+	require.True(t, ok, "genau an der Grenze")
+	assert.Equal(t, "image/png", typ)
+	assert.Equal(t, buf.Bytes(), daten)
+	m.config.MaxEntrySize--
+	_, _, ok = m.tryReadImageFromURI([]byte(encodeFileURI(bild)))
+	assert.False(t, ok, "ein Byte darüber")
+}
+
+// Den Bildtyp wählt das Programm, das kopiert hat; er darf nie bestimmen, wohin der Dienst schreibt.
+func TestEntryToFile_BildtypBleibtImOrdner(t *testing.T) {
+	cache := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", cache)
+	ordner := filepath.Join(cache, brand.DirName, "clipboard")
+	m := newTestManagerWithDB(t)
+
+	for typ, endung := range map[string]string{
+		"image/png":                         ".png",
+		"image/svg+xml":                     ".svg+xml",
+		"image/x-xcf":                       ".x-xcf",
+		"image/":                            ".png",
+		"image/png;q=1":                     ".png",
+		"image/..":                          ".png",
+		"image/x/../../../fremd.desktop":    ".png",
+		"image/x\x00y":                      ".png",
+		"image/" + strings.Repeat("a", 300): ".png",
+	} {
+		pfad := m.EntryToFile(&Entry{Data: []byte("inhalt"), MimeType: typ, IsImage: true})
+		require.NotEmpty(t, pfad, typ)
+		assert.Equal(t, ordner, filepath.Dir(pfad), typ)
+		assert.Regexp(t, `^\d+`+regexp.QuoteMeta(endung)+`$`, filepath.Base(pfad), typ)
+		info, err := os.Stat(pfad)
+		require.NoError(t, err)
+		assert.Equal(t, os.FileMode(0o600), info.Mode().Perm(), typ)
+	}
+	eintraege, err := os.ReadDir(cache)
+	require.NoError(t, err)
+	assert.Len(t, eintraege, 1, "nichts neben dem eigenen Ordner")
+}
+
+func TestGetDBPath_OrdnerNurFuerDenBenutzer(t *testing.T) {
+	cache := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", cache)
+	ordner := filepath.Join(cache, brand.DirName, "clipboard")
+	require.NoError(t, os.MkdirAll(ordner, 0o755))
+
+	pfad, err := clipboardstore.GetDBPath()
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(ordner, "db"), pfad)
+	info, err := os.Stat(ordner)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o700), info.Mode().Perm())
 }
 
 // CopyFile hands the image probe a URI the probe then decodes; it must be an

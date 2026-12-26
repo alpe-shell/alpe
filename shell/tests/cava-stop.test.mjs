@@ -22,12 +22,18 @@ test("a cava that ignores SIGTERM is gone shortly after it", async () => {
         const ended = new Promise(resolve => child.removeAllListeners("exit").once("exit", () => resolve(true)));
         child.kill("SIGTERM");
         const inTime = await Promise.race([ended, new Promise(resolve => setTimeout(() => resolve(false), 3000))]);
-        let running = true;
-        try {
-            process.kill(cava, 0);
-        } catch {
-            running = false;
-        }
+        // timeout beendet mit SIGKILL auch sich selbst. cava ist dann tot, steht aber als Zombie da, bis der erste Prozess es
+        // abholt; process.kill(cava, 0) hielt es so lange für laufend.
+        const alive = () => {
+            try {
+                return !/\) [ZX]/.test(readFileSync(`/proc/${cava}/stat`, "utf8"));
+            } catch {
+                return false;
+            }
+        };
+        for (const until = Date.now() + 1000; alive() && Date.now() < until;)
+            await new Promise(resolve => setTimeout(resolve, 20));
+        const running = alive();
         if (running)
             process.kill(cava, "SIGKILL");
         assert.ok(inTime && !running, "cava still runs");

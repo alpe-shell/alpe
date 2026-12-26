@@ -22,7 +22,6 @@ const (
 	recentLogCapacity      = 200
 	checkTimeout           = 5 * time.Minute
 	retryIntervalSeconds   = 5 * 60
-	upgradeTimeout         = 30 * time.Minute
 )
 
 // A var so tests can skip the linger.
@@ -210,7 +209,7 @@ func (m *Manager) Upgrade(opts UpgradeOptions) error {
 		m.opMu.Unlock()
 		return errors.New("operation already running")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), upgradeTimeout)
+	ctx, cancel := context.WithCancel(context.Background())
 	m.opCtx = ctx
 	m.opCancel = cancel
 	m.opMu.Unlock()
@@ -473,7 +472,7 @@ func (m *Manager) runUpgrade(ctx context.Context, opts UpgradeOptions) {
 				return
 			}
 			code := ErrCodeBackendFailed
-			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			if errors.Is(err, errStalled) {
 				code = ErrCodeTimeout
 			}
 			m.mu.Lock()
@@ -512,12 +511,8 @@ func (m *Manager) runCustomUpgrade(ctx context.Context, command, title string, o
 
 	onLine := func(line string) { m.appendLog(line) }
 	argv := wrapInTerminal(term, title, command, opts.TerminalArgs)
-	if err := Run(ctx, argv, RunOptions{OnLine: onLine}); err != nil {
-		switch {
-		case errors.Is(ctx.Err(), context.DeadlineExceeded):
-			m.failCustomUpgrade(ErrCodeTimeout, err)
-			return
-		case errors.Is(ctx.Err(), context.Canceled):
+	if err := Run(ctx, argv, RunOptions{OnLine: onLine, InTerminal: true}); err != nil {
+		if errors.Is(ctx.Err(), context.Canceled) {
 			m.stopUpgrade(nil, true)
 			return
 		}

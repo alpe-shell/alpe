@@ -78,7 +78,6 @@ Singleton {
         VeryHigh
     }
 
-    readonly property string _homeUrl: StandardPaths.writableLocation(StandardPaths.HomeLocation)
     readonly property string _configUrl: StandardPaths.writableLocation(StandardPaths.ConfigLocation)
     readonly property string _configDir: Paths.strip(_configUrl)
     readonly property string _stateDir: Paths.strip(Paths.state)
@@ -1604,11 +1603,11 @@ Singleton {
             PortalService.setSystemIconTheme(gtkThemeName);
         }
 
-        const configScript = `mkdir -p ${_configDir}/gtk-3.0 ${_configDir}/gtk-4.0
-        theme_name=${GSettings.shellQuote(gtkThemeName)}
+        const configScript = `mkdir -p "$1/gtk-3.0" "$1/gtk-4.0"
+        theme_name=$2
         sed_name=$(printf '%s' "$theme_name" | sed 's/[\\\\/&]/\\\\&/g')
 
-        for config_dir in ${_configDir}/gtk-3.0 ${_configDir}/gtk-4.0; do
+        for config_dir in "$1/gtk-3.0" "$1/gtk-4.0"; do
         settings_file="$config_dir/settings.ini"
         [ -f "$settings_file" ] && [ ! -w "$settings_file" ] && continue
         if [ -f "$settings_file" ]; then
@@ -1628,7 +1627,24 @@ Singleton {
 
         ${GSettings.setCmd("org.gnome.desktop.interface", "icon-theme", gtkThemeName)} || true`;
 
-        Quickshell.execDetached(["sh", "-lc", configScript]);
+        _runIconThemeScript(configScript, gtkThemeName);
+    }
+
+    // Im Skript ist $1 der Ordner der Einstellungen und $2 der Name. Beide kommen über die Umgebung: «sh -l» liest zuerst
+    // das Anmeldeprofil des Benutzers, und ein «set --» darin löschte Argumente.
+    function _runIconThemeScript(script, themeName) {
+        Quickshell.execDetached({
+            command: ["sh", "-lc", 'set -- "$ALPE_CONFIG_DIR" "$ALPE_ICON_THEME"\n' + script],
+            environment: {
+                ALPE_CONFIG_DIR: _configDir,
+                ALPE_ICON_THEME: themeName
+            }
+        });
+    }
+
+    // Qt trennt in seinen Einstellungsdateien bei «;» und «,»: Solche Namen stehen in Anführungszeichen.
+    function qtIniValue(text) {
+        return /[;,="\\]/.test(text) ? '"' + text.replace(/[\\"]/g, "\\$&") + '"' : text;
     }
 
     function updateQtIconTheme(restored) {
@@ -1636,19 +1652,18 @@ Singleton {
         const qtThemeName = (resolved === "System Default") ? "" : resolved;
         if (!qtThemeName)
             return;
-        const home = _homeUrl.replace("file://", "").replace(/'/g, "'\\''");
-        const qtThemeNameEscaped = qtThemeName.replace(/'/g, "'\\''");
 
-        const script = `mkdir -p ${_configDir}/qt5ct ${_configDir}/qt6ct ${_configDir}/environment.d 2>/dev/null || true
+        const script = `mkdir -p "$1/qt5ct" "$1/qt6ct" "$1/environment.d" 2>/dev/null || true
+        sed_name=$(printf '%s' "$2" | sed 's/[\\\\/&]/\\\\&/g')
         update_qt_icon_theme() {
         local config_file="$1"
         local theme_name="$2"
         if [ -f "$config_file" ]; then
         if grep -q "^\\[Appearance\\]" "$config_file"; then
         if grep -q "^icon_theme=" "$config_file"; then
-        sed -i "s/^icon_theme=.*/icon_theme=$theme_name/" "$config_file"
+        sed -i "s/^icon_theme=.*/icon_theme=$sed_name/" "$config_file"
         else
-        sed -i "/^\\[Appearance\\]/a icon_theme=$theme_name" "$config_file"
+        sed -i "/^\\[Appearance\\]/a icon_theme=$sed_name" "$config_file"
         fi
         else
         printf "\\n[Appearance]\\nicon_theme=%s\\n" "$theme_name" >> "$config_file"
@@ -1657,10 +1672,10 @@ Singleton {
         printf "[Appearance]\\nicon_theme=%s\\n" "$theme_name" > "$config_file"
         fi
         }
-        update_qt_icon_theme ${_configDir}/qt5ct/qt5ct.conf '${qtThemeNameEscaped}'
-        update_qt_icon_theme ${_configDir}/qt6ct/qt6ct.conf '${qtThemeNameEscaped}'`;
+        update_qt_icon_theme "$1/qt5ct/qt5ct.conf" "$2"
+        update_qt_icon_theme "$1/qt6ct/qt6ct.conf" "$2"`;
 
-        Quickshell.execDetached(["sh", "-lc", script]);
+        _runIconThemeScript(script, qtIniValue(qtThemeName));
 
         if (!qtengineActive || !runMatugenTemplates || !matugenTemplateQtengine)
             return;
@@ -2195,14 +2210,13 @@ Singleton {
         const localData = Paths.strip(StandardPaths.writableLocation(StandardPaths.GenericDataLocation));
         const homeDir = Paths.strip(StandardPaths.writableLocation(StandardPaths.HomeLocation));
 
-        const dataDirs = xdgDataDirs.trim() !== "" ? xdgDataDirs.split(":").concat([localData]) : ["/usr/share", "/usr/local/share", localData];
+        const dataDirs = xdgDataDirs.trim() !== "" ? xdgDataDirs.split(":").filter(d => d !== "").concat([localData]) : ["/usr/share", "/usr/local/share", localData];
 
         const iconPaths = dataDirs.map(d => d + "/icons").concat([homeDir + "/.icons"]);
-        const pathsArg = iconPaths.join(" ");
 
         const script = `
             echo "SYSDEFAULT:$(${GSettings.getCmd("org.gnome.desktop.interface", "icon-theme")})"
-            for dir in ${pathsArg}; do
+            for dir in "$@"; do
                 [ -d "$dir" ] || continue
                 for theme in "$dir"/*/; do
                     [ -d "$theme" ] || continue
@@ -2211,7 +2225,7 @@ Singleton {
             done | grep -v '^icons$' | grep -v '^default$' | grep -v '^hicolor$' | grep -v '^locolor$' | sort -u
         `;
 
-        Proc.runCommand("detectIconThemes", ["sh", "-c", script], (output, exitCode) => {
+        Proc.runCommand("detectIconThemes", ["sh", "-c", script, "sh"].concat(iconPaths), (output, exitCode) => {
             const themes = ["System Default"];
             if (output && output.trim()) {
                 const lines = output.trim().split('\n');
@@ -2234,14 +2248,13 @@ Singleton {
         const localData = Paths.strip(StandardPaths.writableLocation(StandardPaths.GenericDataLocation));
         const homeDir = Paths.strip(StandardPaths.writableLocation(StandardPaths.HomeLocation));
 
-        const dataDirs = xdgDataDirs.trim() !== "" ? xdgDataDirs.split(":").concat([localData]) : ["/usr/share", "/usr/local/share", localData];
+        const dataDirs = xdgDataDirs.trim() !== "" ? xdgDataDirs.split(":").filter(d => d !== "").concat([localData]) : ["/usr/share", "/usr/local/share", localData];
 
         const cursorPaths = dataDirs.map(d => d + "/icons").concat([homeDir + "/.icons", homeDir + "/.local/share/icons"]);
-        const pathsArg = cursorPaths.join(" ");
 
         const script = `
             echo "SYSDEFAULT:$(${GSettings.getCmd("org.gnome.desktop.interface", "cursor-theme")})"
-            for dir in ${pathsArg}; do
+            for dir in "$@"; do
                 [ -d "$dir" ] || continue
                 for theme in "$dir"/*/; do
                     [ -d "$theme" ] || continue
@@ -2251,7 +2264,7 @@ Singleton {
             done | grep -v '^icons$' | grep -v '^default$' | sort -u
         `;
 
-        Proc.runCommand("detectCursorThemes", ["sh", "-c", script], (output, exitCode) => {
+        Proc.runCommand("detectCursorThemes", ["sh", "-c", script, "sh"].concat(cursorPaths), (output, exitCode) => {
             const themes = ["System Default"];
             if (output && output.trim()) {
                 const lines = output.trim().split('\n');
@@ -3195,15 +3208,15 @@ Singleton {
             return;
 
         const script = `
-            xresources_file="${xresourcesPath}"
+            xresources_file=$1
             [ -f "$xresources_file" ] && [ ! -w "$xresources_file" ] && exit 0
-            theme_name="${themeName}"
-            cursor_size="${size}"
+            theme_name=$2
+            cursor_size=$3
 
             current_theme=""
             current_size=""
             if [ -f "$xresources_file" ]; then
-                current_theme=$(grep -E '^[[:space:]]*Xcursor\\.theme:' "$xresources_file" 2>/dev/null | sed 's/.*:[[:space:]]*//' | head -1)
+                current_theme=$(grep -E '^[[:space:]]*Xcursor\\.theme:' "$xresources_file" 2>/dev/null | sed 's/^[^:]*:[[:space:]]*//' | head -1)
                 current_size=$(grep -E '^[[:space:]]*Xcursor\\.size:' "$xresources_file" 2>/dev/null | sed 's/.*:[[:space:]]*//' | head -1)
             fi
 
@@ -3220,13 +3233,12 @@ Singleton {
                 touch "$temp_file"
             fi
 
-            echo "Xcursor.theme: $theme_name" >> "$temp_file"
-            echo "Xcursor.size: $cursor_size" >> "$temp_file"
+            printf 'Xcursor.theme: %s\\nXcursor.size: %s\\n' "$theme_name" "$cursor_size" >> "$temp_file"
             mv "$temp_file" "$xresources_file"
             xrdb -merge "$xresources_file" 2>/dev/null || true
         `;
 
-        Quickshell.execDetached(["sh", "-c", script]);
+        Quickshell.execDetached(["sh", "-c", script, "sh", xresourcesPath, themeName, String(size)]);
     }
 
     function getCursorEnvironment() {

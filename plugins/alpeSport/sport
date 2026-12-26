@@ -90,7 +90,7 @@ LEAGUE = {row[0]: dict(zip(("id", "name", "short", "sport", "source", "path", "k
 
 SOURCE_HOSTS = {"sihf": "data.sihf.ch", "sihf-nati": "www.sihf.ch", "espn": "site.api.espn.com", "espn-team": "site.api.espn.com"}
 
-# National League: keine Logos in der Schnittstelle. Kuerzel und Vereinsfarben fuer das Abzeichen.
+# National League: Kuerzel und Vereinsfarben fuer das Abzeichen. Vereinslogos zeigt alpe nicht, die Rechte sind nicht geklaert.
 HOCKEY_TEAMS = {
     101139: ("ZSC", "ZSC Lions", "#0b3b8c", "#ffffff"),
     101144: ("EVZ", "EV Zug", "#00539f", "#ffffff"),
@@ -106,17 +106,6 @@ HOCKEY_TEAMS = {
     103140: ("GSHC", "Genève-Servette HC", "#7a1f2b", "#ffffff"),
     103141: ("LHC", "Lausanne HC", "#c8102e", "#1d3f8f"),
     103144: ("HCA", "HC Ajoie", "#f5c400", "#111111"),
-}
-
-# Vereinslogos der National League (TheSportsDB, «/small» = 250 px). Die Statistik-Schnittstelle des
-# Verbands liefert keine; fehlt ein Verein, bleibt das Abzeichen mit Kuerzel (z. B. Rapperswil-Jona).
-TSDB = "https://r2.thesportsdb.com/images/media/team/badge/%s.png/small"
-HOCKEY_LOGOS = {
-    101152: "b078t81647290434", 102126: "fwb8rj1647290445", 101151: "c5co1n1647290459",
-    102128: "oy3z7j1647290451", 101149: "f37tvd1626190829", 103140: "9zq0sa1647290526",
-    103144: "yrt6nh1647290474", 103138: "w9ifxt1647290466", 103141: "24kiss1703935058",
-    101150: "l7m2vl1647290511", 101144: "sxn04y1647290534", 101139: "6bp0ty1647290541",
-    102127: "ut3p7c1647290481",
 }
 
 GERMAN_ROUNDS = (
@@ -200,6 +189,11 @@ class SourceClosed(HostDown):
     """Der Anbieter lehnt die Verbindung ab (403, 451). Das ist kein Fehler von alpe."""
 
 
+class SourceOff(HostDown):
+    """Der Anbieter ist in den Einstellungen ausgeschaltet; alpe fragt ihn nicht."""
+    kind = "off"
+
+
 class SourceBusy(HostDown):
     """Der Anbieter hat um eine Pause gebeten (429, oder Retry-After bei einer Störung)."""
 
@@ -209,7 +203,7 @@ class Resting(OSError):
 
 
 PROVIDERS = {"site.api.espn.com": "ESPN", "site.web.api.espn.com": "ESPN", "a.espncdn.com": "ESPN",
-             "data.sihf.ch": "Swiss Ice Hockey", "www.sihf.ch": "Swiss Ice Hockey", "r2.thesportsdb.com": "TheSportsDB"}
+             "data.sihf.ch": "Swiss Ice Hockey", "www.sihf.ch": "Swiss Ice Hockey"}
 
 # Ein einzelner Ausrutscher legt nichts für Stunden still: Erst wer sich wiederholt, ruht länger (growing). Obergrenzen:
 # data.sihf.ch nennt als Grund den geschlossenen öffentlichen Zugang; das ändert sich nicht von Stunde zu Stunde. Sonst
@@ -235,6 +229,23 @@ def provider(host):
     return PROVIDERS.get(host, host)
 
 
+# Die Bedingungen von ESPN untersagen den Zugriff mit Skripten. Darum fragt alpe ESPN erst, wenn man es selbst einschaltet
+# (Schlüssel «espn» in den Einstellungen des Plugins); ohne Eintrag gilt aus, auch nach einer Aktualisierung.
+ESPN_OFF = "ESPN ist ausgeschaltet. Einschalten: Einstellungen → Sport."
+
+
+def espn_on():
+    return plugin_settings().get("espn") is True
+
+
+def switched_off(host):
+    return (host.endswith(".espn.com") or host.endswith(".espncdn.com")) and not espn_on()
+
+
+def available(league_id):
+    return not switched_off(SOURCE_HOSTS[LEAGUE[league_id]["source"]])
+
+
 def refusal_text(host):
     if host in CLOSED_FOR:
         return CLOSED_TEXT
@@ -244,7 +255,7 @@ def refusal_text(host):
 PROBLEM_TEXTS = {
     "busy": "%s bittet um eine Pause.", "offline": "Keine Verbindung zu %s.", "down": "%s ist gestört.",
     "missing": "%s liefert einen Teil der Daten nicht.", "format": "%s antwortet in einem unbekannten Format.",
-    "partial": "%s lehnt einen Teil der Abfragen ab.",
+    "partial": "%s lehnt einen Teil der Abfragen ab.", "off": "%s ist in den Einstellungen ausgeschaltet.",
 }
 
 
@@ -421,6 +432,8 @@ def open_get(url, manual=False, single=lambda: False):
     Gefragt wird erst, wenn sie eintrifft; bis dahin kann der Anbieter anderswo geantwortet haben."""
     import fcntl
     host = urllib.parse.urlparse(url).netloc
+    if switched_off(host):
+        raise SourceOff(PROBLEM_TEXTS["off"] % provider(host))
     if paused(host):
         raise SourceBusy(PROBLEM_TEXTS["busy"] % provider(host))
     path = closed_path(host)                 # «alpe doctor» fragt auch: ohne Ablehnung nichts anlegen
@@ -763,6 +776,8 @@ LOGO_WAIT = 2.0          # so lange wartet eine Abfrage hoechstens auf fehlende 
 
 
 def _load_logo(url, path):
+    if switched_off(urllib.parse.urlparse(url).netloc):
+        return                                      # ohne Merker: Nach dem Einschalten kommt das Logo
     started = time.time()
     try:
         payload = http_get(url)
@@ -807,7 +822,7 @@ def fetch_logos(objects, wait=LOGO_WAIT):
             continue
         path = os.path.join(folder, _key(url) + ".png")
         obj["logo"] = path
-        if not os.path.exists(path) and not os.path.exists(path + ".none"):
+        if not os.path.exists(path) and not os.path.exists(path + ".none") and not switched_off(urllib.parse.urlparse(url).netloc):
             wanted[url] = path
     if wanted:
         items = list(wanted.items())
@@ -925,7 +940,7 @@ SWISS_FLAG = "https://a.espncdn.com/i/teamlogos/countries/500/sui.png"
 
 def league_info(league_id):
     league = LEAGUE[league_id]
-    return {k: league[k] for k in ("id", "name", "short", "sport", "kind", "country")}
+    return dict({k: league[k] for k in ("id", "name", "short", "sport", "kind", "country")}, provider=provider(SOURCE_HOSTS[league["source"]]))
 
 
 def national_logo(league_id, logo):
@@ -1104,7 +1119,7 @@ def hockey_team(cell, score=""):
         "abbr": abbr or cell.get("acronym", ""),
         "color": color,
         "accent": accent,
-        "logoUrl": TSDB % HOCKEY_LOGOS[tid] if tid in HOCKEY_LOGOS else "",
+        "logoUrl": "",
         "score": "" if score in (None, "", "-") else str(score),
         "winner": False,
     }
@@ -1550,6 +1565,7 @@ def command_leagues():
 def command_day(day, league_ids, fresh=False):
     fetch = Fetcher(fresh)
     ids = [i for i in league_ids if i in LEAGUE] or [row[0] for row in LEAGUES if row[8]]
+    ids = [i for i in ids if available(i)]
     with ThreadPoolExecutor(max_workers=8) as pool:
         results = list(pool.map(lambda i: (i, guarded(fetch, i, lambda: league_day(fetch, i, day), ([], ""))), ids))
     leagues = []
@@ -1575,6 +1591,8 @@ def command_day(day, league_ids, fresh=False):
 def command_league(league_id, fresh=False):
     if league_id not in LEAGUE:
         return {"error": "unbekannter Wettbewerb: %s" % league_id}
+    if not available(league_id):
+        return {"error": ESPN_OFF}
     league = LEAGUE[league_id]
     fetch = Fetcher(fresh)
     now = today()
@@ -2144,6 +2162,8 @@ def sihf_detail(fetch, game_id):
 def command_match(league_id, game_id):
     if league_id not in LEAGUE:
         return {"error": "unbekannter Wettbewerb: %s" % league_id}
+    if not available(league_id):
+        return {"error": ESPN_OFF}
     fetch = Fetcher()
     if LEAGUE[league_id]["source"] == "sihf":
         detail = guarded(fetch, league_id, lambda: sihf_detail(fetch, game_id), None)
@@ -2314,6 +2334,8 @@ def sihf_leaders(fetch, season):
 def command_stats(league_id):
     if league_id not in LEAGUE:
         return {"error": "unbekannter Wettbewerb: %s" % league_id}
+    if not available(league_id):
+        return {"error": ESPN_OFF}
     league = LEAGUE[league_id]
     fetch = Fetcher()
     safe = lambda action: guarded(fetch, league_id, action, [])
@@ -2399,6 +2421,8 @@ def espn_player(fetch, league, athlete_id):
 def command_player(league_id, player_id):
     if league_id not in LEAGUE:
         return {"error": "unbekannter Wettbewerb: %s" % league_id}
+    if not available(league_id):
+        return {"error": ESPN_OFF}
     league = LEAGUE[league_id]
     fetch = Fetcher()
     if league["sport"] == "hockey":
@@ -2515,7 +2539,7 @@ def command_watch(favorites, league_ids, kinds, dry=False):
         state = {"day": day.isoformat(), "matches": {}, "plan": {}, "planned": 0, "leagues": []}
     favorites = set(favorites)
     sports = {f.split(":", 1)[0] for f in favorites}
-    ids = [i for i in league_ids if i in LEAGUE and LEAGUE[i]["sport"] in sports]
+    ids = [i for i in league_ids if i in LEAGUE and LEAGUE[i]["sport"] in sports and available(i)]
     fetch = Fetcher()
     is_favorite = lambda m: "%s:%s" % (m["sport"], m["home"]["id"]) in favorites or \
         "%s:%s" % (m["sport"], m["away"]["id"]) in favorites
@@ -2624,16 +2648,19 @@ def command_selftest():
             "alias": "results", "searchQuery": "1//1", "filterBy": "Season,Date", "language": "de",
             "filterQuery": "%d/%s-%s" % (season_for(today()), today().strftime("%d.%m.%Y"), today().strftime("%d.%m.%Y"))})),
         ("sihf.ch Nati Eishockey", SIHF_NATI_PAGE),
-        # Proben ohne einzeln gewählten Favoriten: das Logo der Nati und das der kleinsten Kennung
-        # der Tabelle
+        # Probe ohne einzeln gewählten Favoriten: das Logo der Nati
         ("ESPN Logo", "https://a.espncdn.com/i/teamlogos/soccer/500/475.png"),
-        ("Logo National League", TSDB % HOCKEY_LOGOS[min(HOCKEY_LOGOS)]),
         ("ESPN Spieldetail", ESPN + "soccer/ger.1/summary?event=401884740"),
     ]
     out, good, refused, notes = [], set(), [], []
+    off = []
     for name, url in checks:
         started = time.time()
         host = urllib.parse.urlparse(url).netloc
+        if switched_off(host):
+            if provider(host) not in off:
+                off.append(provider(host))
+            continue
         try:
             size = len(open_get(url, manual=True, single=lambda: host in good))
             good.add(host)
@@ -2655,7 +2682,7 @@ def command_selftest():
         note = "%s: %s" % (provider(host), note) if note == CLOSED_TEXT else note
         if note not in notes:
             notes.append(note)
-    return {"checks": out, "notes": notes}
+    return {"checks": out, "notes": notes, "off": off}
 
 
 def provider_lines(checks):
@@ -2691,6 +2718,9 @@ def main(argv):
             result = command_leagues()
         elif command == "selftest":
             result = command_selftest()
+            if "--text" in argv:
+                for name in result["off"]:
+                    print("%s: ausgeschaltet, nicht abgefragt" % name)
             if "--text" in argv and "--anbieter" in argv:
                 for line in provider_lines(result["checks"]):
                     print(line)

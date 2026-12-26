@@ -300,7 +300,13 @@ func (b *NetworkManagerBackend) ConnectWiFi(req ConnectionRequest) error {
 	existingConn, err := b.findConnection(req.SSID)
 	if err == nil && existingConn != nil {
 		if req.Password != "" || req.Username != "" {
-			if err := updateConnectionCredentials(existingConn, req); err != nil {
+			err := updateConnectionCredentials(existingConn, req)
+			// Wer die Prüfung des Servers verlangt, soll nicht ohne sie verbunden werden
+			if isServerValidationError(err) {
+				b.failConnectAttempt(err)
+				return err
+			}
+			if err != nil {
 				log.Warnf("[ConnectWiFi] Failed to update credentials on existing profile: %v", err)
 			}
 		}
@@ -327,19 +333,23 @@ func (b *NetworkManagerBackend) ConnectWiFi(req ConnectionRequest) error {
 
 	if err := b.createAndConnectWiFiOnDevice(req, devInfo); err != nil {
 		log.Warnf("[ConnectWiFi] Failed to create and connect: %v", err)
-		b.stateMutex.Lock()
-		b.state.IsConnecting = false
-		b.state.ConnectingSSID = ""
-		b.state.ConnectingDevice = ""
-		b.state.LastError = err.Error()
-		b.stateMutex.Unlock()
-		if b.onStateChange != nil {
-			b.onStateChange()
-		}
+		b.failConnectAttempt(err)
 		return err
 	}
 
 	return nil
+}
+
+func (b *NetworkManagerBackend) failConnectAttempt(err error) {
+	b.stateMutex.Lock()
+	b.state.IsConnecting = false
+	b.state.ConnectingSSID = ""
+	b.state.ConnectingDevice = ""
+	b.state.LastError = err.Error()
+	b.stateMutex.Unlock()
+	if b.onStateChange != nil {
+		b.onStateChange()
+	}
 }
 
 func (b *NetworkManagerBackend) DisconnectWiFi() error {
@@ -815,26 +825,22 @@ func (b *NetworkManagerBackend) createAndConnectWiFiOnDevice(req ConnectionReque
 				phase2Auth = req.Phase2Auth
 			}
 
-			useSystemCACerts := false
-			if req.UseSystemCACerts != nil {
-				useSystemCACerts = *req.UseSystemCACerts
+			x, err := serverValidation(eapMethod, req)
+			if err != nil {
+				return err
 			}
-
-			x := map[string]any{
-				"eap":             []string{eapMethod},
-				"system-ca-certs": useSystemCACerts,
-				"password-flags":  uint32(0),
-			}
+			x["eap"] = []string{eapMethod}
+			x["password-flags"] = uint32(0)
 
 			switch eapMethod {
 			case "peap", "ttls":
 				x["phase2-auth"] = phase2Auth
 			case "tls":
 				if req.ClientCertPath != "" {
-					x["client-cert"] = []byte("file://" + req.ClientCertPath)
+					x["client-cert"] = nmFileURI(req.ClientCertPath)
 				}
 				if req.PrivateKeyPath != "" {
-					x["private-key"] = []byte("file://" + req.PrivateKeyPath)
+					x["private-key"] = nmFileURI(req.PrivateKeyPath)
 				}
 			}
 
@@ -847,17 +853,11 @@ func (b *NetworkManagerBackend) createAndConnectWiFiOnDevice(req ConnectionReque
 			if req.AnonymousIdentity != "" {
 				x["anonymous-identity"] = req.AnonymousIdentity
 			}
-			if req.DomainSuffixMatch != "" {
-				x["domain-suffix-match"] = req.DomainSuffixMatch
-			}
-			if req.CACertPath != "" {
-				x["ca-cert"] = []byte("file://" + req.CACertPath)
-			}
 
 			settings["802-1x"] = x
 
-			log.Infof("[createAndConnectWiFi] WPA-EAP settings: eap=%s, phase2-auth=%s, has_identity=%v, interactive=%v, system-ca-certs=%v, domain-suffix-match=%q",
-				eapMethod, phase2Auth, req.Username != "", req.Interactive, useSystemCACerts, req.DomainSuffixMatch)
+			log.Infof("[createAndConnectWiFi] WPA-EAP settings: eap=%s, phase2-auth=%s, has_identity=%v, interactive=%v, system-ca-certs=%v, has_ca_cert=%v, domain-suffix-match=%q",
+				eapMethod, phase2Auth, req.Username != "", req.Interactive, x["system-ca-certs"] == true, x["ca-cert"] != nil, x["domain-suffix-match"])
 
 		case isPsk:
 			sec := map[string]any{
@@ -1010,8 +1010,8 @@ func updateConnectionCredentials(conn gonetworkmanager.Connection, req Connectio
 		if req.AnonymousIdentity != "" {
 			dot1x["anonymous-identity"] = req.AnonymousIdentity
 		}
-		if req.DomainSuffixMatch != "" {
-			dot1x["domain-suffix-match"] = req.DomainSuffixMatch
+		if err := updateServerValidation(dot1x, req); err != nil {
+			return err
 		}
 		return conn.Update(settings)
 	}

@@ -2,11 +2,11 @@
 
 [Mitwirkung](../CONTRIBUTING.md#deutsch) · [English](entwicklung.en.md) · [Installation](installation.md)
 
-Die Beispiele beziehen sich auf den öffentlichen Quellstand von alpe 1.1.0-rc.3. Du kannst die kleinen Tests ausführen, ohne alpe zu installieren oder deine Sitzung umzuschalten.
+Die Beispiele beziehen sich auf den öffentlichen Quellstand von alpe 1.1.0-rc.4. Du kannst die kleinen Tests ausführen, ohne alpe zu installieren oder deine Sitzung umzuschalten.
 
 ## Einstieg
 
-Beginne in einem Verzeichnis, in dem es noch keinen Ordner `alpe` gibt. Für Änderungen am aktuellen Stand nimm `main`. Für die unveränderten Quellen zur Veröffentlichung gibt es den Tag `v1.1.0-rc.3`.
+Beginne in einem Verzeichnis, in dem es noch keinen Ordner `alpe` gibt. Für Änderungen am aktuellen Stand nimm `main`. Für die unveränderten Quellen zur Veröffentlichung gibt es den Tag `v1.1.0-rc.4`.
 
 ```sh
 git clone --branch main --single-branch https://github.com/alpe-shell/alpe.git

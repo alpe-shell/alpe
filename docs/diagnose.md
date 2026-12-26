@@ -1,4 +1,4 @@
-# Fehler finden in alpe 1.1.0-rc.3
+# Fehler finden in alpe 1.1.0-rc.4
 
 [Übersicht](../README.md) · [English](diagnose.en.md) · [Installation](installation.md) · [Bekannte Grenzen](bekannte-grenzen.md)
 
@@ -37,12 +37,12 @@ Das zeigt die letzten 200 Journaleinträge des Dienstes und wartet auf neue. Mit
 
 ```sh
 alpe doctor pakete
-pacman -Q alpe-shell quickshell qt6-base qt6-declarative qt6-multimedia matugen
+pacman -Q alpe-shell quickshell qt6-base qt6-declarative qt6-multimedia matugen bubblewrap
 ```
 
 `alpe doctor pakete` prüft auf Arch und CachyOS die Symbolthemen `kora-icon-theme` und `breeze-icons`. Eine Herkunft aus dem AUR ist bei Kora üblich. Die zweite Zeile zeigt die installierten Versionen einiger zentraler Pakete. Die [Voraussetzungen](installation.md#voraussetzungen) nennen alle Pflichtpakete. Für das Radar brauchst du zusätzlich `python-h5py`.
 
-Für eine umfassendere Prüfung gibt es `alpe doctor`. **Dabei fragt alpe auch bei deaktiviertem Sport die [Sportquellen](../PRIVACY.md#sport) im Netz ab.** Wenn du das vermeiden möchtest, bleib bei `dienst` und `pakete`. In der Gesamtprüfung bedeutet `✗` einen Fehler, `!` eine Einschränkung und `·` einen Hinweis. Lies den Text und die Bilanz. Der Rückgabewert allein sagt wenig aus.
+Für eine umfassendere Prüfung gibt es `alpe doctor`. **Dabei fragt alpe auch bei deaktiviertem Sport die [Sportquellen](../PRIVACY.md#sport) im Netz ab.** Das mitgelieferte Sport-Plugin prüft ESPN nur, wenn du es eingeschaltet hast. Wenn du die Sportabfragen vermeiden möchtest, bleib bei `dienst` und `pakete`. In der Gesamtprüfung bedeutet `✗` einen Fehler, `!` eine Einschränkung und `·` einen Hinweis. Lies den Text und die Bilanz. Der Rückgabewert allein sagt wenig aus.
 
 ## Speicher und CPU-Zeit
 
@@ -72,7 +72,7 @@ alpe doctor sport
 
 **National League** · Der Verband hat den öffentlichen Zugang zu diesen Daten geschlossen. Eine Meldung über erreichbare *freigegebene* Quellen schliesst diese Lücke nicht aus. Eine Neuinstallation bringt die Tabelle nicht zurück.
 
-**ESPN** · Je nach Netz können alle oder einzelne Abfragen abgelehnt werden. Bei wiederholter Ablehnung wartet alpe erst fünf Minuten, später bis zu einer Stunde. Prüfe die Meldung pro Anbieter und warte, bevor du es erneut versuchst. Andere Wettbewerbe können weiter funktionieren.
+**ESPN** · Fussball und NBA sind ab Werk und nach dem Wechsel auf rc.4 ausgeschaltet. Ligen und Favoriten bleiben gespeichert. Prüfe unter «Einstellungen → Sport» den Schalter «Fussball und NBA von ESPN» und lies vorher die [Hinweise zu den Anfragen](../PRIVACY.md#sport). Je nach Netz können alle oder einzelne Abfragen abgelehnt werden. Bei wiederholter Ablehnung wartet alpe erst fünf Minuten, später bis zu einer Stunde. Prüfe die Meldung pro Anbieter und warte, bevor du es erneut versuchst. Andere Wettbewerbe können weiter funktionieren.
 
 ## Video und Standbild
 
@@ -86,7 +86,7 @@ Fehlt nur das Standbild auf der Sperre, prüfe `ffmpeg`. Es erzeugt das Bild fü
 - **Passwort zunächst abgelehnt.** Prüfe Belegung und Feststelltaste. Warte bei zwei Bildschirmen nach dem Sperren eine Sekunde, bevor du tippst.
 - **Nach dem Aufwachen fehlt die Leiste oder die Sperre verhält sich anders.** Halte getrennt fest, ob schon die Anmeldung betroffen war, ob der Rechner tatsächlich in Standby ging und was nach dem Aufwachen sichtbar war. Prüfe die Einstellungen der Sitzung für Sperre und Energie, am Notebook für Akku und Netzteil. Sichere offene Arbeiten. Prüfe die Sperre in deiner Anwesenheit, bevor du den Rechner unbeaufsichtigt lässt.
 
-Die [Gerätetabelle](geraete.md) zeigt, was auf welchem Gerät geprüft wurde. Die Sperre unter Hyprland ist für rc.3 nicht freigegeben.
+Die [Gerätetabelle](geraete.md) zeigt, was auf welchem Gerät geprüft wurde. Die Sperre unter Hyprland ist für rc.4 nicht freigegeben.
 
 ## Einen Fehler melden
 

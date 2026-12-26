@@ -34,6 +34,7 @@ import (
 	"github.com/alpe-shell/alpe/core/internal/clipboard"
 	"github.com/alpe-shell/alpe/core/internal/log"
 	serverclipboard "github.com/alpe-shell/alpe/core/internal/server/clipboard"
+	"github.com/alpe-shell/alpe/core/internal/utils"
 	"github.com/duxlabs-dev/dux-go/ipc"
 	"github.com/duxlabs-dev/dux-go/wlclipboard"
 	"github.com/spf13/cobra"
@@ -1133,12 +1134,12 @@ func downloadToTempFile(rawURL string) (string, error) {
 		cacheDir = "/tmp"
 	}
 	clipDir := filepath.Join(cacheDir, brand.DirName, "clipboard")
-	if err := os.MkdirAll(clipDir, 0o755); err != nil {
+	if err := utils.EnsurePrivateDir(clipDir); err != nil {
 		return "", fmt.Errorf("create cache dir: %w", err)
 	}
 
 	filePath := filepath.Join(clipDir, fmt.Sprintf("%d%s", time.Now().UnixNano(), ext))
-	if err := os.WriteFile(filePath, data, 0o644); err != nil {
+	if err := os.WriteFile(filePath, data, 0o600); err != nil {
 		return "", fmt.Errorf("write file: %w", err)
 	}
 

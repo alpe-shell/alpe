@@ -4,7 +4,7 @@
 
 ## Deutsch
 
-**Gilt für alpe 1.1.0-rc.3 auf CachyOS und Arch Linux.** Wenn die Leiste nach einem Update verschwindet oder wiederholt abstürzt, können Quickshell und Qt auseinanderliegen. Quickshell nutzt auch private Schnittstellen von Qt. Nach einem Qt-Update kann ein Neubau des Quickshell-Pakets nötig sein. Das betrifft auch [selbst gebaute Pakete](https://quickshell.org/docs/v0.3.0/guide/install-setup/).
+**Gilt für alpe 1.1.0-rc.4 auf CachyOS und Arch Linux.** Wenn die Leiste nach einem Update verschwindet oder wiederholt abstürzt, können Quickshell und Qt auseinanderliegen. Quickshell nutzt auch private Schnittstellen von Qt. Nach einem Qt-Update kann ein Neubau des Quickshell-Pakets nötig sein. Das betrifft auch [selbst gebaute Pakete](https://quickshell.org/docs/v0.3.0/guide/install-setup/).
 
 ### Die letzte Meldung finden
 
@@ -33,11 +33,11 @@ journalctl --user -u alpe.service -b --no-pager -g 'built against Qt'
 3. **Eigener Bau oder AUR** · Prüfe den tatsächlichen Paketnamen. Bei `quickshell-git` findet `pacman -Q quickshell` unter Umständen nichts. Baue deine Variante nach ihrer eigenen Anleitung gegen das installierte Qt neu.
 4. Starte den Rechner neu, wenn die Aktualisierung es erfordert. Andernfalls genügt für eine bereits eingeschaltete alpe-Sitzung `alpe restart`. Prüfe die letzte Meldung erneut. Bleibt die Oberfläche leer, kehre unter KDE mit `alpe kde aus --jetzt` zu Plasma zurück und beachte die Ausgabe vor dem Abmelden.
 
-alpe baut Quickshell nicht selbst neu. Die Erprobung auf Fedora Asahi Remix verwendete einen eigenen Paketaufbau. Für rc.3 gibt es kein alpe-COPR und keinen freigegebenen Fedora-Installationsweg.
+alpe baut Quickshell nicht selbst neu. Die Erprobung auf Fedora Asahi Remix verwendete einen eigenen Paketaufbau. Für rc.4 gibt es kein alpe-COPR und keinen freigegebenen Fedora-Installationsweg.
 
 ## English
 
-**For alpe 1.1.0-rc.3 on CachyOS and Arch Linux.** If the bar disappears or keeps crashing after an update, Quickshell and Qt may be out of sync. Quickshell uses some private Qt interfaces. A Qt update can require a Quickshell rebuild. This also affects [locally built packages](https://quickshell.org/docs/v0.3.0/guide/install-setup/).
+**For alpe 1.1.0-rc.4 on CachyOS and Arch Linux.** If the bar disappears or keeps crashing after an update, Quickshell and Qt may be out of sync. Quickshell uses some private Qt interfaces. A Qt update can require a Quickshell rebuild. This also affects [locally built packages](https://quickshell.org/docs/v0.3.0/guide/install-setup/).
 
 ### Find the latest message
 
@@ -66,4 +66,4 @@ journalctl --user -u alpe.service -b --no-pager -g 'built against Qt'
 3. **Local or AUR build** · Check the actual package name. For `quickshell-git`, `pacman -Q quickshell` may find nothing. Rebuild your variant against the installed Qt version following its own instructions.
 4. Reboot if the update requires it. Otherwise, for a session already using alpe, run `alpe restart`. Check the latest message again. If the desktop is still blank, use `alpe kde aus --jetzt` on KDE to return to Plasma. Read the output before logging out.
 
-alpe does not rebuild Quickshell itself. The Fedora Asahi Remix trial used a custom package setup. There is no alpe COPR or supported Fedora installation path for rc.3.
+alpe does not rebuild Quickshell itself. The Fedora Asahi Remix trial used a custom package setup. There is no alpe COPR or supported Fedora installation path for rc.4.

@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -900,18 +901,49 @@ func (m *Manager) uriListPreview(data []byte) (string, bool) {
 			return m.textPreview(data), false
 		}
 
-		cfg := m.getConfig()
-		if info.Size() <= cfg.MaxEntrySize {
-			if imgData, err := os.ReadFile(filePath); err == nil {
-				if config, imgFmt, err := image.DecodeConfig(bytes.NewReader(imgData)); err == nil {
-					return fmt.Sprintf("[[ file %s %s %dx%d ]]", filepath.Base(filePath), imgFmt, config.Width, config.Height), true
-				}
+		if imgData, err := readRegularFile(filePath, m.getConfig().MaxEntrySize); err == nil {
+			if config, imgFmt, err := image.DecodeConfig(bytes.NewReader(imgData)); err == nil {
+				return fmt.Sprintf("[[ file %s %s %dx%d ]]", filepath.Base(filePath), imgFmt, config.Width, config.Height), true
 			}
 		}
 		return fmt.Sprintf("[[ file %s ]]", filepath.Base(filePath)), false
 	}
 
 	return m.textPreview(data), false
+}
+
+// errNotInline: nicht einlesen, nur auf die Datei verweisen.
+var errNotInline = errors.New("not a regular file within the size limit")
+
+// readRegularFile liest höchstens limit Bytes. Den Pfad nennt das Programm, das kopiert hat:
+// /dev/zero meldet die Grösse 0 und endet nie, eine Pipe ohne Schreiber blockiert schon beim Öffnen.
+func readRegularFile(path string, limit int64) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > limit {
+		return nil, errNotInline
+	}
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	if info, err = file.Stat(); err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errNotInline
+	}
+	data, err := io.ReadAll(io.LimitReader(file, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, errNotInline
+	}
+	return data, nil
 }
 
 func (m *Manager) tryReadImageFromURI(data []byte) ([]byte, string, bool) {
@@ -925,18 +957,7 @@ func (m *Manager) tryReadImageFromURI(data []byte) ([]byte, string, bool) {
 		return nil, "", false
 	}
 
-	filePath := pathFromFileURI(uris[0])
-	info, err := os.Stat(filePath)
-	if err != nil || info.IsDir() {
-		return nil, "", false
-	}
-
-	cfg := m.getConfig()
-	if info.Size() > cfg.MaxEntrySize {
-		return nil, "", false
-	}
-
-	imgData, err := os.ReadFile(filePath)
+	imgData, err := readRegularFile(pathFromFileURI(uris[0]), m.getConfig().MaxEntrySize)
 	if err != nil {
 		return nil, "", false
 	}
@@ -1967,22 +1988,17 @@ func (m *Manager) CopyFile(filePath string) error {
 	if !m.canTakeSelection() {
 		return errSelectionUnavailable
 	}
-	fileInfo, err := os.Stat(filePath)
-	if err != nil {
+	if _, err := os.Stat(filePath); err != nil {
 		return fmt.Errorf("file not found: %w", err)
 	}
 
-	cfg := m.getConfig()
 	// Files over MaxEntrySize are no longer read into memory (this used to
 	// fail the copy outright): the uri-list / plain path offers below let the
 	// paste target read the file itself, and the image probe size-guards
 	// internally.
-	var fileData []byte
-	if !fileInfo.IsDir() && fileInfo.Size() <= cfg.MaxEntrySize {
-		fileData, err = os.ReadFile(filePath)
-		if err != nil {
-			return fmt.Errorf("read file: %w", err)
-		}
+	fileData, err := readRegularFile(filePath, m.getConfig().MaxEntrySize)
+	if err != nil && !errors.Is(err, errNotInline) {
+		return fmt.Errorf("read file: %w", err)
 	}
 
 	exportedPath, err := m.ExportFileForFlatpak(filePath)
@@ -2042,25 +2058,32 @@ func (m *Manager) EntryToFile(entry *Entry) string {
 			return pathFromFileURI(uri)
 		}
 	case entry.IsImage:
-		ext := ".png"
-		if suffix, ok := strings.CutPrefix(entry.MimeType, "image/"); ok {
-			ext = "." + suffix
-		}
 		cacheDir, err := os.UserCacheDir()
 		if err != nil {
 			return ""
 		}
 		clipDir := filepath.Join(cacheDir, brand.DirName, "clipboard")
-		if err := os.MkdirAll(clipDir, 0o755); err != nil {
+		if err := os.MkdirAll(clipDir, 0o700); err != nil {
 			return ""
 		}
-		filePath := filepath.Join(clipDir, fmt.Sprintf("%d%s", time.Now().UnixNano(), ext))
-		if os.WriteFile(filePath, entry.Data, 0o644) != nil {
+		filePath := filepath.Join(clipDir, fmt.Sprintf("%d%s", time.Now().UnixNano(), imageExt(entry.MimeType)))
+		if os.WriteFile(filePath, entry.Data, 0o600) != nil {
 			return ""
 		}
 		return filePath
 	}
 	return ""
+}
+
+var safeImageSubtype = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.+-]{0,31}$`)
+
+// imageExt: Den Typ nennt das Programm, das kopiert hat, wörtlich, auch eines aus einer Sandbox.
+// Was kein schlichter Name ist, wird deshalb nie Teil des Pfads.
+func imageExt(mimeType string) string {
+	if subtype, ok := strings.CutPrefix(mimeType, "image/"); ok && safeImageSubtype.MatchString(subtype) {
+		return "." + subtype
+	}
+	return ".png"
 }
 
 func (m *Manager) dbusConnForFlatpak() (*dbus.Conn, error) {
@@ -2083,8 +2106,13 @@ func (m *Manager) dbusConnForFlatpak() (*dbus.Conn, error) {
 }
 
 func (m *Manager) ExportFileForFlatpak(filePath string) (string, error) {
-	if _, err := os.Stat(filePath); err != nil {
+	info, err := os.Stat(filePath)
+	if err != nil {
 		return "", fmt.Errorf("file not found: %w", err)
+	}
+	// Eine Pipe ohne Schreiber blockiert schon beim Öffnen.
+	if !info.Mode().IsRegular() && !info.IsDir() {
+		return "", errNotInline
 	}
 
 	dbusConn, err := m.dbusConnForFlatpak()

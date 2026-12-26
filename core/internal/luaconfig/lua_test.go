@@ -20,6 +20,27 @@ func TestModuleToRelPath(t *testing.T) {
 	}
 }
 
+func TestQuoteStaysLua(t *testing.T) {
+	const invisible = "\xc2\xa0\xe2\x80\x8e" // no-break space, left-to-right mark
+	tests := map[string]string{
+		"Zürich" + invisible: `"Zürich` + invisible + `"`,
+		`^org\.kde$`:         `"^org\\.kde$"`,
+		`say "hi"`:           `"say \"hi\""`,
+		"a\nb\tc\x1b":        `"a\nb\tc\x1b"`,
+	}
+	for input, want := range tests {
+		if got := Quote(input); got != want {
+			t.Errorf("Quote(%q) = %s, want %s", input, got, want)
+		}
+	}
+}
+
+func TestCommentStaysOneLine(t *testing.T) {
+	if got := Comment("app\nos.exit()\r--"); got != "app os.exit() --" {
+		t.Fatalf("Comment = %q", got)
+	}
+}
+
 func TestRequiresSkipsComments(t *testing.T) {
 	if modules := Requires(`-- require("alpe.binds")`); len(modules) != 0 {
 		t.Fatalf("expected commented require to be ignored, got %#v", modules)

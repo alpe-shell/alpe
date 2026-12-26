@@ -23,5 +23,9 @@ func GetDBPath() (string, error) {
 	if err := os.MkdirAll(newDir, 0o700); err != nil {
 		return "", err
 	}
+	// Ein Ordner, den es schon gab (aus dem Umzug oder von einer früheren Fassung), war für alle lesbar.
+	if info, err := os.Lstat(newDir); err == nil && info.IsDir() && info.Mode().Perm()&0o077 != 0 {
+		_ = os.Chmod(newDir, 0o700)
+	}
 	return newPath, nil
 }

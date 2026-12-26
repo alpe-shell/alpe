@@ -170,7 +170,7 @@ Singleton {
     }
 
     function luaQuoted(str) {
-        return JSON.stringify(String(str ?? ""));
+        return luaString(str);
     }
 
     // Hyprland prefers hyprland.lua whenever it exists, so the file probe covers old Quickshell builds and a lost j/status reply
@@ -1034,8 +1034,9 @@ hl.layer_rule({
         Hyprland.dispatch(`hl.dsp.focus({ workspace = ${luaValue(workspace)} })`);
     }
 
+    // Control characters go out as Lua's \ddd: a raw newline ends the string (and a heredoc around it), and Lua rejects the \u001b JSON would write
     function luaString(value) {
-        return `"${String(value ?? "").replace(/\\/g, "\\\\").replace(/"/g, "\\\"")}"`;
+        return `"${String(value ?? "").replace(/[\\"]/g, "\\$&").replace(/[\x00-\x1f\x7f]/g, c => "\\" + String(c.charCodeAt(0)).padStart(3, "0"))}"`;
     }
 
     function luaValue(value) {

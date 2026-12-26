@@ -2,7 +2,7 @@
 
 [Overview](README.en.md) · [Deutsch](PRIVACY.md)
 
-> **Which version does this cover?** alpe 1.1.0-rc.3, the source code in this repository. It describes a new profile. Choices saved earlier, such as lyrics providers, stay in effect when settings are carried over.
+> **Which version does this cover?** alpe 1.1.0-rc.4, the source code in this repository. It describes a new profile. Choices saved earlier, such as lyrics providers, stay in effect when settings are carried over.
 
 alpe stores settings locally. There is no alpe account, and alpe runs no server of its own for these features. Online features contact the providers directly, in some cases while their panel is closed. The recipient sees the connection’s public IP address as well as the information needed to answer the request.
 
@@ -17,6 +17,7 @@ alpe stores settings locally. There is no alpe account, and alpe runs no server 
 | Animated covers from Apple | off |
 | Cover art from the player’s address | on, no switch |
 | MeteoSwiss, radar and sport | off until `alpe einrichten` or `alpe design apply` turns on the plugins |
+| Football and NBA from ESPN | off until you turn on the switch under Sport in Settings |
 
 ## Weather, radar and location
 
@@ -36,15 +37,19 @@ To search online, turn on “Search lyrics online” under Sound & media → Med
 
 ## Cover art
 
-If the player supplies an image address on the internet, alpe loads the cover from there. If a YouTube video has none, alpe uses the video ID to load the thumbnail from img.youtube.com. The remote server sees your IP address. **rc.3 has no switch for this yet.**
+If the player supplies an image address on the internet, alpe loads the cover from there. If a YouTube video has none, alpe uses the video ID to load the thumbnail from img.youtube.com. The remote server sees your IP address. **There is no switch for this yet.**
 
 Animated covers are off. When turned on, alpe sends the artist and album to Apple to search for artwork. The lyrics switches affect lyrics only.
 
 ## Sport
 
-The plugin retrieves fixtures, scores and standings from ESPN and the Swiss Ice Hockey Federation (data.sihf.ch and sihf.ch). Requests can identify the competition, date or match. Team images may come from ESPN and TheSportsDB.
+**By default,** the plugin retrieves fixtures, scores and standings from the Swiss Ice Hockey Federation only (data.sihf.ch and sihf.ch). Requests can identify the competition, date or match. alpe shows abbreviations there instead of club logos, which takes no request.
 
-If you have chosen favourites, the plugin also makes requests while the dashboard is closed, following the fixture list. When the screen is locked, it pauses only if no notifications are wanted. Disable the plugin to stop these requests. The [diagnostic checks](docs/diagnose.en.md#sport-data) `alpe doctor` and `alpe doctor sport` contact the providers over the network even when the plugin is disabled. `alpe doctor dienst` and `alpe doctor pakete` skip sport requests.
+**ESPN is off,** even when you update from a release candidate. Leagues and favourites chosen earlier stay saved but trigger no requests. ESPN’s terms prohibit requests by automated programs. Whether you turn them on anyway is up to you: the switch is «Fussball und NBA von ESPN» (football and NBA from ESPN) under Sport in Settings.
+
+When it is on, alpe loads fixtures, scores, standings, statistics, player figures and images from servers under espn.com and espncdn.com. ESPN receives your IP address, the identifier “Alpe-Shell sport plugin” and the address of the request, which reveals the competition, date, match, team or player. alpe does not send your list of favourites, but ESPN may be able to infer them from the requests. If you turn ESPN off again, alpe no longer contacts it.
+
+If you have chosen favourites, the plugin also makes requests while the dashboard is closed, following the fixture list. When the screen is locked, it pauses only if no notifications are wanted. Disable the plugin to stop these requests. The [diagnostic checks](docs/diagnose.en.md#sport-data) `alpe doctor` and `alpe doctor sport` contact the providers over the network even when the plugin is disabled. `alpe doctor dienst` and `alpe doctor pakete` skip sport requests. The bundled plugin contacts ESPN during this check only if you have enabled it. An older user copy may behave differently.
 
 If a provider refuses a request for match data, alpe waits five minutes at first and twice as long after each further refusal, up to one hour. For data.sihf.ch the limit is 24 hours. If that server has not answered at all in the past 24 hours, alpe waits that long straight away. alpe asks sooner only after a change of network and, except for data.sihf.ch, when you refresh. To notice a change, alpe stores a checksum of the local network address and the default route in `~/.cache/alpe/sport`. It is not sent anywhere.
 

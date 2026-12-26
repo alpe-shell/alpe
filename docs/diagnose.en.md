@@ -1,4 +1,4 @@
-# Troubleshooting alpe 1.1.0-rc.3
+# Troubleshooting alpe 1.1.0-rc.4
 
 [Overview](../README.en.md) · [Deutsch](diagnose.md) · [Installation](installation.en.md) · [Known limitations](bekannte-grenzen.md#english)
 
@@ -37,12 +37,12 @@ This shows the last 200 journal entries for the service and follows new ones. Pr
 
 ```sh
 alpe doctor pakete
-pacman -Q alpe-shell quickshell qt6-base qt6-declarative qt6-multimedia matugen
+pacman -Q alpe-shell quickshell qt6-base qt6-declarative qt6-multimedia matugen bubblewrap
 ```
 
 On Arch and CachyOS `alpe doctor pakete` checks the `kora-icon-theme` and `breeze-icons` icon themes. Kora typically comes from the AUR. The second line shows installed versions of some key packages. The [requirements](installation.en.md#requirements) list all mandatory packages. Radar also needs `python-h5py`.
 
-For a broader check, run `alpe doctor`. **This contacts the [sport providers](../PRIVACY.en.md#sport) even when the sport plugin is disabled.** To avoid these requests, stick to `dienst` and `pakete`. In the full report `✗` indicates an error, `!` a limitation and `·` an informational message. Read the details and the final summary. The exit status alone tells you little.
+For a broader check, run `alpe doctor`. **This contacts the [sport providers](../PRIVACY.en.md#sport) even when the sport plugin is disabled.** The bundled sport plugin checks ESPN only if you enabled it. To avoid sport requests, stick to `dienst` and `pakete`. In the full report `✗` indicates an error, `!` a limitation and `·` an informational message. Read the details and the final summary. The exit status alone tells you little.
 
 ## Memory and CPU time
 
@@ -72,7 +72,7 @@ alpe doctor sport
 
 **National League** · The federation has closed public access to these data. A message saying that all *available* sources are reachable can still be correct. Reinstalling will not bring back the standings.
 
-**ESPN** · Depending on your network, some or all requests may be refused. After repeated refusals alpe waits five minutes at first and up to an hour later on. Check the message for each provider and wait before trying again. Other competitions can still work.
+**ESPN** · Football and NBA are off by default, including after upgrading to rc.4. Leagues and favourites stay saved. Check the “Fussball und NBA von ESPN” switch under Sport in Settings and read the [notes on requests](../PRIVACY.en.md#sport) first. Depending on your network, some or all requests may be refused. After repeated refusals alpe waits five minutes at first and up to an hour later on. Check the message for each provider and wait before trying again. Other competitions can still work.
 
 ## Video and still images
 
@@ -86,7 +86,7 @@ If only the lock screen image is missing, check for `ffmpeg`. It extracts a fram
 - **Password rejected on the first attempt.** Check your keyboard layout and Caps Lock. With two displays, wait one second after locking before typing.
 - **Bar missing or lock behaviour changed after wake.** Record separately what happened at login, whether the machine actually suspended and what you saw on wake. Check the session’s lock and power settings, both on battery and on mains power for a laptop. Save your work. Verify the screen locks while you are present before leaving the computer unattended.
 
-The [device matrix](geraete.md#english) lists the checks performed on each device. Screen locking on Hyprland is unsupported in rc.3.
+The [device matrix](geraete.md#english) lists the checks performed on each device. Screen locking on Hyprland is unsupported in rc.4.
 
 ## Reporting a problem
 

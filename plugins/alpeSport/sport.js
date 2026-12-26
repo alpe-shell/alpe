@@ -349,6 +349,12 @@ function formatAttendance(n) {
 
 // Alpe: Reihenfolge der Wettbewerbe aus den Sport-Einstellungen (Liste von Kennungen).
 // Unbekannte oder neue Wettbewerbe folgen in der Reihenfolge des Hilfsprogramms.
+// ESPN ist ab Werk ausgeschaltet (Schlüssel «espn» der Plugin-Daten): Dann fallen seine Wettbewerbe überall weg.
+// Auswahl, Reihenfolge und Favoriten bleiben gespeichert und gelten nach dem Einschalten wieder.
+function usable(leagues, espn) {
+    return Array.from(leagues || []).filter(l => espn === true || l.provider !== "ESPN");
+}
+
 function ordered(leagues, order) {
     const list = (leagues || []).slice();
     if (!order || !order.length)

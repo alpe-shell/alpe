@@ -1,18 +1,18 @@
-# Installing alpe 1.1.0-rc.3
+# Installing alpe 1.1.0-rc.4
 
 [Overview](../README.en.md) · [Deutsch](installation.md) · [Systems and devices](geraete.md#english) · [Troubleshooting](diagnose.en.md) · [Known limitations](bekannte-grenzen.md#english)
 
-For **CachyOS and Arch Linux on x86_64 with KDE Plasma 6.8, KWin and Wayland**. rc.3 is a release candidate. Back up your data and make sure you know how to return to Plasma.
+For **CachyOS and Arch Linux on x86_64 with KDE Plasma 6.8, KWin and Wayland**. rc.4 is a release candidate. Back up your data and make sure you know how to return to Plasma.
 
 | What are you running? | Where to start |
 |---|---|
 | No previous installation | [Requirements](#requirements), [Arch package](#option-a-ready-made-package), then [first start](#first-start) |
-| alpe 1.1.0-rc.1 or rc.2 | [Update](#updating). Your settings carry over. |
+| alpe 1.1.0-rc.1, rc.2 or rc.3 | [Update](#updating). Your settings carry over. |
 | alpe 1.0 | Read the [experimental migration guide](#moving-from-alpe-10-experimental) first. The startup sequence is different. |
 | Ready to switch back | [Return to Plasma](#back-to-plasma) or [remove alpe](#removing-alpe) |
 | Missing bar or dock | [Startup help](#if-something-goes-wrong) |
 
-The [MacBook Air M2 trial](geraete.md#macbook-air-m2-experimental) used a locally built RPM and custom settings. There is no supported installation path for Fedora, Hyprland or ARM64 in rc.3. The bundled design requires KDE tools.
+The [MacBook Air M2 trial](geraete.md#macbook-air-m2-experimental) used a locally built RPM of rc.3 and custom settings. There is no supported installation path for Fedora, Hyprland or ARM64 in rc.4. The bundled design requires KDE tools.
 
 Run the commands in a terminal in fish or Bash **one at a time**. Read the messages and stop on any error. Always run alpe commands as yourself, without `sudo`.
 
@@ -32,7 +32,7 @@ The required [`kora-icon-theme`](https://aur.archlinux.org/packages/kora-icon-th
 paru -S kora-icon-theme
 ```
 
-`pacman` resolves the remaining dependencies from your configured repositories. These include `quickshell` 0.3.2 or later, `qt6-base`, `qt6-declarative`, `qt6-multimedia`, `qt6-svg`, `accountsservice`, `python`, `matugen` 4.1 or later, `wireplumber`, `breeze-icons`, `hicolor-icon-theme` and `sound-theme-freedesktop`. See the [PKGBUILD](../packaging/arch/PKGBUILD) for the complete lists. Resolve any missing requirements before installing.
+`pacman` resolves the remaining dependencies from your configured repositories. These include `quickshell` 0.3.2 or later, `qt6-base`, `qt6-declarative`, `qt6-multimedia`, `qt6-svg`, `accountsservice`, `python`, `matugen` 4.1 or later, `bubblewrap`, `wireplumber`, `breeze-icons`, `hicolor-icon-theme` and `sound-theme-freedesktop`. See the [PKGBUILD](../packaging/arch/PKGBUILD) for the complete lists. Resolve any missing requirements before installing.
 
 **Optional packages** include `python-h5py` for the precipitation radar and `ffmpeg` to extract a still image from a video for the lock screen.
 
@@ -42,21 +42,21 @@ sudo pacman -S --needed python-h5py ffmpeg
 
 ## Option A: ready-made package
 
-1. Open the [rc.3 downloads](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.3). Save `alpe-shell-1.1.0rc3-1-x86_64.pkg.tar.zst` and `SHA256SUMS` in a new, empty folder.
+1. Open the [rc.4 downloads](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.4). Save `alpe-shell-1.1.0rc4-1-x86_64.pkg.tar.zst` and `SHA256SUMS` in a new, empty folder.
 2. Open a terminal in that folder. Check the entry for the package itself.
 
 ```sh
-awk '$2 == "alpe-shell-1.1.0rc3-1-x86_64.pkg.tar.zst"' SHA256SUMS | sha256sum --check --strict -
+awk '$2 == "alpe-shell-1.1.0rc4-1-x86_64.pkg.tar.zst"' SHA256SUMS | sha256sum --check --strict -
 ```
 
-Continue only if the check succeeds and prints **`alpe-shell-1.1.0rc3-1-x86_64.pkg.tar.zst: OK`**. If the entry is missing or the checksum does not match, stop and check the version and download. The checksum compares the file with the published list. rc.3 is unsigned.
+Continue only if the check succeeds and prints **`alpe-shell-1.1.0rc4-1-x86_64.pkg.tar.zst: OK`**. If the entry is missing or the checksum does not match, stop and check the version and download. The checksum compares the file with the published list. rc.4 is unsigned.
 
 ```sh
-sudo pacman -U ./alpe-shell-1.1.0rc3-1-x86_64.pkg.tar.zst
+sudo pacman -U ./alpe-shell-1.1.0rc4-1-x86_64.pkg.tar.zst
 pacman -Q alpe-shell
 ```
 
-Expect `alpe-shell 1.1.0rc3-1`. This is how the package identifies `1.1.0-rc.3`. Installing it alone leaves your desktop in place. Continue with [first start](#first-start), [updating](#updating) or [migration](#moving-from-alpe-10-experimental).
+Expect `alpe-shell 1.1.0rc4-1`. This is how the package identifies `1.1.0-rc.4`. Installing it alone leaves your desktop in place. Continue with [first start](#first-start), [updating](#updating) or [migration](#moving-from-alpe-10-experimental).
 
 ## Option B: from source
 
@@ -68,13 +68,13 @@ sudo pacman -S --needed base-devel git go make
 
 ### With the source archive
 
-Download `alpe-shell-1.1.0-rc.3.tar.gz` and `SHA256SUMS` from the [rc.3 release](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.3). Save the [rc.3 build recipe](https://raw.githubusercontent.com/alpe-shell/alpe/v1.1.0-rc.3/packaging/arch/PKGBUILD) as `PKGBUILD` in the same, otherwise empty folder. GitHub’s automatic “Source code” archives lack the Go modules.
+Download `alpe-shell-1.1.0-rc.4.tar.gz` and `SHA256SUMS` from the [rc.4 release](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.4). Save the [rc.4 build recipe](https://raw.githubusercontent.com/alpe-shell/alpe/v1.1.0-rc.4/packaging/arch/PKGBUILD) as `PKGBUILD` in the same, otherwise empty folder. GitHub’s automatic “Source code” archives lack the Go modules.
 
 ```sh
-awk '$2 == "alpe-shell-1.1.0-rc.3.tar.gz"' SHA256SUMS | sha256sum --check --strict -
+awk '$2 == "alpe-shell-1.1.0-rc.4.tar.gz"' SHA256SUMS | sha256sum --check --strict -
 ```
 
-Look for **`alpe-shell-1.1.0-rc.3.tar.gz: OK`** and review the `PKGBUILD`. Its checksum is set to `SKIP`, so it does not verify the archive itself. Leave the verified file in this folder while building.
+Look for **`alpe-shell-1.1.0-rc.4.tar.gz: OK`** and review the `PKGBUILD`. Its checksum is set to `SKIP`, so it does not verify the archive itself. Leave the verified file in this folder while building.
 
 ```sh
 makepkg --syncdeps --install
@@ -85,10 +85,10 @@ makepkg --syncdeps --install
 Start in a folder that does not already contain an `alpe` directory. `make dist` uses the commit at `HEAD` and may download Go modules. The Go version can affect the resulting archive.
 
 ```sh
-git clone --branch v1.1.0-rc.3 --single-branch https://github.com/alpe-shell/alpe.git
+git clone --branch v1.1.0-rc.4 --single-branch https://github.com/alpe-shell/alpe.git
 cd alpe
 make dist
-cp build/alpe-shell-1.1.0-rc.3.tar.gz packaging/arch/
+cp build/alpe-shell-1.1.0-rc.4.tar.gz packaging/arch/
 cd packaging/arch
 makepkg --syncdeps --install
 ```
@@ -120,11 +120,11 @@ alpe version --short
 alpe doctor dienst
 ```
 
-The output should include `1.1.0-rc.3` and the service should be running. Choose your location under Weather. After automatic login the design locks the screen once. Check “Nach der Anmeldung sperren” (lock after login) before logging out.
+The output should include `1.1.0-rc.4` and the service should be running. Choose your location under Weather. After automatic login the design locks the screen once. Check “Nach der Anmeldung sperren” (lock after login) before logging out.
 
 ## Updating
 
-**From rc.1 or rc.2** you can go straight to rc.3. If you are on rc.1, read the [note about old journal entries](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.2) first. Updating leaves previous entries in place.
+**From rc.1, rc.2 or rc.3** you can go straight to rc.4. If you are on rc.1, read the [note about old journal entries](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.2) first. Updating leaves previous entries in place. Before updating, read the [security notes](../SECURITY.md#version-status). Some older settings require further steps.
 
 Back up your data. Install the verified package using [option A](#option-a-ready-made-package) or [option B](#option-b-from-source). Then restart just alpe in your current Plasma session.
 
@@ -135,6 +135,8 @@ alpe doctor dienst
 ```
 
 Restarting loads the new service and interface. The bar and dock briefly disappear and your applications stay open. Your settings are preserved. You can skip setup and applying the design again.
+
+Football and the NBA from ESPN are off after the update. Your leagues and favourites stay saved. To turn them back on: Settings → Sport → «Fussball und NBA von ESPN». [Privacy](../PRIVACY.en.md#sport) says what is then sent.
 
 ## Moving from alpe 1.0 (experimental)
 
@@ -203,7 +205,7 @@ Check that Plasma’s panel returns. Read any messages about a masked or blocked
 
 Undo the setup in each affected account first. This is easiest in a graphical session. Since rc.2 you can also log in directly as that user on a text console or over SSH. Avoid `su` and `sudo` for alpe commands.
 
-**Still on rc.1?** Update to rc.3 before removing alpe. Otherwise rc.1 leaves Plasma switched off when removed from a text console or over SSH. If that has already happened, use `alpe kde aus --jetzt` while the package is still installed.
+**Still on rc.1?** Update to rc.4 before removing alpe. Otherwise rc.1 leaves Plasma switched off when removed from a text console or over SSH. If that has already happened, use `alpe kde aus --jetzt` while the package is still installed.
 
 ```sh
 alpe entfernen --check

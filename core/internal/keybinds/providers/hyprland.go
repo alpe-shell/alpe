@@ -8,12 +8,12 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"unicode"
 
 	"github.com/alpe-shell/alpe/core/internal/config"
 	"github.com/alpe-shell/alpe/core/internal/keybinds"
+	"github.com/alpe-shell/alpe/core/internal/luaconfig"
 	"github.com/alpe-shell/alpe/core/internal/utils"
 )
 
@@ -578,7 +578,7 @@ func luaDispatcherTableCall(funcName string, fields ...luaField) string {
 }
 
 func luaStringField(name, value string) luaField {
-	return luaField{name: name, value: strconv.Quote(strings.TrimSpace(value))}
+	return luaField{name: name, value: luaconfig.Quote(strings.TrimSpace(value))}
 }
 
 func luaBoolField(name string, value bool) luaField {
@@ -763,7 +763,7 @@ func dispatcherSplitRatio(params string) string {
 	if exact {
 		msg += " exact"
 	}
-	return fmt.Sprintf(`hl.dsp.layout(%s)`, strconv.Quote(msg))
+	return fmt.Sprintf(`hl.dsp.layout(%s)`, luaconfig.Quote(msg))
 }
 
 func luaToggleActionValue(params string) string {
@@ -889,9 +889,9 @@ func luaActionStringFromHyprlangAction(action string) (string, bool) {
 		if params == "" {
 			return "", false
 		}
-		return fmt.Sprintf(`hl.dsp.exec_cmd(%s)`, strconv.Quote(params)), true
+		return fmt.Sprintf(`hl.dsp.exec_cmd(%s)`, luaconfig.Quote(params)), true
 	case "execr":
-		return fmt.Sprintf(`hl.dsp.exec_raw(%s)`, strconv.Quote(params)), true
+		return fmt.Sprintf(`hl.dsp.exec_raw(%s)`, luaconfig.Quote(params)), true
 	case "killactive":
 		return `hl.dsp.window.close()`, true
 	case "forcekillactive":
@@ -995,7 +995,7 @@ func luaActionStringFromHyprlangAction(action string) (string, bool) {
 		if params == "" {
 			return `hl.dsp.workspace.toggle_special()`, true
 		}
-		return fmt.Sprintf(`hl.dsp.workspace.toggle_special(%s)`, strconv.Quote(params)), true
+		return fmt.Sprintf(`hl.dsp.workspace.toggle_special(%s)`, luaconfig.Quote(params)), true
 	case "renameworkspace":
 		workspace, name := firstParam(params)
 		if workspace != "" {
@@ -1042,7 +1042,7 @@ func luaActionStringFromHyprlangAction(action string) (string, bool) {
 		}
 	case "layoutmsg":
 		if params != "" {
-			return fmt.Sprintf(`hl.dsp.layout(%s)`, strconv.Quote(params)), true
+			return fmt.Sprintf(`hl.dsp.layout(%s)`, luaconfig.Quote(params)), true
 		}
 	case "splitratio":
 		if expr := dispatcherSplitRatio(params); expr != "" {
@@ -1101,11 +1101,11 @@ func luaActionStringFromHyprlangAction(action string) (string, bool) {
 	case "exit":
 		return `hl.dsp.exit()`, true
 	case "submap":
-		return fmt.Sprintf(`hl.dsp.submap(%s)`, strconv.Quote(params)), true
+		return fmt.Sprintf(`hl.dsp.submap(%s)`, luaconfig.Quote(params)), true
 	case "global":
-		return fmt.Sprintf(`hl.dsp.global(%s)`, strconv.Quote(params)), true
+		return fmt.Sprintf(`hl.dsp.global(%s)`, luaconfig.Quote(params)), true
 	case "event":
-		return fmt.Sprintf(`hl.dsp.event(%s)`, strconv.Quote(params)), true
+		return fmt.Sprintf(`hl.dsp.event(%s)`, luaconfig.Quote(params)), true
 	case "pass":
 		// hl.dsp.pass requires a window selector.
 		if params == "" {
@@ -1223,13 +1223,13 @@ func luaBindOptions(bind *hyprlandOverrideBind) []string {
 		opts = append(opts, "device = "+bind.Device)
 	}
 	if bind.Description != "" {
-		opts = append(opts, fmt.Sprintf("description = %s", strconv.Quote(bind.Description)))
+		opts = append(opts, fmt.Sprintf("description = %s", luaconfig.Quote(bind.Description)))
 	}
 	return opts
 }
 
 func writeLuaBindLine(sb *strings.Builder, bind *hyprlandOverrideBind) {
-	key := strconv.Quote(formatLuaBindKey(bind.Key))
+	key := luaconfig.Quote(formatLuaBindKey(bind.Key))
 	if bind.Unbind {
 		fmt.Fprintf(sb, `hl.unbind(%s)`, key)
 		sb.WriteByte('\n')

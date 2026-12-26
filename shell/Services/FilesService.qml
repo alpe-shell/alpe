@@ -97,7 +97,21 @@ Singleton {
         };
         if (watchId)
             params.watchId = watchId;
-        _send("files.thumbnail", params, callback);
+        _send("files.thumbnail", params, result => {
+            if (result.restricted === true)
+                _reportRestricted();
+            callback(result);
+        });
+    }
+
+    // Alpe: Ohne bubblewrap startet der Dienst keine fremden Vorschauprogramme (core/internal/server/files_vorschau.go)
+    property bool _restrictedReported: false
+
+    function _reportRestricted() {
+        if (_restrictedReported)
+            return;
+        _restrictedReported = true;
+        ToastService.showWarning("Vorschauen von Videos und Dokumenten sind aus", "Dafür fehlt das Paket «bubblewrap». Ohne es liefen fremde Programme ungeschützt über deine Dateien. Installiere es und starte alpe neu.", "", "file-previews");
     }
 
     function mkdir(path, callback) {

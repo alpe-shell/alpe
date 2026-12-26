@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/alpe-shell/alpe/core/internal/privesc"
 )
@@ -19,13 +20,22 @@ type RunOptions struct {
 	Env         []string
 	OnLine      func(string)
 	AttachStdio bool
+	// Ein Terminal gibt seine Ausgabe nicht hierher weiter; dort sieht und beendet der Mensch den Lauf selbst.
+	InTerminal bool
 }
 
-func Run(ctx context.Context, argv []string, opts RunOptions) error {
+var errStalled = errors.New("no output, giving up")
+
+// Eine feste Gesamtzeit bräche ein grosses Update mitten in der Arbeit ab. Eine Variable, damit Tests nicht warten.
+var stallTimeout = 30 * time.Minute
+
+func Run(parent context.Context, argv []string, opts RunOptions) error {
 	if len(argv) == 0 {
 		return fmt.Errorf("sysupdate.Run: empty argv")
 	}
 
+	ctx, cancel := context.WithCancelCause(parent)
+	defer cancel(nil)
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	if len(opts.Env) > 0 {
 		cmd.Env = append(cmd.Environ(), opts.Env...)
@@ -69,16 +79,31 @@ func Run(ctx context.Context, argv []string, opts RunOptions) error {
 		return err
 	}
 
+	onLine := opts.OnLine
+	if !opts.InTerminal {
+		stall := time.AfterFunc(stallTimeout, func() { cancel(errStalled) })
+		defer stall.Stop()
+		onLine = func(line string) {
+			stall.Reset(stallTimeout)
+			if opts.OnLine != nil {
+				opts.OnLine(line)
+			}
+		}
+	}
+
 	var wg sync.WaitGroup
 	wg.Add(2)
-	go pump(stdout, opts.OnLine, &wg)
-	go pump(stderr, opts.OnLine, &wg)
+	go pump(stdout, onLine, &wg)
+	go pump(stderr, onLine, &wg)
 	wg.Wait()
 
 	err = cmd.Wait()
 	// The kill was refused and the process then exited cleanly, so the run succeeded.
 	if errors.Is(err, syscall.EPERM) {
 		return nil
+	}
+	if err != nil && errors.Is(context.Cause(ctx), errStalled) {
+		return errStalled
 	}
 	return err
 }

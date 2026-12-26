@@ -1,6 +1,8 @@
 import QtQuick
+import Quickshell
 import qs.Common
 import qs.Modals.Common
+import qs.Modals.FileBrowser
 import qs.Services
 import qs.Alpe.Widgets
 import qs.Widgets
@@ -57,7 +59,12 @@ AlpeModal {
     readonly property bool showEapFields: requiresEnterprise && !isVpnPrompt && !isPromptMode
     readonly property bool showPhase2Dropdown: eapMethodValue === "peap" || eapMethodValue === "ttls"
     readonly property bool showAnonField: requiresEnterprise && !isVpnPrompt && !isPromptMode && eapMethodValue !== "pwd"
-    readonly property bool showDomainField: showAnonField
+    // Alpe: Ohne diese Angabe nähme ein nachgemachtes Netz mit demselben Namen das Passwort entgegen. Der Dienst legt
+    // darum kein Firmen-WLAN ohne sie an (backend_networkmanager_wifi_server.go) und prüft sie genauer.
+    readonly property bool showServerCheck: showAnonField
+    property string wifiCACertPath: ""
+    readonly property bool domainPlausible: wifiDomainInput.split(";").map(part => part.trim()).filter(part => part !== "").every(part => /^\.?[a-z0-9-]+(\.[a-z0-9-]+)+\.?$/i.test(part))
+    readonly property bool serverCheckGiven: !showServerCheck || (domainPlausible && wifiDomainInput.trim() !== "")
     readonly property bool showSavePasswordCheckbox: (isVpnPrompt || fieldsInfo.length > 0) && promptReason !== "pkcs11" && !isCertificatePrompt && !isChallengePrompt
 
     readonly property int certificateWarningHeight: certificateWarningColumn.implicitHeight + Theme.spacingM * 2
@@ -160,6 +167,8 @@ AlpeModal {
         savePasswordCheckbox.checked = !isVpnPrompt;
 
         requiresEnterprise = setting === "802-1x";
+        // Alpe: Nach einem versteckten Netz fragte der Dialog sonst nochmals nach dem Namen statt nur nach dem Passwort
+        isHiddenNetwork = false;
 
         wifiPasswordInput = "";
         wifiUsernameInput = "";
@@ -235,10 +244,11 @@ AlpeModal {
             const ssid = isHiddenNetwork ? ssidInput.text : wifiPasswordSSID;
             const username = requiresEnterprise ? usernameInput.text : "";
             const anonIdentity = showAnonField ? wifiAnonymousIdentityInput : "";
-            const domainMatch = showDomainField ? wifiDomainInput : "";
+            const domainMatch = showServerCheck ? wifiDomainInput.trim() : "";
+            const caCert = showServerCheck ? wifiCACertPath : "";
             const eap = requiresEnterprise ? eapMethodValue : "";
             const phase2 = requiresEnterprise && showPhase2Dropdown ? phase2AuthValue : "";
-            NetworkService.connectToWifi(ssid, passwordInput.text, username, anonIdentity, domainMatch, isHiddenNetwork, eap, phase2);
+            NetworkService.connectToWifi(ssid, passwordInput.text, username, anonIdentity, domainMatch, isHiddenNetwork, eap, phase2, caCert);
         }
 
         hide();
@@ -273,6 +283,7 @@ AlpeModal {
         wifiUsernameInput = "";
         wifiAnonymousIdentityInput = "";
         wifiDomainInput = "";
+        wifiCACertPath = "";
         secretValues = {};
         passwordInput.text = "";
         usernameInput.text = "";
@@ -296,6 +307,18 @@ AlpeModal {
             wifiPasswordInput = "";
             open();
             NetworkService.passwordDialogShouldReopen = false;
+        }
+    }
+
+    LazyLoader {
+        id: caCertBrowserLoader
+        active: false
+
+        FileBrowserSurfaceModal {
+            browserTitle: "Zertifikat der Zertifizierungsstelle"
+            bucket: "wifi-certificate"
+            filters: ["*.pem", "*.crt", "*.cer", "*.der"]
+            onAccepted: paths => root.wifiCACertPath = paths[0]
         }
     }
 
@@ -544,9 +567,18 @@ AlpeModal {
             onAccepted: domainMatchInput.forceActiveFocus()
         }
 
+        StyledText {
+            visible: showServerCheck
+            width: parent.width
+            text: "Damit dein Passwort nur an den echten Server geht, braucht alpe seine Domain. Gibt dir die IT-Stelle auch ein Zertifikat, wähl es zusätzlich."
+            wrapMode: Text.Wrap
+            font.pixelSize: Theme.fontSizeSmall
+            color: Theme.surfaceVariantText
+        }
+
         AlpeTextField {
             id: domainMatchInput
-            visible: showDomainField
+            visible: showServerCheck
             outlined: true
             controlHeight: Theme.fieldHeightLarge
             leftIconName: "domain"
@@ -555,11 +587,58 @@ AlpeModal {
             font.pixelSize: Theme.fontSizeMedium
             textColor: Theme.surfaceText
             text: wifiDomainInput
-            labelText: I18n.tr("Domain (optional)")
+            labelText: "Domain des Servers"
+            isError: !domainPlausible
+            supportingText: isError ? "Zum Beispiel radius.hochschule.ch" : ""
             enabled: root.shouldBeVisible
 
             onTextEdited: wifiDomainInput = text
             onAccepted: submitCredentialsAndClose()
+        }
+
+        Row {
+            visible: showServerCheck
+            width: parent.width
+            spacing: Theme.spacingS
+
+            AlpeButton {
+                id: caCertButton
+                maximumWidth: parent.width - (caCertClear.visible ? caCertClear.width + Theme.spacingS : 0)
+                iconName: wifiCACertPath !== "" ? "verified_user" : "upload_file"
+                text: wifiCACertPath !== "" ? wifiCACertPath.split("/").pop() : "Zertifikat wählen"
+                variant: "tonal"
+                onClicked: {
+                    caCertBrowserLoader.active = true;
+                    caCertBrowserLoader.item.open();
+                }
+            }
+
+            AlpeActionButton {
+                id: caCertClear
+                visible: wifiCACertPath !== ""
+                anchors.verticalCenter: caCertButton.verticalCenter
+                iconName: "close"
+                Accessible.name: "Zertifikat weglassen"
+                onClicked: wifiCACertPath = ""
+            }
+        }
+
+        StyledText {
+            visible: showServerCheck && wifiCACertPath !== ""
+            width: parent.width
+            text: "Lass die Datei dort liegen: Sie wird bei jeder Verbindung gelesen."
+            wrapMode: Text.Wrap
+            font.pixelSize: Theme.fontSizeSmall
+            color: Theme.surfaceVariantText
+        }
+
+        StyledText {
+            visible: isPromptMode && requiresEnterprise && promptReason === "wrong-password"
+            width: parent.width
+            text: "Stimmt das Passwort, hat sich vielleicht der Server nicht ausgewiesen. Gib es dann nicht erneut ein, sondern prüfe Domain und Zertifikat oder frag die IT-Stelle."
+            wrapMode: Text.Wrap
+            font.pixelSize: Theme.fontSizeSmall
+            color: Theme.warning
         }
 
         AlpeToggle {
@@ -603,7 +682,7 @@ AlpeModal {
                         return passwordInput.text.length > 0;
                     if (isHiddenNetwork)
                         return ssidInput.text.length > 0;
-                    return requiresEnterprise ? (usernameInput.text.length > 0 && passwordInput.text.length > 0) : passwordInput.text.length > 0;
+                    return requiresEnterprise ? (usernameInput.text.length > 0 && passwordInput.text.length > 0 && serverCheckGiven) : passwordInput.text.length > 0;
                 }
                 onClicked: submitCredentialsAndClose()
             }

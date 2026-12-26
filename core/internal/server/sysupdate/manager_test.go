@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 type customUpgradeTestBackend struct {
@@ -66,6 +67,30 @@ func (b *stopTestBackend) CheckUpdates(context.Context) ([]Package, error) {
 }
 func (b *stopTestBackend) Upgrade(ctx context.Context, _ UpgradeOptions, _ func(string)) error {
 	return b.upgrade(ctx)
+}
+
+// Ein grosses Update dauert, solange es dauert. Abgebrochen wird nur, was gar nichts mehr sagt, und nie ein Lauf im Terminal.
+func TestOnlyASilentUpgradeTimesOut(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	vorher := stallTimeout
+	stallTimeout = 400 * time.Millisecond
+	t.Cleanup(func() { stallTimeout = vorher })
+
+	if err := Run(t.Context(), []string{"/bin/sh", "-c", "for i in 1 2 3 4 5 6 7 8; do echo $i; sleep 0.1; done"}, RunOptions{}); err != nil {
+		t.Errorf("a long run with output was stopped: %v", err)
+	}
+	if err := Run(t.Context(), []string{"/bin/sh", "-c", "sleep 0.8"}, RunOptions{InTerminal: true}); err != nil {
+		t.Errorf("a silent terminal run was stopped: %v", err)
+	}
+
+	system := &stopTestBackend{id: "dnf", upgrade: func(ctx context.Context) error {
+		return Run(ctx, []string{"/bin/sh", "-c", "sleep 5"}, RunOptions{})
+	}}
+	m := &Manager{selection: Selection{System: system}, notifyDirty: make(chan struct{}, 1), stopChan: make(chan struct{})}
+	m.runUpgrade(t.Context(), UpgradeOptions{Targets: []Package{{Name: "tool", Repo: RepoSystem, Backend: "dnf"}}})
+	if state := m.GetState(); state.Phase != PhaseError || state.Error == nil || state.Error.Code != ErrCodeTimeout {
+		t.Errorf("phase = %s, error = %#v, want timeout", state.Phase, state.Error)
+	}
 }
 
 func TestUserStoppedUpgradeIsNotAFailure(t *testing.T) {

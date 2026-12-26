@@ -284,15 +284,15 @@ func hyprLuaExprWrap(v string) string {
 	if _, err := strconv.ParseFloat(v, 64); err == nil {
 		return v
 	}
-	return strconv.Quote(v)
+	return luaconfig.Quote(v)
 }
 
 func luaAppendMatch(mc windowrules.MatchCriteria, dst *[]string) {
 	if mc.AppID != "" {
-		*dst = append(*dst, fmt.Sprintf(`class = %s`, strconv.Quote(mc.AppID)))
+		*dst = append(*dst, fmt.Sprintf(`class = %s`, luaconfig.Quote(mc.AppID)))
 	}
 	if mc.Title != "" {
-		*dst = append(*dst, fmt.Sprintf(`title = %s`, strconv.Quote(mc.Title)))
+		*dst = append(*dst, fmt.Sprintf(`title = %s`, luaconfig.Quote(mc.Title)))
 	}
 	if mc.XWayland != nil {
 		*dst = append(*dst, fmt.Sprintf(`xwayland = %s`, hyprLuaBoolStr(*mc.XWayland)))
@@ -313,7 +313,7 @@ func luaAppendMatch(mc windowrules.MatchCriteria, dst *[]string) {
 	}
 	for _, f := range hyprStringMatches {
 		if v := *f.field(&mc); v != "" {
-			*dst = append(*dst, fmt.Sprintf(`%s = %s`, f.key, strconv.Quote(v)))
+			*dst = append(*dst, fmt.Sprintf(`%s = %s`, f.key, luaconfig.Quote(v)))
 		}
 	}
 	for _, f := range hyprIntMatches {
@@ -376,16 +376,16 @@ func luaAppendActions(a windowrules.Actions, dst *[]string) {
 		*dst = append(*dst, fmt.Sprintf(`move = { %s, %s }`, hyprLuaExprWrap(a.MoveX), hyprLuaExprWrap(a.MoveY)))
 	}
 	if a.Monitor != "" {
-		*dst = append(*dst, fmt.Sprintf(`monitor = %s`, strconv.Quote(a.Monitor)))
+		*dst = append(*dst, fmt.Sprintf(`monitor = %s`, luaconfig.Quote(a.Monitor)))
 	}
 	if a.Workspace != "" {
-		*dst = append(*dst, fmt.Sprintf(`workspace = %s`, strconv.Quote(a.Workspace)))
+		*dst = append(*dst, fmt.Sprintf(`workspace = %s`, luaconfig.Quote(a.Workspace)))
 	}
 	if a.CornerRadius != nil && (a.NoRounding == nil || !*a.NoRounding) {
 		*dst = append(*dst, fmt.Sprintf(`rounding = %d`, min(*a.CornerRadius, hyprlandMaxRounding())))
 	}
 	if a.Idleinhibit != "" {
-		*dst = append(*dst, fmt.Sprintf(`idle_inhibit = %s`, strconv.Quote(a.Idleinhibit)))
+		*dst = append(*dst, fmt.Sprintf(`idle_inhibit = %s`, luaconfig.Quote(a.Idleinhibit)))
 	}
 	for _, f := range hyprBoolEffects {
 		if v := *f.field(&a); v != nil {
@@ -397,7 +397,7 @@ func luaAppendActions(a windowrules.Actions, dst *[]string) {
 	}
 	for _, f := range hyprStringEffects {
 		if v := *f.field(&a); v != "" {
-			*dst = append(*dst, fmt.Sprintf(`%s = %s`, f.key, strconv.Quote(v)))
+			*dst = append(*dst, fmt.Sprintf(`%s = %s`, f.key, luaconfig.Quote(v)))
 		}
 	}
 }
@@ -411,9 +411,11 @@ func formatLuaManagedHyprRule(rule windowrules.WindowRule) []string {
 	}
 	luaAppendActions(rule.Actions, &body)
 
-	out := []string{fmt.Sprintf("-- ALPE-RULE: id=%s, name=%s", rule.ID, rule.Name)}
+	// The name comes from the window, so any program can choose it
+	id := luaconfig.Comment(rule.ID)
+	out := []string{fmt.Sprintf("-- ALPE-RULE: id=%s, name=%s", id, luaconfig.Comment(rule.Name))}
 	if len(body) == 0 {
-		out = append(out, fmt.Sprintf("-- (no matchers/actions for rule %s)", rule.ID))
+		out = append(out, fmt.Sprintf("-- (no matchers/actions for rule %s)", id))
 	} else {
 		out = append(out, fmt.Sprintf("hl.window_rule({ %s })", strings.Join(body, ", ")))
 	}

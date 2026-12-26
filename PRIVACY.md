@@ -2,7 +2,7 @@
 
 [Übersicht](README.md) · [English](PRIVACY.en.md)
 
-> **Für welchen Stand gilt das?** Für alpe 1.1.0-rc.3, den Quellcode in diesem Repository. Beschrieben ist ein neues Profil. Eine früher gespeicherte Auswahl, etwa von Liedtextanbietern, gilt nach einer Übernahme weiter.
+> **Für welchen Stand gilt das?** Für alpe 1.1.0-rc.4, den Quellcode in diesem Repository. Beschrieben ist ein neues Profil. Eine früher gespeicherte Auswahl, etwa von Liedtextanbietern, gilt nach einer Übernahme weiter.
 
 alpe speichert Einstellungen lokal. Du brauchst kein alpe-Konto, und alpe betreibt keinen eigenen Server für diese Funktionen. Onlinefunktionen fragen die Anbieter direkt an, teils auch bei geschlossenem Fenster. Der Empfänger sieht die öffentliche IP-Adresse des Anschlusses und die Angaben, die er für die Antwort benötigt.
 
@@ -17,6 +17,7 @@ alpe speichert Einstellungen lokal. Du brauchst kein alpe-Konto, und alpe betrei
 | Animierte Cover von Apple | aus |
 | Cover von der Adresse des Players | an, kein Schalter |
 | MeteoSchweiz, Radar und Sport | aus, bis `alpe einrichten` oder `alpe design apply` die Plugins einschaltet |
+| Fussball und NBA von ESPN | aus, bis du den Schalter unter «Einstellungen → Sport» umlegst |
 
 ## Wetter, Radar und Standort
 
@@ -36,15 +37,19 @@ Die Suche im Netz schaltest du unter «Sound & Medien» → «Medienplayer» mit
 
 ## Cover
 
-Nennt der Player eine Bildadresse im Netz, lädt alpe das Cover von dort. Fehlt sie bei einem YouTube-Video, lädt alpe das Vorschaubild anhand der Video-ID von img.youtube.com. Der fremde Server sieht dabei deine IP-Adresse. **Einen Schalter dafür gibt es in rc.3 noch nicht.**
+Nennt der Player eine Bildadresse im Netz, lädt alpe das Cover von dort. Fehlt sie bei einem YouTube-Video, lädt alpe das Vorschaubild anhand der Video-ID von img.youtube.com. Der fremde Server sieht dabei deine IP-Adresse. **Einen Schalter dafür gibt es noch nicht.**
 
 Animierte Cover sind aus. Eingeschaltet sendet alpe Interpret und Album für die Bildsuche an Apple. Die Schalter für Liedtexte betreffen nur die Texte.
 
 ## Sport
 
-Das Plugin lädt Spielpläne, Resultate und Tabellen von ESPN und von der Swiss Ice Hockey Federation (data.sihf.ch und sihf.ch). Anfragen können Wettbewerb, Datum oder Spiel erkennen lassen. Mannschaftsbilder können von ESPN und TheSportsDB stammen.
+**Ab Werk** lädt das Plugin Spielpläne, Resultate und Tabellen nur von der Swiss Ice Hockey Federation (data.sihf.ch und sihf.ch). Anfragen können Wettbewerb, Datum oder Spiel erkennen lassen. Statt Vereinslogos zeigt alpe dort Kürzel, dafür gibt es keine Abfrage.
 
-Mit gewählten Favoriten fragt das Plugin auch bei geschlossenem Dashboard an, je nach Spielplan. Bei gesperrtem Bildschirm ruht es nur, wenn keine Mitteilungen gewünscht sind. Deaktiviere das Plugin, um diese Abfragen zu stoppen. Die [Diagnose](docs/diagnose.md#sportdaten) mit `alpe doctor` oder `alpe doctor sport` prüft die Anbieter auch bei deaktiviertem Plugin über das Netz. `alpe doctor dienst` und `alpe doctor pakete` lassen die Sportabfragen aus.
+**ESPN ist aus**, auch wenn du von einem Release Candidate aktualisierst. Früher gewählte Ligen und Favoriten bleiben gespeichert, lösen aber keine Abfrage aus. Die Bedingungen von ESPN untersagen Abfragen durch Programme. Ob du sie trotzdem einschaltest, entscheidest du unter «Einstellungen → Sport» mit «Fussball und NBA von ESPN».
+
+Eingeschaltet lädt alpe Spielpläne, Resultate, Tabellen, Statistiken, Spielerwerte und Bilder von Servern unter espn.com und espncdn.com. ESPN erhält dabei deine IP-Adresse, die Kennung «Alpe-Shell sport plugin» und die Adresse der Abfrage. Diese lässt Wettbewerb, Datum, Spiel, Mannschaft oder Spieler erkennen. Die Liste deiner Favoriten schickt alpe nicht mit, aus den Abfragen kann ESPN aber auf sie schliessen. Schaltest du ESPN wieder aus, fragt alpe dort nicht mehr an.
+
+Mit gewählten Favoriten fragt das Plugin auch bei geschlossenem Dashboard an, je nach Spielplan. Bei gesperrtem Bildschirm ruht es nur, wenn keine Mitteilungen gewünscht sind. Deaktiviere das Plugin, um diese Abfragen zu stoppen. Die [Diagnose](docs/diagnose.md#sportdaten) mit `alpe doctor` oder `alpe doctor sport` prüft die Anbieter auch bei deaktiviertem Plugin über das Netz. `alpe doctor dienst` und `alpe doctor pakete` lassen die Sportabfragen aus. Das mitgelieferte Plugin fragt ESPN bei dieser Prüfung nur ab, wenn du es eingeschaltet hast. Eine ältere eigene Kopie kann sich anders verhalten.
 
 Lehnt ein Anbieter die Abfrage von Spieldaten ab, wartet alpe zuerst fünf Minuten und nach jeder weiteren Ablehnung doppelt so lang, höchstens eine Stunde. Bei data.sihf.ch sind es höchstens 24 Stunden. Hat dieser Server in den letzten 24 Stunden nie geantwortet, wartet alpe sofort so lange. Früher fragt alpe nur nach einem Wechsel des Netzes und, ausser bei data.sihf.ch, wenn du aktualisierst. Um einen Wechsel zu erkennen, speichert alpe unter `~/.cache/alpe/sport` eine Prüfsumme aus der lokalen Netzadresse und der Standardroute. Sie wird nicht verschickt.
 

@@ -292,3 +292,14 @@ test("input: touchpad speed goes per device and pins its own values against the 
     ]);
     assert.deepEqual([...scope.touchpadNames({ mice: [{ name: "logitech-mx-master-3" }, { name: "elan0670:00-04f3:3150-touchpad" }, { name: "apple-inc.-magic-trackpad" }] })], ["elan0670:00-04f3:3150-touchpad", "apple-inc.-magic-trackpad"]);
 });
+
+test("lua: a foreign name stays one line and one string", () => {
+    for (const quote of [scope.luaString, scope.luaQuoted]) {
+        assert.equal(quote('a"b\\c'), '"a\\"b\\\\c"');
+        assert.equal(quote("x\nEOF\r\ty\x1b7\x7f\0"), '"x\\010EOF\\013\\009y\\0277\\127\\000"');
+        assert.equal(quote("Büro 你好 $&"), '"Büro 你好 $&"');
+        assert.equal(quote(undefined), '""');
+    }
+    const [line] = deviceLines(input({ touchpadAccelSpeed: 0.3 }), ["touchpad\nEOF\ntouch /tmp/x\n#"]);
+    assert.equal(line, 'hl.device({ name = "touchpad\\010EOF\\010touch /tmp/x\\010#", sensitivity = 0.30 })');
+});

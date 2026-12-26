@@ -300,6 +300,29 @@ func TestWpaCtrlConn_Request(t *testing.T) {
 	assert.Equal(t, "FAIL", reply)
 }
 
+// A failed command must not carry the password into the error, which is logged.
+func TestWpaCtrlConn_ErrorsHideValues(t *testing.T) {
+	const secret = "ganz-geheim-erfunden"
+	server, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: filepath.Join(t.TempDir(), "wlan0"), Net: "unixgram"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := newWpaCtrlConn(server.LocalAddr().String())
+	if err != nil {
+		t.Fatalf("open wpa_ctrl conn: %v", err)
+	}
+	defer conn.close()
+	server.Close()
+
+	_, err = conn.request(`SET_NETWORK 3 psk "` + secret + `"`)
+	assert.ErrorContains(t, err, "SET_NETWORK 3 psk")
+	assert.NotContains(t, err.Error(), secret)
+
+	assert.Equal(t, "SET_NETWORK 3 password", wpaCommandLabel(`SET_NETWORK 3 password "`+secret+`"`))
+	assert.Equal(t, "ENABLE_NETWORK", wpaCommandLabel("ENABLE_NETWORK 3"))
+	assert.Empty(t, wpaCommandLabel(""))
+}
+
 func TestWpaSupplicantBackend_ClassifyAttempt(t *testing.T) {
 	backend, _ := NewWpaSupplicantBackend()
 

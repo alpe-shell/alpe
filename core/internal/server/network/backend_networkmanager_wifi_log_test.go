@@ -37,6 +37,7 @@ func TestEnterpriseWiFiKeepsTheAccountOutOfTheLog(t *testing.T) {
 		Username:          "probe-benutzer@example.test",
 		AnonymousIdentity: "probe-aussen@example.test",
 		Password:          "probe-passwort",
+		DomainSuffixMatch: "radius.example.test",
 	}, &wifiDeviceInfo{device: mock_gonetworkmanager.NewMockDevice(t)})
 
 	assert.NoError(t, err)

@@ -476,6 +476,36 @@ func TestHyprlandLuaRoundTripMatchAndActions(t *testing.T) {
 	}
 }
 
+// A program chooses its own window class, and the editor offers it as the name of the rule.
+func TestHyprlandRuleNameCannotLeaveTheComment(t *testing.T) {
+	provider := NewHyprlandWritableProvider(hyprLuaDir(t))
+	rule := newTestWindowRule("w1", "app\nos.execute('evil')", "^app\nos.execute('evil')$")
+	rule.MatchCriteria.Title = "^Rapport\xc2\xa0\xe2\x80\x8e$" // no-break space, left-to-right mark
+	rule.Actions.NoBorder = new(true)
+	if err := provider.SetRule(rule); err != nil {
+		t.Fatalf("SetRule: %v", err)
+	}
+	data, err := os.ReadFile(provider.GetOverridePath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.SplitSeq(string(data), "\n") {
+		if line != "" && !strings.HasPrefix(line, "--") && !strings.HasPrefix(line, "hl.window_rule(") {
+			t.Errorf("foreign code in the file: %q", line)
+		}
+	}
+	if strings.Contains(string(data), `\u`) {
+		t.Errorf("Lua does not know this escape:\n%s", data)
+	}
+	rules, err := provider.LoadShellRules()
+	if err != nil || len(rules) != 1 {
+		t.Fatalf("LoadShellRules: %v, %d rules", err, len(rules))
+	}
+	if got := rules[0].MatchCriteria; got.AppID != rule.MatchCriteria.AppID || got.Title != rule.MatchCriteria.Title {
+		t.Errorf("match changed: %q %q", got.AppID, got.Title)
+	}
+}
+
 func ruleOrder(t *testing.T, content string, ids ...string) {
 	t.Helper()
 	last := -1

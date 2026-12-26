@@ -30,6 +30,7 @@ Item {
     property string draftUrl: ""
     property string testState: ""
 
+    readonly property bool espn: store.espn === true
     readonly property var order: store.order ?? []
     readonly property var orderedLeagues: {
         const list = leagues.slice();
@@ -170,6 +171,15 @@ Item {
                 text: "Das Plugin «Sport» ist nicht aktiv. Einschalten unter Plugins oder mit «alpe plugins»."
             }
 
+            SettingsToggleRow {
+                width: parent.width
+                visible: root.available
+                text: "Fussball und NBA von ESPN"
+                description: "Ab Werk aus. ESPN dokumentiert diese Schnittstelle nicht, und seine Bedingungen untersagen Abfragen durch Programme. Eingeschaltet fragt alpe ESPN ab; ESPN sieht dabei deine IP-Adresse."
+                checked: root.espn
+                onToggled: checked => root.save("espn", checked)
+            }
+
             SettingsRow {
                 visible: root.available
                 title: "Wettbewerbe ein- und ausschalten, Reihenfolge festlegen"
@@ -189,6 +199,9 @@ Item {
                     width: parent ? parent.width : 0
                     text: modelData.name
                     description: modelData.country + (modelData.kind === "cup" ? " · Cup" : modelData.kind === "national" ? " · Länderspiele" : "")
+                    // Die Auswahl bleibt gespeichert; ohne ESPN wirkt sie nicht.
+                    enabled: root.espn || modelData.provider !== "ESPN"
+                    opacity: enabled ? 1 : 0.5
                     checked: root.leagueEnabled(modelData)
                     onToggled: checked => root.setLeague(modelData, checked)
 

@@ -140,6 +140,10 @@ func newRequestMux(readiness *systemd.Readiness) *ipc.Mux {
 			conn.RespondError(req.ID, "files service not initialized")
 			return
 		}
+		if req.Method == "files.thumbnail" && filesOhneSandbox != nil {
+			filesOhneSandbox.handle(ctx, conn, req)
+			return
+		}
 		filesService.Handle(ctx, conn, req)
 	})
 

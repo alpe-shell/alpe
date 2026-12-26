@@ -2,11 +2,11 @@
 
 [Contributing](../CONTRIBUTING.md#english) · [Deutsch](entwicklung.md) · [Installation](installation.en.md)
 
-These examples use the public alpe 1.1.0-rc.3 source. You can run the small tests without installing alpe or switching desktops.
+These examples use the public alpe 1.1.0-rc.4 source. You can run the small tests without installing alpe or switching desktops.
 
 ## Getting started
 
-Start in a directory with no existing `alpe` folder. Use `main` for changes to the current code. For the exact source at release time use the `v1.1.0-rc.3` tag.
+Start in a directory with no existing `alpe` folder. Use `main` for changes to the current code. For the exact source at release time use the `v1.1.0-rc.4` tag.
 
 ```sh
 git clone --branch main --single-branch https://github.com/alpe-shell/alpe.git

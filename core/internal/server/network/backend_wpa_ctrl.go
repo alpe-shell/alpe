@@ -93,6 +93,19 @@ func (c *wpaCtrlConn) request(cmd string) (string, error) {
 	return c.roundTripLocked(cmd)
 }
 
+// wpaCommandLabel names a command in errors without its values: SET_NETWORK
+// carries passwords, and errors end up in the journal.
+func wpaCommandLabel(cmd string) string {
+	fields := strings.Fields(cmd)
+	switch {
+	case len(fields) == 0:
+		return ""
+	case fields[0] == "SET_NETWORK" && len(fields) > 2:
+		return strings.Join(fields[:3], " ")
+	}
+	return fields[0]
+}
+
 func (c *wpaCtrlConn) roundTripLocked(cmd string) (string, error) {
 	if c.conn == nil {
 		if err := c.dialLocked(); err != nil {
@@ -102,14 +115,14 @@ func (c *wpaCtrlConn) roundTripLocked(cmd string) (string, error) {
 
 	_ = c.conn.SetDeadline(time.Now().Add(wpaCtrlRequestTimeout))
 	if _, err := c.conn.Write([]byte(cmd)); err != nil {
-		return "", fmt.Errorf("write %q: %w", cmd, err)
+		return "", fmt.Errorf("write %q: %w", wpaCommandLabel(cmd), err)
 	}
 
 	buf := make([]byte, wpaCtrlReadBufferSize)
 	for {
 		n, err := c.conn.Read(buf)
 		if err != nil {
-			return "", fmt.Errorf("read reply for %q: %w", cmd, err)
+			return "", fmt.Errorf("read reply for %q: %w", wpaCommandLabel(cmd), err)
 		}
 		// Unsolicited event datagrams carry a "<priority>" prefix, command
 		// replies never do (ctrl_iface_page.html, "Control interface data").
@@ -132,7 +145,7 @@ func (c *wpaCtrlConn) send(cmd string) error {
 
 	_ = c.conn.SetWriteDeadline(time.Now().Add(wpaCtrlRequestTimeout))
 	if _, err := c.conn.Write([]byte(cmd)); err != nil {
-		return fmt.Errorf("write %q: %w", cmd, err)
+		return fmt.Errorf("write %q: %w", wpaCommandLabel(cmd), err)
 	}
 	return nil
 }

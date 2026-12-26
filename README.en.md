@@ -11,9 +11,9 @@ alpe puts a quiet interface on top of KDE Plasma: a slim bar, a dock, and a dash
 
 [Deutsch](README.md) · English
 
-> **1.1.0-rc.3 is a release candidate** for CachyOS and Arch Linux on x86_64 with KDE Plasma. It is intended for testing. A stable 1.1 release is still pending.
+> **1.1.0-rc.4 is a release candidate** for CachyOS and Arch Linux on x86_64 with KDE Plasma. It is intended for testing. A stable 1.1 release is still pending.
 
-**[Download rc.3](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.3)** · [Install or update](docs/installation.en.md) · [Systems and devices](docs/geraete.md#english) · [Known limitations](docs/bekannte-grenzen.md#english)
+**[Download rc.4](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.4)** · [Install or update](docs/installation.en.md) · [Systems and devices](docs/geraete.md#english) · [Known limitations](docs/bekannte-grenzen.md#english)
 
 ## The desktop
 
@@ -35,7 +35,7 @@ Click the chough in the dock to open the launcher. It finds apps and individual 
   <img src="docs/bilder/en/dashboard-hell.webp" width="100%" alt="The dashboard with a clock, monthly calendar, current weather, game results, and processor and memory load">
 </picture></p>
 
-Click the clock to open the dashboard. Dots in the calendar mark events and tasks; pick a date to read them. You decide where each card goes.
+Click the clock to open the dashboard. Dots in the calendar mark events and tasks; pick a date to read them. You decide where each card goes. NBA scores like those shown here appear once you enable ESPN under [Sport](#sport).
 
 ## Control centre
 
@@ -58,9 +58,11 @@ The radar shows precipitation over the past few hours. alpe works out the next h
 
 ## Sport
 
-Scores, fixtures and standings appear in the dashboard: Swiss and European football, the Swiss men’s national football and ice hockey teams, and the NBA. You choose the leagues. Most of the data comes from an undocumented ESPN interface, so it can disappear without notice.
+By default, the dashboard shows the games of the Swiss men’s national ice hockey team. Scores, fixtures and standings for Swiss and European football and the NBA come from ESPN. These requests are off until you turn on «Fussball und NBA von ESPN» (football and NBA from ESPN) under Sport in Settings. You then choose the leagues.
 
-Switzerland’s National League is currently unavailable. The ice hockey federation has closed public access to its data. On some networks, ESPN cannot be reached either.
+Why off by default? ESPN’s interface is undocumented, and ESPN’s terms prohibit requests by automated programs. When you turn it on, alpe contacts ESPN directly, and ESPN sees your IP address. The data can disappear without notice.
+
+Switzerland’s National League is currently unavailable. The ice hockey federation has closed public access to its data.
 
 ## Music and lyrics
 
@@ -82,7 +84,7 @@ You can change the look of the lock screen in Settings, too.
 
 Settings, tasks and history stay on your device.
 
-For weather, radar, sport and place search, alpe contacts outside providers directly, mainly MeteoSwiss, Open-Meteo, OpenStreetMap and ESPN. They can see your IP address. Location lookup and online lyrics search are off until you turn them on. Cover art is loaded from the address your player supplies. There is no switch for this yet.
+For weather, radar, sport and place search, alpe contacts outside providers directly, mainly MeteoSwiss, Open-Meteo, OpenStreetMap and the Swiss Ice Hockey Federation. They can see your IP address. Location lookup, online lyrics search and sport data from ESPN are off until you turn them on. Cover art is loaded from the address your player supplies. There is no switch for this yet.
 
 [Privacy and local controls](PRIVACY.en.md) explains what is sent where, and what you can turn off.
 
@@ -96,15 +98,15 @@ alpe is meant to use little power. This has not yet been measured on physical de
 
 ### On physical hardware
 
-rc.3 was used day to day on a **CachyOS PC with NVIDIA graphics**. Installation, upgrades, locking with two displays and removal were tested in a virtual machine.
+rc.3 was used day to day on a **CachyOS PC with NVIDIA graphics**.
 
-On a **MacBook Air M2** running Fedora Asahi Remix 45 and Hyprland, a locally built RPM was used with custom lock and lid settings. Migration from alpe 1.0, login, locking and suspend worked. After a system update, login and locking at startup worked again. The full lock and suspend checks were not repeated.
+On a **MacBook Air M2** running Fedora Asahi Remix 45 and Hyprland, a locally built RPM of rc.3 was used with custom lock and lid settings. Migration from alpe 1.0, login, locking and suspend worked. After a system update, login and locking at startup worked again. The full lock and suspend checks were not repeated.
 
-The MacBook trial was experimental. Fedora, Hyprland and ARM64 are unsupported in rc.3. See [systems and devices](docs/geraete.md#english) for the scope of each check.
+Testing for rc.4 used a virtual machine. The MacBook trial was experimental. Fedora, Hyprland and ARM64 are unsupported in rc.4. See [systems and devices](docs/geraete.md#english) for the scope of each check.
 
 ## Installation and first steps
 
-[Download the x86_64 Arch package and `SHA256SUMS`](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.3). The [installation guide](docs/installation.en.md) covers verification, requirements and building from the source archive with the [PKGBUILD](packaging/arch/PKGBUILD).
+[Download the x86_64 Arch package and `SHA256SUMS`](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.4). The [installation guide](docs/installation.en.md) covers verification, requirements and building from the source archive with the [PKGBUILD](packaging/arch/PKGBUILD).
 
 **Already using alpe 1.0?** Start with the [experimental migration guide](docs/installation.en.md#moving-from-alpe-10-experimental). Back up your entire home directory first.
 
@@ -122,7 +124,7 @@ The commands are in German: *einrichten* means set up, *ein* on, *aus* off, *jet
 
 | Task | Command |
 |---|---|
-| Update from rc.1 or rc.2 to rc.3 | [Install the package](docs/installation.en.md#updating), then run `alpe restart` |
+| Update from rc.1, rc.2 or rc.3 to rc.4 | [Install the package](docs/installation.en.md#updating), then run `alpe restart` |
 | Return to Plasma and keep alpe installed | `alpe kde aus --jetzt` |
 | Preview what removal would do | `alpe entfernen --check` |
 | Remove alpe | `alpe entfernen` first, then the package |
@@ -141,7 +143,7 @@ Since rc.2, `alpe entfernen` also works from a text console or over SSH. There, 
 
 [Troubleshooting](docs/diagnose.en.md) · [Known limitations](docs/bekannte-grenzen.md#english)
 
-The full `alpe doctor` check contacts the [sport providers](PRIVACY.en.md#sport) even if the sport plugin is disabled.
+The full `alpe doctor` check contacts the [sport providers](PRIVACY.en.md#sport) even if the sport plugin is disabled. The bundled plugin contacts ESPN only if you have enabled it.
 
 ## Technology and contributing
 
@@ -157,4 +159,4 @@ alpe grew out of [Dux Modular Shell](https://github.com/duxlabs-dev/dux-shell) a
 
 alpe’s own code is available under the [MIT licence](LICENSE), except for the parts marked otherwise in NOTICE; the linked service as a whole is covered by the [GPLv3](LICENSES/GPL-3.0-only.txt). [NOTICE](NOTICE) lists third-party components, the CC0 landscape and the rights to the chough. No additional licence is granted for the chough.
 
-<sub>**About the images:** genuine captures of alpe 1.1.0-rc.1 in a virtual machine, taken on 22 and 23 December 2026. The title and the light/dark image are composed from such captures. The profile “alpe”, the events, files and music are examples. The weather view, radar and game results are from 22 December; Bern is an example location. Team logos were blocked for the captures, so abbreviations appear in their place.</sub>
+<sub>**About the images:** genuine captures of alpe 1.1.0-rc.1 in a virtual machine, taken on 22 and 23 December 2026. The title and the light/dark image are composed from such captures. The profile “alpe”, the events, files and music are examples. The weather view, radar and game results are from 22 December; Bern is an example location. The game results come from ESPN and appear only once you turn ESPN on. Team logos were blocked for the captures, so abbreviations appear in their place.</sub>

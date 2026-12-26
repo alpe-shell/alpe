@@ -30,7 +30,7 @@ PluginComponent {
     property var known: []
     property string knownAt: ""              // Zeitpunkt dieser Daten
     property string published: ""
-    readonly property var enabledIds: S.ordered(leagues, pluginData.order).filter(l => {
+    readonly property var enabledIds: S.ordered(S.usable(leagues, pluginData.espn), pluginData.order).filter(l => {
         const stored = DashRegistry.storedOptions ? DashRegistry.storedOptions("plugin_alpeSport") : {};
         const key = S.optionKey(l.id);
         return key in stored ? stored[key] === true || stored[key] === "true" : l["default"] !== false;

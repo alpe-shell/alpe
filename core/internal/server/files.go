@@ -11,6 +11,9 @@ import (
 const filesEventBuffer = 256
 
 var filesService *files.Service
+
+// nil, solange bubblewrap die fremden Vorschauprogramme einsperrt
+var filesOhneSandbox *vorschauOhneSandbox
 var filesEvents filesBus
 
 type filesBus struct {
@@ -45,4 +48,5 @@ func (b *filesBus) Unsubscribe(id string) {
 func InitializeFilesService() {
 	filesService = files.NewService(&filesEvents, utils.XDGCacheHome(), nil)
 	filesService.AttachOnOpen()
+	filesOhneSandbox = neueVorschauOhneSandbox(filesService, utils.XDGCacheHome())
 }

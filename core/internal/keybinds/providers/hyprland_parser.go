@@ -751,7 +751,22 @@ func parseLuaStringLiteral(line string, i int) (value string, next int, ok bool)
 		c := line[i]
 		if c == '\\' && i+1 < len(line) {
 			i++
-			sb.WriteByte(line[i])
+			// What luaconfig.Quote writes must come back unchanged, or a command would lose its line breaks
+			switch e := line[i]; e {
+			case 'n':
+				sb.WriteByte('\n')
+			case 'r':
+				sb.WriteByte('\r')
+			case 't':
+				sb.WriteByte('\t')
+			case 'x':
+				if v, err := strconv.ParseUint(line[i+1:min(i+3, len(line))], 16, 8); err == nil {
+					sb.WriteByte(byte(v))
+					i += 2
+				}
+			default:
+				sb.WriteByte(e)
+			}
 			i++
 			continue
 		}

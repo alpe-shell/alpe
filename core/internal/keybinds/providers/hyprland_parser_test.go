@@ -74,6 +74,7 @@ func TestHyprlandLuaBindRoundTripHelpers(t *testing.T) {
 		wantParams     string
 	}{
 		{`hl.dsp.exec_cmd([[alpe-dienst ipc call brightness increment 5 ""]])`, "exec", `alpe-dienst ipc call brightness increment 5 ""`},
+		{`hl.dsp.exec_cmd("printf 'a\n\x41 \"b\"\\'")`, "exec", "printf 'a\nA \"b\"\\'"},
 		{`hl.dsp.exec_cmd([[hyprctl dispatch workspace 1]])`, "workspace", "1"},
 		{`hl.dispatch("workspace 2")`, "workspace", "2"},
 		{`hl.dispatch([[customdispatcher arg one]])`, "customdispatcher", "arg one"},

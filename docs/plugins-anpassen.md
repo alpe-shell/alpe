@@ -95,7 +95,7 @@ wie `1.1`; ohne Zeichen gilt `>=`. Passt sie nicht, zeigt die Seite «Plugins» 
 englischer Oberfläche «Requires Alpe …»),
 geladen wird das Plugin trotzdem – die Angabe ist ein Hinweis, keine Sperre. In dieser Anleitung steht `">=1.1"`.
 Die Prüfung vergleicht nur die drei Zahlen. Eine fehlende dritte Zahl wird zu null, der Zusatz
-`-rc.3` bleibt ausser Betracht. Für `1.1.0-rc.3` sind `>=1.1` und `>=1.1.0` daher beide erfüllt.
+`-rc.4` bleibt ausser Betracht. Für `1.1.0-rc.4` sind `>=1.1` und `>=1.1.0` daher beide erfüllt.
 Die mitgelieferten Plugins verwenden `>=1.1.0`.
 
 `import qs.Widgets` bleibt nur stehen, wenn die Datei ausser den `Dank*`-Typen noch andere Typen

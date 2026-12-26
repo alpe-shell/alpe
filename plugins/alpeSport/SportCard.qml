@@ -27,7 +27,7 @@ DashCardComponent {
     }
     readonly property var favorites: pluginData.favorites ?? []
     property var leagues: S.shared.leagues
-    readonly property var enabledIds: S.ordered(leagues, pluginData.order).filter(l => {
+    readonly property var enabledIds: S.ordered(S.usable(leagues, pluginData.espn), pluginData.order).filter(l => {
         const value = options[S.optionKey(l.id)];
         return value === undefined ? l["default"] !== false : value === true || value === "true";
     }).map(l => l.id)

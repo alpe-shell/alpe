@@ -184,6 +184,8 @@ func handleConnectWiFi(conn *ipc.ConnWriter, req ipc.Request, manager *Manager) 
 	connReq.Password = params.StringOpt(req.Params, "password", "")
 	connReq.Username = params.StringOpt(req.Params, "username", "")
 	connReq.Device = params.StringOpt(req.Params, "device", "")
+	// Ein verstecktes Netz steht nicht in der Liste. Ohne diese Angabe suchte NetworkManager es dort und gäbe auf.
+	connReq.Hidden, _ = req.Get[bool]("hidden")
 
 	if interactive, ok := req.Get[bool]("interactive"); ok {
 		connReq.Interactive = interactive

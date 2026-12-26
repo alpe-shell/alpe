@@ -157,7 +157,7 @@ func (b shellyBackend) Upgrade(ctx context.Context, opts UpgradeOptions, onLine 
 	if term == "" {
 		return fmt.Errorf("no terminal found (pick one in Alpe settings, set $TERMINAL, or install kitty/ghostty/foot/alacritty)")
 	}
-	return Run(ctx, wrapInTerminal(term, "Alpe — System Update (shelly)", strings.Join(argv, " "), opts.TerminalArgs), RunOptions{OnLine: onLine})
+	return Run(ctx, wrapInTerminal(term, "Alpe — System Update (shelly)", strings.Join(argv, " "), opts.TerminalArgs), RunOptions{OnLine: onLine, InTerminal: true})
 }
 
 func shellyUpgradeArgv(opts UpgradeOptions) []string {

@@ -565,7 +565,7 @@ Singleton {
                     pendingConnectionSSID = "";
                 } else {
                     if (connectionError) {
-                        ToastService.showError(I18n.tr("Failed to connect to %1", "wifi error toast, %1 is the network name").arg(pendingConnectionSSID));
+                        ToastService.showError(I18n.tr("Failed to connect to %1", "wifi error toast, %1 is the network name").arg(pendingConnectionSSID), enterpriseWifiErrorText(connectionError));
                     }
                     connectionStatus = "failed";
                     pendingConnectionSSID = "";
@@ -673,7 +673,23 @@ Singleton {
         scanWifi();
     }
 
-    function connectToWifi(ssid, password = "", username = "", anonymousIdentity = "", domainSuffixMatch = "", hidden = false, eapMethod = "", phase2Auth = "") {
+    // Alpe: Was der Dienst bei einem Firmen-WLAN ablehnt (backend_networkmanager_wifi_server.go), in Worten
+    function enterpriseWifiErrorText(error) {
+        const text = String(error || "");
+        if (!text.includes("enterprise-wifi:"))
+            return "";
+        if (text.includes("server domain invalid"))
+            return "Die Domain des Servers ist ungültig oder zu allgemein. Richtig ist etwa radius.hochschule.ch.";
+        if (text.includes("CA file unreadable"))
+            return "Die Zertifikatsdatei lässt sich nicht lesen.";
+        if (text.includes("CA file holds no certificate"))
+            return "Die gewählte Datei enthält kein Zertifikat.";
+        if (text.includes("EAP method not supported"))
+            return "Dieses Anmeldeverfahren richtet alpe nicht ein, weil sich der Server dabei nicht prüfen lässt.";
+        return "Es fehlt die Domain des Servers. An ihr erkennt alpe den echten Server.";
+    }
+
+    function connectToWifi(ssid, password = "", username = "", anonymousIdentity = "", domainSuffixMatch = "", hidden = false, eapMethod = "", phase2Auth = "", caCertPath = "") {
         if (!networkAvailable || isConnecting)
             return;
         pendingConnectionSSID = ssid;
@@ -695,6 +711,8 @@ Singleton {
             params.eapMethod = eapMethod;
         if (phase2Auth)
             params.phase2Auth = phase2Auth;
+        if (caCertPath)
+            params.caCertPath = caCertPath;
 
         if (ShellBackend.apiVersion >= 7) {
             if (password || username) {
@@ -730,7 +748,7 @@ Singleton {
                 isConnecting = false;
                 connectingSSID = "";
                 connectionStatus = "failed";
-                ToastService.showError(I18n.tr("Failed to start connection to %1", "wifi error toast, %1 is the network name").arg(ssid));
+                ToastService.showError(I18n.tr("Failed to start connection to %1", "wifi error toast, %1 is the network name").arg(ssid), enterpriseWifiErrorText(response.error));
             }
         });
     }

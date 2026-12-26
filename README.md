@@ -11,9 +11,9 @@ alpe legt eine ruhige Oberfläche über KDE Plasma: eine schmale Leiste, ein Doc
 
 Deutsch · [English](README.en.md)
 
-> **1.1.0-rc.3 ist ein Release Candidate** für CachyOS und Arch Linux auf x86_64 mit KDE Plasma. Diese Vorabversion ist zum Ausprobieren gedacht. Die stabile Fassung von 1.1 steht noch aus.
+> **1.1.0-rc.4 ist ein Release Candidate** für CachyOS und Arch Linux auf x86_64 mit KDE Plasma. Diese Vorabversion ist zum Ausprobieren gedacht. Die stabile Fassung von 1.1 steht noch aus.
 
-**[rc.3 herunterladen](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.3)** · [Installieren oder aktualisieren](docs/installation.md) · [Systeme und Geräte](docs/geraete.md) · [Bekannte Grenzen](docs/bekannte-grenzen.md)
+**[rc.4 herunterladen](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.4)** · [Installieren oder aktualisieren](docs/installation.md) · [Systeme und Geräte](docs/geraete.md) · [Bekannte Grenzen](docs/bekannte-grenzen.md)
 
 ## Der Desktop
 
@@ -35,7 +35,7 @@ Die Dohle im Dock öffnet den Starter. Er findet Programme und einzelne Einstell
   <img src="docs/bilder/de/dashboard-hell.webp" width="100%" alt="Dashboard mit Uhr, Monatskalender, aktuellem Wetter, Spielresultaten und Auslastung von Prozessor und Arbeitsspeicher">
 </picture></p>
 
-Ein Klick auf die Uhr öffnet das Dashboard. Punkte im Kalender stehen für Termine und Aufgaben, ein Klick auf das Datum zeigt sie. Die Karten ordnest du selbst an.
+Ein Klick auf die Uhr öffnet das Dashboard. Punkte im Kalender stehen für Termine und Aufgaben, ein Klick auf das Datum zeigt sie. Die Karten ordnest du selbst an. NBA-Resultate wie auf dem Bild erscheinen erst, wenn du ESPN unter [Sport](#sport) einschaltest.
 
 ## Kontrollzentrum
 
@@ -58,9 +58,11 @@ Das Radar zeigt den Niederschlag der letzten Stunden. Den Ausblick auf die näch
 
 ## Sport
 
-Resultate, Spielpläne und Tabellen stehen im Dashboard: Fussball aus der Schweiz und Europa, die Schweizer Nationalteams der Männer im Fussball und Eishockey und die NBA. Welche Ligen erscheinen, wählst du. Die Daten liefert vor allem ESPN über eine nicht dokumentierte Schnittstelle, sie können also ausfallen.
+Im Dashboard stehen ab Werk die Länderspiele der Schweizer Männer im Eishockey. Resultate, Spielpläne und Tabellen aus dem Schweizer und europäischen Fussball und der NBA kommen von ESPN. Diese Abfragen sind aus, bis du unter «Einstellungen → Sport» den Schalter «Fussball und NBA von ESPN» umlegst. Welche Ligen dann erscheinen, wählst du.
 
-Die National League fehlt derzeit. Der Eishockeyverband hat den öffentlichen Zugang zu seinen Daten geschlossen. Je nach Netz ist auch ESPN nicht erreichbar.
+Warum ab Werk aus? Die Schnittstelle von ESPN ist nicht dokumentiert, und die Bedingungen von ESPN untersagen Abfragen durch Programme. Eingeschaltet fragt alpe direkt bei ESPN an, und ESPN sieht deine IP-Adresse. Die Daten können jederzeit ausfallen.
+
+Die National League fehlt derzeit. Der Eishockeyverband hat den öffentlichen Zugang zu seinen Daten geschlossen.
 
 ## Musik und Liedtext
 
@@ -82,7 +84,7 @@ Auch den Sperrbildschirm gestaltest du in den Einstellungen.
 
 Einstellungen, Aufgaben und Verlauf bleiben auf deinem Gerät.
 
-Für Wetter, Radar, Sport und die Ortssuche fragt alpe externe Anbieter direkt an, vor allem MeteoSchweiz, Open-Meteo, OpenStreetMap und ESPN. Sie sehen dabei deine IP-Adresse. Die Ortung und die Liedtextsuche im Netz sind ausgeschaltet, bis du sie einschaltest. Cover lädt alpe von der Adresse, die dein Player nennt. Einen Schalter dafür gibt es noch nicht.
+Für Wetter, Radar, Sport und die Ortssuche fragt alpe externe Anbieter direkt an, vor allem MeteoSchweiz, Open-Meteo, OpenStreetMap und den Schweizer Eishockeyverband. Sie sehen dabei deine IP-Adresse. Die Ortung, die Liedtextsuche im Netz und die Sportdaten von ESPN sind ausgeschaltet, bis du sie einschaltest. Cover lädt alpe von der Adresse, die dein Player nennt. Einen Schalter dafür gibt es noch nicht.
 
 Welche Daten wohin gehen und was du abschalten kannst, steht unter [Datenschutz und lokale Kontrolle](PRIVACY.md).
 
@@ -96,15 +98,15 @@ alpe soll wenig Strom brauchen. Gemessen ist das auf echten Geräten noch nicht.
 
 ### Auf echten Geräten
 
-Auf einem **PC mit CachyOS und NVIDIA-Grafik** lief rc.3 im Alltag. Neuinstallation, Aktualisierung, Sperren mit zwei Bildschirmen und Entfernen sind in einer virtuellen Maschine geprüft.
+Auf einem **PC mit CachyOS und NVIDIA-Grafik** lief rc.3 im Alltag.
 
-Auf einem **MacBook Air M2** mit Fedora Asahi Remix 45 und Hyprland kam ein selbst gebautes RPM zum Einsatz. Sperre und Verhalten beim Zuklappen waren lokal angepasst. Umzug von alpe 1.0, Anmeldung, Sperren und Standby funktionierten. Nach einem Systemupdate funktionierten die Anmeldung und die Sperre beim Start erneut. Die vollständige Prüfung von Sperre und Standby wurde danach nicht wiederholt.
+Auf einem **MacBook Air M2** mit Fedora Asahi Remix 45 und Hyprland kam ein selbst gebautes RPM von rc.3 zum Einsatz. Sperre und Verhalten beim Zuklappen waren lokal angepasst. Umzug von alpe 1.0, Anmeldung, Sperren und Standby funktionierten. Nach einem Systemupdate funktionierten die Anmeldung und die Sperre beim Start erneut. Die vollständige Prüfung von Sperre und Standby wurde danach nicht wiederholt.
 
-Der Versuch am MacBook war experimentell. Fedora, Hyprland und ARM64 sind für rc.3 nicht freigegeben. Die [Geräteübersicht](docs/geraete.md) zeigt, was auf welchem System geprüft ist.
+Für rc.4 liegen Prüfungen in der virtuellen Maschine vor. Der Versuch am MacBook war experimentell. Fedora, Hyprland und ARM64 sind für rc.4 nicht freigegeben. Die [Geräteübersicht](docs/geraete.md) zeigt, was auf welchem System geprüft ist.
 
 ## Installation und erste Schritte
 
-[Lade das Arch-Paket für x86_64 und `SHA256SUMS` herunter](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.3). Die [Installationsanleitung](docs/installation.md) erklärt die Prüfung der Dateien, die Voraussetzungen und den Bau aus dem Quellarchiv mit dem [PKGBUILD](packaging/arch/PKGBUILD).
+[Lade das Arch-Paket für x86_64 und `SHA256SUMS` herunter](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.4). Die [Installationsanleitung](docs/installation.md) erklärt die Prüfung der Dateien, die Voraussetzungen und den Bau aus dem Quellarchiv mit dem [PKGBUILD](packaging/arch/PKGBUILD).
 
 **Nutzt du schon alpe 1.0?** Beginne mit der Anleitung für den [experimentellen Umzug](docs/installation.md#wechsel-von-alpe-10-experimentell). Sichere vorher dein ganzes Home-Verzeichnis.
 
@@ -120,7 +122,7 @@ So gehst du bei einer Neuinstallation vor.
 
 | Vorhaben | Befehl |
 |---|---|
-| Von rc.1 oder rc.2 auf rc.3 aktualisieren | [Paket einspielen](docs/installation.md#aktualisieren), dann `alpe restart` |
+| Von rc.1, rc.2 oder rc.3 auf rc.4 aktualisieren | [Paket einspielen](docs/installation.md#aktualisieren), dann `alpe restart` |
 | Zurück zu Plasma, alpe bleibt installiert | `alpe kde aus --jetzt` |
 | Ansehen, was beim Entfernen geschieht | `alpe entfernen --check` |
 | Entfernen | zuerst `alpe entfernen`, dann das Paket |
@@ -139,7 +141,7 @@ So gehst du bei einer Neuinstallation vor.
 
 [Fehlerdiagnose](docs/diagnose.md) · [Bekannte Grenzen](docs/bekannte-grenzen.md)
 
-Die vollständige Prüfung mit `alpe doctor` ruft auch bei deaktiviertem Sport-Plugin die [Sportquellen](PRIVACY.md#sport) ab.
+Die vollständige Prüfung mit `alpe doctor` ruft auch bei deaktiviertem Sport-Plugin die [Sportquellen](PRIVACY.md#sport) ab. Das mitgelieferte Plugin fragt ESPN nur ab, wenn du es eingeschaltet hast.
 
 ## Technik und Mitarbeit
 
@@ -155,4 +157,4 @@ alpe ist aus der [Dux Modular Shell](https://github.com/duxlabs-dev/dux-shell) e
 
 Der alpe-Programmcode steht unter der [MIT-Lizenz](LICENSE), ausgenommen die in NOTICE anders bezeichneten Teile, der gebundene Dienst als Ganzes unter der [GPLv3](LICENSES/GPL-3.0-only.txt). [NOTICE](NOTICE) nennt die fremden Bestandteile, die CC0-Landschaft und die Rechte an der Dohle. Für die Dohle wird keine zusätzliche Lizenz erteilt.
 
-<sub>**Zu den Bildern:** echte Aufnahmen von alpe 1.1.0-rc.1 in einer virtuellen Maschine vom 22. und 23. Dezember 2026. Titelbild sowie Hell/Dunkel sind aus solchen Aufnahmen zusammengesetzt. Das Profil «alpe», Termine, Dateien und Musik sind Beispiele. Wetteransicht, Radar und Spielresultate stammen vom 22. Dezember, der Ort Bern ist ein Beispiel. Für die Aufnahmen wurden Teamlogos gesperrt, darum stehen Kürzel an ihrer Stelle.</sub>
+<sub>**Zu den Bildern:** echte Aufnahmen von alpe 1.1.0-rc.1 in einer virtuellen Maschine vom 22. und 23. Dezember 2026. Titelbild sowie Hell/Dunkel sind aus solchen Aufnahmen zusammengesetzt. Das Profil «alpe», Termine, Dateien und Musik sind Beispiele. Wetteransicht, Radar und Spielresultate stammen vom 22. Dezember, der Ort Bern ist ein Beispiel. Die Spielresultate kommen von ESPN und erscheinen erst, wenn du ESPN einschaltest. Für die Aufnahmen wurden Teamlogos gesperrt, darum stehen Kürzel an ihrer Stelle.</sub>
