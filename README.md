@@ -147,7 +147,7 @@ Die Oberfläche ist in QML geschrieben und läuft mit Qt 6 und Quickshell. Ein D
 
 [Oberfläche](shell/) · [Dienst](core/) · [Plugins](plugins/) · [Design](design/kde/) · [Änderungen](CHANGELOG.md)
 
-Fehlerberichte und Verbesserungen sind willkommen: [Mitarbeiten](CONTRIBUTING.md). Sicherheitslücken meldest du bitte [vertraulich](SECURITY.md).
+[Entwickeln und testen](docs/entwicklung.md) · [Fehler melden oder mitwirken](CONTRIBUTING.md#deutsch) · [Sicherheitsprobleme vertraulich melden](SECURITY.md#deutsch)
 
 ## Herkunft und Lizenzen
 

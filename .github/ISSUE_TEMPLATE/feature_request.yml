@@ -1,0 +1,38 @@
+name: Funktion vorschlagen · Feature request
+description: Was möchtest du mit alpe tun? · What would you like to do with alpe?
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Öffentlich · Public** — Deutsch oder Englisch / German or English
+
+        Suche zuerst in den [bestehenden Issues](https://github.com/alpe-shell/alpe/issues).
+        Verwende erfundene Daten. [Sicherheitsprobleme vertraulich melden](https://github.com/alpe-shell/alpe/blob/main/SECURITY.md#deutsch).
+
+        Search [existing issues](https://github.com/alpe-shell/alpe/issues) first.
+        Use invented data. [Report security issues privately](https://github.com/alpe-shell/alpe/blob/main/SECURITY.md#english).
+  - type: textarea
+    id: task
+    attributes:
+      label: Was möchtest du tun? · What are you trying to do?
+      description: Beschreibe ein konkretes Beispiel. / Describe a concrete example.
+    validations:
+      required: true
+  - type: textarea
+    id: obstacle
+    attributes:
+      label: Was erschwert es heute? · What gets in the way today?
+      description: Wie gehst du bisher vor? / How do you do this now?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Woran erkennst du die Verbesserung? · What would a better result look like?
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Weitere Hinweise · Additional context
+      description: Etwa Tastaturbedienung, Barrierefreiheit oder mehrere Bildschirme. / For example keyboard use, accessibility or multiple displays.

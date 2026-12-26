@@ -90,4 +90,4 @@ The [device matrix](geraete.md#english) lists the checks performed on each devic
 
 ## Reporting a problem
 
-Include version, system, desktop, display count, steps and **one redacted message**. Remove names, paths, addresses and credentials. Even when `alpe doctor` abbreviates your home directory to `~`, personal details may remain. Keep full logs, configuration files and archives private. [Report a bug](../CONTRIBUTING.md) · [Report security issues privately](../SECURITY.md)
+Include version, system, desktop, display count, steps and **one redacted message**. Remove names, paths, addresses and credentials. Even when `alpe doctor` abbreviates your home directory to `~`, personal details may remain. Keep full logs, configuration files and archives private. [Report a bug](../CONTRIBUTING.md#english) · [Report security issues privately](../SECURITY.md#english)

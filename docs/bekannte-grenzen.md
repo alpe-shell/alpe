@@ -40,7 +40,7 @@ Die [Übersicht der Systeme und Geräte](geraete.md) trennt die Ergebnisse auf e
 - Manche AVI-Videos als Hintergrund füllen das Journal. Versuche [MP4, MKV oder WebM](diagnose.md#video-und-standbild).
 - Bildschirme ordnest du in den Systemeinstellungen von Plasma an.
 
-Etwas gefunden, das hier fehlt? Eröffne ein [Issue](https://github.com/alpe-shell/alpe/issues).
+Etwas gefunden, das hier fehlt? [Fehler melden](../CONTRIBUTING.md#deutsch) · [Sicherheitsprobleme vertraulich melden](../SECURITY.md#deutsch)
 
 ---
 
@@ -86,4 +86,4 @@ The [systems and devices overview](geraete.md#english) separates physical hardwa
 - Some AVI videos used as wallpaper flood the journal. Try [MP4, MKV or WebM](diagnose.en.md#video-and-still-images).
 - Displays are arranged in Plasma’s System Settings.
 
-Found something that is not listed? Open an [issue](https://github.com/alpe-shell/alpe/issues).
+Found something missing? [Report a bug](../CONTRIBUTING.md#english) · [Report security issues privately](../SECURITY.md#english)

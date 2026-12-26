@@ -149,7 +149,7 @@ The interface is written in QML and runs on Qt 6 and Quickshell. A Go service co
 
 [Interface](shell/) · [Service](core/) · [Plugins](plugins/) · [Design](design/kde/) · [Changes](CHANGELOG.md)
 
-Bug reports and improvements are welcome: see [Contributing](CONTRIBUTING.md). Please report security issues [privately](SECURITY.md).
+[Development and testing](docs/entwicklung.en.md) · [Report bugs or contribute](CONTRIBUTING.md#english) · [Report security issues privately](SECURITY.md#english)
 
 ## Origins and licences
 

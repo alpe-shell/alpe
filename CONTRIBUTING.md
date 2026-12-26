@@ -1,19 +1,43 @@
-# Contributing to alpe
+# Bei alpe mitwirken · Contributing to alpe
 
-Base focused changes on `main` and open a pull request. Write in English or German.
+[Deutsch](#deutsch) · [English](#english)
 
-## Report a problem
+## Deutsch
 
-Open an [issue](https://github.com/alpe-shell/alpe/issues). Check the [known limitations](docs/bekannte-grenzen.md#english) first. Include the output of `alpe version`, your environment, the steps, the expected result and what happened. For visual issues include the viewport, text scale, theme and input method. Use invented data and crop unrelated content. Follow [SECURITY.md](SECURITY.md) for sensitive reports.
+Schreib auf Deutsch oder Englisch. Ein gutes Beispiel für einen Fehler, ein Hinweis auf eine unklare Anleitung oder eine kleine Korrektur hilft auch ohne eigene Entwicklungsumgebung.
 
-## Propose a change
+### Fehler und Wünsche
 
-Keep one behaviour per patch. Explain how to reproduce the old behaviour and add a focused regression test. For QML, check keyboard navigation, focus after resizing, light and dark colours and large text. A component test cannot establish that the whole desktop works.
+1. Schau in die [bekannten Grenzen](docs/bekannte-grenzen.md), die [Fehlerdiagnose](docs/diagnose.md) und die [bestehenden Issues](https://github.com/alpe-shell/alpe/issues). **Sicherheitsprobleme gehören in einen [vertraulichen Bericht](SECURITY.md#deutsch).**
+2. [Eröffne ein Issue](https://github.com/alpe-shell/alpe/issues/new/choose) oder ergänze einen passenden Bericht um neue Beobachtungen. Für einen Fehler genügen die Ausgabe von `alpe version --short` oder die Revision, System und Oberfläche, die kürzesten Schritte, das erwartete und das beobachtete Ergebnis. Tritt er nach einem Update auf, nenne den letzten funktionierenden Stand.
+3. Bei Darstellungsfehlern helfen Fenstergrösse, Anzahl der Bildschirme, Auflösung, Skalierung, Schriftgrösse, helles oder dunkles Design und Eingabemethode. Stelle das Problem mit erfundenen Daten nach. Schneide Bilder zu und entferne Metadaten. Lass Namen, private Pfade, Benachrichtigungen, Zugangsdaten und vollständige Protokolle weg.
 
-The source tree contains Go tests in [core](core/) and JavaScript tests in [shell/tests](shell/tests/). For example, with Node.js 26 at the repository root, run `node --test shell/tests/dgop-disk-mounts.test.mjs`. Use isolated fixtures for device and service interactions.
+**Für einen Wunsch** beschreibe, was du gerade tun möchtest, wo du stecken bleibst und woran du eine Verbesserung erkennen würdest. Ein konkreter Arbeitsablauf reicht.
 
-## Public contributions
+### Eine Änderung vorschlagen
 
-Use a public-safe identity you are entitled to use. Inspect authors, committers, messages, trailers and every intermediate revision. Keep personal account details, host names, private paths, profiles, logs and identifying image metadata out of submissions. Do not remove required third-party credits. Include source and redistribution terms for each asset.
+- Beginne beim aktuellen `main`. Die [Entwicklungsanleitung](docs/entwicklung.md) zeigt den Aufbau und kleine Tests. Für einen Hinweis zur Dokumentation nenne die Seite und die betreffende Stelle.
+- Halte zusammengehörige Änderungen zusammen. Erkläre im Pull Request, wie sich das bisherige Verhalten nachstellen lässt, welchen Unterschied dein Vorschlag macht und was du geprüft hast. Ergänze für behobene Fehler möglichst einen Test, der vor der Änderung scheitert.
+- Prüfe bei Änderungen an der Oberfläche Tastaturbedienung, Fokus nach Grössenänderungen, helle und dunkle Farben und grosse Schrift. Unterscheide Tests mit nachgestellten Daten, in einer virtuellen Maschine und auf einem echten Gerät. Nenne offene Prüfungen.
+- Verwende eine öffentliche Git-Identität, die du verwenden darfst. Kontrolliere vor dem Hochladen jeden Commit einschliesslich Autor, Committer, Text und Zusätzen. Entferne persönliche Angaben, Rechnernamen, Profile, Protokolle und Bildmetadaten aus allen neuen Zwischenständen.
+- Beachte [LICENSE](LICENSE) und [NOTICE](NOTICE). Erhalte alle Herkunfts- und Lizenzangaben. Nenne für neue Dateien Dritter die Quelle und die Bedingungen für die Weitergabe. Die Weitergabe der Projektgrafik erteilt keine zusätzliche Lizenz an der Dohle.
 
-Review [LICENSE](LICENSE) and [NOTICE](NOTICE). Distribution of the project artwork does not grant an additional artwork licence.
+## English
+
+Write in English or German. A small reproduction, a note about a confusing instruction or a correction is useful even without a development environment.
+
+### Bugs and feature requests
+
+1. Check the [known limitations](docs/bekannte-grenzen.md#english), [troubleshooting guide](docs/diagnose.en.md) and [existing issues](https://github.com/alpe-shell/alpe/issues). **Report security issues [privately](SECURITY.md#english).**
+2. [Open an issue](https://github.com/alpe-shell/alpe/issues/new/choose) or add new observations to a matching report. For a bug, include the output of `alpe version --short` or a revision, your system and desktop, minimal steps, the expected result and what happened. For a regression, include the last working version if you know it.
+3. For visual problems, include window size, display count, resolution, scaling, text size, light or dark theme and input method. Reproduce with invented data. Crop screenshots and strip metadata. Leave out names, personal paths, notifications, credentials and complete logs.
+
+**For a feature request**, describe what you are trying to do, what gets in the way and how you would recognise an improvement. A concrete example is enough.
+
+### Proposing a change
+
+- Start from the current `main`. The [development guide](docs/entwicklung.en.md) introduces the code and small tests. For a documentation issue, point to the page and passage.
+- Keep related changes together. In the pull request explain how to reproduce the previous behaviour, how your change helps and what you checked. For bug fixes, try to include a test that fails before the fix.
+- For interface changes check keyboard navigation, focus after resizing, light and dark colours and large text. Distinguish simulated data, virtual machines and physical devices. Say what still needs testing.
+- Use a public Git identity you are entitled to use. Inspect the author, committer, message and trailers of every commit before publishing. Remove personal details, host names, profiles, logs and image metadata from all new intermediate revisions.
+- Review [LICENSE](LICENSE) and [NOTICE](NOTICE). Keep all licence and attribution notices. For new third-party files, include their origin and redistribution terms. Distribution of the project artwork grants no additional licence to the Alpine chough artwork.

@@ -237,4 +237,4 @@ If the [package check](../packaging/arch/alpe-shell-entfernen.hook) stops remova
 - **Bar missing after a Qt update.** Check [Quickshell and Qt](nach-qt-update.md#english).
 - **Missing plugin, radar or video.** See [troubleshooting](diagnose.en.md) to narrow down the cause.
 
-A [bug report](../CONTRIBUTING.md) only needs the version, steps and relevant message with personal details removed. Leave out full logs and backups.
+A [bug report](../CONTRIBUTING.md#english) only needs the version, steps and relevant message with personal details removed. Leave out full logs and backups.

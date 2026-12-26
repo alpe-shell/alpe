@@ -90,4 +90,4 @@ Die [Gerätetabelle](geraete.md) zeigt, was auf welchem Gerät geprüft wurde. D
 
 ## Einen Fehler melden
 
-Notiere Fassung, System, Desktop, Zahl der Bildschirme, Schritte und **eine bereinigte Meldung**. Entferne Namen, Pfade, Adressen und Zugangsdaten. Auch wenn `alpe doctor` das eigene Home oft als `~` schreibt, können persönliche Angaben übrig bleiben. Teile keine unveränderten Protokolle, Konfigurationen oder Archive. [Fehler melden](../CONTRIBUTING.md) · [Sicherheitsprobleme vertraulich melden](../SECURITY.md)
+Notiere Fassung, System, Desktop, Zahl der Bildschirme, Schritte und **eine bereinigte Meldung**. Entferne Namen, Pfade, Adressen und Zugangsdaten. Auch wenn `alpe doctor` das eigene Home oft als `~` schreibt, können persönliche Angaben übrig bleiben. Teile keine unveränderten Protokolle, Konfigurationen oder Archive. [Fehler melden](../CONTRIBUTING.md#deutsch) · [Sicherheitsprobleme vertraulich melden](../SECURITY.md#deutsch)

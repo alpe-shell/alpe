@@ -235,4 +235,4 @@ Hält die [Paketprüfung](../packaging/arch/alpe-shell-entfernen.hook) an, stell
 - **Nach einem Qt-Update fehlt die Leiste.** Prüfe [Quickshell und Qt](nach-qt-update.md).
 - **Ein Plugin, das Radar oder ein Video fehlt.** Die [Fehlerdiagnose](diagnose.md) hilft dir, die Ursache einzugrenzen.
 
-Für einen [Fehlerbericht](../CONTRIBUTING.md) genügen die Version, die Schritte und die relevante, bereinigte Meldung. Keine vollständigen Protokolle oder Sicherungen anhängen.
+Für einen [Fehlerbericht](../CONTRIBUTING.md#deutsch) genügen die Version, die Schritte und die relevante, bereinigte Meldung. Keine vollständigen Protokolle oder Sicherungen anhängen.

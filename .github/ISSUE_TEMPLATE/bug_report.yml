@@ -1,0 +1,53 @@
+name: Fehler melden · Bug report
+description: Was ist passiert? · What went wrong?
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Öffentlich · Public** — Deutsch oder Englisch / German or English
+
+        Prüfe die [bekannten Grenzen](https://github.com/alpe-shell/alpe/blob/main/docs/bekannte-grenzen.md).
+        Sicherheitsprobleme bitte [vertraulich melden](https://github.com/alpe-shell/alpe/blob/main/SECURITY.md#deutsch).
+        Lass Namen, private Pfade, Zugangsdaten und ganze Protokolle weg.
+
+        Check the [known limitations](https://github.com/alpe-shell/alpe/blob/main/docs/bekannte-grenzen.md#english).
+        [Report security issues privately](https://github.com/alpe-shell/alpe/blob/main/SECURITY.md#english).
+        Leave out names, personal paths, credentials and full logs.
+  - type: input
+    id: version
+    attributes:
+      label: Version oder Commit · Version or commit
+      description: "`alpe version --short` oder die Revision, falls bekannt. / Use `alpe version --short` or the revision if known."
+      placeholder: "1.1.0-rc.3"
+  - type: textarea
+    id: system
+    attributes:
+      label: System und Sitzung · System and session
+      description: Distribution, Architektur, Desktop, Grafik, echtes Gerät oder VM. / Distribution, architecture, desktop, graphics, physical device or VM.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Schritte · Steps to reproduce
+      description: Wie oft tritt es auf? Nach einem Update oder einer Neuinstallation? / How often does it happen? After an update or a fresh install?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Erwartetes Ergebnis · Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Beobachtetes Ergebnis · Actual result
+      description: Bei Bedarf eine einzelne bereinigte Meldung. / If helpful, include one redacted message.
+    validations:
+      required: true
+  - type: textarea
+    id: display
+    attributes:
+      label: Bei Darstellungsfehlern · For visual issues
+      description: Anzahl Bildschirme, Auflösung, Skalierung, Schrift, Design und Eingabe. / Display count, resolution, scaling, text size, theme and input method.
