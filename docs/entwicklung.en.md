@@ -49,6 +49,17 @@ env GOTOOLCHAIN=local GOPROXY=off go -C core test -p 2 ./internal/brand ./intern
 
 When changing code, add a case in [shell/tests](../shell/tests/) or a `*_test.go` file next to the affected package in [core](../core/). Use synthetic data and simulate device and service interactions. Repeat the same steps before and after a fix.
 
+## Checking documentation
+
+The [documentation checker](../tools/check_docs.py) needs only Python 3.10 or later. It also works in a source archive containing these files, without Git or network access. The second command tests the checker using [examples of common mistakes](../tests/test_check_docs.py).
+
+```sh
+python3 -IB tools/check_docs.py
+python3 -IB -m unittest discover -s tests -p 'test_check_docs.py'
+```
+
+It checks local targets and headings in the Markdown links used here, images, language pairs, version references and key installation steps. For issue forms it examines links and text. Reports of possible personal data give the file and line. Review the changes yourself too. The checks cannot assess translation quality, verify external sites or GitHub rendering, or guarantee that all personal information has been removed.
+
 ## Building and running more tests
 
 ```sh

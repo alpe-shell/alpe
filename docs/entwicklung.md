@@ -49,6 +49,17 @@ env GOTOOLCHAIN=local GOPROXY=off go -C core test -p 2 ./internal/brand ./intern
 
 Ergänze bei einer Änderung einen passenden Fall in [shell/tests](../shell/tests/) oder eine `*_test.go`-Datei beim betroffenen Paket in [core](../core/). Nutze künstliche Daten und ersetze Zugriffe auf Geräte und laufende Dienste durch Testdaten. Prüfe einen Fehler vor und nach der Korrektur mit denselben Schritten.
 
+## Dokumentation prüfen
+
+Die [Dokumentationsprüfung](../tools/check_docs.py) braucht nur Python ab 3.10. Sie läuft auch in einem Quellarchiv mit diesen Dateien, ohne Git oder Netz. Der zweite Befehl testet das Werkzeug mit [Beispielen für typische Fehler](../tests/test_check_docs.py).
+
+```sh
+python3 -IB tools/check_docs.py
+python3 -IB -m unittest discover -s tests -p 'test_check_docs.py'
+```
+
+Geprüft werden lokale Ziele und Überschriften der verwendeten Markdown-Links, Bilder, Sprachpaare, Versionsangaben und wichtige Installationsschritte. Bei den Issue-Formularen werden Links und Text geprüft. Treffer für mögliche persönliche Angaben melden Datei und Zeile. Lies die Änderung trotzdem selbst. Die Prüfung kann weder eine Übersetzung beurteilen noch externe Seiten, die Darstellung auf GitHub oder die vollständige Entfernung persönlicher Angaben bestätigen.
+
 ## Bauen und weiter prüfen
 
 ```sh
