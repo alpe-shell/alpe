@@ -1,160 +1,118 @@
 <p><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/bilder/de/titel-dunkel.webp">
-  <img src="docs/bilder/de/titel-hell.webp" width="100%" alt="alpe 1.1 «Zugerberg» für KDE Plasma und Wayland mit Dohle, Schriftzug und Kontrollzentrum">
+  <source media="(min-width: 900px)" srcset="docs/zugerberg/de/titel.webp">
+  <source media="(max-width: 900px)" srcset="docs/zugerberg/de/titel-mobil.webp">
+  <img src="docs/zugerberg/de/titel.webp" width="100%" alt="alpe 1.1 «Zugerberg» vor dem Matterhorn. Beispielansicht des Dashboards mit Uhr, Kalender, Wetter, NBA-Resultaten sowie CPU- und RAM-Auslastung oder, auf schmalen Bildschirmen, das Dock mit der Dohle.">
 </picture></p>
 
-# alpe 1.1 «Zugerberg»
+alpe ist ein modularer Desktop für Linux.
 
-**Der Schweizer Desktop für Linux.**
+**[Installieren](docs/installation.md)** · [Paket](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0) · [Galerie](docs/galerie.md) · [EN](README.en.md)
 
-alpe ersetzt die Leiste und den Desktop von KDE Plasma durch eine schmale Leiste, ein Dock und ein Dashboard mit Kalender, Wetter und Sport. KWin verwaltet deine Fenster weiter. Du behältst deine Programme und deine Linux-Distribution. Ein alpe-Konto brauchst du nicht.
+Ein Klick auf die Uhr in der Leiste öffnet dein Dashboard mit Kalender, Wetter und Musik. Die Leiste, das Dock und die einzelnen Module lassen sich an deinen Alltag anpassen.
 
-Deutsch · [English](README.en.md)
+Vom Hintergrundbild bis zum Sperrbildschirm bestimmst du, wie sich dein Desktop anfühlt.
 
-> **alpe 1.1.0 ist die erste stabile öffentliche Fassung.** Sie unterstützt CachyOS und Arch Linux auf x86_64 mit KDE Plasma 6.8 und KWin unter Wayland.
+<sub>Wetter von [Open-Meteo](https://open-meteo.com/) · [NBA-Beispiel im breiten Titelbild](docs/bildernachweis.md#wetter-radar-und-sport) · ESPN ab Werk aus</sub>
 
-**[1.1.0 herunterladen](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0)** · [Installation](docs/installation.md) · [Funktionen](#der-desktop) · [Systeme und Geräte](docs/geraete.md) · [Bekannte Grenzen](docs/bekannte-grenzen.md)
+## Installation
+
+Du brauchst **CachyOS oder Arch Linux** auf x86_64 mit KDE Plasma 6.8 und KWin unter Wayland. [Voraussetzungen](docs/installation.md#voraussetzungen) · [Zurück zu Plasma](docs/installation.md#zurück-zu-plasma)
+
+<details>
+<summary>Vor dem ersten Start, beim Aktualisieren und auf dem Weg zurück</summary>
+
+Zu den Voraussetzungen gehört `kora-icon-theme` aus dem AUR. Lies die [bekannten Grenzen](docs/bekannte-grenzen.md). Vergleiche die SHA-256-Summe des Pakets mit `SHA256SUMS` von der [Release-Seite](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0).
+
+- **Neu hier?** Die Installation allein lässt deinen bisherigen Desktop aktiv. Sichere deine Arbeit. Mit `alpe einrichten --check` siehst du vor dem [ersten Start](docs/installation.md#erster-start), was sich an Sperre und Plugins ändert.
+- **Du nutzt bereits alpe?** Lies vor dem [Update auf 1.1.0](docs/installation.md#aktualisieren) die [Sicherheitshinweise](SECURITY.md#stand-der-versionen) zu WLAN-Profilen, Plugins und zur Dateiauswahl. Starte alpe danach mit `alpe restart` neu. Beachte die [Hinweise zur Zwischenablage und Bildschirmzeit](SECURITY.md#zwischenablage-und-bildschirmzeit), wenn du früher vertrauliche Einträge gelöscht hast.
+- **Zurück zu Plasma?** `alpe kde aus --jetzt` wechselt die Oberfläche. Beachte die Hinweise zu [Sperre und Kürzeln](docs/installation.md#zurück-zu-plasma).
+
+</details>
 
 ## Der Desktop
 
-Die folgenden Aufnahmen zeigen rc.1 mit einem Beispielprofil. Einige Voreinstellungen haben sich seitdem geändert, besonders bei [Sport](#sport).
+alpe ersetzt die Leiste und die Arbeitsfläche von KDE Plasma. Du behältst deine Programme. KWin verwaltet weiterhin die Fenster. Im Dock öffnet die Dohle den [Starter](docs/galerie.md#starter). Tippe den Namen eines Programms oder einer Einstellung ein.
 
-<p><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/bilder/de/desktop.webp">
-  <img src="docs/bilder/desktop.webp" width="100%" alt="Berglandschaft mit der Leiste am oberen und dem Dock am unteren Rand">
+![Schmale Leiste, grosse Uhr rechts und Dock am unteren Rand vor einer Berglandschaft](docs/zugerberg/de/desktop.webp)
+
+[Desktop in Originalgrösse](docs/zugerberg/de/desktop.webp) · [Wetterdaten von Open-Meteo](https://open-meteo.com/) · [Bildnachweise](docs/bildernachweis.md)
+
+### Alles auf einen Blick
+
+Ein Punkt im Kalender des [Dashboards](docs/galerie.md#dashboard) markiert Tage mit Terminen oder Aufgaben. Klicke auf ein Datum, um die Einträge zu lesen.
+
+Rechts oben öffnest du das [Kontrollzentrum](docs/galerie.md#kontrollzentrum). Hier wechselst du den Audioausgang oder schaltest den Dunkelmodus ein. Die Auswahl hängt von deinem Gerät ab.
+
+<p align="center"><picture>
+  <source media="(min-width: 900px)" srcset="docs/zugerberg/de/kontrollzentrum-tafel.webp">
+  <source media="(max-width: 900px)" srcset="docs/zugerberg/de/kontrollzentrum-tafel-mobil.webp">
+  <img src="docs/zugerberg/de/kontrollzentrum-tafel.webp" alt="Kontrollzentrum mit Lautstärkeregler, Ausgang Studio, Dunkelmodus und Farbwähler.">
 </picture></p>
 
-Links in der Leiste stehen Uhrzeit, Wetter und Musik, rechts Mikrofon, Mitteilungen und System. Die Mitte bleibt frei. Ein kurzer Strich im Dock zeigt, welche Programme offen sind.
+### Wetter und Radar
 
-Die Dohle im Dock öffnet den Starter. Er findet Programme und einzelne Einstellungen, während du tippst.
+Bleibt es am Zugersee trocken? Die [Prognose](docs/galerie.md#wetter) zeigt für jede Stunde, wie wahrscheinlich Regen ist. Auf der [Radarkarte](docs/galerie.md#niederschlagsradar) siehst du die Messungen der letzten Stunde. alpe schätzt, wohin der Niederschlag in der nächsten Stunde zieht.
 
-<p><img src="docs/bilder/de/starter.webp" width="100%" alt="Starter mit der Suche nach «datei»: das Programm Dateien und mehrere passende Einstellungen"></p>
-
-## Dashboard
-
-<p><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/bilder/de/dashboard-dunkel.webp">
-  <img src="docs/bilder/de/dashboard-hell.webp" width="100%" alt="Dashboard mit Uhr, Monatskalender, aktuellem Wetter, Spielresultaten und Auslastung von Prozessor und Arbeitsspeicher">
+<p align="center"><picture>
+  <source media="(min-width: 900px)" srcset="docs/zugerberg/de/wetter-tafel.webp">
+  <source media="(max-width: 900px)" srcset="docs/zugerberg/de/wetter-tafel-mobil.webp">
+  <img src="docs/zugerberg/de/wetter-tafel.webp" alt="Stundenprognose für Zug mit Temperaturkurve und Regenwahrscheinlichkeit von 20 bis 23 Uhr.">
 </picture></p>
 
-Ein Klick auf die Uhr öffnet das Dashboard. Punkte im Kalender stehen für Termine und Aufgaben, ein Klick auf das Datum zeigt sie. Die Karten ordnest du selbst an. Die NBA-Resultate auf dem Bild stammen vom 22. Dezember. In einem neuen Profil ist [ESPN](#sport) ausgeschaltet.
+[Quelle: MeteoSchweiz](https://opendatadocs.meteoswiss.ch/general/terms-of-use) · [Open-Meteo](https://open-meteo.com/) · [Daten und Darstellung](docs/bildernachweis.md#wetter-radar-und-sport)
 
-## Kontrollzentrum
+### Musik und Liedtext
 
-<p><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/bilder/de/kontrollzentrum-dunkel.webp">
-  <img src="docs/bilder/de/kontrollzentrum-hell.webp" width="100%" alt="Kontrollzentrum mit Reglern für Helligkeit und Lautstärke sowie Netzwerk, Lautsprecher, Mikrofon, Energieprofil und VPN">
+Wechsle vom [Cover zum Liedtext](docs/galerie.md#musik). Hat der Text Zeitmarken, folgt die hervorgehobene Zeile der Wiedergabe. Du kannst vorauslesen und zur aktuellen Zeile zurückspringen. Den Player steuerst du über die Linux-Schnittstelle MPRIS.
+
+<p align="center"><picture>
+  <source media="(min-width: 900px)" srcset="docs/zugerberg/de/liedtext-tafel.webp">
+  <source media="(max-width: 900px)" srcset="docs/zugerberg/de/liedtext-tafel-mobil.webp">
+  <img src="docs/zugerberg/de/liedtext-tafel.webp" alt="Liedtext mit der hervorgehobenen Zeile «Der Zug biegt um den Hügel» aus dem Beispiel «Abendzug».">
 </picture></p>
 
-Helligkeit, Ton, Netzwerk, Energieprofil und VPN liegen auf einer Fläche. Welche Schalter erscheinen, hängt von deinem Gerät ab.
+### Sport
 
-## Wetter und Radar
+Wann spielt die Schweizer Eishockey-Nati der Männer? Das [Sport-Plugin](docs/galerie.md#sport) zeigt ihre Länderspiele, wenn Daten vorliegen. Spiele der National League sind derzeit nicht verfügbar. Fussball und NBA von ESPN sind ab Werk ausgeschaltet. [Verfügbarkeit und Grenzen](docs/bekannte-grenzen.md#sport-wetter-und-cover)
 
-<p><img src="docs/bilder/de/wetter.webp" width="100%" alt="Wetteransicht für Bern mit Stundenverlauf, Niederschlag, Sonne, Mond, Wind und Prognose für sieben Tage"></p>
+## Design und Plugins
 
-Die Lokalprognose kommt von MeteoSchweiz, ergänzt durch [Open-Meteo](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Fehlt ein Wert, bleibt die Kurve an dieser Stelle offen.
+Wähle Hintergrundbild, Farben, Schriftgrösse und Position der Leiste. Reduziere Bewegungen oder passe die [Uhr auf dem Sperrbildschirm](docs/galerie.md#sperrbildschirm-gestalten) an.
 
-<p><img src="docs/bilder/de/radar.webp" width="100%" alt="Niederschlagsradar von MeteoSchweiz mit Landesgrenze, Seen, Städten und Zeitleiste"></p>
+<p align="center"><picture>
+  <source media="(min-width: 900px)" srcset="docs/zugerberg/de/aussehen-tafel.webp">
+  <source media="(max-width: 900px)" srcset="docs/zugerberg/de/aussehen-tafel-mobil.webp">
+  <img src="docs/zugerberg/de/aussehen-tafel.webp" alt="Helle Darstellung mit Einstellung für den Dunkelmodus und Auswahl der Farben.">
+</picture></p>
 
-Das Radar zeigt den Niederschlag der letzten Stunden. Den Ausblick auf die nächste Stunde rechnet alpe selbst aus den Bildern von MeteoSchweiz.
+Unter [Plugins](docs/galerie.md#plugins) kannst du MeteoSchweiz, Radar und Sport einzeln ein- und ausschalten. [Eigene Erweiterungen](docs/plugins-anpassen.md) laufen mit deinen Benutzerrechten. Prüfe fremden Code vor dem Aktivieren.
 
-## Sport
+## Was bleibt auf deinem Rechner?
 
-Das mitgelieferte Sport-Plugin zeigt bei verfügbaren Daten die Länderspiele der Schweizer Männer im Eishockey. Die Abfragen für Fussball und NBA bei ESPN sind seit rc.4 standardmässig ausgeschaltet. Eine in rc.4 gespeicherte Wahl bleibt bestehen. Die Einstellung heisst «Fussball und NBA von ESPN».
+Du brauchst kein alpe-Konto. Deine Einstellungen liegen in `~/.config/alpe/`. Auch Aufgaben und den Verlauf speichert alpe lokal. Die automatische Ortung und die Online-Suche nach Liedtexten sind ab Werk aus.
 
-Warum ab Werk aus? Die Schnittstelle von ESPN ist nicht dokumentiert, und die Bedingungen von ESPN untersagen Abfragen durch Programme. Eingeschaltet fragt alpe direkt bei ESPN an, und ESPN sieht deine IP-Adresse. Die Daten können jederzeit ausfallen.
+Wetter, Ortssuche und Sport fragen externe Dienste direkt an. Sie sehen deine IP-Adresse. Wählst du einen Wetterort, erhält Open-Meteo dessen Koordinaten. Cover kann alpe von der Adresse laden, die dein Player angibt. Dafür fehlt ein eigener Schalter. [Datenschutz und lokale Kontrolle](PRIVACY.md)
 
-Die National League fehlt derzeit. Der Eishockeyverband hat den öffentlichen Zugang zu seinen Daten geschlossen.
+## Wo läuft alpe?
 
-## Musik und Liedtext
+1.1.0 «Zugerberg» ist die erste stabile Veröffentlichung von alpe. Für **CachyOS und Arch Linux auf x86_64** mit KDE Plasma 6.8, KWin und Wayland gibt es ein gemeinsames Paket. Für das Radar brauchst du zusätzlich `python-h5py`.
 
-<p><img src="docs/bilder/de/musik.webp" width="100%" alt="Medienansicht mit einem erfundenen Lied: links der Liedtext mit hervorgehobener Zeile, rechts die Wiedergabe"></p>
+Du kannst zwischen Deutsch (Schweiz) und Englisch wählen. Einige Texte und die Befehle im Terminal bleiben deutsch. [Geräte und bisherige Tests](docs/geraete.md) · [Bekannte Grenzen](docs/bekannte-grenzen.md)
 
-alpe steuert Player, die MPRIS unterstützen. Liegt ein zeitlich abgestimmter Liedtext vor, läuft die aktuelle Zeile mit. Du kannst vorauslesen und danach zur aktuellen Stelle zurückkehren.
+## Hilfe und Mitarbeit
 
-## Dein Desktop
+[Aus den Quellen bauen](docs/installation.md#weg-b-aus-den-quellen) · [Fehlerdiagnose](docs/diagnose.md) · [Deinstallation](docs/installation.md#entfernen) · [Änderungsliste](CHANGELOG.md)
 
-<p><img src="docs/bilder/de/hell-dunkel.webp" width="100%" alt="Einstellungen für Hintergrundbild und Farben, links in der hellen und rechts in der dunklen Ansicht"></p>
+Für die lokale Dienstprüfung genügt `alpe doctor dienst`. Das vollständige `alpe doctor` fragt auch bei deaktiviertem Sport-Plugin [Sportdaten](PRIVACY.md#sport) ab.
 
-Über die Suche findest du die passende Einstellung für helle oder dunkle Farben, die Position der Leiste, grössere Schrift und weniger Bewegung. Die Oberfläche spricht Deutsch in Schweizer Schreibweise und Englisch.
+[Beschreibe einen Fehler](CONTRIBUTING.md#deutsch) mit System und Schritten zum Nachstellen. Entferne persönliche Angaben aus Bildern und Protokollen. Nutze bei Risiken für die Sicherheit den [vertraulichen Meldeweg](SECURITY.md#deutsch). [Entwickeln und testen](docs/entwicklung.md)
 
-<p><img src="docs/bilder/de/sperrbildschirm.webp" width="100%" alt="Sperrbildschirm mit grosser Uhr, Datum und Passwortfeld vor der weichgezeichneten Berglandschaft"></p>
+## Dank und Lizenzen
 
-Auch den Sperrbildschirm gestaltest du in den Einstellungen.
+alpe ist aus der [Dux Modular Shell](https://github.com/duxlabs-dev/dux-shell) hervorgegangen. Danke an Avenge Media, die Mitwirkenden von [KDE Plasma](https://kde.org/plasma-desktop/), Qt und Quickshell sowie an alle, die Daten, Schriften und Symbole bereitstellen.
 
-## Datenschutz
+Für den Programmcode gilt die [MIT-Lizenz](LICENSE) mit den in [NOTICE](NOTICE) genannten Ausnahmen. Der gebundene Dienst als Ganzes steht unter der [GPLv3](LICENSES/GPL-3.0-only.txt). Für Dohle und Wortmarke wird keine zusätzliche Lizenz erteilt. [Lizenzen im Überblick](docs/lizenzen.md)
 
-Einstellungen, Aufgaben und Verlauf bleiben auf deinem Gerät.
+[Fotografie von Sam Ferrara, Aufnahmen und Datenquellen](docs/bildernachweis.md)
 
-Für Wetter, Radar, Sport und die Ortssuche fragt alpe externe Anbieter direkt an, vor allem MeteoSchweiz, Open-Meteo, OpenStreetMap und den Schweizer Eishockeyverband. Sie sehen dabei deine IP-Adresse. Die Ortung, die Liedtextsuche im Netz und die Sportdaten von ESPN sind ausgeschaltet, bis du sie einschaltest. Cover lädt alpe von der Adresse, die dein Player nennt. Einen Schalter dafür gibt es noch nicht.
-
-Welche Daten wohin gehen und was du abschalten kannst, steht unter [Datenschutz und lokale Kontrolle](PRIVACY.md).
-
-## Voraussetzungen
-
-- CachyOS oder Arch Linux auf x86_64
-- KDE Plasma 6.8 mit KWin unter Wayland
-- Das Symbolthema `kora-icon-theme` und die [weiteren Abhängigkeiten](docs/installation.md#voraussetzungen)
-
-### Was bereits erprobt ist
-
-Auf einem **PC mit CachyOS und NVIDIA-Grafik** lief rc.3 im Alltag.
-
-Auf einem **MacBook Air M2** mit Fedora Asahi Remix 45 und Hyprland kam ein selbst gebautes RPM von rc.3 zum Einsatz. Sperre und Verhalten beim Zuklappen waren lokal angepasst. Anmeldung, Sperren und Standby funktionierten. Nach einem Systemupdate funktionierten die Anmeldung und die Sperre beim Start erneut. Die vollständige Prüfung von Sperre und Standby wurde danach nicht wiederholt.
-
-Die Installation von 1.1.0, die Aktualisierung und der Rückweg zu rc.4 wurden in einer virtuellen Maschine mit KDE Plasma geprüft. Der Versuch am MacBook war experimentell. Fedora, Hyprland und ARM64 sind für 1.1.0 nicht freigegeben. Die [Geräteübersicht](docs/geraete.md) zeigt, was auf welchem System geprüft ist.
-
-## Installation und erste Schritte
-
-[Lade das Arch-Paket für x86_64 und `SHA256SUMS` herunter](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0). Die [Installationsanleitung](docs/installation.md) erklärt die Prüfung der Dateien, die Voraussetzungen und den Bau aus dem Quellarchiv mit dem [PKGBUILD](packaging/arch/PKGBUILD).
-
-**Von rc.1 bis rc.4** kannst du [direkt aktualisieren](docs/installation.md#aktualisieren). Lies zuerst die [Hinweise zu WLAN-Profilen, früheren Protokollen, Druckaufträgen und Plugins](SECURITY.md#stand-der-versionen). Für die Fehlerdiagnose gibt es einen [Rückweg zu rc.4](docs/rc4.md).
-
-So gehst du bei einer Neuinstallation vor.
-
-1. Du installierst `kora-icon-theme` aus dem AUR und danach das alpe-Paket mit `pacman`. An deinem Desktop ändert sich noch nichts. Für das Radar brauchst du zusätzlich `python-h5py`.
-2. `alpe einrichten --check` zeigt die geplanten Änderungen. `alpe einrichten` aktiviert Wetter, Radar und Sport und richtet unter anderem die Sperre und die Titelleisten unter KDE ein.
-3. `alpe kde ein --jetzt` ersetzt Leiste und Desktop von Plasma durch alpe.
-4. Wenn du das mitgelieferte Design möchtest, spielt `alpe design apply` es nach einer Sicherung ein. Sobald alpe läuft, setzt ein zweites `alpe einrichten` die Tastenkürzel.
-5. In den Einstellungen wählst du unter «Wetter» deinen Ort. Vorher ruft alpe kein Wetter ab.
-
-## Aktualisieren, zurückkehren, entfernen
-
-| Vorhaben | Befehl |
-|---|---|
-| Von rc.1 bis rc.4 auf 1.1.0 aktualisieren | [Paket einspielen](docs/installation.md#aktualisieren), dann `alpe restart` |
-| Zurück zu Plasma, alpe bleibt installiert | `alpe kde aus --jetzt` |
-| Ansehen, was beim Entfernen geschieht | `alpe entfernen --check` |
-| Entfernen | zuerst `alpe entfernen`, dann das Paket |
-| Dienst und Speicher prüfen | [`alpe doctor dienst` und `alpe ram`](docs/diagnose.md) |
-
-`alpe entfernen` geht seit rc.2 auch auf einer Textkonsole oder über SSH. In rc.1 bleibt Plasma dort danach ausgeschaltet. Dann hilft `alpe kde aus --jetzt`, solange das Paket noch installiert ist.
-
-## Bekannte Grenzen
-
-- Bei der Erprobung von rc.3 blieben Standby auf dem PC, externe Bildschirme am MacBook, Akkulaufzeit und Bildschirmleser offen.
-- Plugins der Dux Modular Shell brauchen meist eine [Anpassung](docs/plugins-anpassen.md).
-- Die englische Oberfläche enthält noch deutsche Texte, etwa in Sport und Radar, in den Einstellungen und auf dem Sperrbildschirm.
-- Nach einer automatischen Anmeldung sperrt das Design den Bildschirm einmal. Die Option heisst «Nach der Anmeldung sperren».
-- Bei sehr grosser Schrift fehlen im Systemmonitor Spalten.
-- Bildschirme ordnest du weiterhin in den Systemeinstellungen von Plasma an.
-
-[Fehlerdiagnose](docs/diagnose.md) · [Bekannte Grenzen](docs/bekannte-grenzen.md)
-
-Die vollständige Prüfung mit `alpe doctor` ruft auch bei deaktiviertem Sport-Plugin die [Sportquellen](PRIVACY.md#sport) ab. Das mitgelieferte Plugin fragt ESPN nur ab, wenn du es eingeschaltet hast.
-
-## Technik und Mitarbeit
-
-Die Oberfläche ist in QML geschrieben und läuft mit Qt 6 und Quickshell. Ein Dienst in Go verbindet sie mit dem System. Wetter, Radar und Sport sind Plugins mit Python.
-
-[Oberfläche](shell/) · [Dienst](core/) · [Plugins](plugins/) · [Design](design/kde/) · [Änderungen](CHANGELOG.md)
-
-[Entwickeln und testen](docs/entwicklung.md) · [Fehler melden oder mitwirken](CONTRIBUTING.md#deutsch) · [Sicherheitsprobleme vertraulich melden](SECURITY.md#deutsch)
-
-## Herkunft und Lizenzen
-
-alpe ist aus der [Dux Modular Shell](https://github.com/duxlabs-dev/dux-shell) entstanden und baut auf [Quickshell](https://quickshell.org/), Qt und [KDE Plasma](https://kde.org/plasma-desktop/) auf. Danke an Avenge Media, an alle Mitwirkenden dieser Projekte, an MeteoSchweiz und Open-Meteo und an die Urheber der Schriften, Klänge und [Kora-Symbole](docs/kora/). Die Radarkarte nutzt Natural Earth.
-
-Der alpe-Programmcode steht unter der [MIT-Lizenz](LICENSE), ausgenommen die in NOTICE anders bezeichneten Teile, der gebundene Dienst als Ganzes unter der [GPLv3](LICENSES/GPL-3.0-only.txt). [NOTICE](NOTICE) nennt die fremden Bestandteile, die CC0-Landschaft und die Rechte an der Dohle. Für die Dohle wird keine zusätzliche Lizenz erteilt. [Lizenzen im Überblick](docs/lizenzen.md)
-
-<sub>Die Bilder sind echte Aufnahmen von alpe 1.1.0-rc.1 in einer virtuellen Maschine vom 22. und 23. Dezember 2026. Titelbild sowie Hell/Dunkel sind aus solchen Aufnahmen zusammengesetzt. Das Profil «alpe», Termine, Dateien und Musik sind Beispiele. Wetteransicht, Radar und Spielresultate stammen vom 22. Dezember, der Ort Bern ist ein Beispiel. Die gezeigten NBA-Resultate stammen von ESPN. Der Abruf ist seit rc.4 standardmässig ausgeschaltet. Für die Aufnahmen wurden Teamlogos gesperrt, darum stehen Kürzel an ihrer Stelle.</sub>
+Entwickelt in der Schweiz.
