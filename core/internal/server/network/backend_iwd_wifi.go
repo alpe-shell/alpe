@@ -522,7 +522,7 @@ func (b *IWDBackend) requestReplacementPSK(ssid string) {
 		Reason:      "wrong-password",
 	})
 	if err != nil {
-		log.Warnf("failed to request replacement credentials for %s: %v", ssid, err)
+		log.Warnf("failed to request replacement credentials: %v", ohneNetznamen(err, ssid))
 		return
 	}
 
@@ -537,13 +537,13 @@ func (b *IWDBackend) requestReplacementPSK(ssid string) {
 	}
 
 	if err := b.ForgetWiFiNetwork(ssid); err != nil {
-		log.Warnf("failed to forget %s before credential replacement: %v", ssid, err)
+		log.Warnf("failed to forget the network before credential replacement: %v", ohneNetznamen(err, ssid))
 	}
 
 	b.storePendingPSK(ssid, psk)
 
 	if err := b.ConnectWiFi(ConnectionRequest{SSID: ssid}); err != nil {
-		log.Warnf("failed to reconnect %s with replacement credentials: %v", ssid, err)
+		log.Warnf("failed to reconnect with replacement credentials: %v", ohneNetznamen(err, ssid))
 	}
 }
 
@@ -768,7 +768,7 @@ func (b *IWDBackend) abortInFlightConnection(ssid string) {
 	}
 
 	if err := b.DisconnectWiFi(); err != nil {
-		log.Warnf("[abortInFlightConnection] failed to abort connection to %s: %v", ssid, err)
+		log.Warnf("[abortInFlightConnection] failed to abort connection: %v", ohneNetznamen(err, ssid))
 	}
 }
 

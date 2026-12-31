@@ -8,6 +8,7 @@ import qs.Alpe.Widgets
 import qs.Widgets
 import qs.Alpe.Dash
 import "../../../Common/DateOnly.js" as DateOnly
+import "../../../Common/HtmlSanitize.js" as HtmlSanitize
 
 Card {
     id: root
@@ -766,14 +767,10 @@ Card {
         readonly property string quickUrl: {
             if (isTask || !modelData)
                 return "";
-            if (modelData.meetingUrl)
-                return modelData.meetingUrl;
+            // Der Ort ist meistens keine Adresse. Alles kommt vom Absender, darum nur Adressarten wie in der Beschreibung.
             const loc = (modelData.location || "").trim();
-            if (/^https?:\/\/\S+$/i.test(loc))
-                return loc;
-            if (/^www\.\S+$/i.test(loc))
-                return "https://" + loc;
-            return modelData.url || "";
+            const place = /^https?:\/\/\S+$/i.test(loc) ? loc : /^www\.\S+$/i.test(loc) ? "https://" + loc : "";
+            return HtmlSanitize.safeLink(modelData.meetingUrl) || HtmlSanitize.safeLink(place) || HtmlSanitize.safeLink(modelData.url);
         }
         readonly property color baseAccent: (isLocalTask || !modelData?.color?.length) ? Theme.primary : modelData.color
         readonly property color accentColor: completed ? Theme.withAlpha(baseAccent, Theme.stateLayerDrag) : baseAccent
@@ -1056,7 +1053,7 @@ Card {
             anchors.verticalCenter: parent.verticalCenter
             buttonSize: DashMetrics.eventActionSize
             iconSize: DashMetrics.eventActionIconSize
-            iconName: taskItem.modelData?.meetingUrl ? "videocam" : "link"
+            iconName: HtmlSanitize.isSafeLink(taskItem.modelData?.meetingUrl) ? "videocam" : "link"
             iconColor: Theme.primary
             visible: taskItem.quickUrl !== "" && !taskItem.canModify
             tooltipText: taskItem.quickUrl

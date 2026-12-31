@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/duxlabs-dev/dux-go/files"
+	"github.com/alpe-shell/alpe/core/internal/files"
 	"github.com/duxlabs-dev/dux-go/ipc"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -89,8 +89,13 @@ func vorschauen(t *testing.T, paths ...string) vorschauAntwort {
 	for i, path := range paths {
 		list[i] = path
 	}
+	return vorschauMit(t, map[string]any{"paths": list, "size": "normal"})
+}
+
+func vorschauMit(t *testing.T, angaben map[string]any) vorschauAntwort {
+	t.Helper()
 	conn := &mockConn{}
-	RouteRequest(context.Background(), ipc.NewConnWriter(conn), ipc.Request{ID: 1, Method: "files.thumbnail", Params: map[string]any{"paths": list, "size": "normal"}})
+	RouteRequest(context.Background(), ipc.NewConnWriter(conn), ipc.Request{ID: 1, Method: "files.thumbnail", Params: angaben})
 	var response ipc.Response[vorschauAntwort]
 	require.NoError(t, json.Unmarshal(conn.written, &response), string(conn.written))
 	require.NotNil(t, response.Result, string(conn.written))
@@ -124,6 +129,33 @@ func TestVorschauOhneAbschottungStartetKeinFremdesProgramm(t *testing.T) {
 	nurBild := vorschauen(t, bild)
 	assert.False(t, *nurBild.Restricted, "ohne abgelehnte Datei gibt es nichts zu melden")
 	assert.Equal(t, antwort.Results[0].Thumbnail, nurBild.Results[0].Thumbnail)
+}
+
+// Dieselbe Frage lässt sich auf drei Arten stellen, und die Bibliothek versteht alle.
+func TestVorschauOhneAbschottungInJederForm(t *testing.T) {
+	u := vorschauOrdner(t)
+	u.programm(t, "ffmpegthumbnailer")
+	vorschauDienst(t)
+	film, zweiter := u.video(t, "film.mp4"), u.video(t, "zweiter.mp4")
+
+	for name, angaben := range map[string]map[string]any{
+		"Liste":            {"paths": []any{film}},
+		"path":             {"path": film},
+		"Text":             {"paths": film},
+		"Text mit Komma":   {"paths": film + "," + zweiter},
+		"leere Liste":      {"paths": []any{}, "path": film},
+		"Text geht vor":    {"paths": film, "path": zweiter},
+		"Text mit watchId": {"paths": film, "watchId": "w1"},
+	} {
+		antwort := vorschauMit(t, angaben)
+		require.NotEmpty(t, antwort.Results, name)
+		assert.Equal(t, film, antwort.Results[0].Path, name)
+		assert.True(t, antwort.Results[0].Failed, name)
+		if assert.NotNil(t, antwort.Restricted, name) {
+			assert.True(t, *antwort.Restricted, name)
+		}
+		assert.NoFileExists(t, u.spur, "%s: es lief ein fremdes Programm ohne Abschottung", name)
+	}
 }
 
 func TestVorschauOhneAbschottungAuchKeinEigenesProgramm(t *testing.T) {

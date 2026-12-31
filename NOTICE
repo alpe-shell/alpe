@@ -80,6 +80,10 @@ Code
                                       Project (Formen aus AndroidX MaterialShapes; Herkunft in
                                       MaterialShapes.NOTICE, Lizenztext Apache-2.0.txt, beide im
                                       Ordner)
+  core/internal/files/                MIT, Copyright (c) 2026 Avenge Media LLC (LICENSE im Ordner,
+                                      im Paket /usr/share/licenses/alpe-shell/core/internal/files/LICENSE).
+                                      Lokale Fassung von github.com/duxlabs-dev/dux-go/files
+                                      mit Änderungen, siehe README im Ordner.
   core/internal/highlight/            MIT, Copyright (C) 2017 Alec Thomas (COPYING im Ordner;
                                       im Paket /usr/share/licenses/alpe-shell/core/internal/
                                       highlight/COPYING)

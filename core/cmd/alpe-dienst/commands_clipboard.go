@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/alpe-shell/alpe/core/internal/brand"
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
@@ -34,7 +33,7 @@ import (
 	"github.com/alpe-shell/alpe/core/internal/clipboard"
 	"github.com/alpe-shell/alpe/core/internal/log"
 	serverclipboard "github.com/alpe-shell/alpe/core/internal/server/clipboard"
-	"github.com/alpe-shell/alpe/core/internal/utils"
+	"github.com/alpe-shell/alpe/core/internal/verlauf"
 	"github.com/duxlabs-dev/dux-go/ipc"
 	"github.com/duxlabs-dev/dux-go/wlclipboard"
 	"github.com/spf13/cobra"
@@ -564,6 +563,34 @@ func runClipGet(cmd *cobra.Command, args []string) {
 	}
 }
 
+func confirmClipboardDeletion(req ipc.Request) error {
+	unknown := errors.New("could not confirm deletion. Check the clipboard history")
+	resp, err := sendServerRequestWithTimeout(req, time.Minute)
+	if err != nil || resp == nil || resp.ID != req.ID {
+		return unknown
+	}
+	if detail, ok := strings.CutPrefix(resp.Error, verlauf.Teilweise.Error()+": "); ok {
+		arten, ordner, ok := strings.Cut(detail, " in ")
+		if ok && filepath.IsAbs(ordner) && !strings.ContainsAny(arten, "\r\n\x1b") {
+			return fmt.Errorf("deletion incomplete. Check %s in %q for personal data", arten, ordner)
+		}
+	}
+	switch resp.Error {
+	case verlauf.Nichts.Error():
+		return errors.New("nothing deleted. Check write access and free space")
+	case verlauf.Teilweise.Error():
+		return errors.New("deletion incomplete. Some files may still contain personal data")
+	case "":
+		if resp.Result != nil {
+			result, ok := (*resp.Result).(map[string]any)
+			if ok && result["success"] == true {
+				return nil
+			}
+		}
+	}
+	return unknown
+}
+
 func runClipDelete(cmd *cobra.Command, args []string) {
 	id, err := strconv.ParseUint(args[0], 10, 64)
 	if err != nil {
@@ -578,13 +605,8 @@ func runClipDelete(cmd *cobra.Command, args []string) {
 		},
 	}
 
-	resp, err := sendServerRequest(req)
-	if err != nil {
-		log.Fatalf("Failed to delete clipboard entry: %v", err)
-	}
-
-	if resp.Error != "" {
-		log.Fatalf("Error: %s", resp.Error)
+	if err := confirmClipboardDeletion(req); err != nil {
+		log.Fatalf("%v", err)
 	}
 
 	fmt.Printf("Deleted entry %d\n", id)
@@ -596,13 +618,8 @@ func runClipClear(cmd *cobra.Command, args []string) {
 		Method: "clipboard.clearHistory",
 	}
 
-	resp, err := sendServerRequest(req)
-	if err != nil {
-		log.Fatalf("Failed to clear clipboard history: %v", err)
-	}
-
-	if resp.Error != "" {
-		log.Fatalf("Error: %s", resp.Error)
+	if err := confirmClipboardDeletion(req); err != nil {
+		log.Fatalf("%v", err)
 	}
 
 	fmt.Println("Clipboard history cleared")
@@ -1129,21 +1146,7 @@ func downloadToTempFile(rawURL string) (string, error) {
 		}
 	}
 
-	cacheDir, err := os.UserCacheDir()
-	if err != nil {
-		cacheDir = "/tmp"
-	}
-	clipDir := filepath.Join(cacheDir, brand.DirName, "clipboard")
-	if err := utils.EnsurePrivateDir(clipDir); err != nil {
-		return "", fmt.Errorf("create cache dir: %w", err)
-	}
-
-	filePath := filepath.Join(clipDir, fmt.Sprintf("%d%s", time.Now().UnixNano(), ext))
-	if err := os.WriteFile(filePath, data, 0o600); err != nil {
-		return "", fmt.Errorf("write file: %w", err)
-	}
-
-	return filePath, nil
+	return clipboard.SaveExport(ext, data)
 }
 
 // copyFileToClipboard copies through the server so the entry lands in

@@ -280,7 +280,7 @@ func (b *NetworkManagerBackend) updateWiFiState() error {
 			return nil
 		}
 
-		log.Warnf("[updateWiFiState] Connection failed: SSID=%s, state=%d, reason=%d", connectingSSID, state, reason)
+		log.Warnf("[updateWiFiState] Connection failed: state=%d, reason=%d", state, reason)
 
 		reasonCode = b.classifyNMStateReason(reason)
 
@@ -307,13 +307,13 @@ func (b *NetworkManagerBackend) updateWiFiState() error {
 	if wasConnecting && connectingSSID != "" {
 		switch {
 		case connected && ssid == connectingSSID:
-			log.Infof("[updateWiFiState] Connection successful: %s", ssid)
+			log.Info("[updateWiFiState] Connection successful")
 			b.state.IsConnecting = false
 			b.state.ConnectingSSID = ""
 			b.state.LastError = ""
 			doneSSID = connectingSSID
 		case failed || (disconnected && !connected):
-			log.Warnf("[updateWiFiState] Connection failed: SSID=%s, state=%d", connectingSSID, state)
+			log.Warnf("[updateWiFiState] Connection failed: state=%d", state)
 			b.state.IsConnecting = false
 			b.state.ConnectingSSID = ""
 			b.state.LastError = reasonCode
@@ -345,7 +345,7 @@ func (b *NetworkManagerBackend) updateWiFiState() error {
 	}
 
 	if forgetSSID != "" {
-		log.Infof("[updateWiFiState] User cancelled authentication, removing connection profile for %s", forgetSSID)
+		log.Info("[updateWiFiState] User cancelled authentication, removing connection profile")
 		if err := b.ForgetWiFiNetwork(forgetSSID); err != nil {
 			log.Warnf("[updateWiFiState] Failed to remove cancelled connection: %v", err)
 		}

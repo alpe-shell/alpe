@@ -302,7 +302,8 @@ Item {
                 font.pixelSize: Style.fontSizeSmall
                 font.family: Style.fontFamily
                 color: Style.tooltipText
-                textFormat: root.multiline ? Text.PlainText : Text.AutoText
+                // Text aus fremder Quelle immer als reiner Text.
+                textFormat: Text.PlainText
                 wrapMode: !root.multiline ? Text.NoWrap : root.lineLimit && !root.breakWords ? Text.WrapAtWordBoundaryOrAnywhere : Text.WrapAnywhere
                 maximumLineCount: root.multiline ? 2147483647 : 1
                 elide: root.multiline ? Text.ElideNone : Text.ElideRight

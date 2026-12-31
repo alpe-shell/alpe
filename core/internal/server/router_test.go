@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alpe-shell/alpe/core/internal/files"
 	"github.com/alpe-shell/alpe/core/internal/server/apppicker"
 	"github.com/alpe-shell/alpe/core/internal/server/clipboard"
-	"github.com/duxlabs-dev/dux-go/files"
 	"github.com/duxlabs-dev/dux-go/ipc"
 	coreweather "github.com/duxlabs-dev/dux-go/weather"
 	"github.com/stretchr/testify/require"

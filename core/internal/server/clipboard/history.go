@@ -14,6 +14,7 @@ import (
 	bolt "go.etcd.io/bbolt"
 
 	"github.com/alpe-shell/alpe/core/internal/log"
+	"github.com/alpe-shell/alpe/core/internal/verlauf"
 )
 
 var bucketName = []byte("clipboard")
@@ -194,7 +195,7 @@ func (h *historyIndex) load(b *bolt.Bucket) error {
 	h.recent, h.pinned = nil, nil
 	err := b.ForEach(func(k, v []byte) error {
 		e, err := decodeEntryMeta(v)
-		if err != nil {
+		if err != nil || !matchesEntryID(k, e.ID) {
 			return nil
 		}
 		meta := h.meta(e)
@@ -212,9 +213,27 @@ func (h *historyIndex) sort() {
 }
 
 type historyWriter struct {
-	b     *bolt.Bucket
-	h     *historyIndex
-	dirty bool
+	b       *bolt.Bucket
+	h       *historyIndex
+	dirty   bool
+	deleted bool
+}
+
+// An imported or partially recovered bucket can have a stale sequence.
+// NextSequence alone does not check whether the key already exists.
+func (w *historyWriter) nextID() (uint64, error) {
+	for {
+		id, err := w.b.NextSequence()
+		if err != nil {
+			return 0, err
+		}
+		if id == 0 {
+			return 0, fmt.Errorf("clipboard entry sequence exhausted")
+		}
+		if w.b.Get(itob(id)) == nil {
+			return id, nil
+		}
+	}
 }
 
 func (w *historyWriter) get(id uint64) (Entry, error) {
@@ -222,7 +241,7 @@ func (w *historyWriter) get(id uint64) (Entry, error) {
 	if v == nil {
 		return Entry{}, errEntryNotFound
 	}
-	return decodeEntry(v)
+	return entryAt(id, v)
 }
 
 func (w *historyWriter) put(e Entry) error {
@@ -260,6 +279,7 @@ func (w *historyWriter) delete(id uint64) error {
 		return err
 	}
 	w.dirty = true
+	w.deleted = true
 	w.h.remove(id)
 	return nil
 }
@@ -267,6 +287,7 @@ func (w *historyWriter) delete(id uint64) error {
 func (w *historyWriter) deleteIDs(ids []uint64) error {
 	for _, id := range ids {
 		w.dirty = true
+		w.deleted = true
 		if err := w.b.Delete(itob(id)); err != nil {
 			return err
 		}
@@ -305,7 +326,7 @@ func (m *Manager) loadHistoryLocked() {
 	h.loaded = true
 	h.revision++
 	h.recent, h.pinned = nil, nil
-	if m.db == nil {
+	if !m.hasDB() {
 		return
 	}
 	if err := m.dbView(func(tx *bolt.Tx) error {
@@ -345,30 +366,53 @@ func (m *Manager) readHistory(fn func(h *historyIndex)) {
 
 // fn must not call readHistory: the index lock is held for the whole transaction
 func (m *Manager) writeHistory(fn func(w *historyWriter) error) error {
-	if m.db == nil {
-		return fmt.Errorf("database not available")
-	}
+	return m.changeHistory(false, fn)
+}
 
+// Nur ausdrückliches Löschen und die einmalige Altersbereinigung beim
+// Start schreiben die Datei neu. Bei vollem Verlauf bleibt das Kopieren
+// eine gewöhnliche Transaktion, auch wenn dabei eine Zeile entfällt.
+func (m *Manager) deleteHistory(fn func(w *historyWriter) error) error {
+	return m.changeHistory(true, fn)
+}
+
+func (m *Manager) changeHistory(rebuild bool, fn func(w *historyWriter) error) error {
 	h := &m.history
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	if !h.loaded {
 		m.loadHistoryLocked()
 	}
 
 	w := &historyWriter{h: h}
-	err := m.dbUpdate(func(tx *bolt.Tx) error {
+	m.dbMu.Lock()
+	ersetzt, err := verlauf.Aendern(&m.db, m.dbPath, &m.dbFile, func(tx *bolt.Tx) (bool, error) {
 		w.b = tx.Bucket(bucketName)
 		if w.b == nil {
-			return fmt.Errorf("clipboard bucket missing")
+			return false, fmt.Errorf("clipboard bucket missing")
 		}
-		return fn(w)
+		err := fn(w)
+		return rebuild && w.deleted, err
 	})
+	m.dbMu.Unlock()
 	switch {
-	case err != nil && w.dirty:
+	case err != nil && !ersetzt && w.dirty:
 		m.loadHistoryLocked()
-	case err == nil && w.dirty:
+	case w.dirty:
 		h.revision++
+	}
+	h.mu.Unlock()
+	if ersetzt {
+		err = m.afterDeletion(err)
+	} else if w.deleted && err == nil {
+		m.selection.mu.Lock()
+		m.scheduleCleanupLocked()
+		m.selection.mu.Unlock()
+	}
+	// Bei Teilerfolg ist die neue Datei bereits aktiv. Auch dann muss
+	// die Oberfläche den geänderten Index erhalten.
+	if ersetzt && err != nil {
+		m.updateState()
+		m.notifySubscribers()
 	}
 	return err
 }

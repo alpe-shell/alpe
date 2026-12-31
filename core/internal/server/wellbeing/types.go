@@ -4,6 +4,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/alpe-shell/alpe/core/internal/verlauf"
 	"github.com/duxlabs-dev/dux-go/syncmap"
 	bolt "go.etcd.io/bbolt"
 )
@@ -54,6 +55,8 @@ type alertRecord struct {
 type Manager struct {
 	mu        sync.Mutex
 	db        *bolt.DB
+	dbPath    string
+	dbFile    verlauf.Datei
 	now       func() time.Time
 	cur       segment
 	seq       int64

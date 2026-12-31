@@ -44,9 +44,11 @@ func TestUninstall(t *testing.T) {
 		manager, fs, pluginsDir := setupTestManager(t)
 
 		plugin := Plugin{ID: "test-plugin", Name: "TestPlugin"}
+		manager.gitClient = &mockGitClient{originFunc: func(string) (string, error) { return testQuelle, nil }}
 		pluginPath := filepath.Join(pluginsDir, plugin.ID)
 		err := fs.MkdirAll(pluginPath, 0o755)
 		require.NoError(t, err)
+		require.NoError(t, afero.WriteFile(fs, filepath.Join(pluginPath, "plugin.json"), []byte(`{"id":"test-plugin"}`), 0o644))
 
 		err = manager.Uninstall(plugin)
 		assert.NoError(t, err)
@@ -63,6 +65,33 @@ func TestUninstall(t *testing.T) {
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "not installed")
 	})
+
+	t.Run("never removes the store of the collections", func(t *testing.T) {
+		manager, fs, pluginsDir := setupTestManager(t)
+		store := filepath.Join(pluginsDir, ".repos")
+		require.NoError(t, fs.MkdirAll(filepath.Join(store, "0123456789abcdef"), 0o755))
+
+		assert.Error(t, manager.UninstallByIDOrName(".repos"))
+		assert.Error(t, manager.Uninstall(Plugin{ID: ".repos", Name: ".repos"}))
+		exists, _ := afero.DirExists(fs, store)
+		assert.True(t, exists)
+	})
+}
+
+// Ohne vollen Pfad läge der Ordner der Plugins im Arbeitsordner des Dienstes, und «entfernen» löschte dort.
+func TestNewManagerNeedsAFolder(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", "relativ")
+	_, err := NewManager()
+	assert.Error(t, err)
+
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("HOME", "")
+	_, err = NewManager()
+	assert.Error(t, err)
+
+	t.Setenv("HOME", t.TempDir())
+	_, err = NewManager()
+	assert.NoError(t, err)
 }
 
 func TestListInstalled(t *testing.T) {

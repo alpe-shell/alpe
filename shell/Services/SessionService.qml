@@ -358,7 +358,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
 
         const userPrefix = SettingsData.launchPrefix?.trim() || "";
         const defaultPrefix = Quickshell.env("ALPE_DEFAULT_LAUNCH_PREFIX") || "";
-        const prefix = userPrefix.length > 0 ? userPrefix : defaultPrefix;
+        const prefix = LaunchUnit.withDescription(userPrefix.length > 0 ? userPrefix : defaultPrefix);
         const workDir = desktopEntry.workingDirectory || Quickshell.env("HOME");
         const cursorEnv = typeof SettingsData.getCursorEnvironment === "function" ? SettingsData.getCursorEnvironment() : {};
 
@@ -411,7 +411,7 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
 
         const userPrefix = SettingsData.launchPrefix?.trim() || "";
         const defaultPrefix = Quickshell.env("ALPE_DEFAULT_LAUNCH_PREFIX") || "";
-        const prefix = userPrefix.length > 0 ? userPrefix : defaultPrefix;
+        const prefix = LaunchUnit.withDescription(userPrefix.length > 0 ? userPrefix : defaultPrefix);
         const workDir = desktopEntry.workingDirectory || Quickshell.env("HOME");
         const cursorEnv = typeof SettingsData.getCursorEnvironment === "function" ? SettingsData.getCursorEnvironment() : {};
         const finalEnv = restoreWrapperEnv(Object.assign({}, cursorEnv));
@@ -472,10 +472,11 @@ printf 'uwsm=%s\nelogind=%s\nloginctl=%s\nsystemctl=%s\nusermgr=%s\nhibernate=%s
     }
 
     // systemd-run escapes the shell's cgroup so session teardown can't kill the command mid-run (#3250)
+    // Ohne Beschreibung schriebe systemd den ganzen Befehl ins Journal.
     function customActionCommand(cmd) {
         if (!userManagerAvailable)
             return ["sh", "-c", cmd];
-        return ["systemd-run", "--user", "--scope", "--collect", "--quiet", "sh", "-c", cmd];
+        return ["systemd-run", "--user", "--scope", "--collect", "--quiet", "--description=alpe-command", "sh", "-c", cmd];
     }
 
     function powerManagerCommand(action) {

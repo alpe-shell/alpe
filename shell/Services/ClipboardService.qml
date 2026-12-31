@@ -46,6 +46,9 @@ Singleton {
     property bool _loadingMore: false
     property bool _fetchFromTop: false
     property bool _fetchPinned: false
+    property int _pendingDeletes: 0
+    readonly property bool deletionPending: _pendingDeletes > 0
+    property var _deferredState: null
 
     signal historyCopied
     signal historyCleared
@@ -130,6 +133,8 @@ Singleton {
     }
 
     function fetchEntries() {
+        if (_pendingDeletes > 0)
+            return;
         const keepSelection = !_fetchFromTop;
         const limit = _fetchFromTop ? pageSize : Math.max(pageSize, unpinnedEntries.length);
         if (_fetchPinned)
@@ -143,8 +148,8 @@ Singleton {
             ShellBackend.sendRequest("clipboard.search", entryQuery(true, 0, 5000), function (response) {
                 if (pinnedSeq !== root._pinnedSeq)
                     return;
-                if (response.error) {
-                    log.warn("Failed to search pinned entries:", response.error);
+                if (response?.error || !Array.isArray(response?.result?.entries)) {
+                    log.warn("Failed to search pinned entries:", response?.error);
                     return;
                 }
                 root.applyEntries(true, (response.result || {}).entries || [], keepSelection);
@@ -157,8 +162,8 @@ Singleton {
         ShellBackend.sendRequest("clipboard.search", entryQuery(false, 0, limit), function (response) {
             if (seq !== root._unpinnedSeq)
                 return;
-            if (response.error) {
-                log.warn("Failed to get history:", response.error);
+            if (response?.error || !Array.isArray(response?.result?.entries)) {
+                log.warn("Failed to get history:", response?.error);
                 return;
             }
             const result = response.result || {};
@@ -175,8 +180,8 @@ Singleton {
         }, function (response) {
             if (seq !== root._allPinnedSeq)
                 return;
-            if (response.error) {
-                log.warn("Failed to get pinned entries:", response.error);
+            if (response?.error || !Array.isArray(response?.result?.entries)) {
+                log.warn("Failed to get pinned entries:", response?.error);
                 return;
             }
             root.allPinnedEntries = (response.result || {}).entries || [];
@@ -186,7 +191,7 @@ Singleton {
     }
 
     function loadMore() {
-        if (_loadingMore || !hasMoreUnpinned || !clipboardAvailable)
+        if (_pendingDeletes > 0 || _loadingMore || !hasMoreUnpinned || !clipboardAvailable)
             return;
         _loadingMore = true;
         const seq = _unpinnedSeq;
@@ -194,8 +199,8 @@ Singleton {
             if (seq !== root._unpinnedSeq)
                 return;
             root._loadingMore = false;
-            if (response.error) {
-                log.warn("Failed to load more history:", response.error);
+            if (response?.error || !Array.isArray(response?.result?.entries)) {
+                log.warn("Failed to load more history:", response?.error);
                 return;
             }
             const result = response.result || {};
@@ -373,31 +378,53 @@ Singleton {
         });
     }
 
-    function deleteEntry(entry) {
-        ShellBackend.sendRequest("clipboard.deleteEntry", {
-            "id": entry.id
-        }, function (response) {
-            if (response.error) {
-                log.warn("Failed to delete entry:", response.error);
-                return;
+    function applyClipboardState(data) {
+        if (_pendingDeletes > 0) {
+            _deferredState = data;
+            return;
+        }
+        pinnedCount = data.pinnedCount || 0;
+        historyCount = data.historyCount || 0;
+        if (refCount > 0)
+            refresh();
+    }
+
+    function changeHistory(method, params, confirmed) {
+        // Antworten älterer Suchen und Zustandsmeldungen dürfen dem
+        // Löschauftrag nicht vorgreifen.
+        _pendingDeletes++;
+        _pinnedSeq++;
+        _unpinnedSeq++;
+        _allPinnedSeq++;
+        _loadingMore = false;
+        ShellBackend.sendRequest(method, params, function (response) {
+            root._pendingDeletes--;
+            const ok = ShellBackend.historyChangeConfirmed(response, method === "clipboard.deleteMatching");
+            if (root._pendingDeletes === 0 && root._deferredState) {
+                root.applyClipboardState(root._deferredState);
+                root._deferredState = null;
             }
-            removeLocalEntry(entry);
-        });
+            root.invalidateLauncherSearchCache();
+            root.refresh();
+            if (ok && confirmed)
+                confirmed(response);
+        }, 60000);
+    }
+
+    function deleteEntry(entry) {
+        changeHistory("clipboard.deleteEntry", {
+            "id": entry.id
+        }, () => root.removeLocalEntry(entry));
     }
 
     function deletePinnedEntry(entry, confirmDialog) {
-        if (!confirmDialog) {
+        if (!confirmDialog)
             return;
-        }
-        confirmDialog.show(I18n.tr("Delete Saved Item?"), I18n.tr("This will permanently remove this saved clipboard item. This action cannot be undone."), function () {
-            ShellBackend.sendRequest("clipboard.deleteEntry", {
+        confirmDialog.show(I18n.tr("Delete Saved Item?"), I18n.tr("This will remove the saved item from the clipboard history."), function () {
+            root.changeHistory("clipboard.deleteEntry", {
                 "id": entry.id
-            }, function (response) {
-                if (response.error) {
-                    log.warn("Failed to delete entry:", response.error);
-                    return;
-                }
-                removeLocalEntry(entry);
+            }, function () {
+                root.removeLocalEntry(entry);
                 ToastService.showInfo(I18n.tr("Saved item deleted"));
             });
         }, function () {});
@@ -456,38 +483,25 @@ Singleton {
         });
     }
 
-    function clearAll() {
-        const hasPinned = pinnedCount > 0;
+    function clearAll(onConfirmed) {
         const savedCount = pinnedCount;
-        ShellBackend.sendRequest("clipboard.clearHistory", null, function (response) {
-            if (response.error) {
-                log.warn("Failed to clear history:", response.error);
-                return;
-            }
-            refresh();
-            historyCleared();
-            if (hasPinned) {
+        changeHistory("clipboard.clearHistory", null, function () {
+            root.historyCleared();
+            if (savedCount > 0)
                 ToastService.showInfo(I18n.tr("History cleared. %1 pinned entries kept.", "clipboard toast, %1 is a count of pinned entries").arg(savedCount));
-            }
+            if (onConfirmed)
+                onConfirmed();
         });
     }
 
     function clearFiltered() {
-        if (unpinnedTotal === 0) {
+        if (unpinnedTotal === 0)
             return;
-        }
         const filter = entryQuery(false, 0, 0);
-        ShellBackend.sendRequest("clipboard.deleteMatching", {
+        changeHistory("clipboard.deleteMatching", {
             "query": filter.query,
             "type": filter.type
-        }, function (response) {
-            if (response.error) {
-                log.warn("Failed to clear filtered entries:", response.error);
-                return;
-            }
-            refresh();
-            historyCleared();
-        });
+        }, () => root.historyCleared());
     }
 
     function getEntryPreview(entry) {
@@ -554,10 +568,7 @@ Singleton {
     Connections {
         target: ShellBackend
         function onClipboardStateUpdate(data) {
-            root.pinnedCount = data.pinnedCount || 0;
-            root.historyCount = data.historyCount || 0;
-            if (root.refCount > 0)
-                root.refresh();
+            root.applyClipboardState(data);
         }
     }
 }

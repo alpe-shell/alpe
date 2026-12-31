@@ -1,11 +1,14 @@
 package wellbeing
 
 import (
+	"bytes"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/alpe-shell/alpe/core/internal/log"
+	"github.com/alpe-shell/alpe/core/internal/verlauf"
 	bolt "go.etcd.io/bbolt"
 )
 
@@ -14,12 +17,15 @@ func NewManager() (*Manager, error) {
 }
 
 func newManager(path string, now func() time.Time) (*Manager, error) {
-	db, err := openDB(path)
+	var file verlauf.Datei
+	db, err := openStoreDB(path, &file)
 	if err != nil {
 		return nil, err
 	}
 	m := &Manager{
 		db:       db,
+		dbPath:   path,
+		dbFile:   file,
 		now:      now,
 		wake:     make(chan struct{}, 1),
 		stopChan: make(chan struct{}),
@@ -41,15 +47,19 @@ func newManager(path string, now func() time.Time) (*Manager, error) {
 func (m *Manager) Close() {
 	close(m.stopChan)
 	m.wg.Wait()
+	m.mu.Lock()
 	m.subscribers.Range(func(key string, ch chan State) bool {
 		close(ch)
 		m.subscribers.Delete(key)
 		return true
 	})
 	m.db.Close()
+	m.mu.Unlock()
 }
 
 func (m *Manager) Subscribe(id string) chan State {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	ch := make(chan State, 64)
 	m.subscribers.Store(id, ch)
 	return ch
@@ -58,6 +68,9 @@ func (m *Manager) Subscribe(id string) chan State {
 // The shell is the only source of focus and idle state, so when its last
 // subscription drops the open segment ends instead of counting forever.
 func (m *Manager) Unsubscribe(id string) {
+	// Auch publish hält m.mu bis nach dem letzten Senden.
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	ch, ok := m.subscribers.LoadAndDelete(id)
 	if !ok {
 		return
@@ -66,8 +79,6 @@ func (m *Manager) Unsubscribe(id string) {
 	if m.subscriberCount() > 0 {
 		return
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.setSegmentLocked("", false)
 }
 
@@ -152,27 +163,26 @@ func limitFor(key string, limits Limits) int64 {
 	if key == "daily" {
 		return limits.Daily
 	}
-	return limits.Apps[key[len("app:"):]]
+	if app, ok := strings.CutPrefix(key, "app:"); ok {
+		return limits.Apps[app]
+	}
+	return 0
 }
 
-func (m *Manager) Clear() {
+func (m *Manager) Clear() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.cur.Since = m.now().Unix()
-	m.alerted = alertRecord{}
-	err := m.dbUpdate(func(tx *bolt.Tx) error {
-		if err := tx.DeleteBucket(bucketDays); err != nil {
-			return err
-		}
-		if _, err := tx.CreateBucket(bucketDays); err != nil {
-			return err
-		}
-		return tx.Bucket(bucketMeta).Delete(keyAlerted)
-	})
-	if err != nil {
-		log.Warnf("Wellbeing: clear failed: %v", err)
+	now := m.now()
+	ersetzt, err := verlauf.Ersetzen(&m.db, m.dbPath, &m.dbFile, func(name, key, _ []byte) bool {
+		return !bytes.Equal(name, bucketDays) && !(bytes.Equal(name, bucketMeta) && bytes.Equal(key, keyAlerted))
+	}, nil)
+	if !ersetzt {
+		return err
 	}
+	m.cur.Since = now.Unix()
+	m.alerted = alertRecord{}
 	m.publish(State{Today: m.summaryLocked(1)[0]})
+	return err
 }
 
 func (m *Manager) Flush() {
@@ -299,7 +309,7 @@ func (m *Manager) crossedLimitsLocked(today DayUsage) []LimitEvent {
 
 func (m *Manager) writeAlertedLocked() {
 	err := m.dbUpdate(func(tx *bolt.Tx) error {
-		return writeMeta(tx.Bucket(bucketMeta), keyAlerted, m.alerted)
+		return writeRecord(tx.Bucket(bucketMeta), keyAlerted, m.alerted)
 	})
 	if err != nil {
 		log.Warnf("Wellbeing: alert record write failed: %v", err)

@@ -3,17 +3,15 @@ package wellbeing
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"github.com/alpe-shell/alpe/core/internal/brand"
 	"os"
 	"path/filepath"
 	"runtime/debug"
 	"time"
 
-	"github.com/alpe-shell/alpe/core/internal/log"
 	"github.com/alpe-shell/alpe/core/internal/utils"
+	"github.com/alpe-shell/alpe/core/internal/verlauf"
 	bolt "go.etcd.io/bbolt"
-	berrors "go.etcd.io/bbolt/errors"
 )
 
 var (
@@ -27,23 +25,14 @@ func DBPath() string {
 }
 
 func openDB(path string) (*bolt.DB, error) {
+	return openStoreDB(path, nil)
+}
+
+func openStoreDB(path string, identity *verlauf.Datei) (*bolt.DB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
-	db, err := tryOpenDB(path)
-	if err == nil {
-		return db, nil
-	}
-	if errors.Is(err, berrors.ErrTimeout) {
-		return nil, err
-	}
-	log.Errorf("Wellbeing db unreadable, starting over: %v", err)
-	corruptPath := path + ".corrupt"
-	os.Remove(corruptPath)
-	if renameErr := os.Rename(path, corruptPath); renameErr != nil {
-		return nil, err
-	}
-	return tryOpenDB(path)
+	return verlauf.Oeffnen(path, identity, bucketDays, bucketMeta)
 }
 
 // bbolt reports corrupted pages by panicking (internal/common/verify.go), not
@@ -53,49 +42,13 @@ func recoverDBPanic(err *error) {
 	if r == nil {
 		return
 	}
-	*err = fmt.Errorf("wellbeing db panic: %v", r)
+	*err = errors.New("wellbeing database unavailable")
 }
 
 // a pgid past the mmap end faults instead of panicking; only recoverable while armed
 func armDBFaultPanics() func() {
 	prev := debug.SetPanicOnFault(true)
 	return func() { debug.SetPanicOnFault(prev) }
-}
-
-func tryOpenDB(path string) (db *bolt.DB, err error) {
-	defer func() {
-		r := recover()
-		if r == nil {
-			return
-		}
-		if db != nil {
-			db.Close()
-		}
-		db, err = nil, fmt.Errorf("wellbeing db panic: %v", r)
-	}()
-	defer armDBFaultPanics()()
-
-	db, err = bolt.Open(path, 0o600, &bolt.Options{Timeout: time.Second})
-	if err != nil {
-		return nil, err
-	}
-	err = db.Update(func(tx *bolt.Tx) error {
-		if _, err := tx.CreateBucketIfNotExists(bucketDays); err != nil {
-			return err
-		}
-		_, err := tx.CreateBucketIfNotExists(bucketMeta)
-		return err
-	})
-	if err == nil {
-		err = db.View(func(tx *bolt.Tx) error {
-			return tx.Bucket(bucketDays).ForEach(func(k, v []byte) error { return nil })
-		})
-	}
-	if err != nil {
-		db.Close()
-		return nil, err
-	}
-	return db, nil
 }
 
 func (m *Manager) dbUpdate(fn func(tx *bolt.Tx) error) (err error) {
@@ -124,11 +77,15 @@ func readDay(b *bolt.Bucket, date string) DayUsage {
 }
 
 func writeDay(b *bolt.Bucket, day DayUsage) error {
-	raw, err := json.Marshal(day)
-	if err != nil {
-		return err
+	if day.Active < 0 {
+		return errInvalidRecord
 	}
-	return b.Put([]byte(day.Date), raw)
+	for _, seconds := range day.Apps {
+		if seconds < 0 {
+			return errInvalidRecord
+		}
+	}
+	return writeRecord(b, []byte(day.Date), day)
 }
 
 func readMeta(b *bolt.Bucket, key []byte, out any) bool {
@@ -139,10 +96,34 @@ func readMeta(b *bolt.Bucket, key []byte, out any) bool {
 	return json.Unmarshal(raw, out) == nil
 }
 
-func writeMeta(b *bolt.Bucket, key []byte, value any) error {
+var errInvalidRecord = errors.New("unreadable wellbeing record")
+
+// An update must neither replace a damaged record with defaults nor discard
+// additional fields written by a newer client. Keep unknown numbers exact.
+func writeRecord[T DayUsage | alertRecord](b *bolt.Bucket, key []byte, value T) error {
 	raw, err := json.Marshal(value)
 	if err != nil {
 		return err
+	}
+	if prior := b.Get(key); prior != nil {
+		var previous *T
+		if err := json.Unmarshal(prior, &previous); err != nil || previous == nil {
+			return errInvalidRecord
+		}
+		if day, ok := any(previous).(*DayUsage); ok && day.Date != "" && day.Date != string(key) {
+			return errInvalidRecord
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(prior, &fields); err != nil {
+			return errInvalidRecord
+		}
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			return err
+		}
+		raw, err = json.Marshal(fields)
+		if err != nil {
+			return err
+		}
 	}
 	return b.Put(key, raw)
 }
@@ -151,7 +132,9 @@ func pruneDays(b *bolt.Bucket, oldest string) error {
 	c := b.Cursor()
 	var stale [][]byte
 	for k, _ := c.First(); k != nil && string(k) < oldest; k, _ = c.Next() {
-		stale = append(stale, append([]byte(nil), k...))
+		if _, err := time.Parse(dateLayout, string(k)); err == nil && b.Bucket(k) == nil {
+			stale = append(stale, append([]byte(nil), k...))
+		}
 	}
 	for _, k := range stale {
 		if err := b.Delete(k); err != nil {

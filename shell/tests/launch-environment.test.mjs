@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import test from "node:test";
+import { loadScript } from "./qml-script.mjs";
 
 const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const source = read("Services/SessionService.qml");
@@ -11,6 +12,7 @@ function session(env, envVars = "") {
     const launched = [];
     const context = vm.createContext({
         nvidiaCommand: "",
+        LaunchUnit: loadScript(new URL("../Common/LaunchUnit.js", import.meta.url)),
         Quickshell: { env: name => env[name] ?? null, execDetached: call => launched.push(call) },
         SessionData: { getAppOverride: () => (envVars ? { envVars } : null) },
         SettingsData: { launchPrefix: "", getCursorEnvironment: () => ({ XCURSOR_SIZE: "24" }) }

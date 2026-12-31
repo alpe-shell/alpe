@@ -4,8 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path"
+	"strings"
 )
 
 // Document wraps an io.Reader with more information, needed for encoding
@@ -41,7 +43,19 @@ func NewIPPClientWithAdapter(username string, adapter Adapter) *IPPClient {
 }
 
 func (c *IPPClient) getPrinterUri(printer string) string {
-	return fmt.Sprintf("ipp://localhost/printers/%s", printer)
+	// CUPS bestimmt das Ziel aus dem IPP-Attribut, auch bei POST an /admin/.
+	return "ipp://localhost/printers/" + url.PathEscape(printer)
+}
+
+// Druckername liest das letzte Segment genau einmal. Die URI selbst bleibt
+// beim Zurücksenden einer Mitgliederliste unverändert.
+func Druckername(uri string) string {
+	teil := uri[strings.LastIndexByte(uri, '/')+1:]
+	name, err := url.PathUnescape(teil)
+	if err != nil {
+		return teil
+	}
+	return name
 }
 
 func (c *IPPClient) getJobUri(jobID int) string {
@@ -49,7 +63,7 @@ func (c *IPPClient) getJobUri(jobID int) string {
 }
 
 func (c *IPPClient) getClassUri(printer string) string {
-	return fmt.Sprintf("ipp://localhost/classes/%s", printer)
+	return "ipp://localhost/classes/" + url.PathEscape(printer)
 }
 
 // SendRequest sends a request to a remote uri end returns the response
@@ -190,8 +204,8 @@ func (c *IPPClient) GetPrinterAttributes(printer string, attributes []string) (A
 		return nil, err
 	}
 
-	if len(resp.PrinterAttributes) == 0 {
-		return nil, errors.New("server doesn't return any printer attributes")
+	if len(resp.PrinterAttributes) != 1 {
+		return nil, errors.New("expected attributes for exactly one printer or class")
 	}
 
 	return resp.PrinterAttributes[0], nil
@@ -247,7 +261,7 @@ func (c *IPPClient) GetJobs(printer, class string, whichJobs string, myJobs bool
 	if printer != "" {
 		req.OperationAttributes[AttributePrinterURI] = c.getPrinterUri(printer)
 	} else if class != "" {
-		req.OperationAttributes[AttributePrinterURI] = c.getClassUri(printer)
+		req.OperationAttributes[AttributePrinterURI] = c.getClassUri(class)
 	} else {
 		req.OperationAttributes[AttributePrinterURI] = "ipp://localhost/"
 	}

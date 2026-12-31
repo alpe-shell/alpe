@@ -30,6 +30,7 @@ import (
 	"github.com/alpe-shell/alpe/core/internal/server/wellbeing"
 	"github.com/alpe-shell/alpe/core/internal/server/wlroutput"
 	"github.com/alpe-shell/alpe/core/internal/systemd"
+	"github.com/alpe-shell/alpe/core/internal/utils"
 	"github.com/duxlabs-dev/dux-go/ipc"
 	"github.com/duxlabs-dev/dux-go/ipc/params"
 )
@@ -140,9 +141,16 @@ func newRequestMux(readiness *systemd.Readiness) *ipc.Mux {
 			conn.RespondError(req.ID, "files service not initialized")
 			return
 		}
-		if req.Method == "files.thumbnail" && filesOhneSandbox != nil {
-			filesOhneSandbox.handle(ctx, conn, req)
-			return
+		if req.Method == "files.thumbnail" {
+			// Die Anfrage meldet Fehler für jedes betroffene Bild.
+			_ = gemeinsameVorschauenAnlegen(utils.XDGCacheHome())
+			if filesOhneSandbox != nil {
+				filesOhneSandbox.handle(ctx, conn, req)
+				return
+			}
+			if vorschauMitSonderdatei(ctx, conn, req) {
+				return
+			}
 		}
 		filesService.Handle(ctx, conn, req)
 	})

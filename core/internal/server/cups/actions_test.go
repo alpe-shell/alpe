@@ -2,6 +2,7 @@ package cups
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -223,6 +224,25 @@ func TestManager_GetClasses(t *testing.T) {
 			wantErr: false,
 		},
 		{
+			name:    "kein Drucker eingerichtet",
+			mockErr: fmt.Errorf("IPP: %w", ipp.IPPError{Status: ipp.StatusErrorNotFound, Message: "Keine Ziele"}),
+		},
+		{
+			name:    "ähnlicher Text ohne IPP-Status",
+			mockErr: errors.New("ipp status: 1030, message: No destinations added."),
+			wantErr: true,
+		},
+		{
+			name:    "fehlende Berechtigung",
+			mockErr: ipp.IPPError{Status: ipp.StatusErrorNotAuthorized, Message: "No destinations added."},
+			wantErr: true,
+		},
+		{
+			name:    "HTTP-Fehler",
+			mockErr: ipp.HTTPError{Code: 404},
+			wantErr: true,
+		},
+		{
 			name:    "error",
 			mockRet: nil,
 			mockErr: errors.New("test error"),
@@ -240,10 +260,11 @@ func TestManager_GetClasses(t *testing.T) {
 
 			got, err := m.GetClasses()
 			if tt.wantErr {
-				assert.Error(t, err)
+				assert.ErrorIs(t, err, tt.mockErr)
 				return
 			}
 			assert.NoError(t, err)
+			assert.NotNil(t, got)
 			assert.Equal(t, tt.want, len(got))
 			if len(got) > 0 {
 				assert.Equal(t, "office", got[0].Name)

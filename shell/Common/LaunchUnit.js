@@ -22,6 +22,11 @@ function hasUnitName(args) {
     return args.some(arg => arg === "--unit" || arg === "-u" || arg.startsWith("--unit="));
 }
 
+// Ohne Beschreibung schreibt systemd die ganze Befehlszeile ins Journal, auch geöffnete Dateien und Adressen
+function withDescription(prefix) {
+    return prefix.includes("--description") ? prefix : prefix.replace(/^systemd-run(?=\s)/, "systemd-run --description=alpe-launch");
+}
+
 // app-<launcher>-<ApplicationID>-<RANDOM>.scope per systemd.io/DESKTOP_ENVIRONMENTS, the shape xdg-desktop-portal maps back to a desktop id
 function prefixArgs(prefix, desktopId, suffix) {
     const args = prefix.split(" ");

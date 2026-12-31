@@ -29,8 +29,6 @@ Singleton {
     property var pendingRequests: ({})
     property var requestTimeouts: ({})
     property var clipboardRequestIds: ({})
-    // Diese Ereignisse tragen Kopplungscodes, Anmeldefragen oder Webadressen; im Protokoll steht nur ihr Name.
-    readonly property var privateServices: ["bluetooth.pairing", "network.credentials", "browser.open_requested"]
     property int requestIdCounter: 0
     property bool shownOutdatedError: false
 
@@ -113,9 +111,11 @@ Singleton {
                 const isClipboard = clipboardRequestIds[response.id];
                 if (isClipboard)
                     delete clipboardRequestIds[response.id];
-                else
-                    // Nie der Inhalt: Antworten tragen auch Passwörter, etwa das des Hotspots.
-                    log.debug("Request socket << id=" + response.id, "length=" + line.length, response.error ? "error=" + response.error : "ok");
+                else {
+                    // Auch Fehlermeldungen können private Ordner enthalten.
+                    const error = typeof response.error === "string" && response.error.startsWith("history partially cleared: ") ? "history partially cleared" : response.error;
+                    log.debug("Request socket << id=" + response.id, "length=" + line.length, error ? "error=" + error : "ok");
+                }
                 handleResponse(response);
             }
         }
@@ -148,11 +148,8 @@ Singleton {
                     log.warn("Failed to parse subscription event, length:", line.length);
                     return;
                 }
-                const service = response.result?.service ?? "";
-                if (root.privateServices.includes(service))
-                    root.log.debug("Subscribe socket <<", service);
-                else if (!line.includes("clipboard"))
-                    log.debug("Subscribe socket <<", line);
+                // Nie der Inhalt: Ereignisse tragen Kopplungscodes, Webadressen, Netznamen und den Standort
+                log.debug("Subscribe socket <<", response.result?.service ?? "", "length=" + line.length);
                 handleSubscriptionEvent(response);
             }
         }
@@ -363,6 +360,31 @@ Singleton {
                 error: "Request timed out; operation completion is uncertain"
             })
         }
+    }
+
+    function historyChangeConfirmed(response, counted) {
+        const count = response?.result?.deleted;
+        const confirmed = counted ? Number.isSafeInteger(count) && count >= 0 : response?.result?.success === true;
+        if (!response?.error && confirmed)
+            return true;
+
+        const reason = typeof response?.error === "string" ? response.error : "";
+        const partial = "history partially cleared";
+        if (reason === partial || reason.startsWith(partial + ": ")) {
+            const explanation = I18n.tr("Deletion was incomplete. Some files may still contain personal data.");
+            const split = reason.indexOf(" in /");
+            if (split > partial.length + 2) {
+                const folder = reason.slice(split + 4);
+                const files = reason.slice(partial.length + 2, split).replace("image copies", I18n.tr("image copies"));
+                ToastService.showError(I18n.tr("Deletion incomplete. Check %1 in %2.").arg(files).arg(folder), explanation + "\n" + files + "\n" + folder);
+            } else {
+                ToastService.showError(explanation);
+            }
+        } else if (reason === "history not cleared")
+            ToastService.showError(I18n.tr("Could not delete the data. Check write access and free space."));
+        else
+            ToastService.showError(I18n.tr("Could not confirm deletion. Check the history again."));
+        return false;
     }
 
     function sendRequest(method, params, callback, timeoutMs) {

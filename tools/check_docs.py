@@ -181,11 +181,14 @@ def installation(page, version, package, dependencies):
     commands = [line for block in page.commands for line in block]
     for filename, use in ((package, f"sudo pacman -U ./{package}"), (archive, "makepkg --syncdeps --install")):
         checks = [i for i, cmd in enumerate(commands)
-                  if filename in cmd and "sha256sum --check" in cmd and "SHA256SUMS" in cmd]
+                  if filename in cmd and "sha256sum --check" in cmd and "SHA256SUMS" in cmd
+                  and "--ignore-missing" not in cmd]
         if not checks or use not in commands or checks[0] >= commands.index(use):
             yield f"check {filename} before installing"
     if not any(cmd.startswith(f"git clone --branch v{version} ") for cmd in commands):
         yield "source build uses the wrong release tag"
+    if f"cp build/{archive} packaging/arch/" not in commands:
+        yield "missing source archive in the Arch build directory"
     for filename in re.findall(r"alpe-shell-[0-9][\w.-]*\.(?:tar\.gz|pkg\.tar\.zst)\b", page.text):
         if filename not in (archive, package):
             yield "unexpected release file name"
@@ -197,17 +200,47 @@ def installation(page, version, package, dependencies):
         (f"sudo pacman -U ./{package}", "alpe restart"),
         ("alpe einrichten --check", "alpe einrichten"),
         ("alpe einrichten", "alpe kde ein --jetzt"),
-        ("/usr/bin/alpe umzug --check", "/usr/bin/alpe umzug"),
-        ("/usr/bin/alpe umzug --zurueck --check", "/usr/bin/alpe umzug --zurueck"),
         ("alpe entfernen --check", "alpe entfernen"),
         ("alpe entfernen", "pacman -R --print alpe-shell"),
         ("pacman -R --print alpe-shell", "sudo pacman -R alpe-shell"),
     ):
         if before not in commands or after not in commands or commands.index(before) >= commands.index(after):
             yield f"expected {before} before {after}"
-    for command in ("alpe kde aus --jetzt", "/usr/bin/alpe umzug aufraeumen --check", "makepkg --syncdeps --install"):
+    for command in ("alpe kde aus --jetzt", "makepkg --syncdeps --install"):
         if command not in commands:
             yield f"missing {command}"
+    # Public upgrades start with the release candidates. Check prose and links as well as commands.
+    if re.search(r"\bumzug\b|\b(?:alpe|von|from|upgrade|migration)\W+v?1\.0\b|(?:wechsel-von|moving-from)-alpe-10\b",
+                 unescape(unquote(page.text)), re.I):
+        yield "unexpected legacy migration in the installation guide"
+
+
+def release_links(page, name, version):
+    """Current downloads and build recipes must refer to the same tag."""
+    prefix = "https://github.com/alpe-shell/alpe/releases/tag/v"
+    tag = prefix + version
+    links = [target for _, target, _ in page.targets]
+    if name.startswith(("README", "docs/installation")) or name == "docs/geraete.md":
+        # Later, the upgrade section may link to notes about previous releases.
+        end = len(page.text.splitlines())
+        if name.startswith("docs/installation"):
+            end = len(page.text.partition("git clone --branch ")[0].splitlines())
+        downloads = [url for line, url, _ in page.targets if line <= end and url.startswith(prefix)]
+        if tag not in downloads:
+            yield "missing current release link"
+        if any(url != tag for url in downloads):
+            yield "mixed download versions"
+    if name.startswith("docs/installation"):
+        recipe = f"https://raw.githubusercontent.com/alpe-shell/alpe/v{version}/packaging/arch/PKGBUILD"
+        recipes = [url for url in links if url.endswith("/packaging/arch/PKGBUILD") and "://" in url]
+        if recipes != [recipe]:
+            yield "use the build recipe from the release tag"
+    if name.startswith("docs/entwicklung") and f"`v{version}`" not in page.text:
+        yield "missing source tag"
+    if name.startswith("README") and "-rc." not in version:
+        intro = page.text.split("\n## ", 1)[0]
+        if re.search(r"\b(?:release candidate|Vorabversion|rc[. ]?\d+)\b", intro, re.I):
+            yield "release candidate label in stable introduction or image text"
 
 
 def release(root, pages):
@@ -224,7 +257,7 @@ def release(root, pages):
         yield "PKGBUILD and Brand.qml disagree"
     deps = [re.split(r"[><=]", item)[0] for item in shlex.split(required[1])]
     package = f"alpe-shell-{version.replace('-rc.', 'rc')}-{revision[1]}-x86_64.pkg.tar.zst"
-    tag = f"https://github.com/alpe-shell/alpe/releases/tag/v{version}"
+
     # Allow historical versions in the changelog, test notes and screenshot credits.
     versioned = ["CHANGELOG.md", "SECURITY.md", "docs/geraete.md", "docs/bekannte-grenzen.md",
                  "docs/nach-qt-update.md", f"{FORMS}/bug_report.yml"]
@@ -238,10 +271,18 @@ def release(root, pages):
         first = VERSION.search(page.text)
         if not first or first[0] != version:
             yield f"{name}: expected current version {version} first"
-        if name.startswith(("README", "docs/installation")):
-            if not any(target == tag for _, target, _ in page.targets):
-                yield f"{name}: missing current release link"
+        for issue in release_links(page, name, version):
+            yield f"{name}: {issue}"
+        if name == "CHANGELOG.md":
+            for language in ("Deutsch", "English"):
+                section = page.text.partition(f"\n## {language}\n")[2].split("\n## ", 1)[0]
+                heading = re.search(r"^### (\S+)", section, re.M)
+                if not heading or heading[1] != version:
+                    yield f"{name}: expected {version} as first entry in {language}"
         if name.startswith("docs/installation"):
+            expected = f"alpe-shell {version.replace('-rc.', 'rc')}-{revision[1]}"
+            if f"`{expected}`" not in page.text:
+                yield f"{name}: wrong installed package version"
             for issue in installation(page, version, package, deps):
                 yield f"{name}: {issue}"
 

@@ -25,6 +25,7 @@ import (
 	clipboardstore "github.com/alpe-shell/alpe/core/internal/clipboard"
 	mocks_wlcontext "github.com/alpe-shell/alpe/core/internal/mocks/wlcontext"
 	"github.com/alpe-shell/alpe/core/internal/server/models"
+	"github.com/alpe-shell/alpe/core/internal/verlauf"
 	"github.com/duxlabs-dev/dux-go/ipc"
 	wlclient "github.com/duxlabs-dev/dux-go/wayland/client"
 	"github.com/duxlabs-dev/dux-go/wayland/ext_data_control"
@@ -48,12 +49,10 @@ func (c *clipboardTestConn) SetWriteDeadline(t time.Time) error { return nil }
 func newTestManagerWithDB(t *testing.T) *Manager {
 	t.Helper()
 
-	db, err := openDB(filepath.Join(t.TempDir(), "clipboard.db"))
+	path := filepath.Join(t.TempDir(), "clipboard.db")
+	var info verlauf.Datei
+	db, err := verlauf.Oeffnen(path, &info, bucketName)
 	require.NoError(t, err)
-
-	t.Cleanup(func() {
-		db.Close()
-	})
 
 	mockCtx := mocks_wlcontext.NewMockWaylandContext(t)
 	mockCtx.EXPECT().Post(mock.AnythingOfType("func()")).Return().Maybe()
@@ -61,10 +60,13 @@ func newTestManagerWithDB(t *testing.T) *Manager {
 	m := &Manager{
 		config:         DefaultConfig(),
 		db:             db,
+		dbFile:         info,
+		dbPath:         path,
 		wlCtx:          mockCtx,
 		dataControlMgr: &ext_data_control.ExtDataControlManagerV1{},
 		dataDevice:     &ext_data_control.ExtDataControlDeviceV1{},
 	}
+	t.Cleanup(m.CloseStore)
 	m.deviceBound.Store(true)
 	return m
 }
@@ -822,7 +824,9 @@ func TestOpenDB_HealsCorruptedBucketPage(t *testing.T) {
 			require.NoError(t, err)
 			defer db.Close()
 
-			m := &Manager{config: DefaultConfig(), db: db, dbPath: path}
+			file, err := os.Lstat(path)
+			require.NoError(t, err)
+			m := &Manager{config: DefaultConfig(), db: db, dbPath: path, dbFile: verlauf.Datei{FileInfo: file}}
 			require.NoError(t, m.storeEntry(Entry{Data: []byte("x"), MimeType: "text/plain"}))
 			assert.Len(t, m.GetHistory(), 1)
 		})
@@ -845,7 +849,9 @@ func TestOpenDB_LockedByAnotherProcessKeepsHistory(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "db")
 	holder, err := openDB(path)
 	require.NoError(t, err)
-	m := &Manager{config: DefaultConfig(), db: holder, dbPath: path}
+	file, err := os.Lstat(path)
+	require.NoError(t, err)
+	m := &Manager{config: DefaultConfig(), db: holder, dbPath: path, dbFile: verlauf.Datei{FileInfo: file}}
 	require.NoError(t, m.storeEntry(Entry{Data: []byte("x"), MimeType: "text/plain"}))
 
 	_, err = openDB(path)
@@ -855,7 +861,7 @@ func TestOpenDB_LockedByAnotherProcessKeepsHistory(t *testing.T) {
 	reopened, err := openDB(path)
 	require.NoError(t, err)
 	defer reopened.Close()
-	m = &Manager{config: DefaultConfig(), db: reopened, dbPath: path}
+	m = &Manager{config: DefaultConfig(), db: reopened, dbPath: path, dbFile: verlauf.Datei{FileInfo: file}}
 	assert.Len(t, m.GetHistory(), 1)
 }
 
@@ -868,7 +874,9 @@ func TestStoreEntry_CorruptDBReturnsErrorNotPanic(t *testing.T) {
 			require.NoError(t, err)
 			defer db.Close()
 
-			m := &Manager{config: DefaultConfig(), db: db, dbPath: path}
+			file, err := os.Lstat(path)
+			require.NoError(t, err)
+			m := &Manager{config: DefaultConfig(), db: db, dbPath: path, dbFile: verlauf.Datei{FileInfo: file}}
 			assert.Error(t, m.storeEntry(Entry{Data: []byte("x"), MimeType: "text/plain"}))
 			assert.Empty(t, m.GetHistory())
 		})

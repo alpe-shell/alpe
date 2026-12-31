@@ -299,6 +299,9 @@
   "A notification must match every condition": {
     "A notification must match every condition": "Eine Benachrichtigung muss jeder Bedingung entsprechen"
   },
+  "A personal network with this name is already saved. Forget it first, then set up the new network.": {
+    "A personal network with this name is already saved. Forget it first, then set up the new network.": "Zu diesem Namen ist schon ein privates Netz gespeichert. Vergiss es zuerst und richte dann das neue Netz ein."
+  },
   "A plugin file was added or renamed while the shell was running. Restart Alpe to load it. If the plugin was not updated, check that its imports match the file name capitalization.": {
     "A plugin file was added or renamed while the shell was running. Restart Alpe to load it. If the plugin was not updated, check that its imports match the file name capitalization.": "Eine Plugin-Datei wurde hinzugefügt oder umbenannt, während die Shell lief. Starte Alpe neu, um sie zu laden. Wurde das Plugin nicht aktualisiert, prüfe, ob seine Importe mit der Gross- und Kleinschreibung der Dateinamen übereinstimmen."
   },
@@ -1856,6 +1859,12 @@
   "Cosine": {
     "Cosine": "Cosinus"
   },
+  "Could not confirm deletion. Check the history again.": {
+    "Could not confirm deletion. Check the history again.": "Es ist unklar, ob die Daten gelöscht wurden. Prüfe den Verlauf erneut."
+  },
+  "Could not delete the data. Check write access and free space.": {
+    "Could not delete the data. Check write access and free space.": "Die Daten konnten nicht gelöscht werden. Prüfe die Schreibrechte und den freien Speicherplatz."
+  },
   "Couldn't load hotspot password": {
     "Couldn't load hotspot password": "Hotspot-Passwort konnte nicht geladen werden"
   },
@@ -2197,6 +2206,12 @@
   },
   "Deletes all stored screen time": {
     "Deletes all stored screen time": "Löscht die gesamte gespeicherte Bildschirmzeit"
+  },
+  "Deletion incomplete. Check %1 in %2.": {
+    "Deletion incomplete. Check %1 in %2.": "Nur teilweise gelöscht. Prüfe %1 in %2."
+  },
+  "Deletion was incomplete. Some files may still contain personal data.": {
+    "Deletion was incomplete. Some files may still contain personal data.": "Die Daten wurden nur teilweise gelöscht. Einzelne Dateien können noch persönliche Daten enthalten."
   },
   "Dense": {
     "Dense": "Dicht"
@@ -3783,7 +3798,7 @@
     "History": "Historie"
   },
   "History cleared. %1 pinned entries kept.": {
-    "History cleared. %1 pinned entries kept.": "Historie gelöscht. %1 angeheftete Einträge beibehalten."
+    "History cleared. %1 pinned entries kept.": "Verlauf geleert. %1 angeheftete Einträge bleiben erhalten."
   },
   "History size, retention, paste behavior": {
     "History size, retention, paste behavior": "Historie-Grösse, Zurückbehaltung, Einfügeverhalten"
@@ -8150,6 +8165,9 @@
   "The server certificate has changed since it was last trusted. Only continue if you recognize the new fingerprint.": {
     "The server certificate has changed since it was last trusted. Only continue if you recognize the new fingerprint.": "Das Serverzertifikat hat sich geändert, seit ihm zuletzt vertraut wurde. Fahre nur fort, wenn du den neuen Fingerabdruck kennst."
   },
+  "The server check could not be saved. The network was not connected.": {
+    "The server check could not be saved. The network was not connected.": "Die Serverprüfung liess sich nicht speichern. Die Verbindung wurde nicht hergestellt."
+  },
   "The shell palette is built from this color. Shapes take their colors from that palette.": {
     "The shell palette is built from this color. Shapes take their colors from that palette.": "Die Shell-Palette wird aus dieser Farbe aufgebaut. Formen übernehmen ihre Farben aus dieser Palette."
   },
@@ -8222,11 +8240,11 @@
   "This will delete the %1 entries matching the current filter. Pinned entries are kept.": {
     "This will delete the %1 entries matching the current filter. Pinned entries are kept.": "Dadurch werden die %1 Einträge gelöscht, die mit dem aktuellen Filter übereinstimmen. Angeheftete Einträge bleiben erhalten."
   },
-  "This will permanently delete all clipboard history.": {
-    "This will permanently delete all clipboard history.": "Dadurch wird die gesamte Historie der Zwischenablage dauerhaft gelöscht."
+  "This will remove all history entries. The current clipboard content stays unchanged.": {
+    "This will remove all history entries. The current clipboard content stays unchanged.": "Alle Einträge im Verlauf werden gelöscht. Der aktuelle Inhalt der Zwischenablage bleibt erhalten."
   },
-  "This will permanently remove this saved clipboard item. This action cannot be undone.": {
-    "This will permanently remove this saved clipboard item. This action cannot be undone.": "Dadurch wird dieses gespeicherte Zwischenablage-Element dauerhaft entfernt. Diese Aktion kann nicht rückgängig gemacht werden."
+  "This will remove the saved item from the clipboard history.": {
+    "This will remove the saved item from the clipboard history.": "Dieser gespeicherte Eintrag wird aus dem Verlauf der Zwischenablage gelöscht."
   },
   "Threads": {
     "Threads": "Threads"
@@ -9244,6 +9262,9 @@
   },
   "featured": {
     "featured": "Hervorgehoben"
+  },
+  "image copies": {
+    "image copies": "Bildkopien"
   },
   "just started": {
     "just started": "Eben gestartet"

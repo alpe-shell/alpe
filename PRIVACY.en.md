@@ -2,7 +2,7 @@
 
 [Overview](README.en.md) · [Deutsch](PRIVACY.md)
 
-> **Which version does this cover?** alpe 1.1.0-rc.4, the source code in this repository. It describes a new profile. Choices saved earlier, such as lyrics providers, stay in effect when settings are carried over.
+> **Which version does this cover?** alpe 1.1.0, the source code in this repository. It describes a new profile. Choices saved earlier, such as lyrics providers, stay in effect when settings are carried over.
 
 alpe stores settings locally. There is no alpe account, and alpe runs no server of its own for these features. Online features contact the providers directly, in some cases while their panel is closed. The recipient sees the connection’s public IP address as well as the information needed to answer the request.
 
@@ -45,7 +45,7 @@ Animated covers are off. When turned on, alpe sends the artist and album to Appl
 
 **By default,** the plugin retrieves fixtures, scores and standings from the Swiss Ice Hockey Federation only (data.sihf.ch and sihf.ch). Requests can identify the competition, date or match. alpe shows abbreviations there instead of club logos, which takes no request.
 
-**ESPN is off,** even when you update from a release candidate. Leagues and favourites chosen earlier stay saved but trigger no requests. ESPN’s terms prohibit requests by automated programs. Whether you turn them on anyway is up to you: the switch is «Fussball und NBA von ESPN» (football and NBA from ESPN) under Sport in Settings.
+**ESPN is off by default.** This also applies when upgrading from rc.1 through rc.3. A choice saved in rc.4 carries over. When ESPN is off, your leagues and favourites stay saved without triggering requests to ESPN. ESPN’s terms prohibit requests by automated programs. Whether you turn them on anyway is up to you: the switch is «Fussball und NBA von ESPN» (football and NBA from ESPN) under Sport in Settings.
 
 When it is on, alpe loads fixtures, scores, standings, statistics, player figures and images from servers under espn.com and espncdn.com. ESPN receives your IP address, the identifier “Alpe-Shell sport plugin” and the address of the request, which reveals the competition, date, match, team or player. alpe does not send your list of favourites, but ESPN may be able to infer them from the requests. If you turn ESPN off again, alpe no longer contacts it.
 
@@ -60,5 +60,13 @@ If a provider refuses a request for match data, alpe waits five minutes at first
 ## Local data
 
 Configuration, session state and caches are stored in `~/.config/alpe`, `~/.local/state/alpe` and `~/.cache/alpe`. Clipboard history and screen-time tracking can retain sensitive information on the device. Review those services under Performance and disable the ones you do not need. Some changes take effect when alpe next starts. Previously saved data may remain.
+
+Clear clipboard history and screen time separately. Pinned entries stay in the history. Delete them individually if needed. The current clipboard contents remain available until you copy something else. An image you can still paste may need a copy in `~/.cache/alpe/clipboard` until then.
+
+If alpe reports an incomplete deletion, check the folder it names. A recovery file such as `db.corrupt` may contain the entire previous history. Keep these files private. Deleting data in alpe affects the active history files and their image copies. Data may remain on SSDs, in Btrfs snapshots and in backups. [Limits of deletion](docs/bekannte-grenzen.md#deleting-history)
+
+Under `~/.config/alpe/`, `settings.json` stores interface preferences and `plugin_settings.json` stores plugin settings. Your own [plugins](docs/plugins-anpassen.md#english) go in the `plugins/` subdirectory. Custom XDG paths can change these locations. Keep these files and backups private. [Removing the package](docs/installation.en.md#removing-alpe) leaves personal data in your home directory.
+
+The system journal may still contain sensitive entries from earlier versions after an update. The [security notes](SECURITY.md#version-status) explain when to change credentials or recreate a Wi-Fi profile.
 
 This document covers the bundled features. Other applications and additional plugins can make their own requests. Fully offline operation is not guaranteed.

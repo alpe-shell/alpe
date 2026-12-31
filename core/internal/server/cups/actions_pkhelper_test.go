@@ -1,6 +1,10 @@
 package cups_test
 
 import (
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	mocks_cups "github.com/alpe-shell/alpe/core/internal/mocks/cups"
@@ -172,6 +176,51 @@ func TestManager_SetPrinterInfo_WithPkHelper(t *testing.T) {
 
 	m := cups.NewTestManager(mockClient, mockPk)
 	assert.NoError(t, m.SetPrinterInfo("printer1", "Main Printer"))
+}
+
+func TestKlassenabfrageOhneSchreibauftrag(t *testing.T) {
+	for _, fall := range []struct {
+		name     string
+		status   int16
+		id       int32
+		mitDaten bool
+		abbruch  bool
+	}{
+		{"Lesen verweigert", ipp.StatusErrorForbidden, 1, false, false},
+		{"abgebrochene Antwort", ipp.StatusErrorNotFound, 1, false, true},
+		{"falsche Anfrage", ipp.StatusErrorNotFound, 2, false, false},
+		{"fehlende Klasse mit Druckerdaten", ipp.StatusErrorNotFound, 1, true, false},
+	} {
+		t.Run(fall.name, func(t *testing.T) {
+			antwort := ipp.NewResponse(fall.status, fall.id)
+			if fall.mitDaten {
+				antwort.PrinterAttributes = []ipp.Attributes{{ipp.AttributePrinterName: {{Value: "Gruppe"}}}}
+			}
+			daten, err := antwort.Encode()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if fall.abbruch {
+				daten = daten[:len(daten)-1]
+			}
+			var anfragen atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				anfragen.Add(1)
+				req, err := ipp.NewRequestDecoder(r.Body).Decode(nil)
+				if err != nil || req.Operation != ipp.OperationGetPrinterAttributes {
+					t.Errorf("Nur eine Leseanfrage erwartet: %v, %v", req, err)
+				}
+				_, _ = w.Write(daten)
+			}))
+			defer server.Close()
+			client := ipp.NewCUPSClient("127.0.0.1", server.Listener.Addr().(*net.TCPAddr).Port, "", "", false)
+			// Der Helfer darf bei keiner der beiden Abfragen aufgerufen werden.
+			m := cups.NewTestManager(client, mocks_pkhelper.NewMockPkHelper(t))
+			assert.Error(t, m.AddPrinterToClass("Gruppe", "neu"))
+			assert.Error(t, m.RemovePrinterFromClass("Gruppe", "alt"))
+			assert.Equal(t, int32(2), anfragen.Load())
+		})
+	}
 }
 
 func TestManager_AddPrinterToClass_WithPkHelper(t *testing.T) {

@@ -215,7 +215,7 @@ Item {
                     return;
                 }
                 const hasPinned = popout.pinnedCount > 0;
-                const message = hasPinned ? I18n.tr("This will delete all unpinned entries. %1 pinned entries will be kept.").arg(popout.pinnedCount) : I18n.tr("This will permanently delete all clipboard history.");
+                const message = hasPinned ? I18n.tr("This will delete all unpinned entries. %1 pinned entries will be kept.").arg(popout.pinnedCount) : I18n.tr("This will remove all history entries. The current clipboard content stays unchanged.");
                 popout.confirmDialog.show(I18n.tr("Clear History?"), message, function () {
                     if (popout && typeof popout.clearAll === "function") {
                         popout.clearAll();

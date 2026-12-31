@@ -286,9 +286,13 @@ Singleton {
 
         ShellBackend.sendRequest("cups.getJobs", params, response => {
             if (response.result && printers[printerName]) {
-                let updatedPrinters = Object.assign({}, printers);
-                updatedPrinters[printerName].jobs = response.result;
-                printers = updatedPrinters;
+                // Alpe: Auch der Drucker selbst muss ein neues Objekt sein, sonst zeichnet die offene Seite seine Aufträge nicht neu.
+                const updated = Object.assign({}, printers[printerName], {
+                    "jobs": response.result
+                });
+                printers = Object.assign({}, printers, {
+                    [printerName]: updated
+                });
             }
         });
     }

@@ -544,7 +544,7 @@ Singleton {
         if (pendingConnectionSSID) {
             if (wifiConnected && currentWifiSSID === pendingConnectionSSID && wifiIP) {
                 const elapsed = Date.now() - pendingConnectionStartTime;
-                log.info("Successfully connected to", pendingConnectionSSID, "in", elapsed, "ms");
+                log.info("Successfully connected in", elapsed, "ms");
                 ToastService.showInfo(I18n.tr("Connected to %1", "wifi toast, %1 is the network name").arg(pendingConnectionSSID));
 
                 if (userPreference === "wifi") {
@@ -678,12 +678,16 @@ Singleton {
         const text = String(error || "");
         if (!text.includes("enterprise-wifi:"))
             return "";
+        if (text.includes("server check not saved"))
+            return I18n.tr("The server check could not be saved. The network was not connected.");
         if (text.includes("server domain invalid"))
             return "Die Domain des Servers ist ungültig oder zu allgemein. Richtig ist etwa radius.hochschule.ch.";
         if (text.includes("CA file unreadable"))
             return "Die Zertifikatsdatei lässt sich nicht lesen.";
         if (text.includes("CA file holds no certificate"))
             return "Die gewählte Datei enthält kein Zertifikat.";
+        if (text.includes("saved profile is not 802.1X"))
+            return I18n.tr("A personal network with this name is already saved. Forget it first, then set up the new network.");
         if (text.includes("EAP method not supported"))
             return "Dieses Anmeldeverfahren richtet alpe nicht ein, weil sich der Server dabei nicht prüfen lässt.";
         return "Es fehlt die Domain des Servers. An ihr erkennt alpe den echten Server.";
@@ -713,6 +717,8 @@ Singleton {
             params.phase2Auth = phase2Auth;
         if (caCertPath)
             params.caCertPath = caCertPath;
+        if (domainSuffixMatch)
+            params.domainSuffixMatch = domainSuffixMatch;
 
         if (ShellBackend.apiVersion >= 7) {
             if (password || username) {
@@ -721,8 +727,6 @@ Singleton {
                     params.username = username;
                 if (anonymousIdentity)
                     params.anonymousIdentity = anonymousIdentity;
-                if (domainSuffixMatch)
-                    params.domainSuffixMatch = domainSuffixMatch;
                 params.interactive = false;
             } else {
                 params.interactive = true;
@@ -734,8 +738,6 @@ Singleton {
                 params.username = username;
             if (anonymousIdentity)
                 params.anonymousIdentity = anonymousIdentity;
-            if (domainSuffixMatch)
-                params.domainSuffixMatch = domainSuffixMatch;
         }
 
         ShellBackend.sendRequest("network.wifi.connect", params, response => {

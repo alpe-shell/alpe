@@ -224,6 +224,25 @@ func TestHandleCancelJob(t *testing.T) {
 	assert.True(t, resp.Result.Success)
 }
 
+func TestUngueltigesDruckerziel(t *testing.T) {
+	for _, fall := range []struct{ method, name string }{
+		{"cups.pausePrinter", ""}, {"cups.resumePrinter", ""}, {"cups.purgeJobs", ""},
+		{"cups.purgeJobs", "\x00"}, {"cups.purgeJobs", "\x00printer1"}, {"cups.purgeJobs", "printer1\n"},
+	} {
+		t.Run(fall.method, func(t *testing.T) {
+			// Schon der erste Aufruf beim Druckdienst wäre ein Fehler.
+			m := NewTestManager(mocks_cups.NewMockCUPSClientInterface(t), nil)
+			buf := &bytes.Buffer{}
+			conn := ipc.NewConnWriter(&mockConn{Buffer: buf})
+			HandleRequest(conn, ipc.Request{ID: 1, Method: fall.method, Params: map[string]any{"printerName": fall.name}}, m)
+			var resp ipc.Response[models.SuccessResult]
+			assert.NoError(t, json.NewDecoder(buf).Decode(&resp))
+			assert.Nil(t, resp.Result)
+			assert.Equal(t, "missing or invalid 'printerName' parameter", resp.Error)
+		})
+	}
+}
+
 func TestHandlePurgeJobs(t *testing.T) {
 	mockClient := mocks_cups.NewMockCUPSClientInterface(t)
 	mockClient.EXPECT().CancelAllJob("printer1", true).Return(nil)

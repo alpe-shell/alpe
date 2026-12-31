@@ -320,7 +320,8 @@ Singleton {
     function executeAction(action, luaAction) {
         if (!action)
             return false;
-        log.info("Executing keybind action:", action);
+        // Nur die Art: Der Befehl dahinter gehört dem Benutzer
+        log.info("Executing keybind action:", action.split(" ", 1)[0]);
 
         if (action.startsWith("spawn ") || action.startsWith("spawn_shell ") || action.startsWith("spawn-sh ") || action.startsWith("exec ")) {
             let cmd = action;

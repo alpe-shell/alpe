@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/alpe-shell/alpe/core/internal/server/models"
+	"github.com/alpe-shell/alpe/core/internal/verlauf"
 	"github.com/duxlabs-dev/dux-go/ipc"
 	"github.com/duxlabs-dev/dux-go/ipc/params"
 )
@@ -20,7 +21,10 @@ func HandleRequest(conn *ipc.ConnWriter, req ipc.Request, manager *Manager) {
 		days := min(max(params.IntOpt(req.Params, "days", 7), 1), retentionDays)
 		conn.Respond(req.ID, map[string]any{"days": manager.Summary(days)})
 	case "wellbeing.clear":
-		manager.Clear()
+		if err := manager.Clear(); err != nil {
+			verlauf.MeldeFehler(conn, req.ID, err, manager.dbPath)
+			return
+		}
 		conn.Respond(req.ID, models.SuccessResult{Success: true, Message: "wellbeing history cleared"})
 	default:
 		conn.RespondError(req.ID, fmt.Sprintf("unknown method: %s", req.Method))

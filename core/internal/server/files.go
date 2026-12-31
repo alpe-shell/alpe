@@ -3,8 +3,9 @@ package server
 import (
 	"strings"
 
+	"github.com/alpe-shell/alpe/core/internal/files"
+	"github.com/alpe-shell/alpe/core/internal/server/dateiart"
 	"github.com/alpe-shell/alpe/core/internal/utils"
-	"github.com/duxlabs-dev/dux-go/files"
 	"github.com/duxlabs-dev/dux-go/syncmap"
 )
 
@@ -46,7 +47,8 @@ func (b *filesBus) Unsubscribe(id string) {
 }
 
 func InitializeFilesService() {
-	filesService = files.NewService(&filesEvents, utils.XDGCacheHome(), nil)
+	cacheHome := vorschauCache(utils.XDGCacheHome())
+	filesService = files.NewService(&filesEvents, cacheHome, dateiart.Neu(cacheHome))
 	filesService.AttachOnOpen()
-	filesOhneSandbox = neueVorschauOhneSandbox(filesService, utils.XDGCacheHome())
+	filesOhneSandbox = neueVorschauOhneSandbox(filesService, cacheHome)
 }

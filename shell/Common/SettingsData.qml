@@ -1741,11 +1741,11 @@ Singleton {
             return false;
         }
         if (key === "density" && !DensityPresets.LEVELS.includes(value)) {
-            log.warn("Refusing an unknown density:", value);
+            log.warn("Refusing an unknown density");
             return false;
         }
         if (key === "interfaceStyle" && !["expressive", "classic"].includes(value)) {
-            log.warn("Refusing an unknown interface style:", value);
+            log.warn("Refusing an unknown interface style");
             return false;
         }
         if (key === "cornerRadius")

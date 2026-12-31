@@ -299,10 +299,10 @@ func (b *NetworkManagerBackend) ConnectWiFi(req ConnectionRequest) error {
 
 	existingConn, err := b.findConnection(req.SSID)
 	if err == nil && existingConn != nil {
-		if req.Password != "" || req.Username != "" {
+		if req.Password != "" || req.Username != "" || req.requestsServerCheck() {
 			err := updateConnectionCredentials(existingConn, req)
 			// Wer die Prüfung des Servers verlangt, soll nicht ohne sie verbunden werden
-			if isServerValidationError(err) {
+			if err != nil && req.requestsServerCheck() {
 				b.failConnectAttempt(err)
 				return err
 			}
@@ -387,7 +387,7 @@ func (b *NetworkManagerBackend) abortInFlightConnection(ssid string) {
 	b.clearCachedWiFiSecretBySSID(ssid)
 
 	if err := b.DisconnectWiFi(); err != nil {
-		log.Warnf("[abortInFlightConnection] failed to abort connection to %s: %v", ssid, err)
+		log.Warnf("[abortInFlightConnection] failed to abort connection: %v", ohneNetznamen(err, ssid))
 	}
 }
 
@@ -715,7 +715,6 @@ func (b *NetworkManagerBackend) findConnection(ssid string) (gonetworkmanager.Co
 			if bytes.Equal(candidateSSID, ssidBytes) {
 				return conn, nil
 			}
-			log.Debugf("[findConnection] SSID mismatch: stored=%q, request=%q", string(candidateSSID), ssid)
 		}
 	}
 
@@ -780,8 +779,7 @@ func (b *NetworkManagerBackend) createAndConnectWiFiOnDevice(req ConnectionReque
 	}
 
 	if isEnterprise {
-		log.Infof("[createAndConnectWiFi] Enterprise network detected (802.1x) - SSID: %s, interactive: %v",
-			req.SSID, req.Interactive)
+		log.Infof("[createAndConnectWiFi] Enterprise network detected (802.1x), interactive: %v", req.Interactive)
 	}
 
 	settings := make(map[string]map[string]any)
@@ -984,6 +982,9 @@ func restrictConnectionToCurrentUser(connMeta map[string]any) {
 func updateConnectionCredentials(conn gonetworkmanager.Connection, req ConnectionRequest) error {
 	settings, err := conn.GetSettings()
 	if err != nil {
+		if req.requestsServerCheck() {
+			return fmt.Errorf("%w: %w", ErrServerCheckNotSaved, err)
+		}
 		return fmt.Errorf("failed to get connection settings: %w", err)
 	}
 
@@ -1013,9 +1014,17 @@ func updateConnectionCredentials(conn gonetworkmanager.Connection, req Connectio
 		if err := updateServerValidation(dot1x, req); err != nil {
 			return err
 		}
-		return conn.Update(settings)
+		err = conn.Update(settings)
+		if err != nil && req.requestsServerCheck() {
+			return fmt.Errorf("%w: %w", ErrServerCheckNotSaved, err)
+		}
+		return err
 	}
 
+	// Ein gleichnamiges privates Netz kann die verlangte Serverprüfung nicht übernehmen.
+	if req.requestsServerCheck() {
+		return ErrProfileNotEAP
+	}
 	sec, ok := settings["802-11-wireless-security"]
 	if !ok || req.Password == "" {
 		return nil

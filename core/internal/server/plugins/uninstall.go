@@ -20,13 +20,14 @@ func HandleUninstall(conn *ipc.ConnWriter, req ipc.Request) {
 		return
 	}
 
-	if err := manager.UninstallByIDOrName(name); err != nil {
+	notice, err := manager.UninstallWithNotice(name)
+	if err != nil {
 		conn.RespondError(req.ID, fmt.Sprintf("failed to uninstall plugin: %v", err))
 		return
 	}
 
 	conn.Respond(req.ID, SuccessResult{
 		Success: true,
-		Message: fmt.Sprintf("plugin uninstalled: %s", name),
+		Message: fmt.Sprintf("plugin uninstalled: %s%s", name, notice),
 	})
 }

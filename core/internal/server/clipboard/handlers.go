@@ -8,6 +8,7 @@ import (
 
 	clipboardstore "github.com/alpe-shell/alpe/core/internal/clipboard"
 	"github.com/alpe-shell/alpe/core/internal/server/models"
+	"github.com/alpe-shell/alpe/core/internal/verlauf"
 	"github.com/duxlabs-dev/dux-go/ipc"
 	"github.com/duxlabs-dev/dux-go/ipc/params"
 )
@@ -152,7 +153,7 @@ func handleDeleteEntry(conn *ipc.ConnWriter, req ipc.Request, m *Manager) {
 	}
 
 	if err := m.DeleteEntry(uint64(id)); err != nil {
-		conn.RespondError(req.ID, err.Error())
+		verlauf.MeldeFehler(conn, req.ID, err, m.dbPath)
 		return
 	}
 
@@ -184,7 +185,7 @@ func handleDeleteEntries(conn *ipc.ConnWriter, req ipc.Request, m *Manager) {
 
 	deleted, err := m.DeleteEntries(ids)
 	if err != nil {
-		conn.RespondError(req.ID, err.Error())
+		verlauf.MeldeFehler(conn, req.ID, err, m.dbPath)
 		return
 	}
 
@@ -227,7 +228,7 @@ func toEntryID(value any) (uint64, error) {
 func handleDeleteMatching(conn *ipc.ConnWriter, req ipc.Request, m *Manager) {
 	deleted, err := m.DeleteMatching(searchParams(req))
 	if err != nil {
-		conn.RespondError(req.ID, err.Error())
+		verlauf.MeldeFehler(conn, req.ID, err, m.dbPath)
 		return
 	}
 
@@ -235,7 +236,10 @@ func handleDeleteMatching(conn *ipc.ConnWriter, req ipc.Request, m *Manager) {
 }
 
 func handleClearHistory(conn *ipc.ConnWriter, req ipc.Request, m *Manager) {
-	m.ClearHistory()
+	if err := m.ClearHistory(); err != nil {
+		verlauf.MeldeFehler(conn, req.ID, err, m.dbPath)
+		return
+	}
 	conn.Respond(req.ID, models.SuccessResult{Success: true, Message: "history cleared"})
 }
 
@@ -270,7 +274,8 @@ func handleCopyEntry(conn *ipc.ConnWriter, req ipc.Request, m *Manager) {
 	textOnly := params.BoolOpt(req.Params, "textOnly", false) && entry.AltMimeType != ""
 
 	if entry.AltMimeType == "" {
-		filePath := m.EntryToFile(entry)
+		filePath, release := m.fileForCopy(entry)
+		defer release()
 		if filePath != "" {
 			if err := m.CopyFile(filePath); err != nil {
 				conn.RespondError(req.ID, err.Error())

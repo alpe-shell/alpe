@@ -231,11 +231,11 @@ func (m *Manager) setConnectionPriority(connType string, autoconnectPriority int
 			"ipv6.route-metric", fmt.Sprintf("%d", routeMetric))
 
 		if err := exec.Command("nmcli", args...).Run(); err != nil {
-			log.Warnf("Failed to set priority for %s: %v", connName, err)
+			log.Warnf("Failed to set priority for connection %s: %v", connUUID, err)
 			continue
 		}
 
-		log.Infof("Updated %v: autoconnect-priority=%d, route-metric=%d", connName, autoconnectPriority, routeMetric)
+		log.Infof("Updated connection %s: autoconnect-priority=%d, route-metric=%d", connUUID, autoconnectPriority, routeMetric)
 	}
 
 	return nil

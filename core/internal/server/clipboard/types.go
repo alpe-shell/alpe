@@ -13,6 +13,7 @@ import (
 	bolt "go.etcd.io/bbolt"
 
 	"github.com/alpe-shell/alpe/core/internal/server/wlcontext"
+	"github.com/alpe-shell/alpe/core/internal/verlauf"
 	wlclient "github.com/duxlabs-dev/dux-go/wayland/client"
 )
 
@@ -156,6 +157,7 @@ type Manager struct {
 	offerMimeTypes map[any][]string
 	offerMutex     sync.RWMutex
 
+	selection      selectionFiles
 	isOwner        bool
 	ownerLock      sync.Mutex
 	pasteSupported bool
@@ -166,7 +168,9 @@ type Manager struct {
 	alive    bool
 	stopChan chan struct{}
 
+	dbMu    sync.RWMutex
 	db      *bolt.DB
+	dbFile  verlauf.Datei
 	dbPath  string
 	history historyIndex
 
@@ -211,6 +215,13 @@ func (m *Manager) Unsubscribe(id string) {
 }
 
 func (m *Manager) notifySubscribers() {
+	m.stateMutex.RLock()
+	defer m.stateMutex.RUnlock()
+	select {
+	case <-m.stopChan:
+		return
+	default:
+	}
 	select {
 	case m.dirty <- struct{}{}:
 	default:

@@ -66,7 +66,8 @@ launch)
     esac
     argv+=(bash "$self" run "$COMMAND")
     if command -v systemd-run >/dev/null 2>&1; then
-        exec systemd-run --user --scope --collect --quiet --unit "alpe-update-$(date +%s)" -- "${argv[@]}"
+        # Ohne Beschreibung schriebe systemd den Befehl ins Journal
+        exec systemd-run --user --scope --collect --quiet --description=alpe-update --unit "alpe-update-$(date +%s)" -- "${argv[@]}"
     fi
     exec setsid -f "${argv[@]}"
     ;;

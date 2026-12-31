@@ -82,27 +82,44 @@ func ParsePluginLockfile(data []byte) (PluginLockfile, error) {
 }
 
 func (s *LockStore) Write(lock PluginLockfile) error {
+	_, err := s.write(lock)
+	return err
+}
+
+func (s *LockStore) write(lock PluginLockfile) ([]byte, error) {
 	if err := lock.Validate(); err != nil {
-		return err
+		return nil, err
 	}
 
 	data, err := json.MarshalIndent(lock, "", "  ")
 	if err != nil {
-		return fmt.Errorf("failed to encode plugin lockfile: %w", err)
+		return nil, fmt.Errorf("failed to encode plugin lockfile: %w", err)
 	}
 	data = append(data, '\n')
 
 	if err := s.fs.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
-		return fmt.Errorf("failed to create plugin lockfile directory: %w", err)
+		return nil, fmt.Errorf("failed to create plugin lockfile directory: %w", err)
 	}
 
-	tmpPath := s.path + ".tmp"
-	if err := afero.WriteFile(s.fs, tmpPath, data, 0o644); err != nil {
+	return data, s.replace(data)
+}
+
+// Eine bereits vorhandene Datei oder ein Verweis neben der Liste gehört uns nicht.
+func (s *LockStore) replace(data []byte) error {
+	tmp, err := afero.TempFile(s.fs, filepath.Dir(s.path), ".plugins.lock-")
+	if err != nil {
+		return fmt.Errorf("failed to create temporary plugin lockfile: %w", err)
+	}
+	defer s.fs.Remove(tmp.Name()) //nolint:errcheck
+	_, err = tmp.Write(data)
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
 		return fmt.Errorf("failed to write temporary plugin lockfile: %w", err)
 	}
-	defer s.fs.Remove(tmpPath) //nolint:errcheck
 
-	if err := s.fs.Rename(tmpPath, s.path); err != nil {
+	if err := s.fs.Rename(tmp.Name(), s.path); err != nil {
 		return fmt.Errorf("failed to replace plugin lockfile: %w", err)
 	}
 	return nil

@@ -144,7 +144,8 @@ func run(argv []string) {
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
-		log.Warnf("notifyactions: %v: %v", argv, err)
+		// Arguments are the user's own paths and commands, they stay out of the log.
+		log.Warnf("notifyactions: %s: %v", argv[0], err)
 		return
 	}
 	go func() { _ = cmd.Wait() }()

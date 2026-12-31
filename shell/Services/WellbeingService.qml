@@ -38,6 +38,7 @@ Singleton {
     property string focusedAppId: ""
     property var today: Wellbeing.emptyDay("")
     property int revision: 0
+    property bool clearing: false
     property real seq: 0
 
     IdleMonitor {
@@ -132,7 +133,7 @@ Singleton {
     function handleStateUpdate(data) {
         if (!data)
             return;
-        if (data.today) {
+        if (data.today && !clearing) {
             today = data.today;
             revision++;
         }
@@ -154,19 +155,36 @@ Singleton {
     }
 
     function summary(callback) {
-        if (!available) {
-            callback([]);
+        if (!available || clearing)
             return;
-        }
+        const requestedRevision = revision;
         ShellBackend.sendRequest("wellbeing.summary", {
             "days": summaryDays
-        }, response => callback(response?.result?.days ?? []));
+        }, response => {
+            const days = response?.result?.days;
+            if (!root.clearing && root.revision === requestedRevision && !response?.error && Array.isArray(days) && days.length > 0)
+                callback(days);
+        }, 60000);
     }
 
     function clearHistory() {
-        if (!available)
+        if (clearing)
             return;
-        ShellBackend.sendRequest("wellbeing.clear", null, null);
+        if (!available) {
+            ShellBackend.historyChangeConfirmed(null);
+            return;
+        }
+        clearing = true;
+        ShellBackend.sendRequest("wellbeing.clear", null, response => {
+            root.clearing = false;
+            const ok = ShellBackend.historyChangeConfirmed(response);
+            if (!ok && response?.error === "history not cleared")
+                return;
+            // Eine leere Antwort ist keine leere Bildschirmzeit. Auch nach
+            // einem Teilerfolg den tatsächlichen Stand neu abfragen.
+            root.revision++;
+            root.summary(days => root.today = days[days.length - 1]);
+        }, 60000);
     }
 
     function appLimitMinutes(appId) {

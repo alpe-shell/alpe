@@ -25,11 +25,13 @@ import (
 //
 // Die Oberfläche übersetzt die Fehler (BackendNetworkService.qml), darum bleiben die Texte fest.
 var (
-	ErrServerCheckMissing = errors.New("enterprise-wifi: server check missing (domainSuffixMatch)")
-	ErrEAPMethod          = errors.New("enterprise-wifi: EAP method not supported")
-	ErrServerDomain       = errors.New("enterprise-wifi: server domain invalid")
-	ErrCACertUnreadable   = errors.New("enterprise-wifi: CA file unreadable")
-	ErrCACertInvalid      = errors.New("enterprise-wifi: CA file holds no certificate")
+	ErrServerCheckMissing  = errors.New("enterprise-wifi: server check missing (domainSuffixMatch)")
+	ErrServerCheckNotSaved = errors.New("enterprise-wifi: server check not saved")
+	ErrEAPMethod           = errors.New("enterprise-wifi: EAP method not supported")
+	ErrProfileNotEAP       = errors.New("enterprise-wifi: saved profile is not 802.1X")
+	ErrServerDomain        = errors.New("enterprise-wifi: server domain invalid")
+	ErrCACertUnreadable    = errors.New("enterprise-wifi: CA file unreadable")
+	ErrCACertInvalid       = errors.New("enterprise-wifi: CA file holds no certificate")
 )
 
 const maxCACertSize = 1 << 20
@@ -76,7 +78,7 @@ func serverValidation(eapMethod string, req ConnectionRequest) (map[string]any, 
 // updateServerValidation trägt eine neu genannte Datei oder Domain in ein bestehendes 802.1X-Profil ein. Ohne neue Angabe
 // bleibt das Profil, wie es ist, auch wenn es den Server nicht prüft: Es kann aus den Systemeinstellungen stammen.
 func updateServerValidation(dot1x map[string]any, req ConnectionRequest) error {
-	if req.CACertPath == "" && strings.TrimSpace(req.DomainSuffixMatch) == "" {
+	if !req.requestsServerCheck() {
 		return nil
 	}
 	// Eine neue Datei allein genügt nur, wenn das Profil die Domain schon kennt
@@ -94,8 +96,8 @@ func updateServerValidation(dot1x map[string]any, req ConnectionRequest) error {
 	return nil
 }
 
-func isServerValidationError(err error) bool {
-	return errors.Is(err, ErrServerCheckMissing) || errors.Is(err, ErrEAPMethod) || errors.Is(err, ErrServerDomain) || errors.Is(err, ErrCACertUnreadable) || errors.Is(err, ErrCACertInvalid)
+func (req ConnectionRequest) requestsServerCheck() bool {
+	return req.CACertPath != "" || strings.TrimSpace(req.DomainSuffixMatch) != ""
 }
 
 // serverDomain prüft eine oder mehrere Domains (mit «;» getrennt). Eine Endung wie «ch» oder «co.uk» ist zu weit: Darunter

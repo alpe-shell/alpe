@@ -1102,24 +1102,26 @@ Item {
             if (SettingsData.isManaged(key))
                 return "SETTINGS_SET_MANAGED";
             if (!SettingsData.hasSetting(key)) {
-                log.warn("Cannot set property, not found:", key);
+                // Wer Name und Wert vertauscht, hätte sonst den Wert im Protokoll
+                log.warn("Cannot set property, not found");
                 return "SETTINGS_INVALID_KEY";
             }
 
             const typeName = typeof SettingsData?.[key];
 
+            // Der Wert steht nie im Protokoll, auch nicht im Fehler: Eigene Befehle enthalten manchmal Zugangsdaten
             try {
                 switch (typeName) {
                 case "boolean":
                     if (value === "true" || value === "false")
                         value = (value === "true");
                     else
-                        throw `${value} is not a Boolean`;
+                        throw "Not a Boolean";
                     break;
                 case "number":
                     value = Number(value);
                     if (isNaN(value))
-                        throw `${value} is not a Number`;
+                        throw "Not a Number";
                     break;
                 case "string":
                     value = String(value);
@@ -1135,12 +1137,12 @@ Item {
                     throw "Unsupported type";
                 }
 
-                log.warn("Setting:", key, value);
+                log.warn("Setting:", key);
                 if (!SettingsData.set(key, value))
-                    throw `${value} is not a valid ${key}`;
+                    throw "Not a valid value";
                 return "SETTINGS_SET_SUCCESS";
             } catch (e) {
-                log.warn("Failed to set property:", key, "error:", e);
+                log.warn("Failed to set property:", key, "error:", typeof e === "string" ? e : e?.name);
                 return "SETTINGS_SET_FAILURE";
             }
         }

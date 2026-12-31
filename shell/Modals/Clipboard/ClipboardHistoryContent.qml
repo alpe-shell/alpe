@@ -30,7 +30,8 @@ FocusScope {
     readonly property int selectedIndex: ClipboardService.selectedIndex
     readonly property bool keyboardNavigationActive: ClipboardService.keyboardNavigationActive
     readonly property bool clearsFilteredOnly: activeTab === "recents" && ClipboardService.filterActive
-    readonly property bool canClear: clearsFilteredOnly ? unpinnedTotal > 0 : ClipboardService.historyCount > 0
+    // Eine frühere Bildkopie kann auch bei leerer Liste übrig sein.
+    readonly property bool canClear: ClipboardService.clipboardAvailable && !ClipboardService.deletionPending && (!clearsFilteredOnly || unpinnedTotal > 0)
     readonly property var currentEntry: selectedEntry()
 
     readonly property var modalFocusScope: root
@@ -171,7 +172,7 @@ FocusScope {
     }
 
     function clearAll() {
-        ClipboardService.clearAll();
+        ClipboardService.clearAll(() => root.hide());
     }
 
     function clearFiltered() {
@@ -179,6 +180,8 @@ FocusScope {
     }
 
     function confirmClearAll() {
+        if (!canClear)
+            return;
         if (clearsFilteredOnly) {
             // The list is filtered, so clear what it shows and leave the modal
             // open on the filter the user is working through. A filter that
@@ -191,13 +194,10 @@ FocusScope {
             }, function () {});
             return;
         }
-        if (!canClear)
-            return;
         const hasPinned = pinnedCount > 0;
-        const message = hasPinned ? I18n.tr("This will delete all unpinned entries. %1 pinned entries will be kept.", "clear clipboard history confirmation, %1 is a count").arg(pinnedCount) : I18n.tr("This will permanently delete all clipboard history.");
+        const message = hasPinned ? I18n.tr("This will delete all unpinned entries. %1 pinned entries will be kept.", "clear clipboard history confirmation, %1 is a count").arg(pinnedCount) : I18n.tr("This will remove all history entries. The current clipboard content stays unchanged.");
         clearConfirmDialog.show(I18n.tr("Clear History?"), message, function () {
             clearAll();
-            hide();
         }, function () {});
     }
 

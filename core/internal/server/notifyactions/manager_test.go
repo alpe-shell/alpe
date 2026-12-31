@@ -1,10 +1,26 @@
 package notifyactions
 
 import (
+	"bytes"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/godbus/dbus/v5"
+
+	"github.com/alpe-shell/alpe/core/internal/log"
 )
+
+func TestFailedCommandStaysOutOfTheLog(t *testing.T) {
+	var protokoll bytes.Buffer
+	log.GetLogger().SetOutput(&protokoll)
+	defer log.GetLogger().SetOutput(os.Stderr)
+	m := &Manager{watched: map[uint32]watched{7: {command: []string{"/nirgends/programm", "--token", "should-not-leak"}}}}
+	m.handleAction(&dbus.Signal{Name: actionInvoked, Body: []any{uint32(7), "default"}})
+	if text := protokoll.String(); !strings.Contains(text, "/nirgends/programm") || strings.Contains(text, "should-not-leak") {
+		t.Fatalf("Protokoll: %s", text)
+	}
+}
 
 func TestUnrelatedOwnerChangeKeepsWatchers(t *testing.T) {
 	m := &Manager{signals: make(chan *dbus.Signal), watched: map[uint32]watched{7: {path: "/tmp/x"}}}

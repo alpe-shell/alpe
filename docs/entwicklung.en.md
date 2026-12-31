@@ -2,11 +2,11 @@
 
 [Contributing](../CONTRIBUTING.md#english) · [Deutsch](entwicklung.md) · [Installation](installation.en.md)
 
-These examples use the public alpe 1.1.0-rc.4 source. You can run the small tests without installing alpe or switching desktops.
+These examples use the public alpe 1.1.0 source. You can run the small tests without installing alpe or switching desktops.
 
 ## Getting started
 
-Start in a directory with no existing `alpe` folder. Use `main` for changes to the current code. For the exact source at release time use the `v1.1.0-rc.4` tag.
+Start in a directory with no existing `alpe` folder. Use `main` for changes to the current code. For the exact source at release time use the `v1.1.0` tag.
 
 ```sh
 git clone --branch main --single-branch https://github.com/alpe-shell/alpe.git
@@ -23,7 +23,7 @@ Run the following commands from the repository root. Depending on the test you n
 | Startup and diagnostics | The [user unit](../packaging/systemd/alpe.service) starts [`alpe`](../tools/alpe). The script selects the interface and hands off to [`alpe-dienst`](../core/cmd/alpe-dienst/). |
 | Interface | Quickshell loads [shell.qml](../shell/shell.qml). [Modules](../shell/Modules/) contains views and [Services](../shell/Services/) holds shared state. |
 | System access | [ShellBackend.qml](../shell/Services/ShellBackend.qml) connects the interface to the [Go service](../core/internal/server/) over a local socket. |
-| Plugins | [PluginService.qml](../shell/Services/PluginService.qml) reads manifests. The [plugins](../plugins/) directory includes weather, precipitation radar and sport. [Adapting a plugin](plugins-anpassen.md) (in German) |
+| Plugins | [PluginService.qml](../shell/Services/PluginService.qml) reads manifests. The [plugins](../plugins/) directory includes weather, precipitation radar and sport. [Adapting a plugin](plugins-anpassen.md#english) |
 | Design and locking | The [KDE design](../design/kde/) provides settings. The build combines the [Plasma package](../lockscreen/org.alpe.desktop/) and [lock screen view](../shell/Modules/Lock/Alpe/). |
 | Version and package | [Brand.qml](../shell/Common/Brand.qml) defines the version. The [Makefile](../Makefile) passes it to the service and lock screen package. The [PKGBUILD](../packaging/arch/PKGBUILD) names the Arch package. |
 

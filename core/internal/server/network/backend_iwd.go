@@ -238,7 +238,7 @@ func (b *IWDBackend) OnUserCanceledPrompt() {
 
 	if cancelledSSID != "" {
 		if err := b.ForgetWiFiNetwork(cancelledSSID); err != nil {
-			log.Warnf("failed to forget cancelled WiFi network %s: %v", cancelledSSID, err)
+			log.Warnf("failed to forget cancelled WiFi network: %v", ohneNetznamen(err, cancelledSSID))
 		}
 	}
 

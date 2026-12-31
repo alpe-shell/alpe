@@ -99,10 +99,7 @@ func (m *Manager) GetJobs(printerName string, whichJobs string) ([]Job, error) {
 		}
 
 		if uri := getStringAttr(attrs, ipp.AttributeJobPrinterURI); uri != "" {
-			parts := strings.Split(uri, "/")
-			if len(parts) > 0 {
-				job.Printer = parts[len(parts)-1]
-			}
+			job.Printer = ipp.Druckername(uri)
 		}
 
 		if ts := getIntAttr(attrs, "time-at-creation"); ts > 0 {
@@ -256,6 +253,9 @@ func (m *Manager) GetClasses() ([]PrinterClass, error) {
 
 	classAttrs, err := m.client.GetClasses(attributes)
 	if err != nil {
+		if isNoPrintersError(err) {
+			return []PrinterClass{}, nil
+		}
 		return nil, err
 	}
 

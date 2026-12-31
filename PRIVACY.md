@@ -2,7 +2,7 @@
 
 [Übersicht](README.md) · [English](PRIVACY.en.md)
 
-> **Für welchen Stand gilt das?** Für alpe 1.1.0-rc.4, den Quellcode in diesem Repository. Beschrieben ist ein neues Profil. Eine früher gespeicherte Auswahl, etwa von Liedtextanbietern, gilt nach einer Übernahme weiter.
+> **Für welchen Stand gilt das?** Für alpe 1.1.0, den Quellcode in diesem Repository. Beschrieben ist ein neues Profil. Eine früher gespeicherte Auswahl, etwa von Liedtextanbietern, gilt nach einer Übernahme weiter.
 
 alpe speichert Einstellungen lokal. Du brauchst kein alpe-Konto, und alpe betreibt keinen eigenen Server für diese Funktionen. Onlinefunktionen fragen die Anbieter direkt an, teils auch bei geschlossenem Fenster. Der Empfänger sieht die öffentliche IP-Adresse des Anschlusses und die Angaben, die er für die Antwort benötigt.
 
@@ -45,7 +45,7 @@ Animierte Cover sind aus. Eingeschaltet sendet alpe Interpret und Album für die
 
 **Ab Werk** lädt das Plugin Spielpläne, Resultate und Tabellen nur von der Swiss Ice Hockey Federation (data.sihf.ch und sihf.ch). Anfragen können Wettbewerb, Datum oder Spiel erkennen lassen. Statt Vereinslogos zeigt alpe dort Kürzel, dafür gibt es keine Abfrage.
 
-**ESPN ist aus**, auch wenn du von einem Release Candidate aktualisierst. Früher gewählte Ligen und Favoriten bleiben gespeichert, lösen aber keine Abfrage aus. Die Bedingungen von ESPN untersagen Abfragen durch Programme. Ob du sie trotzdem einschaltest, entscheidest du unter «Einstellungen → Sport» mit «Fussball und NBA von ESPN».
+**ESPN ist ab Werk aus.** Das gilt auch beim Wechsel von rc.1 bis rc.3. Eine in rc.4 gespeicherte Wahl bleibt erhalten. Ist ESPN ausgeschaltet, bleiben deine Ligen und Favoriten gespeichert, ohne Abfragen bei ESPN auszulösen. Die Bedingungen von ESPN untersagen Abfragen durch Programme. Ob du sie trotzdem einschaltest, entscheidest du unter «Einstellungen → Sport» mit «Fussball und NBA von ESPN».
 
 Eingeschaltet lädt alpe Spielpläne, Resultate, Tabellen, Statistiken, Spielerwerte und Bilder von Servern unter espn.com und espncdn.com. ESPN erhält dabei deine IP-Adresse, die Kennung «Alpe-Shell sport plugin» und die Adresse der Abfrage. Diese lässt Wettbewerb, Datum, Spiel, Mannschaft oder Spieler erkennen. Die Liste deiner Favoriten schickt alpe nicht mit, aus den Abfragen kann ESPN aber auf sie schliessen. Schaltest du ESPN wieder aus, fragt alpe dort nicht mehr an.
 
@@ -60,5 +60,13 @@ Lehnt ein Anbieter die Abfrage von Spieldaten ab, wartet alpe zuerst fünf Minut
 ## Lokale Daten
 
 Konfiguration, Sitzungsstand und Zwischenspeicher liegen unter `~/.config/alpe`, `~/.local/state/alpe` und `~/.cache/alpe`. Zwischenablageverlauf und Bildschirmzeit können vertrauliche Angaben auf dem Gerät festhalten. Unter «Leistung» kannst du nicht benötigte Dienste ausschalten. Einige Änderungen wirken beim nächsten Start von alpe. Bereits gespeicherte Daten können erhalten bleiben.
+
+Leere die Verläufe der Zwischenablage und der Bildschirmzeit getrennt. Angeheftete Einträge bleiben erhalten. Lösche sie bei Bedarf einzeln. Was du gerade einfügen kannst, bleibt in der Zwischenablage, bis du etwas anderes kopierst. Eine dafür benötigte Bildkopie kann so lange im Ordner `~/.cache/alpe/clipboard` liegen.
+
+Meldet alpe einen Teilerfolg, prüfe den angezeigten Ordner. Eine Rettungskopie wie `db.corrupt` kann noch den ganzen alten Verlauf enthalten. Gib solche Dateien nicht weiter. Das Löschen in alpe betrifft die aktiven Verlaufsdateien und die zugehörigen Bildkopien. Auf SSDs, in Btrfs-Snapshots und in Sicherungen können Daten erhalten bleiben. [Grenzen beim Löschen](docs/bekannte-grenzen.md#verlauf-löschen)
+
+Unter `~/.config/alpe/` liegen unter anderem `settings.json` für die Oberfläche und `plugin_settings.json` für Erweiterungen. Eigene [Plugins](docs/plugins-anpassen.md) liegen im Unterordner `plugins/`. Bei eigenen XDG-Pfaden können die Orte abweichen. Behandle diese Dateien und Sicherungen vertraulich. Die [Deinstallation](docs/installation.md#entfernen) lässt persönliche Daten im Benutzerverzeichnis bestehen.
+
+Im Systemjournal können auch nach einer Aktualisierung vertrauliche Einträge früherer Versionen stehen. Die [Sicherheitshinweise](SECURITY.md#stand-der-versionen) erläutern, wann du Zugangsdaten wechseln oder ein WLAN neu einrichten solltest.
 
 Diese Angaben betreffen die mitgelieferten Funktionen. Andere Programme und zusätzliche Plugins können eigene Anfragen senden. Ein vollständig netzfreier Betrieb ist nicht zugesichert.

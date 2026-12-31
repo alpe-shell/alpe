@@ -68,15 +68,39 @@ test("Domain, Zertifikat und «versteckt» kommen beim Dienst an", () => {
 });
 
 test("Jede Ablehnung des Dienstes hat ihren Satz", () => {
-    const context = vm.createContext({});
+    const context = vm.createContext({ I18n: { tr: text => text } });
     vm.runInContext(method(service, "enterpriseWifiErrorText"), context);
     const errors = read("../core/internal/server/network/backend_networkmanager_wifi_server.go").match(/enterprise-wifi: [^"]+/g).filter(text => !text.includes("…"));
-    assert.equal(errors.length, 5);
+    assert.equal(errors.length, 7);
     const texts = errors.map(text => context.enterpriseWifiErrorText("connect: " + text));
-    assert.equal(new Set(texts).size, 5);
+    assert.equal(new Set(texts).size, 7);
     assert.ok(texts.every(text => text.length > 20));
     assert.equal(context.enterpriseWifiErrorText("bad credentials"), "");
     assert.equal(context.enterpriseWifiErrorText(undefined), "");
+});
+
+test("Eine abgelehnte Profiländerung beendet den Versuch mit einem Hinweis", () => {
+    for (const [reason, expected] of [["server check not saved", "could not be saved"], ["saved profile is not 802.1X", "personal network"]]) {
+        const notices = [];
+        const context = vm.createContext({
+            networkAvailable: true, isConnecting: false, effectiveWifiDevice: "",
+            I18n: { tr: text => text.includes("%1") ? { arg: name => text.replace("%1", name) } : text },
+            ShellBackend: { apiVersion: 99, sendRequest(name, params, done) {
+                assert.equal(name, "network.wifi.connect");
+                assert.equal(params.domainSuffixMatch, "radius.example.test");
+                done({ error: "enterprise-wifi: " + reason });
+            } },
+            ToastService: { showError: (title, detail) => notices.push([title, detail]) }
+        });
+        vm.runInContext(method(service, "enterpriseWifiErrorText") + "\n" + method(service, "connectToWifi"), context);
+        context.connectToWifi("Firma", "", "", "", "radius.example.test");
+        assert.equal(context.connectionStatus, "failed");
+        assert.equal(context.isConnecting, false);
+        assert.equal(context.pendingConnectionSSID, "");
+        assert.equal(notices.length, 1);
+        assert.ok(notices[0][0].includes("Firma"));
+        assert.ok(notices[0][1].includes(expected));
+    }
 });
 
 test("Die Rückfrage nach dem Passwort verlangt nach einem versteckten Netz nicht nochmals den Namen", () => {

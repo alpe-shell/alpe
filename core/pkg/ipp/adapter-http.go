@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 )
@@ -90,9 +91,24 @@ func (h *HttpAdapter) SendRequest(url string, req *Request, additionalResponseDa
 		return nil, fmt.Errorf("unable to buffer response: %w", err)
 	}
 
-	ippResp, err := NewResponseDecoder(buf).Decode(additionalResponseData)
+	// Nur eine vollständige, zur Anfrage passende Antwort darf das Fehlen
+	// einer Klasse oder eine leere Klassenliste bestätigen.
+	var operation string
+	switch req.Operation {
+	case OperationGetPrinterAttributes:
+		operation = "Get-Printer-Attributes"
+	case OperationCupsGetClasses:
+		operation = "CUPS-Get-Classes"
+	}
+	decoder := NewResponseDecoder(buf)
+	decoder.requireEnd = operation != ""
+	ippResp, err := decoder.Decode(additionalResponseData)
 	if err != nil {
 		return nil, err
+	}
+	if operation != "" && (ippResp.RequestId != req.RequestId ||
+		(ippResp.StatusCode == StatusErrorNotFound && len(ippResp.PrinterAttributes) != 0)) {
+		return nil, fmt.Errorf("inconsistent IPP response to %s", operation)
 	}
 
 	if err = ippResp.CheckForErrors(); err != nil {
@@ -115,7 +131,7 @@ func (h *HttpAdapter) GetHttpUri(namespace string, object any) string {
 	}
 
 	if object != nil {
-		uri = fmt.Sprintf("%s/%v", uri, object)
+		uri += "/" + url.PathEscape(fmt.Sprint(object))
 	}
 
 	return uri

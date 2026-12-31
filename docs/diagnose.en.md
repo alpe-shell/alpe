@@ -1,4 +1,4 @@
-# Troubleshooting alpe 1.1.0-rc.4
+# Troubleshooting alpe 1.1.0
 
 [Overview](../README.en.md) · [Deutsch](diagnose.md) · [Installation](installation.en.md) · [Known limitations](bekannte-grenzen.md#english)
 
@@ -7,7 +7,7 @@
 | Bar or dock missing | [Startup and service](#startup-and-service) |
 | Wrong icons or no radar | [Packages](#packages-and-tools) |
 | High memory use | [Memory and CPU time](#memory-and-cpu-time) |
-| Missing plugin after migration | [Plugins](#plugins) |
+| Missing plugin or load failure | [Plugins](#plugins) |
 | Missing scores or standings | [Sport data](#sport-data) |
 | Video wallpaper stutters | [Video and still images](#video-and-still-images) |
 | Screen locked at login or after waking up | [Login and suspend](#login-and-suspend) |
@@ -24,14 +24,14 @@ alpe doctor dienst
 
 - **Plasma is providing the desktop.** It is normal for alpe to be off if you have not switched yet. See [first start](installation.en.md#first-start).
 - **Service running, bar missing.** Look for “Oberfläche” (interface) in `alpe ram`. Check the last error message. After a package update, `alpe restart` loads the new version. Avoid starting a second instance.
-- **Service and interface versions differ.** `alpe version` shows the paths it found. Check `alpe doctor dienst` for old local copies, custom startup paths or parts of 1.0 still running. Find out where they came from and back up any local changes before replacing files.
-- **No access to user services.** Log in directly to the affected account. After an interrupted [migration](installation.en.md#moving-from-alpe-10-experimental), startup can fail with status 78. Read the preceding message and check the migration before attempting another start.
+- **Service and interface versions differ.** `alpe version` shows the paths it found. Check `alpe doctor dienst` for old local copies or custom startup paths. Find out where they came from and back up any local changes before replacing files.
+- **No access to user services.** Log in directly to the affected account. Status 78 indicates a setup problem. Read the preceding message and resolve the cause before restarting the service.
 
 ```sh
 alpe log
 ```
 
-This shows the last 200 journal entries for the service and follows new ones. Press `Ctrl+C` to stop following. Check the time of the most recent start. For “built against Qt”, see the [Qt checks](nach-qt-update.md#english). If you cannot use the desktop, press `Ctrl+Alt+F3` for a text console and follow the [recovery instructions](installation.en.md#if-something-goes-wrong).
+This shows the last 200 journal entries for the service and follows new ones. Press `Ctrl+C` to stop following. **Keep full logs private.** Even after an update, [older entries](../SECURITY.md#version-status) may contain credentials. Check the time of the most recent start. For “built against Qt”, see the [Qt checks](nach-qt-update.md#english). If you cannot use the desktop, press `Ctrl+Alt+F3` for a text console and follow the [recovery instructions](installation.en.md#if-something-goes-wrong).
 
 ## Packages and tools
 
@@ -59,8 +59,8 @@ Wait about five minutes after startup. Compare two readings taken during the sam
 ## Plugins
 
 1. In Settings, open Plugins and change the Enabled filter to show disabled plugins. Click the error icon for details. Read the line after “Type … unavailable” too.
-2. Check whether an old copy in `~/.config/alpe/plugins/` takes precedence over the packaged plugin. Back up your changes outside the plugin directory. Keep the 1.0 original intact.
-3. For “is not a type” or “module … is not installed”, check the named QML file and its imports. `requires_alpe` in `plugin.json` provides version guidance. It cannot update old type names. The [plugin guide](plugins-anpassen.md) (in German) shows how to adapt a copy. After changing other QML files in a plugin you may need `alpe restart`.
+2. Check whether an old copy in `~/.config/alpe/plugins/` takes precedence over the packaged plugin. Back up your changes outside the plugin directory. Edit a separate copy.
+3. For “is not a type” or “module … is not installed”, check the named QML file and its imports. `requires_alpe` in `plugin.json` provides version guidance. It cannot update old type names. The [plugin guide](plugins-anpassen.md#english) shows how to adapt a copy. After changing other QML files in a plugin you may need `alpe restart`.
 
 ## Sport data
 
@@ -72,7 +72,7 @@ alpe doctor sport
 
 **National League** · The federation has closed public access to these data. A message saying that all *available* sources are reachable can still be correct. Reinstalling will not bring back the standings.
 
-**ESPN** · Football and NBA are off by default, including after upgrading to rc.4. Leagues and favourites stay saved. Check the “Fussball und NBA von ESPN” switch under Sport in Settings and read the [notes on requests](../PRIVACY.en.md#sport) first. Depending on your network, some or all requests may be refused. After repeated refusals alpe waits five minutes at first and up to an hour later on. Check the message for each provider and wait before trying again. Other competitions can still work.
+**ESPN** · Football and NBA scores are off by default, including when upgrading from rc.1 through rc.3. A choice saved in rc.4 carries over. Leagues and favourites stay saved. Check the “Fussball und NBA von ESPN” switch under Sport in Settings and read the [notes on requests](../PRIVACY.en.md#sport) first. Depending on your network, some or all requests may be refused. After repeated refusals alpe waits five minutes at first and up to an hour later on. Check the message for each provider and wait before trying again. Other competitions can still work.
 
 ## Video and still images
 
@@ -86,7 +86,7 @@ If only the lock screen image is missing, check for `ffmpeg`. It extracts a fram
 - **Password rejected on the first attempt.** Check your keyboard layout and Caps Lock. With two displays, wait one second after locking before typing.
 - **Bar missing or lock behaviour changed after wake.** Record separately what happened at login, whether the machine actually suspended and what you saw on wake. Check the session’s lock and power settings, both on battery and on mains power for a laptop. Save your work. Verify the screen locks while you are present before leaving the computer unattended.
 
-The [device matrix](geraete.md#english) lists the checks performed on each device. Screen locking on Hyprland is unsupported in rc.4.
+The [device matrix](geraete.md#english) lists the checks performed on each device. Screen locking on Hyprland is unsupported in 1.1.0.
 
 ## Reporting a problem
 

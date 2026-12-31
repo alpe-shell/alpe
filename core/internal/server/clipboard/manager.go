@@ -6,7 +6,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"github.com/alpe-shell/alpe/core/internal/brand"
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
@@ -39,6 +38,7 @@ import (
 	"github.com/alpe-shell/alpe/core/internal/log"
 	"github.com/alpe-shell/alpe/core/internal/proto/virtual_keyboard"
 	"github.com/alpe-shell/alpe/core/internal/server/wlcontext"
+	"github.com/alpe-shell/alpe/core/internal/verlauf"
 	wlclient "github.com/duxlabs-dev/dux-go/wayland/client"
 	"github.com/duxlabs-dev/dux-go/wayland/ext_data_control"
 	"github.com/duxlabs-dev/dux-go/wlclipboard"
@@ -60,14 +60,17 @@ func NewManager(wlCtx wlcontext.WaylandContext, config Config) (*Manager, error)
 
 	configPath, _ := getConfigPath()
 
-	db, err := openDB(dbPath)
+	var dbFile verlauf.Datei
+	db, err := verlauf.Oeffnen(dbPath, &dbFile, bucketName)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open db: %w", err)
 	}
 
 	m := &Manager{
 		config:         config,
+		selection:      selectionFiles{unknown: true},
 		db:             db,
+		dbFile:         dbFile,
 		configPath:     configPath,
 		display:        display,
 		wlCtx:          wlCtx,
@@ -94,9 +97,15 @@ func NewManager(wlCtx wlcontext.WaylandContext, config Config) (*Manager, error)
 		log.Errorf("Failed to migrate hashes: %v", err)
 	}
 
-	if !config.Disabled {
+	if config.Disabled {
+		// Eine beim letzten Leeren noch aktive Datei kann inzwischen
+		// abgelöst sein. Die kurze Abfrage übernimmt nichts in den Verlauf.
+		if err := m.cleanExports(); err != nil {
+			log.Warn("Could not finish clipboard file cleanup")
+		}
+	} else {
 		if config.ClearAtStartup {
-			if err := m.clearHistoryInternal(); err != nil {
+			if err := m.ClearHistory(); err != nil {
 				log.Errorf("Failed to clear history at startup: %v", err)
 			}
 		}
@@ -108,7 +117,9 @@ func NewManager(wlCtx wlcontext.WaylandContext, config Config) (*Manager, error)
 		}
 	}
 
+	m.stateMutex.Lock()
 	m.alive = true
+	m.stateMutex.Unlock()
 	m.updateState()
 
 	if !config.Disabled && m.dataControlMgr != nil && m.seat != nil {
@@ -119,39 +130,7 @@ func NewManager(wlCtx wlcontext.WaylandContext, config Config) (*Manager, error)
 }
 
 func openDB(path string) (*bolt.DB, error) {
-	db, err := tryOpenDB(path)
-	if err == nil {
-		return db, nil
-	}
-	if errors.Is(err, berrors.ErrTimeout) {
-		return nil, err
-	}
-
-	log.Errorf("Clipboard db corrupted, salvaging readable entries: %v", err)
-
-	salvagePath := path + ".salvage"
-	os.Remove(salvagePath)
-	// chunked commits keep entries copied before the first unreadable page
-	if salvageErr := compactInto(path, salvagePath, 64<<10); salvageErr != nil {
-		log.Warnf("Clipboard db salvage stopped early: %v", salvageErr)
-	}
-
-	corruptPath := path + ".corrupt"
-	os.Remove(corruptPath)
-	if renameErr := os.Rename(path, corruptPath); renameErr != nil {
-		os.Remove(salvagePath)
-		return nil, err
-	}
-
-	os.Rename(salvagePath, path)
-
-	db, err = tryOpenDB(path)
-	if err == nil {
-		return db, nil
-	}
-
-	os.Remove(path)
-	return tryOpenDB(path)
+	return verlauf.Oeffnen(path, nil, bucketName)
 }
 
 // bbolt reports corrupted pages by panicking (internal/common/verify.go), not
@@ -161,7 +140,7 @@ func recoverDBPanic(err *error) {
 	if r == nil {
 		return
 	}
-	*err = fmt.Errorf("clipboard db panic: %v", r)
+	*err = errors.New("clipboard database unavailable")
 }
 
 // a pgid past the mmap end faults instead of panicking; only recoverable while armed
@@ -170,59 +149,31 @@ func armDBFaultPanics() func() {
 	return func() { debug.SetPanicOnFault(prev) }
 }
 
-func tryOpenDB(path string) (db *bolt.DB, err error) {
-	defer func() {
-		r := recover()
-		if r == nil {
-			return
-		}
-		if db != nil {
-			db.Close()
-		}
-		db, err = nil, fmt.Errorf("clipboard db panic: %v", r)
-	}()
-	defer armDBFaultPanics()()
-
-	db, err = bolt.Open(path, 0o644, &bolt.Options{
-		Timeout: 1 * time.Second,
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	err = db.Update(func(tx *bolt.Tx) error {
-		_, err := tx.CreateBucketIfNotExists([]byte("clipboard"))
-		return err
-	})
-	if err != nil {
-		db.Close()
-		return nil, err
-	}
-
-	err = db.View(func(tx *bolt.Tx) error {
-		b := tx.Bucket([]byte("clipboard"))
-		if b == nil {
-			return nil
-		}
-		return b.ForEach(func(k, v []byte) error { return nil })
-	})
-	if err != nil {
-		db.Close()
-		return nil, err
-	}
-
-	return db, nil
+func (m *Manager) hasDB() bool {
+	m.dbMu.RLock()
+	defer m.dbMu.RUnlock()
+	return m.db != nil
 }
 
 func (m *Manager) dbUpdate(fn func(tx *bolt.Tx) error) (err error) {
 	defer recoverDBPanic(&err)
 	defer armDBFaultPanics()()
+	m.dbMu.RLock()
+	defer m.dbMu.RUnlock()
+	if m.db == nil {
+		return berrors.ErrDatabaseNotOpen
+	}
 	return m.db.Update(fn)
 }
 
 func (m *Manager) dbView(fn func(tx *bolt.Tx) error) (err error) {
 	defer recoverDBPanic(&err)
 	defer armDBFaultPanics()()
+	m.dbMu.RLock()
+	defer m.dbMu.RUnlock()
+	if m.db == nil {
+		return berrors.ErrDatabaseNotOpen
+	}
 	return m.db.View(fn)
 }
 
@@ -317,6 +268,7 @@ func (m *Manager) syncTracking() {
 }
 
 func (m *Manager) releaseDataDevice() {
+	m.selectionPending()
 	m.deviceBound.Store(false)
 
 	if m.currentOffer != nil {
@@ -362,9 +314,17 @@ func (m *Manager) bindDataDevice() bool {
 	})
 
 	dataDevice.SetSelectionHandler(func(e ext_data_control.ExtDataControlDeviceV1SelectionEvent) {
-		// The first event replays the selection that existed before binding.
-		if !m.initialized {
+		m.offerMutex.RLock()
+		mimes := slices.Clone(m.offerMimeTypes[e.Id])
+		m.offerMutex.RUnlock()
+		m.ownerLock.Lock()
+		wasOwner := m.isOwner
+		m.ownerLock.Unlock()
+
+		// Do not store a replay or our own selection a second time.
+		if !m.initialized || wasOwner {
 			m.initialized = true
+			m.observeSelection(e.Id, mimes)
 			if e.Id != nil {
 				m.releaseOffer(e.Id)
 			}
@@ -375,15 +335,6 @@ func (m *Manager) bindDataDevice() bool {
 		if e.Id != nil {
 			offer = e.Id
 		}
-
-		m.ownerLock.Lock()
-		wasOwner := m.isOwner
-		m.ownerLock.Unlock()
-
-		if wasOwner {
-			return
-		}
-
 		prevOffer := m.currentOffer
 		m.currentOffer = offer
 
@@ -391,34 +342,20 @@ func (m *Manager) bindDataDevice() bool {
 			m.releaseOffer(prevOffer)
 		}
 
-		if offer == nil {
-			return
-		}
-
 		// An event can land between a runtime disable and the posted release.
-		if m.getConfig().Disabled {
-			return
-		}
-
-		m.offerMutex.RLock()
-		mimes := m.offerMimeTypes[offer]
-		m.offerMutex.RUnlock()
-
 		m.mimeTypes = mimes
-
-		if len(mimes) == 0 {
-			return
-		}
-
-		if m.hasSensitiveMimeType(mimes) {
-			return
-		}
-
 		preferredMime := m.selectMimeType(mimes)
-		if preferredMime == "" {
+		if offer == nil || m.getConfig().Disabled || m.hasSensitiveMimeType(mimes) || preferredMime == "" {
+			m.observeSelection(e.Id, mimes)
 			return
 		}
-
+		// Read a file list only once. Some owners serve only the first request.
+		var generation uint64
+		if isFileList(preferredMime) || (isTextMimeType(preferredMime) && !slices.ContainsFunc(mimes, isFileList)) {
+			generation = m.selectionPending()
+		} else {
+			m.observeSelection(e.Id, mimes)
+		}
 		typedOffer := offer.(*ext_data_control.ExtDataControlOfferV1)
 
 		r, w, err := os.Pipe()
@@ -438,24 +375,24 @@ func (m *Manager) bindDataDevice() bool {
 			altMime = selectAltTextMimeType(mimes)
 		}
 		if altMime == "" {
-			go m.readAndStore(r, preferredMime, nil, "")
+			go m.readAndStore(generation, r, preferredMime, nil, "")
 			return
 		}
 
 		altR, altW, err := os.Pipe()
 		if err != nil {
-			go m.readAndStore(r, preferredMime, nil, "")
+			go m.readAndStore(generation, r, preferredMime, nil, "")
 			return
 		}
 		if err := typedOffer.Receive(altMime, int(altW.Fd())); err != nil {
 			altR.Close()
 			altW.Close()
-			go m.readAndStore(r, preferredMime, nil, "")
+			go m.readAndStore(generation, r, preferredMime, nil, "")
 			return
 		}
 		altW.Close()
 
-		go m.readAndStore(r, preferredMime, altR, altMime)
+		go m.readAndStore(generation, r, preferredMime, altR, altMime)
 	})
 
 	m.initialized = false
@@ -482,6 +419,7 @@ func (m *Manager) releaseCurrentSource() {
 	if m.currentSource == nil {
 		return
 	}
+	m.releaseSourceFiles()
 	source, ok := m.currentSource.(*ext_data_control.ExtDataControlSourceV1)
 	m.currentSource = nil
 	if !ok {
@@ -505,7 +443,7 @@ func readPipeTimeout(r *os.File, maxSize int64) []byte {
 	}
 }
 
-func (m *Manager) readAndStore(r *os.File, mimeType string, altR *os.File, altMime string) {
+func (m *Manager) readAndStore(generation uint64, r *os.File, mimeType string, altR *os.File, altMime string) {
 	defer r.Close()
 
 	cfg := m.getConfig()
@@ -531,11 +469,14 @@ func (m *Manager) readAndStore(r *os.File, mimeType string, altR *os.File, altMi
 	if len(data) == 0 || int64(len(data)) > cfg.MaxEntrySize {
 		return
 	}
+	if generation != 0 {
+		m.selectionReceived(generation, data, mimeType)
+	}
 	if len(bytes.TrimSpace(data)) == 0 {
 		return
 	}
 
-	if !cfg.Disabled && m.db != nil {
+	if !cfg.Disabled && m.hasDB() {
 		m.storeClipboardEntry(data, mimeType, altData, altMime)
 	}
 
@@ -598,7 +539,7 @@ func (m *Manager) storeEntry(entry Entry) error {
 			return err
 		}
 
-		id, err := w.b.NextSequence()
+		id, err := w.nextID()
 		if err != nil {
 			return err
 		}
@@ -653,8 +594,9 @@ func decodeEntryMeta(data []byte) (Entry, error) {
 }
 
 type entryReader struct {
-	data []byte
-	off  int
+	truncated bool
+	data      []byte
+	off       int
 }
 
 func (r *entryReader) remaining() int {
@@ -662,7 +604,12 @@ func (r *entryReader) remaining() int {
 }
 
 func (r *entryReader) next(n uint32) []byte {
-	size := min(int(n), r.remaining())
+	if uint64(n) > uint64(r.remaining()) {
+		r.truncated = true
+		r.off = len(r.data)
+		return nil
+	}
+	size := int(n)
 	b := r.data[r.off : r.off+size]
 	r.off += size
 	return b
@@ -700,8 +647,8 @@ func (r *entryReader) bytes(withData bool) []byte {
 	return slices.Clone(b)
 }
 
-func decodeEntryFields(data []byte, withData bool) (Entry, error) {
-	r := &entryReader{data: data}
+// A truncated alternate offer must not hide a pin in the intact header.
+func (r *entryReader) header(withData bool) (Entry, bool) {
 	var e Entry
 
 	e.ID = r.uint64()
@@ -719,22 +666,57 @@ func decodeEntryFields(data []byte, withData bool) (Entry, error) {
 		e.Timestamp = time.Unix(0, timestamp)
 	}
 
-	e.IsImage = r.byte() == 1
+	image := r.byte()
+	e.IsImage = image == 1
 
-	if r.remaining() >= 8 {
+	// A complete legacy record ends after the image flag or the hash.
+	// Any optional field that starts must also fit in the record.
+	if r.remaining() > 0 {
 		e.Hash = r.uint64()
 	}
 
-	if r.remaining() >= 1 {
-		e.Pinned = r.byte() == 1
+	var pinned byte
+	if r.remaining() > 0 {
+		pinned = r.byte()
+		e.Pinned = pinned == 1
 	}
+	return e, !r.truncated && image <= 1 && pinned <= 1 && e.Size >= 0
+}
 
-	if r.remaining() >= 4 {
+func decodeEntryFields(data []byte, withData bool) (Entry, error) {
+	r := &entryReader{data: data}
+	e, ok := r.header(withData)
+	if !ok {
+		return Entry{}, errInvalidEntry
+	}
+	if r.remaining() > 0 {
 		e.AltMimeType = string(r.next(r.uint32()))
 		e.AltData = r.bytes(withData)
+		if e.AltMimeType == "" {
+			return Entry{}, errInvalidEntry
+		}
 	}
-
+	if r.truncated || r.remaining() != 0 {
+		return Entry{}, errInvalidEntry
+	}
 	return e, nil
+}
+
+var errInvalidEntry = errors.New("incomplete or unsupported clipboard entry")
+
+func entryAt(id uint64, raw []byte) (Entry, error) {
+	entry, err := decodeEntry(raw)
+	if err != nil {
+		return Entry{}, err
+	}
+	if id == 0 || entry.ID != id {
+		return Entry{}, errInvalidEntry
+	}
+	return entry, nil
+}
+
+func matchesEntryID(key []byte, id uint64) bool {
+	return id != 0 && len(key) == 8 && binary.BigEndian.Uint64(key) == id
 }
 
 func itob(v uint64) []byte {
@@ -982,7 +964,7 @@ func sizeStr(size int) string {
 }
 
 func (m *Manager) updateState() {
-	newState := &State{Enabled: m.alive}
+	newState := &State{}
 	m.readHistory(func(h *historyIndex) {
 		newState.Revision = h.revision
 		newState.HistoryCount = len(h.recent)
@@ -994,7 +976,10 @@ func (m *Manager) updateState() {
 	})
 
 	m.stateMutex.Lock()
-	m.state = newState
+	if m.state == nil || newState.Revision >= m.state.Revision {
+		newState.Enabled = m.alive
+		m.state = newState
+	}
 	m.stateMutex.Unlock()
 }
 
@@ -1010,19 +995,16 @@ func (m *Manager) notifier() {
 
 		m.lastState = &state
 
+		// Unsubscribe schliesst unter der Schreibsperre. Bis zum
+		// nicht blockierenden Senden die Lesesperre behalten.
 		m.subMutex.RLock()
-		subs := make([]chan State, 0, len(m.subscribers))
 		for _, ch := range m.subscribers {
-			subs = append(subs, ch)
-		}
-		m.subMutex.RUnlock()
-
-		for _, ch := range subs {
 			select {
 			case ch <- state:
 			default:
 			}
 		}
+		m.subMutex.RUnlock()
 	}
 }
 
@@ -1038,7 +1020,7 @@ func (m *Manager) GetHistory() []Entry {
 }
 
 func (m *Manager) GetEntry(id uint64) (*Entry, error) {
-	if m.db == nil {
+	if !m.hasDB() {
 		return nil, fmt.Errorf("database not available")
 	}
 
@@ -1056,7 +1038,7 @@ func (m *Manager) GetEntry(id uint64) (*Entry, error) {
 		}
 
 		var err error
-		entry, err = decodeEntry(v)
+		entry, err = entryAt(id, v)
 		if err != nil {
 			return err
 		}
@@ -1075,7 +1057,7 @@ func (m *Manager) GetEntry(id uint64) (*Entry, error) {
 }
 
 func (m *Manager) DeleteEntry(id uint64) error {
-	err := m.writeHistory(func(w *historyWriter) error {
+	err := m.deleteHistory(func(w *historyWriter) error {
 		return w.delete(id)
 	})
 
@@ -1112,7 +1094,7 @@ func (m *Manager) DeleteMatching(params SearchParams) (int, error) {
 
 func (m *Manager) deleteUnpinnedWhere(pred entryMatcher) (int, error) {
 	deleted := 0
-	err := m.writeHistory(func(w *historyWriter) error {
+	err := m.deleteHistory(func(w *historyWriter) error {
 		var err error
 		deleted, err = w.deleteWhere(func(e *entryMeta) bool {
 			return !e.pinned && pred(e, w.b)
@@ -1153,7 +1135,7 @@ func (m *Manager) TouchEntry(id uint64) error {
 }
 
 func (m *Manager) CreateHistoryEntryFromPinned(pinnedEntry *Entry) error {
-	if m.db == nil {
+	if !m.hasDB() {
 		return fmt.Errorf("database not available")
 	}
 
@@ -1180,83 +1162,39 @@ func (m *Manager) CreateHistoryEntryFromPinned(pinnedEntry *Entry) error {
 	return nil
 }
 
-func (m *Manager) ClearHistory() {
-	pinnedCount := 0
-	if err := m.writeHistory(func(w *historyWriter) error {
-		_, err := w.deleteWhere(func(e *entryMeta) bool { return !e.pinned })
-		pinnedCount = len(w.h.pinned)
-		return err
-	}); err != nil {
-		log.Errorf("Failed to clear clipboard history: %v", err)
-		return
+func (m *Manager) ClearHistory() error {
+	h := &m.history
+	h.mu.Lock()
+	if !h.loaded {
+		m.loadHistoryLocked()
 	}
-
-	if pinnedCount == 0 {
-		if err := m.compactDB(); err != nil {
-			log.Errorf("Failed to compact database: %v", err)
+	ersetzt, err := m.ersetzen(func(name, key, raw []byte) bool {
+		if !bytes.Equal(name, bucketName) {
+			return true
 		}
+		// Bei einer beschädigten Zweitfassung oder einer nur im Index
+		// erkennbaren Markierung den ursprünglichen Eintrag bewahren.
+		e, _ := (&entryReader{data: raw}).header(false)
+		return e.Pinned || slices.ContainsFunc(h.pinned, func(p entryMeta) bool { return matchesEntryID(key, p.id) })
+	})
+	if ersetzt {
+		h.recent = nil
+		h.mimes = nil
+		h.revision++
 	}
-
-	m.updateState()
-	m.notifySubscribers()
+	h.mu.Unlock()
+	if ersetzt {
+		err = m.afterDeletion(err)
+		m.updateState()
+		m.notifySubscribers()
+	}
+	return err
 }
 
-func (m *Manager) compactDB() error {
-	m.db.Close()
-
-	tmpPath := m.dbPath + ".compact"
-	defer os.Remove(tmpPath)
-
-	if err := compactInto(m.dbPath, tmpPath, 0); err != nil {
-		m.reopenDB()
-		return err
-	}
-
-	if err := os.Rename(tmpPath, m.dbPath); err != nil {
-		m.reopenDB()
-		return fmt.Errorf("rename: %w", err)
-	}
-
-	m.reopenDB()
-	if m.db == nil {
-		return fmt.Errorf("reopen failed")
-	}
-
-	return nil
-}
-
-func compactInto(srcPath, dstPath string, txMaxSize int64) (err error) {
-	defer recoverDBPanic(&err)
-	defer armDBFaultPanics()()
-
-	srcDB, err := bolt.Open(srcPath, 0o644, &bolt.Options{ReadOnly: true, Timeout: time.Second})
-	if err != nil {
-		return fmt.Errorf("open source: %w", err)
-	}
-	defer srcDB.Close()
-
-	dstDB, err := bolt.Open(dstPath, 0o644, &bolt.Options{Timeout: time.Second})
-	if err != nil {
-		return fmt.Errorf("open destination: %w", err)
-	}
-	defer dstDB.Close()
-
-	if err := bolt.Compact(dstDB, srcDB, txMaxSize); err != nil {
-		return fmt.Errorf("compact: %w", err)
-	}
-	return nil
-}
-
-func (m *Manager) reopenDB() {
-	defer m.reloadHistory()
-
-	db, err := openDB(m.dbPath)
-	if err != nil {
-		log.Errorf("Failed to reopen clipboard db: %v", err)
-		m.db = nil
-		return
-	}
-	m.db = db
+func (m *Manager) ersetzen(behalten verlauf.Auswahl) (bool, error) {
+	m.dbMu.Lock()
+	defer m.dbMu.Unlock()
+	return verlauf.Ersetzen(&m.db, m.dbPath, &m.dbFile, behalten, nil)
 }
 
 var (
@@ -1323,7 +1261,10 @@ func writeSelection(fd int, data []byte, timeout time.Duration) {
 // takeSelection makes the daemon the selection owner, serving the given
 // offers until another client claims the clipboard.
 func (m *Manager) takeSelection(offers []wlclipboard.Offer) {
+	finish := m.reserveFiles(offers)
 	m.post(func() {
+		accepted := false
+		defer func() { finish(accepted) }()
 		if m.dataControlMgr == nil || m.dataDevice == nil {
 			log.Error("Data control manager or device not initialized")
 			return
@@ -1356,9 +1297,12 @@ func (m *Manager) takeSelection(offers []wlclipboard.Offer) {
 		})
 
 		source.SetCancelledHandler(func(e ext_data_control.ExtDataControlSourceV1CancelledEvent) {
-			m.ownerLock.Lock()
-			m.isOwner = false
-			m.ownerLock.Unlock()
+			if source == m.currentSource {
+				m.releaseSourceFiles()
+				m.ownerLock.Lock()
+				m.isOwner = false
+				m.ownerLock.Unlock()
+			}
 		})
 
 		m.releaseCurrentSource()
@@ -1370,8 +1314,13 @@ func (m *Manager) takeSelection(offers []wlclipboard.Offer) {
 
 		device := m.dataDevice.(*ext_data_control.ExtDataControlDeviceV1)
 		if err := device.SetSelection(source); err != nil {
+			m.ownerLock.Lock()
+			m.isOwner = false
+			m.ownerLock.Unlock()
 			log.Errorf("Failed to set selection: %v", err)
+			return
 		}
+		accepted = true
 	})
 }
 
@@ -1423,7 +1372,9 @@ func (m *Manager) PasteText() (string, error) {
 }
 
 func (m *Manager) Close() {
+	m.stateMutex.Lock()
 	if !m.alive {
+		m.stateMutex.Unlock()
 		return
 	}
 
@@ -1431,6 +1382,7 @@ func (m *Manager) Close() {
 	close(m.stopChan)
 
 	close(m.dirty)
+	m.stateMutex.Unlock()
 	m.notifierWg.Wait()
 
 	m.subMutex.Lock()
@@ -1452,27 +1404,13 @@ func (m *Manager) Close() {
 		m.registry.Destroy()
 	}
 
-	if m.db != nil {
-		m.db.Close()
-	}
-}
-
-func (m *Manager) clearHistoryInternal() error {
-	defer m.reloadHistory()
-
-	return m.dbUpdate(func(tx *bolt.Tx) error {
-		if err := tx.DeleteBucket(bucketName); err != nil {
-			return err
-		}
-		_, err := tx.CreateBucket(bucketName)
-		return err
-	})
+	m.CloseStore()
 }
 
 func (m *Manager) clearOldEntries(days int) error {
 	cutoff := time.Now().AddDate(0, 0, -days).UnixNano()
 
-	return m.writeHistory(func(w *historyWriter) error {
+	return m.deleteHistory(func(w *historyWriter) error {
 		_, err := w.deleteWhere(func(e *entryMeta) bool {
 			return !e.pinned && e.ts < cutoff
 		})
@@ -1481,7 +1419,7 @@ func (m *Manager) clearOldEntries(days int) error {
 }
 
 func (m *Manager) migrateHashes() error {
-	if m.db == nil {
+	if !m.hasDB() {
 		return nil
 	}
 
@@ -1523,7 +1461,7 @@ func (m *Manager) migrateHashes() error {
 		c := b.Cursor()
 		for k, v := c.First(); k != nil; k, v = c.Next() {
 			entry, err := decodeEntry(v)
-			if err != nil {
+			if err != nil || !matchesEntryID(k, entry.ID) {
 				continue
 			}
 			if entry.Hash != 0 {
@@ -1579,7 +1517,7 @@ func (m *Manager) Search(params SearchParams) SearchResult {
 			})
 		}
 
-		if m.db == nil || params.Query == "" {
+		if !m.hasDB() || params.Query == "" {
 			collect(nil)
 			return
 		}
@@ -1679,7 +1617,7 @@ func (m *Manager) StoreData(data []byte, mimeType string) error {
 		return errTrackingDisabled
 	}
 
-	if m.db == nil {
+	if !m.hasDB() {
 		return fmt.Errorf("database not available")
 	}
 
@@ -1747,7 +1685,7 @@ func (m *Manager) Import(items []ImportEntry) (int, error) {
 				newestByHash[entry.Hash] = ts
 			}
 
-			id, err := w.b.NextSequence()
+			id, err := w.nextID()
 			if err != nil {
 				return err
 			}
@@ -1798,7 +1736,7 @@ func (m *Manager) GetEntries(ids []uint64) ([]Entry, error) {
 			if v == nil {
 				continue
 			}
-			entry, err := decodeEntry(v)
+			entry, err := entryAt(id, v)
 			if err != nil {
 				return err
 			}
@@ -1817,17 +1755,21 @@ func OpenStore() (*Manager, error) {
 		return nil, err
 	}
 
-	db, err := openDB(dbPath)
+	var dbFile verlauf.Datei
+	db, err := verlauf.Oeffnen(dbPath, &dbFile, bucketName)
 	if err != nil {
 		return nil, err
 	}
 
-	return &Manager{config: LoadConfig(), db: db, dbPath: dbPath}, nil
+	return &Manager{config: LoadConfig(), db: db, dbFile: dbFile, dbPath: dbPath, selection: selectionFiles{unknown: true}}, nil
 }
 
 func (m *Manager) CloseStore() {
+	m.dbMu.Lock()
+	defer m.dbMu.Unlock()
 	if m.db != nil {
 		m.db.Close()
+		m.db = nil
 	}
 }
 
@@ -1939,7 +1881,7 @@ func (m *Manager) EditEntry(id uint64, text string) error {
 			return nil
 		}
 
-		newID, err := w.b.NextSequence()
+		newID, err := w.nextID()
 		if err != nil {
 			return err
 		}
@@ -1988,6 +1930,8 @@ func (m *Manager) CopyFile(filePath string) error {
 	if !m.canTakeSelection() {
 		return errSelectionUnavailable
 	}
+	release := m.reserveFile(filePath)
+	defer release()
 	if _, err := os.Stat(filePath); err != nil {
 		return fmt.Errorf("file not found: %w", err)
 	}
@@ -2058,16 +2002,8 @@ func (m *Manager) EntryToFile(entry *Entry) string {
 			return pathFromFileURI(uri)
 		}
 	case entry.IsImage:
-		cacheDir, err := os.UserCacheDir()
+		filePath, err := clipboardstore.SaveExport(imageExt(entry.MimeType), entry.Data)
 		if err != nil {
-			return ""
-		}
-		clipDir := filepath.Join(cacheDir, brand.DirName, "clipboard")
-		if err := os.MkdirAll(clipDir, 0o700); err != nil {
-			return ""
-		}
-		filePath := filepath.Join(clipDir, fmt.Sprintf("%d%s", time.Now().UnixNano(), imageExt(entry.MimeType)))
-		if os.WriteFile(filePath, entry.Data, 0o600) != nil {
 			return ""
 		}
 		return filePath

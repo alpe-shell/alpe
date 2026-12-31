@@ -33,15 +33,14 @@ Column {
             return loc;
         if (/^www\.\S+$/i.test(loc))
             return "https://" + loc;
-        if (eventData && eventData.meetingUrl)
-            return eventData.meetingUrl;
-        return "geo:0,0?q=" + encodeURIComponent(loc);
+        return HtmlSanitize.safeLink(eventData?.meetingUrl) || "geo:0,0?q=" + encodeURIComponent(loc);
     }
 
     function _styleAnchors(html) {
-        return html.replace(/<a\s([^>]*)>/gi, (m, attrs) => {
-            const cleaned = attrs.replace(/style="[^"]*"/gi, "");
-            return "<a style=\"text-decoration:none; color:" + Theme.primary + ";\" " + cleaned + ">";
+        // HtmlSanitize gibt die Adresse bereits als maskierten Text aus.
+        return html.replace(/<a href="([^"]+)">/g, (tag, href, offset) => {
+            const prefix = html.startsWith(href + "</a>", offset + tag.length) ? "" : href + " · ";
+            return "<a style=\"text-decoration:none; color:" + Theme.primary + ";\" href=\"" + href + "\">" + prefix;
         });
     }
 
@@ -138,7 +137,12 @@ Column {
 
     DetailRow {
         iconName: "place"
-        text: root.eventData ? root.eventData.location : ""
+        text: {
+            const place = root.eventData?.location || "";
+            if (!link || root.locationUrl.startsWith("geo:") || place.trim() === root.locationUrl)
+                return place;
+            return place + " · " + root.locationUrl;
+        }
         visible: !!(root.eventData && root.eventData.location)
         link: root.locationUrl !== ""
         onActivated: root.openLocation()
@@ -146,19 +150,26 @@ Column {
 
     DetailRow {
         iconName: "videocam"
-        text: I18n.tr("Join video call")
+        text: link ? I18n.tr("Join video call") + " · " + root.eventData.meetingUrl : (root.eventData?.meetingUrl || "")
         visible: !!(root.eventData && root.eventData.meetingUrl)
-        link: true
-        onActivated: Qt.openUrlExternally(root.eventData.meetingUrl)
+        link: HtmlSanitize.isSafeLink(root.eventData?.meetingUrl)
+        wrapMode: Text.WrapAnywhere
+        onActivated: {
+            if (link)
+                Qt.openUrlExternally(root.eventData.meetingUrl);
+        }
     }
 
     DetailRow {
         iconName: "link"
         text: root.eventData ? root.eventData.url : ""
         visible: !!(root.eventData && root.eventData.url)
-        link: true
+        link: HtmlSanitize.isSafeLink(root.eventData?.url)
         wrapMode: Text.WrapAnywhere
-        onActivated: Qt.openUrlExternally(root.eventData.url)
+        onActivated: {
+            if (link)
+                Qt.openUrlExternally(root.eventData.url);
+        }
     }
 
     StyledText {
@@ -278,7 +289,7 @@ Column {
                 font.pixelSize: Theme.fontSizeSmall
                 color: detailRow.link ? Theme.primary : Theme.onSurfaceVariant
                 wrapMode: detailRow.wrapMode
-                maximumLineCount: 2
+                maximumLineCount: detailRow.link ? 2147483647 : 2
                 elide: Text.ElideRight
             }
         }

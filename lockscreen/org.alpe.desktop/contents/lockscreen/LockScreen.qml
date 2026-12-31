@@ -418,6 +418,7 @@ Item {
 
             Text {
                 anchors.verticalCenter: avatar.verticalCenter
+                textFormat: Text.PlainText
                 text: root.userName
                 font.family: root.sans
                 font.pixelSize: 24 * root.unit
@@ -541,6 +542,7 @@ Item {
             height: 24 * root.unit
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
+            textFormat: Text.PlainText
             text: [root.message, capsLock.item && capsLock.item.locked ? "Feststelltaste ist aktiv" : ""].filter(part => part !== "").join(" · ")
             font.family: root.sans
             font.pixelSize: 18 * root.unit

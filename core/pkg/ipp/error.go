@@ -1,14 +1,14 @@
 package ipp
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 // IsNotExistsError checks a given error whether a printer or class does not exist
 func IsNotExistsError(err error) bool {
-	if err == nil {
-		return false
-	}
-
-	return err.Error() == "The printer or class does not exist."
+	status, ok := errors.AsType[IPPError](err)
+	return ok && status.Status == StatusErrorNotFound
 }
 
 // IPPError used for non ok ipp status codes

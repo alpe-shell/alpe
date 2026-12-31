@@ -21,6 +21,17 @@ import (
 
 const nmVPNStateFailed = 6
 
+// shownVPNData übernimmt nur die Felder, die VpnProfileDelegate anzeigt.
+func shownVPNData(data map[string]string) map[string]string {
+	shown := map[string]string{}
+	for _, name := range []string{"remote", "username", "cipher", "auth", "proto-tcp", "tunnel-mtu", "connection-type"} {
+		if value, ok := data[name]; ok {
+			shown[name] = value
+		}
+	}
+	return shown
+}
+
 // vpnFailureMessage maps NMVpnConnectionStateReason to a user-facing message.
 func vpnFailureMessage(reason uint32) string {
 	switch reason {
@@ -87,9 +98,8 @@ func (b *NetworkManagerBackend) ListVPNProfiles() ([]VPNProfile, error) {
 				if svcType, ok := vpnSettings["service-type"].(string); ok {
 					profile.ServiceType = svcType
 				}
-				// Get full data map
 				if data, ok := vpnSettings["data"].(map[string]string); ok {
-					profile.Data = data
+					profile.Data = shownVPNData(data)
 					if remote, ok := data["remote"]; ok {
 						profile.RemoteHost = remote
 					}
@@ -193,9 +203,8 @@ func (b *NetworkManagerBackend) ListActiveVPN() ([]VPNActive, error) {
 						if svcType, ok := vpnSettings["service-type"].(string); ok {
 							vpnActive.Plugin = svcType
 						}
-						// Get full data map
 						if data, ok := vpnSettings["data"].(map[string]string); ok {
-							vpnActive.Data = data
+							vpnActive.Data = shownVPNData(data)
 							if remote, ok := data["remote"]; ok {
 								vpnActive.RemoteHost = remote
 							}
@@ -1467,13 +1476,7 @@ func (b *NetworkManagerBackend) GetVPNConfig(uuidOrName string) (*VPNConfig, err
 					config.ServiceType = svcType
 				}
 				if dataMap, ok := vpnSettings["data"].(map[string]string); ok {
-					for k, v := range dataMap {
-						if !strings.Contains(strings.ToLower(k), "password") &&
-							!strings.Contains(strings.ToLower(k), "secret") &&
-							!strings.Contains(strings.ToLower(k), "key") {
-							config.Data[k] = v
-						}
-					}
+					config.Data = shownVPNData(dataMap)
 				}
 			}
 		}

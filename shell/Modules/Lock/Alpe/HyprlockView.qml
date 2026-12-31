@@ -408,6 +408,7 @@ Item {
                     width: parent.width * 0.9
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
                     text: "Bild fehlt\n" + String(pic.spec.path || "").split("/").pop()
                     color: "#ffffff"
                     font.pixelSize: Math.max(10, parent.height * 0.08)
@@ -539,6 +540,7 @@ Item {
         anchors.top: box.bottom
         anchors.topMargin: box.height * 0.3
         visible: view.capsLock && !box.spec.capslockColor
+        textFormat: Text.PlainText
         text: "Feststelltaste ist aktiv"
         color: box.spec.fontColor
         font.family: view.family(box.spec.fontFamily)

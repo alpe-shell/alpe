@@ -266,7 +266,7 @@ func (b *WpaSupplicantBackend) promptForPSK(ssid, reason string) (string, bool) 
 		Reason:      reason,
 	})
 	if err != nil {
-		log.Warnf("failed to request credentials for %s: %v", ssid, err)
+		log.Warnf("failed to request credentials: %v", ohneNetznamen(err, ssid))
 		return "", false
 	}
 

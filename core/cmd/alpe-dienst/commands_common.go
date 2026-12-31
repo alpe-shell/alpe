@@ -136,10 +136,11 @@ func uninstallPluginCLI(idOrName string) error {
 	}
 
 	fmt.Printf("Uninstalling plugin: %s\n", idOrName)
-	if err := manager.UninstallByIDOrName(idOrName); err != nil {
+	notice, err := manager.UninstallWithNotice(idOrName)
+	if err != nil {
 		return err
 	}
-	fmt.Printf("Plugin uninstalled successfully: %s\n", idOrName)
+	fmt.Printf("Plugin uninstalled successfully: %s%s\n", idOrName, notice)
 	return nil
 }
 

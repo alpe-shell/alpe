@@ -144,7 +144,7 @@ func (a *SecretAgent) GetSecrets(
 	fields := fieldsNeeded(settingName, hints, conn)
 	vpnPasswordFlags := readVPNPasswordFlags(conn, settingName)
 
-	log.Infof("[SecretAgent] connType=%s, name=%s, vpnSvc=%s, fields=%v, flags=%d, vpnPasswordFlags=%d", connType, displayName, vpnSvc, fields, flags, vpnPasswordFlags)
+	log.Infof("[SecretAgent] connType=%s, vpnSvc=%s, fields=%v, flags=%d, vpnPasswordFlags=%d", connType, vpnSvc, fields, flags, vpnPasswordFlags)
 
 	if flags&nmSecretAgentFlagOnlySystem != 0 {
 		log.Infof("[SecretAgent] ONLY_SYSTEM flag set, deferring to system secret storage")
@@ -166,7 +166,7 @@ func (a *SecretAgent) GetSecrets(
 		case "802-11-wireless":
 			// If we're connecting to a WiFi network, only respond if it's the one we're connecting to
 			if isConnecting && connectingSSID != ssid {
-				log.Infof("[SecretAgent] Ignoring WiFi request for SSID '%s' - we're connecting to '%s'", ssid, connectingSSID)
+				log.Infof("[SecretAgent] Ignoring WiFi request - we're connecting to another network")
 				return nil, dbus.NewError("org.freedesktop.NetworkManager.SecretAgent.Error.NoSecrets", nil)
 			}
 		case "vpn", "wireguard":
@@ -493,7 +493,7 @@ func (a *SecretAgent) GetSecrets(
 			// (it was created with AddConnection but activation was cancelled)
 			// Only do this for newly created connections, not pre-existing ones.
 			if wasConnecting && cancelledSSID != "" && connType == "802-11-wireless" && !connPreExisting {
-				log.Infof("[SecretAgent] Removing connection profile for cancelled WiFi connection: %s", cancelledSSID)
+				log.Infof("[SecretAgent] Removing connection profile for cancelled WiFi connection")
 				if err := a.backend.ForgetWiFiNetwork(cancelledSSID); err != nil {
 					log.Warnf("[SecretAgent] Failed to remove cancelled connection profile: %v", err)
 				}
@@ -615,7 +615,7 @@ func (a *SecretAgent) GetSecrets(
 func (a *SecretAgent) SaveSecrets(conn map[string]nmVariantMap, path dbus.ObjectPath) *dbus.Error {
 	_, displayName, _ := readConnTypeAndName(conn)
 	connUuid := readConnUUID(conn)
-	log.Infof("[SecretAgent] SaveSecrets called: path=%s, name=%s", path, displayName)
+	log.Infof("[SecretAgent] SaveSecrets called: path=%s", path)
 
 	if connUuid == "" {
 		return nil

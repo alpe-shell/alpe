@@ -1,48 +1,47 @@
-# alpe 1.1.0-rc.4 · Systeme und Geräte / Systems and devices
+# alpe 1.1.0 · Systeme und Geräte / Systems and devices
 
 ## Deutsch
 
 [Übersicht](../README.md) · [Installation](installation.md) · [Bekannte Grenzen](bekannte-grenzen.md) · [English](#english)
 
-**Offizielle Zielsysteme für diese Vorabversion** sind CachyOS und Arch Linux auf x86_64 mit KDE Plasma 6.8, KWin und Wayland. Eine stabile Version mit zugesichertem Support gibt es für kein System. Die Tabelle trennt die vorgesehenen Systeme von den tatsächlich durchgeführten Prüfungen.
+**Zum Installieren brauchst du CachyOS oder Arch Linux auf x86_64 mit KDE Plasma 6.8, KWin und Wayland.** Beide verwenden dasselbe [Arch-Paket für 1.1.0](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0). Die Anleitung zeigt dir, wie du [deine Sitzung prüfst](installation.md#voraussetzungen).
 
-| System | Oberfläche | Stand für rc.4 |
-|---|---|---|
-| CachyOS · x86_64 | KDE Plasma, KWin, Wayland | **Auf echter Hardware erprobt** mit rc.3 auf einem PC mit NVIDIA-Grafik und dem veröffentlichten Arch-Paket. |
-| Arch Linux · x86_64 | KDE Plasma, KWin, Wayland | **Zielsystem** für dasselbe Paket. Eine separate Erprobung auf einem PC mit Arch Linux ist nicht belegt. |
-| Virtuelle Maschine · x86_64 | KDE Plasma 6.8, KWin, Wayland | **Virtuell geprüft** mit rc.4 von der Neuinstallation über Anmeldung und Sperre bis zum Entfernen. Mit rc.3 funktionierten auch die Updates von rc.1 und rc.2. |
-| Fedora Asahi Remix 45 · ARM64 (aarch64) | Hyprland | **Experimentell** mit rc.3 auf einem MacBook Air M2 mit lokal gebautem RPM und eigenen Anpassungen erprobt. |
-| Fedora · x86_64 | KDE Plasma oder Hyprland | Für rc.4 ist kein eigener Gerätetest dokumentiert. |
-| CachyOS oder Arch Linux · x86_64 | Hyprland | Kein vollständiger Test wie unter Plasma belegt. |
-| X11 oder andere Desktops | verschiedene | Für diese Version nicht vorgesehen. |
+### Was gilt für mein System?
 
-Fedora, Fedora Asahi Remix, ARM64 und Hyprland sind für rc.4 nicht freigegeben. Das [PKGBUILD](../packaging/arch/PKGBUILD) nennt auch `aarch64`. Zum [Download für rc.4](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.4) gehören das Arch-Paket für x86_64, das Quellarchiv und die Prüfsummen. Es gibt dort weder ein ARM64-Paket noch ein RPM.
+- **Unterstützt** bezeichnet die vorgesehene Plattform für Paket und Anleitung. Das umfasst keine Garantie für einzelne Geräte.
+- **Virtuell geprüft** bezeichnet einen Test in einer virtuellen Maschine mit genau dieser Version.
+- **Persönlich erprobt** gilt für das genannte Gerät und die genannte Fassung.
+- **Experimentell** bezeichnet einen Versuch ausserhalb der unterstützten Plattformen. **Nicht freigegeben** bedeutet, dass es für 1.1.0 keine allgemeine Installationsempfehlung gibt.
+
+**CachyOS, x86_64** · Unterstützt. In der virtuellen Maschine mit KDE Plasma wurden mit 1.1.0 Neuinstallation, Anmelden, Sperren mit zwei virtuellen Bildschirmen, Neustart und Entfernen geprüft. Dazu kamen der direkte Wechsel von rc.1, das Update von rc.4 und der Rückweg auf rc.4. Für Firmen-WLAN und Druckaufträge wurden Gegenstellen im Testsystem verwendet.
+
+**Arch Linux, x86_64** · Unterstützt. Für Arch Linux ist keine separate Erprobung auf einem physischen Rechner dokumentiert.
+
+**Hyprland** · Experimentell. Hyprland übernimmt hier die Fensterverwaltung. Die für Plasma geprüfte Einrichtung lässt sich nicht unverändert übernehmen. Insbesondere die Sperre ist nicht freigegeben. X11 und andere Desktop-Umgebungen sind für diese Fassung nicht vorgesehen.
+
+**Fedora und Fedora Asahi Remix** · Für 1.1.0 nicht freigegeben. Es gibt kein offizielles RPM und keinen freigegebenen COPR-Installationsweg. Der [Versuch mit Asahi](#macbook-air-m2-experimentell) betraf rc.3.
+
+**ARM64 und Apple Silicon** · Für 1.1.0 nicht freigegeben. Das [PKGBUILD](../packaging/arch/PKGBUILD) nennt auch `aarch64`. Für diese Architektur wird hier kein Binärpaket angeboten. Ein erfolgreicher Bau allein belegt weder Installation noch Alltagstauglichkeit.
 
 ### PC und Bildschirme
 
-- Auf dem **PC mit CachyOS und NVIDIA** lief rc.3 im Alltag. `alpe doctor` meldete keine Fehler. Standby auf dem PC und der Betrieb mit AMD- oder Intel-Grafik auf echter Hardware sind offen.
-- **Zwei virtuelle Bildschirme** wurden mit rc.3 beim Sperren und Entsperren geprüft. Auch der zweite Bildschirm wurde aus- und wieder eingeschaltet. Warte nach dem Sperren eine Sekunde, bevor du das Passwort eingibst.
-- **Zwei echte Bildschirme** funktionierten bei einer früheren Erprobung mit rc.1. Das gilt auch für WLAN, Bluetooth, Ton und die Bildschirmsperre. Diese Punkte wurden mit rc.3 auf dem PC nicht einzeln wiederholt.
+Auf einem PC mit **CachyOS und NVIDIA-Grafik** wurde das veröffentlichte Paket von rc.3 persönlich im Alltag erprobt. `alpe doctor` meldete keine Fehler. Standby am PC sowie AMD- und Intel-Grafik waren nicht Teil dieses Versuchs.
+
+Zwei echte Bildschirme, WLAN, Bluetooth, Ton und Bildschirmsperre funktionierten bei einer früheren Erprobung mit rc.1. Diese Punkte wurden bei rc.3 am Gerät nicht einzeln wiederholt. Die Tests von rc.3 und rc.4 mit zwei Bildschirmen liefen virtuell. Bei rc.3 wurde der zweite Bildschirm auch aus- und wieder eingeschaltet. Warte beim Sperren mit zwei Bildschirmen eine Sekunde, bevor du das Passwort eingibst.
 
 ### MacBook Air M2 (experimentell)
 
-Neben dem PC ist das MacBook Air M2 mit Fedora Asahi Remix und Hyprland ein strategisches Entwicklungsziel von alpe. Die Erprobung von rc.3 umfasst ein Gerät und einen Tag. Die Sperre unter Hyprland ist nicht freigegeben. Für 1.1.1 ist eine Paketvorlage zum Selbstbauen und Ausprobieren auf Fedora geplant.
+Auf **einem MacBook Air M2 mit Fedora Asahi Remix 45 und Hyprland** war rc.3 einen Tag persönlich im Einsatz. Das RPM wurde vor Ort aus dem unveränderten Quelltext gebaut. Die Go-Tests bestanden und alpe lief mit 16 KiB grossen Speicherseiten. Sperre und Verhalten beim Zuklappen waren lokal angepasst. Diese Anpassungen gehören nicht zum Paket.
 
-Das RPM wurde vor Ort aus dem unveränderten Quelltext gebaut. Die Go-Tests bestanden, und alpe lief mit 16 KiB grossen Speicherseiten. Bildschirmsperre und Verhalten beim Zuklappen waren auf dem Gerät lokal angepasst. Diese Einstellungen gehören nicht zur Veröffentlichung.
-
-| Zeitpunkt | Ergebnis |
-|---|---|
-| Vor dem Systemupdate | Umzug von alpe 1.0, Anmeldung und Sperre mit hyprlock funktionierten. Beim Zuklappen wechselte das Gerät mit Akku und mit Netzteil in den Standby. Auch Bildschirmhelligkeit, Tastaturlicht und die Ladegrenze bei 80 % funktionierten. |
-| Nach dem Systemupdate | Die Anmeldung und die Sperre beim Start funktionierten erneut. Die vollständige Prüfung von Sperre und Standby wurde nicht wiederholt. |
-| Noch nicht geprüft | Externe Bildschirme, Zuklappen mit angeschlossenem Bildschirm, Ladegrenze nach einem Neustart, Standby über Nacht, Stromverbrauch und Akkulaufzeit. Die Lage der Uhr bei der Kamera ist noch offen. |
-
-Die Ergebnisse gelten für dieses eine Gerät. Der [Wechsel von alpe 1.0](installation.md#wechsel-von-alpe-10-experimentell) bleibt auf allen Systemen experimentell.
+- **Vor dem Systemupdate** funktionierten Anmeldung, Sperre mit hyprlock, Bildschirmhelligkeit, Tastaturlicht und die Ladegrenze bei 80 %. Das Zuklappen löste im Akku- und Netzbetrieb den Standby aus.
+- **Nach dem Systemupdate** waren Anmeldung und Sperre beim Start erneut erfolgreich. Die vollständige Prüfung von Sperre und Standby wurde nicht wiederholt.
+- **Offen** bleiben externe Bildschirme, Zuklappen mit angeschlossenem Bildschirm, Ladegrenze nach dem Neustart, Standby über Nacht, Stromverbrauch, Akkulaufzeit und die Lage der Uhr bei der Kamera.
 
 ### Hinweise zu Hyprland
 
 Das mitgelieferte Design setzt KDE-Werkzeuge voraus. Führe `alpe design apply` unter Hyprland in dieser Version nicht aus. Ohne die Werkzeuge bricht der Vorgang mittendrin ab. Fenster und Bildschirme verwaltest du in Hyprland. Ein Hintergrundvideo beanspruchte auf dem MacBook laufend Rechenzeit. Probiere dort ein Standbild. Achte bei einem [Qt-Update](nach-qt-update.md) darauf, dass Quickshell und Qt zusammenpassen.
 
-**Sperre nur auf einem Weg.** Sperrst du mit hyprlock, schalte in alpe «Nach der Anmeldung sperren» aus und lass hypridle nicht zusätzlich alpe sperren. Verlangen beide gleichzeitig die Sperre, kann die Oberfläche abstürzen. Der Bildschirm bleibt dabei gesperrt.
+**Sperre nur auf einem Weg.** Sperrst du mit hyprlock, schalte in alpe «Nach der Anmeldung sperren» aus und lass hypridle nicht zusätzlich alpe sperren. In einer Testsitzung mit Hyprland 0.57.2 stürzte bei einer zweiten Sperranfrage die Oberfläche ab. Die bestehende Sperre blieb aktiv.
 
 ---
 
@@ -50,42 +49,41 @@ Das mitgelieferte Design setzt KDE-Werkzeuge voraus. Führe `alpe design apply` 
 
 [Overview](../README.en.md) · [Installation](installation.en.md) · [Known limitations](bekannte-grenzen.md#english) · [Deutsch](#deutsch)
 
-**The official targets for this release candidate** are CachyOS and Arch Linux on x86_64 with KDE Plasma 6.8, KWin and Wayland. There is no stable release with a support commitment for any platform. The table distinguishes target systems from the checks actually performed.
+**You need CachyOS or Arch Linux on x86_64 with KDE Plasma 6.8, KWin and Wayland.** Both use the same [1.1.0 Arch package](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0). The installation guide explains how to [check your session](installation.en.md#requirements).
 
-| System | Desktop | Status for rc.4 |
-|---|---|---|
-| CachyOS · x86_64 | KDE Plasma, KWin, Wayland | **Tried on physical hardware** with rc.3 on one PC with NVIDIA graphics and the published Arch package. |
-| Arch Linux · x86_64 | KDE Plasma, KWin, Wayland | **Target system** for the same package. No separate trial on a PC running Arch Linux has been documented. |
-| Virtual machine · x86_64 | KDE Plasma 6.8, KWin, Wayland | **Tested in a virtual machine** with rc.4 from a fresh install through login, locking and removal. In the rc.3 tests, updates from rc.1 and rc.2 also worked. |
-| Fedora Asahi Remix 45 · ARM64 (aarch64) | Hyprland | **Experimental** rc.3 trial on one MacBook Air M2 with a locally built RPM and local changes. |
-| Fedora · x86_64 | KDE Plasma or Hyprland | No separate hardware trial is documented for rc.4. |
-| CachyOS or Arch Linux · x86_64 | Hyprland | No documented test covering the full Plasma test sequence. |
-| X11 or other desktops | various | Outside the scope of this release. |
+### Will it work on my system?
 
-Fedora, Fedora Asahi Remix, ARM64 and Hyprland are unsupported in rc.4. The [PKGBUILD](../packaging/arch/PKGBUILD) also lists `aarch64`. The [rc.4 downloads](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.4) include the x86_64 Arch package, source archive and checksums. There is no ARM64 package or RPM in this release.
+- **Supported** means the package and instructions target this platform. Individual devices may vary.
+- **Tested in a VM** means this particular version was checked in a virtual machine.
+- **Used on hardware** records hands-on experience with one device and the stated version.
+- **Experimental** describes a trial outside the supported platforms. **Unsupported** means there is no general installation recommendation for 1.1.0.
+
+**CachyOS, x86_64** · Supported. Tests of 1.1.0 in a KDE Plasma VM covered a clean install, login, locking with two virtual displays, reboot and removal. They also covered a direct update from rc.1, an update from rc.4 and a rollback to rc.4. The tests used local stand-ins for enterprise Wi-Fi and printers.
+
+**Arch Linux, x86_64** · Supported. No separate trial on a physical machine running Arch Linux has been documented.
+
+**Hyprland** · Experimental. Hyprland manages the windows in this configuration. The Plasma setup does not carry over as it stands. Screen locking in particular is unsupported. This release does not target X11 or other desktop environments.
+
+**Fedora and Fedora Asahi Remix** · Unsupported in 1.1.0. There is no official RPM or supported COPR installation path. The [Asahi trial](#macbook-air-m2-experimental) used rc.3.
+
+**ARM64 and Apple Silicon** · Unsupported in 1.1.0. The [PKGBUILD](../packaging/arch/PKGBUILD) also lists `aarch64`. There is no binary download for this architecture. A successful build alone tells you little about installation or everyday use.
 
 ### PC and displays
 
-- The **PC with CachyOS and NVIDIA graphics** ran rc.3 in daily use. `alpe doctor` reported no errors. Suspend on the PC and physical systems with AMD or Intel graphics remain untested.
-- **Two virtual displays** were used to test locking and unlocking with rc.3. The second display was also switched off and back on. Wait a second after locking before you type your password.
-- **Two physical displays** worked in an earlier trial with rc.1, as did Wi-Fi, Bluetooth, sound and screen locking. These checks were not repeated individually on the PC with rc.3.
+The published rc.3 package was used day to day on a **CachyOS PC with NVIDIA graphics**. `alpe doctor` reported no errors. This trial did not cover suspend on the PC or AMD and Intel graphics.
+
+Two physical displays, Wi-Fi, Bluetooth, sound and screen locking worked in an earlier trial of rc.1. These checks were not individually repeated on the PC with rc.3. The dual-display tests of rc.3 and rc.4 used virtual displays. On rc.3 the second display was also turned off and back on. With two displays, wait one second after locking before you type your password.
 
 ### MacBook Air M2 (experimental)
 
-Alongside the PC, the MacBook Air M2 running Fedora Asahi Remix and Hyprland is a strategic development target for alpe. The rc.3 trial covered one device for one day. Screen locking on Hyprland is unsupported. A package recipe for building and trying alpe on Fedora is planned for 1.1.1.
+The rc.3 trial covered one day on **one MacBook Air M2 running Fedora Asahi Remix 45 and Hyprland**. The RPM was built locally from unmodified source. The Go tests passed and alpe ran with 16 KiB memory pages. The device used custom lock and lid settings which are outside the package.
 
-The RPM was built locally from unmodified source. The Go tests passed and alpe ran with 16 KiB memory pages. The screen lock and lid behaviour were customised on the device. Those settings are separate from the release.
-
-| When | Result |
-|---|---|
-| Before the system update | Migration from alpe 1.0, login and locking with hyprlock worked. Closing the lid suspended the device on battery and on mains power. Display brightness, the keyboard backlight and the 80% charge limit also worked. |
-| After the system update | Login and locking at startup worked again. The full lock and suspend checks were not repeated. |
-| Still untested | External displays, closing the lid with a display connected, the charge limit after a restart, overnight suspend, power consumption and battery life. Clock placement near the camera is still unverified. |
-
-These results apply to this one device. [Moving from alpe 1.0](installation.en.md#moving-from-alpe-10-experimental) remains experimental on all platforms.
+- **Before the system update**, login, locking with hyprlock, display brightness, the keyboard backlight and the 80% charge limit worked. Closing the lid suspended the device on both battery and mains power.
+- **After the system update**, login and locking at startup worked again. The full lock and suspend checks were not repeated.
+- **Still untested** are external displays, closing the lid with a display connected, the charge limit after a restart, overnight suspend, power consumption, battery life and clock placement near the camera.
 
 ### Notes on Hyprland
 
 The bundled design needs KDE tools. Avoid `alpe design apply` on Hyprland in this release. It stops partway through if the tools are missing. Use Hyprland to manage windows and displays. A video wallpaper kept the CPU busy on the MacBook. Try a still image there. Check that Quickshell and Qt match when [updating Qt](nach-qt-update.md#english).
 
-**Lock in one way only.** If you lock with hyprlock, turn off locking after login in alpe («Nach der Anmeldung sperren») and do not let hypridle lock through alpe as well. If both ask for the lock at the same time, the interface can crash. The screen stays locked.
+**Lock in one way only.** If you lock with hyprlock, turn off locking after login in alpe («Nach der Anmeldung sperren») and do not let hypridle lock through alpe as well. In a test session with Hyprland 0.57.2, a second lock request caused the interface to crash. The existing lock stayed in place.

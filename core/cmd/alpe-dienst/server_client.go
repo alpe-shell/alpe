@@ -47,6 +47,10 @@ func dialServer() (net.Conn, *bufio.Scanner, error) {
 }
 
 func sendServerRequest(req ipc.Request) (*ipc.Response[any], error) {
+	return sendServerRequestWithTimeout(req, 0)
+}
+
+func sendServerRequestWithTimeout(req ipc.Request, timeout time.Duration) (*ipc.Response[any], error) {
 	conn, scanner, err := dialServer()
 	if err != nil {
 		return nil, err
@@ -66,7 +70,11 @@ func sendServerRequest(req ipc.Request) (*ipc.Response[any], error) {
 		return nil, fmt.Errorf("failed to write newline: %w", err)
 	}
 
-	_ = conn.SetDeadline(time.Time{})
+	var deadline time.Time
+	if timeout > 0 {
+		deadline = time.Now().Add(timeout)
+	}
+	_ = conn.SetDeadline(deadline)
 	if !scanner.Scan() {
 		return nil, fmt.Errorf("failed to read response")
 	}

@@ -258,6 +258,21 @@ test("settings set refuses an unknown interface style, from IPC too, without sav
     assert.deepEqual([saves, SettingsData.interfaceStyle], [1, "classic"]);
 });
 
+test("a refused setting never shows its value in the log", () => {
+    const lines = [];
+    const log = { warn: (...args) => lines.push(args.join(" ")) };
+    const SettingsData = settingsDataContext({
+        AdminPolicy: { lockSettings: {} },
+        Spec: loadScript(new URL("../Common/settings/SettingsSpec.js", import.meta.url)),
+        DensityPresets: loadScript(new URL("../Common/settings/DensityPresets.js", import.meta.url)),
+        log, saveSettings() {}, _hooks: {}, density: "comfortable", interfaceStyle: "expressive"
+    }, ["isManaged", "hasSetting", "set"]);
+    for (const key of ["density", "interfaceStyle"])
+        assert.equal(SettingsData.set(key, "should-not-leak"), false);
+    assert.equal(lines.length, 2);
+    assert.ok(!lines.join("\n").includes("should-not-leak"), lines.join("\n"));
+});
+
 test("the legacy session migration leaves managed lock settings alone", () => {
     const managed = new Set(["acLockTimeout", "lockBeforeSuspend"]);
     const changes = [];

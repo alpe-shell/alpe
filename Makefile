@@ -37,7 +37,7 @@ FTL_VENDOR := core/vendor/$(FREETYPE)/licenses/ftl.txt
 GODIFF := github.com/sergi/go-diff
 GODIFF_VENDOR := core/vendor/$(GODIFF)/APACHE-LICENSE-2.0
 # Lizenztexte im Code des Dienstes, auf die NOTICE «im Ordner» verweist (install legt sie unter licenses/alpe-shell/ ab)
-LIZENZ_IM_ORDNER := core/internal/highlight/COPYING core/pkg/ipp/LICENSE
+LIZENZ_IM_ORDNER := core/internal/files/LICENSE core/internal/highlight/COPYING core/pkg/ipp/LICENSE
 SHARE := $(DESTDIR)$(PREFIX)/share/alpe
 
 # Werkzeuge, die Nutzer brauchen – ausdrücklich, keine Wildcard. Prüf- und
@@ -218,7 +218,7 @@ install: $(BUILD_ABS)/alpe-dienst $(SPERR)/$(SPERR_MARKE) $(KOMPL)/alpe-dienst.f
 		src="$$dir/licenses/ftl.txt"; \
 	fi; \
 	install -Dm644 "$$src" $(DESTDIR)$(PREFIX)/share/licenses/alpe-shell/FTL.txt
-	# Lizenztexte von Teilen Dritter im Code des Dienstes, auf die NOTICE «im Ordner» verweist (MIT von highlight,
+	# Lizenztexte von Teilen Dritter im Code des Dienstes, auf die NOTICE «im Ordner» verweist (MIT von files und highlight,
 	# Apache-2.0 von ipp): unverändert, mit ihrem Pfad im Quellbaum unter licenses/alpe-shell/.
 	# Die Texte der Oberfläche liegen mit ihr unter share/alpe/shell.
 	for f in $(LIZENZ_IM_ORDNER); do \

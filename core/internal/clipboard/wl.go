@@ -2,6 +2,7 @@ package clipboard
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/alpe-shell/alpe/core/internal/proto/virtual_keyboard"
 	wlclient "github.com/duxlabs-dev/dux-go/wayland/client"
@@ -20,6 +21,10 @@ type session struct {
 // connectSession opens a short-lived Wayland connection and binds the seat
 // plus whichever clipboard-related globals the compositor advertises.
 func connectSession() (*session, error) {
+	return connectUntil(time.Time{})
+}
+
+func connectUntil(end time.Time) (*session, error) {
 	display, err := wlclient.Connect("")
 	if err != nil {
 		return nil, fmt.Errorf("wayland connect: %w", err)
@@ -27,9 +32,15 @@ func connectSession() (*session, error) {
 
 	s := &session{display: display, ctx: display.Context()}
 
+	if !end.IsZero() {
+		if err := s.ctx.SetReadDeadline(end); err != nil {
+			s.Close()
+			return nil, err
+		}
+	}
 	registry, err := display.GetRegistry()
 	if err != nil {
-		display.Destroy()
+		s.Close()
 		return nil, fmt.Errorf("get registry: %w", err)
 	}
 	s.registry = registry
@@ -61,8 +72,12 @@ func connectSession() (*session, error) {
 		}
 	})
 
-	display.Roundtrip()
-	display.Roundtrip()
+	for range 2 {
+		if err := display.Roundtrip(); err != nil {
+			s.Close()
+			return nil, err
+		}
+	}
 
 	if bindErr != nil {
 		s.Close()
@@ -90,4 +105,5 @@ func (s *session) Close() {
 		s.registry.Destroy()
 	}
 	s.display.Destroy()
+	s.ctx.Close()
 }

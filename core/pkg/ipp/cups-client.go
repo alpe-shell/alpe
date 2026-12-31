@@ -1,8 +1,11 @@
 package ipp
 
 import (
+	"errors"
 	"io"
+	"net/url"
 	"strings"
+	"unicode/utf8"
 )
 
 // CUPSClient implements a ipp client with specific cups operations
@@ -96,25 +99,62 @@ func (c *CUPSClient) RejectJobs(printer string) error {
 	return err
 }
 
-// AddPrinterToClass adds a printer to a class, if the class does not exists it will be created
-func (c *CUPSClient) AddPrinterToClass(class, printer string) error {
-	attributes, err := c.GetPrinterAttributes(class, []string{AttributeMemberURIs})
-	if err != nil && !IsNotExistsError(err) {
-		return err
+// CUPS ersetzt beim Schreiben die ganze Liste. Nur eine nachweislich
+// fehlende Klasse darf beim Hinzufügen mit einer leeren Liste beginnen.
+func (c *CUPSClient) klassenmitglieder(class string, anlegen bool) ([]string, error) {
+	attrs, err := c.GetPrinterAttributes(class, []string{AttributePrinterName, AttributeMemberURIs, AttributeMemberNames})
+	if err != nil {
+		if anlegen && IsNotExistsError(err) {
+			return nil, nil
+		}
+		// Nur ein verweigerter Schreibauftrag darf zum Rechtehelfer gelangen.
+		return nil, errors.New(err.Error())
 	}
 
-	memberURIList := make([]string, 0)
+	ungueltig := errors.New("missing or inconsistent class members")
+	if ziel, da := attrs[AttributePrinterName]; da {
+		if len(ziel) != 1 || ziel[0].Tag != TagName || ziel[0].Value != class {
+			return nil, ungueltig
+		}
+	}
+	uris, namen := attrs[AttributeMemberURIs], attrs[AttributeMemberNames]
+	if len(uris) == 0 || len(uris) != len(namen) {
+		return nil, ungueltig
+	}
+	liste := make([]string, 0, len(uris))
+	bekannt := make(map[string]bool, len(uris))
+	for i, uri := range uris {
+		text, ok := uri.Value.(string)
+		if !ok || uri.Tag != TagUri || namen[i].Tag != TagName || !utf8.ValidString(text) || strings.ContainsAny(text, " ?#") {
+			return nil, ungueltig
+		}
+		u, err := url.Parse(text)
+		if err != nil || (u.Scheme != "ipp" && u.Scheme != "ipps") || u.Hostname() == "" || u.User != nil {
+			return nil, ungueltig
+		}
+		name, ok := strings.CutPrefix(u.Path, "/printers/")
+		if !ok || name == "" || name != Druckername(text) || strings.ContainsAny(name, "/\x00\r\n") || !utf8.ValidString(name) {
+			return nil, ungueltig
+		}
+		schluessel := strings.ToLower(name)
+		if namen[i].Value != name || bekannt[schluessel] {
+			return nil, ungueltig
+		}
+		bekannt[schluessel] = true
+		liste = append(liste, text)
+	}
+	return liste, nil
+}
 
-	if !IsNotExistsError(err) {
-		for _, member := range attributes[AttributeMemberURIs] {
-			memberString := strings.Split(member.Value.(string), "/")
-			printerName := memberString[len(memberString)-1]
-
-			if printerName == printer {
-				return nil
-			}
-
-			memberURIList = append(memberURIList, member.Value.(string))
+// AddPrinterToClass adds a printer to a class, creating it if necessary.
+func (c *CUPSClient) AddPrinterToClass(class, printer string) error {
+	memberURIList, err := c.klassenmitglieder(class, true)
+	if err != nil {
+		return err
+	}
+	for _, member := range memberURIList {
+		if Druckername(member) == printer {
+			return nil
 		}
 	}
 
@@ -130,19 +170,15 @@ func (c *CUPSClient) AddPrinterToClass(class, printer string) error {
 
 // DeletePrinterFromClass removes a printer from a class, if a class has no more printer it will be deleted
 func (c *CUPSClient) DeletePrinterFromClass(class, printer string) error {
-	attributes, err := c.GetPrinterAttributes(class, []string{AttributeMemberURIs})
+	bisher, err := c.klassenmitglieder(class, false)
 	if err != nil {
 		return err
 	}
 
-	memberURIList := make([]string, 0)
-
-	for _, member := range attributes[AttributeMemberURIs] {
-		memberString := strings.Split(member.Value.(string), "/")
-		printerName := memberString[len(memberString)-1]
-
-		if printerName != printer {
-			memberURIList = append(memberURIList, member.Value.(string))
+	memberURIList := bisher[:0]
+	for _, member := range bisher {
+		if Druckername(member) != printer {
+			memberURIList = append(memberURIList, member)
 		}
 	}
 
@@ -177,7 +213,9 @@ func (c *CUPSClient) CreatePrinter(name, deviceURI, ppd string, shared bool, err
 	req.PrinterAttributes[AttributeDeviceURI] = deviceURI
 	req.PrinterAttributes[AttributePrinterInfo] = information
 	req.PrinterAttributes[AttributePrinterLocation] = location
-	req.PrinterAttributes[AttributePrinterErrorPolicy] = errorPolicy
+	if errorPolicy != "" {
+		req.PrinterAttributes[AttributePrinterErrorPolicy] = errorPolicy
+	}
 
 	_, err := c.SendRequest(c.adapter.GetHttpUri("admin", ""), req, nil)
 	return err

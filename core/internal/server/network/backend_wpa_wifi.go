@@ -693,7 +693,7 @@ func (b *WpaSupplicantBackend) maybeReplacePSK(att *wpaConnectAttempt) {
 		}
 
 		if err := b.ConnectWiFi(ConnectionRequest{SSID: ssid, Password: psk}); err != nil {
-			log.Warnf("failed to reconnect %s with replacement credentials: %v", ssid, err)
+			log.Warnf("failed to reconnect with replacement credentials: %v", ohneNetznamen(err, ssid))
 		}
 	})
 }
@@ -782,7 +782,7 @@ func (b *WpaSupplicantBackend) runConnectAttempt(att *wpaConnectAttempt, req Con
 	}
 
 	if err := b.applyConnectCommands(att, password, req.Hidden); err != nil {
-		log.Warnf("wpa_supplicant connect to %s failed: %v", req.SSID, err)
+		log.Warnf("wpa_supplicant connect failed: %v", ohneNetznamen(err, req.SSID))
 		b.finalizeAttempt(att, errdefs.ErrConnectionFailed)
 		return
 	}

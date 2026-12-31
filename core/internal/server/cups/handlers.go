@@ -1,7 +1,10 @@
 package cups
 
 import (
+	"errors"
 	"fmt"
+	"strings"
+	"unicode"
 
 	"github.com/alpe-shell/alpe/core/internal/server/models"
 	"github.com/duxlabs-dev/dux-go/ipc"
@@ -101,7 +104,7 @@ func handleGetJobs(conn *ipc.ConnWriter, req ipc.Request, manager *Manager) {
 }
 
 func handlePausePrinter(conn *ipc.ConnWriter, req ipc.Request, manager *Manager) {
-	printerName, err := params.String(req.Params, "printerName")
+	printerName, err := params.StringNonEmpty(req.Params, "printerName")
 	if err != nil {
 		conn.RespondError(req.ID, err.Error())
 		return
@@ -115,7 +118,7 @@ func handlePausePrinter(conn *ipc.ConnWriter, req ipc.Request, manager *Manager)
 }
 
 func handleResumePrinter(conn *ipc.ConnWriter, req ipc.Request, manager *Manager) {
-	printerName, err := params.String(req.Params, "printerName")
+	printerName, err := params.StringNonEmpty(req.Params, "printerName")
 	if err != nil {
 		conn.RespondError(req.ID, err.Error())
 		return
@@ -143,7 +146,11 @@ func handleCancelJob(conn *ipc.ConnWriter, req ipc.Request, manager *Manager) {
 }
 
 func handlePurgeJobs(conn *ipc.ConnWriter, req ipc.Request, manager *Manager) {
-	printerName, err := params.String(req.Params, "printerName")
+	// Ein leerer Name oder ein führendes Nullzeichen träfe alle Warteschlangen.
+	printerName, err := params.StringNonEmpty(req.Params, "printerName")
+	if err == nil && strings.ContainsFunc(printerName, unicode.IsControl) {
+		err = errors.New("missing or invalid 'printerName' parameter")
+	}
 	if err != nil {
 		conn.RespondError(req.ID, err.Error())
 		return

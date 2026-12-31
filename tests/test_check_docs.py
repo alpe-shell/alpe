@@ -116,6 +116,50 @@ class Release(unittest.TestCase):
         page = docs.parse(self.guide.replace(before, after))
         return list(docs.release(ROOT, {**self.pages, "docs/installation.md": page}))
 
+    def test_stable_introduction_and_picture_text(self):
+        for label in ("Release Candidate", "Vorabversion", "rc.4"):
+            with self.subTest(label=label):
+                page = docs.parse(f'<img src="cover.webp" alt="alpe {label}">')
+                errors = list(docs.release_links(page, "README.md", "1.1.0"))
+                self.assertTrue(any("image text" in issue for issue in errors))
+                errors = list(docs.release_links(page, "README.md", "1.1.0-rc.4"))
+                self.assertFalse(any("image text" in issue for issue in errors))
+
+    def test_prior_trials_are_not_current_release_labels(self):
+        page = docs.parse("[Get it](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0)\n"
+                          "## Images\nCaptured on rc.1. Tested with rc.4.")
+        self.assertEqual(list(docs.release_links(page, "README.en.md", "1.1.0")), [])
+
+    def test_one_stale_download_of_two(self):
+        for name in ("README.md", "docs/geraete.md", "docs/installation.en.md"):
+            page = docs.parse("[Current](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0)\n"
+                              "[Old](https://github.com/alpe-shell/alpe/releases/tag/v1.1.0-rc.4)")
+            self.assertIn("mixed download versions", docs.release_links(page, name, "1.1.0"))
+
+    def test_missing_source_copy(self):
+        self.assertTrue(self.changed("cp build/", "cp missing/"))
+
+    def test_stale_recipe(self):
+        self.assertTrue(self.changed("raw.githubusercontent.com/alpe-shell/alpe/v",
+                                     "raw.githubusercontent.com/alpe-shell/alpe/main/"))
+
+    def test_stale_source_tag(self):
+        page = docs.parse("Use `v1.1.0-rc.4`.")
+        self.assertIn("missing source tag", docs.release_links(page, "docs/entwicklung.en.md", "1.1.0"))
+
+    def test_stale_package_query_result(self):
+        self.assertTrue(self.changed("`alpe-shell ", "`other-package "))
+
+    def test_do_not_skip_a_missing_download(self):
+        self.assertTrue(self.changed("sha256sum --check", "sha256sum --check --ignore-missing"))
+
+    def test_first_changelog_entry_in_each_language(self):
+        name = "CHANGELOG.md"
+        de, en = self.pages[name].text.split("\n## English\n")
+        stale = docs.parse(de + "\n## English\n" + en.replace("### ", "### 0.0.0 ", 1))
+        issues = list(docs.release(ROOT, {**self.pages, name: stale}))
+        self.assertTrue(any("first entry in English" in issue for issue in issues))
+
     def test_real_tree(self):
         self.assertEqual(docs.check(ROOT)[0], [])
 
@@ -128,10 +172,26 @@ class Release(unittest.TestCase):
         self.assertTrue(self.changed("`quickshell`", "Qt"))
 
     def test_missing_previews(self):
-        for command in ("/usr/bin/alpe umzug --check", "/usr/bin/alpe umzug --zurueck --check",
-                        "alpe entfernen --check"):
+        for command in ("alpe einrichten --check", "alpe entfernen --check"):
             with self.subTest(command=command):
                 self.assertTrue(self.changed(command, ""))
+
+    def test_no_legacy_migration_in_either_guide(self):
+        for name in ("docs/installation.md", "docs/installation.en.md"):
+            for sample in ("alpe umzug", "/usr/bin/alpe umzug --zurueck",
+                           "/usr/bin/alpe umzug aufraeumen --check", "Wechsel von alpe 1.0",
+                           "Moving from 1.0", "[Guide](#moving-from-alpe-10-experimental)",
+                           "alpe%20umzug%20--check", "From alpe v1.0", "Upgrade **1.0**"):
+                with self.subTest(name=name, sample=sample):
+                    page = docs.parse(self.pages[name].text + "\n" + sample)
+                    errors = docs.release(ROOT, {**self.pages, name: page})
+                    self.assertTrue(any(issue.startswith(name + ": unexpected legacy migration")
+                                        for issue in errors))
+
+    def test_stable_version_and_rc_upgrade_are_current(self):
+        text = "alpe 1.1.0-rc.4 → 1.1.0\n\nZurück zu rc.4 · Back to rc.4\n\nCC0 1.0"
+        errors = docs.installation(docs.parse(text), "1.1.0", "example", [])
+        self.assertFalse(any("legacy migration" in issue for issue in errors))
 
     def test_wrong_order(self):
         preview = "alpe entfernen --check"

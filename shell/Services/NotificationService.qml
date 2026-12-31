@@ -471,7 +471,7 @@ Singleton {
                 try {
                     return new RegExp(pattern, "i").test(value);
                 } catch (e) {
-                    log.warn("invalid notification rule regex:", pattern);
+                    log.warn("invalid notification rule regex, length:", pattern.length);
                     return false;
                 }
             }

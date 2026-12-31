@@ -213,7 +213,8 @@ func encodeOperationAttribute(enc *AttributeEncoder, name string, attr []Attribu
 
 // ResponseDecoder reads and decodes a response from a stream
 type ResponseDecoder struct {
-	reader io.Reader
+	reader     io.Reader
+	requireEnd bool
 }
 
 // NewResponseDecoder returns a new decoder that reads from r
@@ -270,7 +271,7 @@ func (d *ResponseDecoder) Decode(data io.Writer) (*Response, error) {
 		if _, err := d.reader.Read(startByteSlice); err != nil {
 			// when we read from a stream, we may get an EOF if we want to read the end tag
 			// all data should be read and we can ignore the error
-			if err == io.EOF {
+			if err == io.EOF && !d.requireEnd {
 				break
 			}
 			return nil, err

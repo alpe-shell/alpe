@@ -187,16 +187,13 @@ Item {
                     text: I18n.tr("Clear")
                     variant: "tonal"
                     danger: true
-                    enabled: root.available
+                    enabled: root.available && !WellbeingService.clearing
                     onClicked: clearConfirm.showWithOptions({
                         "title": I18n.tr("Clear History?"),
                         "message": I18n.tr("Deletes all stored screen time", "confirmation message before clearing screen time history"),
                         "confirmText": I18n.tr("Clear"),
                         "danger": true,
-                        "onConfirm": () => {
-                            WellbeingService.clearHistory();
-                            root.days = [];
-                        }
+                        "onConfirm": () => WellbeingService.clearHistory()
                     })
                 }
             }

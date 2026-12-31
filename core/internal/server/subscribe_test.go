@@ -11,9 +11,9 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/alpe-shell/alpe/core/internal/files"
 	"github.com/alpe-shell/alpe/core/internal/server/apppicker"
 	"github.com/alpe-shell/alpe/core/internal/server/wlroutput"
-	"github.com/duxlabs-dev/dux-go/files"
 	"github.com/duxlabs-dev/dux-go/ipc"
 	"github.com/stretchr/testify/require"
 )

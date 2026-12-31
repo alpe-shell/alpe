@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/alpe-shell/alpe/core/internal/brand"
 	"os"
@@ -27,6 +28,11 @@ func NewManager() (*Manager, error) {
 
 func NewManagerWithFs(fs afero.Fs) (*Manager, error) {
 	pluginsDir := getPluginsDir()
+	// Ohne Ordner wären alle Pfade relativ, und «entfernen» löschte im Arbeitsordner des Dienstes. Das kommt vor, wenn HOME
+	// fehlt oder XDG_CONFIG_HOME kein voller Pfad ist.
+	if !filepath.IsAbs(pluginsDir) {
+		return nil, errors.New("no plugin folder: HOME is unset or XDG_CONFIG_HOME is not an absolute path")
+	}
 	return &Manager{
 		fs:         fs,
 		pluginsDir: pluginsDir,
@@ -76,9 +82,10 @@ func (m *Manager) findInstalledPath(pluginID string) (string, error) {
 }
 
 // isSafePluginPathComponent rejects ids that aren't a single path component,
-// so filepath.Join can't resolve (and later RemoveAll) outside the plugins dir
+// so filepath.Join can't resolve (and later RemoveAll) outside the plugins dir.
+// .repos is no plugin: the ones from collections all live in it.
 func isSafePluginPathComponent(s string) bool {
-	if s == "" || s == "." || s == ".." {
+	if s == "" || s == "." || s == ".." || s == ".repos" {
 		return false
 	}
 	return !strings.ContainsAny(s, "/\\")
@@ -126,92 +133,6 @@ func (m *Manager) findInDir(dir, pluginID string) (string, error) {
 	}
 
 	return "", nil
-}
-
-func (m *Manager) Uninstall(plugin Plugin) error {
-	lock, err := m.ensureLockfile()
-	if err != nil {
-		return err
-	}
-	if locked, ok := lock.Plugins[plugin.ID]; ok {
-		plugin.Repo = locked.Repo
-		plugin.Path = locked.Path
-	}
-
-	pluginPath, err := m.findInstalledPath(plugin.ID)
-	if err != nil {
-		return fmt.Errorf("failed to find plugin: %w", err)
-	}
-
-	if pluginPath == "" {
-		return fmt.Errorf("plugin not installed: %s", plugin.Name)
-	}
-
-	if strings.HasPrefix(pluginPath, brand.SystemPluginDir) {
-		return fmt.Errorf("cannot uninstall system plugin: %s", plugin.Name)
-	}
-	updatedLock := lock.Clone()
-	delete(updatedLock.Plugins, plugin.ID)
-	if err := m.lockStore().Write(updatedLock); err != nil {
-		return err
-	}
-	rollbackLock := func(err error) error {
-		if rollbackErr := m.lockStore().Write(lock); rollbackErr != nil {
-			return fmt.Errorf("%w (also failed to restore plugin lockfile: %v)", err, rollbackErr)
-		}
-		return err
-	}
-
-	metaPath := pluginPath + ".meta"
-	if plugin.Path != "" {
-		reposDir := filepath.Join(m.pluginsDir, ".repos")
-		repoName := m.getRepoName(plugin.Repo)
-		repoPath := filepath.Join(reposDir, repoName)
-
-		shouldCleanup, err := m.shouldCleanupRepo(plugin.Repo, plugin.ID)
-		if err != nil {
-			return rollbackLock(fmt.Errorf("failed to check repo cleanup: %w", err))
-		}
-
-		if err := m.fs.Remove(pluginPath); err != nil {
-			return rollbackLock(fmt.Errorf("failed to remove symlink: %w", err))
-		}
-
-		if metaExists, _ := afero.Exists(m.fs, metaPath); metaExists {
-			if err := m.fs.Remove(metaPath); err != nil {
-				return rollbackLock(fmt.Errorf("failed to remove metadata: %w", err))
-			}
-		}
-
-		if shouldCleanup {
-			if err := m.fs.RemoveAll(repoPath); err != nil {
-				return rollbackLock(fmt.Errorf("failed to cleanup repository: %w", err))
-			}
-		}
-	} else {
-		if err := m.fs.RemoveAll(pluginPath); err != nil {
-			return rollbackLock(fmt.Errorf("failed to remove plugin: %w", err))
-		}
-	}
-
-	return nil
-}
-
-func (m *Manager) shouldCleanupRepo(repoURL, excludePlugin string) (bool, error) {
-	lock, err := m.ensureLockfile()
-	if err != nil {
-		return false, err
-	}
-	for id, plugin := range lock.Plugins {
-		if id == excludePlugin {
-			continue
-		}
-		if plugin.Repo == repoURL && plugin.Path != "" {
-			return false, nil
-		}
-	}
-
-	return true, nil
 }
 
 func (m *Manager) ListInstalled() ([]string, error) {
@@ -317,113 +238,6 @@ type pluginManifest struct {
 
 func (m *Manager) GetPluginsDir() string {
 	return m.pluginsDir
-}
-
-func (m *Manager) UninstallByIDOrName(idOrName string) error {
-	pluginPath, err := m.findInstalledPathByIDOrName(idOrName)
-	if err != nil {
-		return err
-	}
-	if pluginPath == "" {
-		return fmt.Errorf("plugin not found: %s", idOrName)
-	}
-
-	if strings.HasPrefix(pluginPath, brand.SystemPluginDir) {
-		return fmt.Errorf("cannot uninstall system plugin: %s", idOrName)
-	}
-	manifest := m.getPluginManifest(pluginPath)
-	if manifest != nil {
-		lock, err := m.ensureLockfile()
-		if err != nil {
-			return err
-		}
-		if locked, ok := lock.Plugins[manifest.ID]; ok {
-			return m.Uninstall(Plugin{ID: manifest.ID, Name: manifest.Name, Repo: locked.Repo, Path: locked.Path})
-		}
-	}
-
-	metaPath := pluginPath + ".meta"
-	metaExists, _ := afero.Exists(m.fs, metaPath)
-
-	if metaExists {
-		if err := m.fs.Remove(pluginPath); err != nil {
-			return fmt.Errorf("failed to remove symlink: %w", err)
-		}
-		if err := m.fs.Remove(metaPath); err != nil {
-			return fmt.Errorf("failed to remove metadata: %w", err)
-		}
-	} else {
-		if err := m.fs.RemoveAll(pluginPath); err != nil {
-			return fmt.Errorf("failed to remove plugin: %w", err)
-		}
-	}
-
-	return nil
-}
-
-func (m *Manager) findInstalledPathByIDOrName(idOrName string) (string, error) {
-	path, err := m.findInDirByIDOrName(m.pluginsDir, idOrName)
-	if err != nil {
-		return "", err
-	}
-	if path != "" {
-		return path, nil
-	}
-
-	systemDir := brand.SystemPluginDir
-	return m.findInDirByIDOrName(systemDir, idOrName)
-}
-
-func (m *Manager) findInDirByIDOrName(dir, idOrName string) (string, error) {
-	if !isSafePluginPathComponent(idOrName) {
-		return "", fmt.Errorf("invalid plugin id/name: %q", idOrName)
-	}
-
-	// Check exact folder name match first
-	exactPath := filepath.Join(dir, idOrName)
-	if exists, _ := afero.DirExists(m.fs, exactPath); exists {
-		return exactPath, nil
-	}
-
-	exists, err := afero.DirExists(m.fs, dir)
-	if err != nil || !exists {
-		return "", nil
-	}
-
-	entries, err := afero.ReadDir(m.fs, dir)
-	if err != nil {
-		return "", nil
-	}
-
-	for _, entry := range entries {
-		name := entry.Name()
-		if name == ".repos" || strings.HasSuffix(name, ".meta") {
-			continue
-		}
-
-		fullPath := filepath.Join(dir, name)
-		isPlugin := entry.IsDir() || entry.Mode()&os.ModeSymlink != 0
-		if !isPlugin {
-			if info, err := m.fs.Stat(fullPath); err == nil && info.IsDir() {
-				isPlugin = true
-			}
-		}
-
-		if !isPlugin {
-			continue
-		}
-
-		manifest := m.getPluginManifest(fullPath)
-		if manifest == nil {
-			continue
-		}
-
-		if manifest.ID == idOrName || manifest.Name == idOrName {
-			return fullPath, nil
-		}
-	}
-
-	return "", nil
 }
 
 func (m *Manager) getRepoName(repoURL string) string {

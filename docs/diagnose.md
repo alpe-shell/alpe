@@ -1,4 +1,4 @@
-# Fehler finden in alpe 1.1.0-rc.4
+# Fehler finden in alpe 1.1.0
 
 [Übersicht](../README.md) · [English](diagnose.en.md) · [Installation](installation.md) · [Bekannte Grenzen](bekannte-grenzen.md)
 
@@ -7,7 +7,7 @@
 | Leiste oder Dock fehlen | [Start und Dienst](#start-und-dienst) |
 | Andere Symbole oder kein Radar | [Pakete](#pakete-und-werkzeuge) |
 | Hoher Speicherbedarf | [Speicher und CPU-Zeit](#speicher-und-cpu-zeit) |
-| Ein Plugin fehlt nach dem Umzug | [Plugins](#plugins) |
+| Ein Plugin fehlt oder lädt nicht | [Plugins](#plugins) |
 | Resultate oder Tabellen fehlen | [Sportdaten](#sportdaten) |
 | Das Hintergrundvideo stockt | [Video und Standbild](#video-und-standbild) |
 | Sperre bei der Anmeldung oder nach dem Aufwachen | [Anmeldung und Standby](#anmeldung-und-standby) |
@@ -24,14 +24,14 @@ alpe doctor dienst
 
 - **Plasma stellt die Oberfläche.** Wenn du noch nicht umgeschaltet hast, ist ein ausgeschaltetes alpe normal. Lies die [Anleitung für den ersten Start](installation.md#erster-start).
 - **Der Dienst läuft, die Leiste fehlt.** Prüfe mit `alpe ram`, ob auch eine «Oberfläche» erscheint. Prüfe die letzte Fehlermeldung. Nach einem Paketupdate lädt `alpe restart` die neue Fassung. Starte keine zweite Instanz daneben.
-- **Dienst und Oberfläche passen nicht zusammen.** `alpe version` zeigt die gefundenen Pfade. Beachte Hinweise von `alpe doctor dienst` auf ältere Benutzerkopien, abweichende Startpfade oder noch aktive Teile von 1.0. Kläre erst ihre Herkunft. Sichere eigene Anpassungen, bevor du irgendetwas ersetzt.
-- **Kein Zugriff auf die Benutzerdienste.** Melde dich direkt mit dem betroffenen Konto an. Nach einem abgebrochenen [Umzug](installation.md#wechsel-von-alpe-10-experimentell) kann der Start mit Status 78 enden. Lies die vorangehende Meldung und prüfe den Umzug, bevor du einen weiteren Start versuchst.
+- **Dienst und Oberfläche passen nicht zusammen.** `alpe version` zeigt die gefundenen Pfade. Beachte Hinweise von `alpe doctor dienst` auf ältere Benutzerkopien oder abweichende Startpfade. Kläre erst ihre Herkunft. Sichere eigene Anpassungen, bevor du irgendetwas ersetzt.
+- **Kein Zugriff auf die Benutzerdienste.** Melde dich direkt mit dem betroffenen Konto an. Bei Status 78 liegt ein Problem mit der Einrichtung vor. Lies die vorangehende Meldung und kläre die Ursache, bevor du den Dienst erneut startest.
 
 ```sh
 alpe log
 ```
 
-Das zeigt die letzten 200 Journaleinträge des Dienstes und wartet auf neue. Mit `Strg+C` beendest du die Anzeige. Achte auf den Zeitpunkt des letzten Starts. Bei «built against Qt» hilft der [Qt-Abgleich](nach-qt-update.md). Ist der Desktop unbenutzbar, öffne mit `Strg+Alt+F3` eine Textkonsole und folge der [Anleitung zur Rückkehr](installation.md#wenn-etwas-schiefgeht).
+Das zeigt die letzten 200 Journaleinträge des Dienstes und wartet auf neue. Mit `Strg+C` beendest du die Anzeige. **Gib keine vollständigen Protokolle weiter.** Auch nach einem Update können [ältere Einträge](../SECURITY.md#stand-der-versionen) Zugangsdaten enthalten. Achte auf den Zeitpunkt des letzten Starts. Bei «built against Qt» hilft der [Qt-Abgleich](nach-qt-update.md). Ist der Desktop unbenutzbar, öffne mit `Strg+Alt+F3` eine Textkonsole und folge der [Anleitung zur Rückkehr](installation.md#wenn-etwas-schiefgeht).
 
 ## Pakete und Werkzeuge
 
@@ -59,8 +59,8 @@ Warte nach dem Start etwa fünf Minuten. Vergleiche zwei Messungen bei derselben
 ## Plugins
 
 1. Öffne in den Einstellungen «Plugins» und ändere den Filter «Aktiviert», damit du ausgeschaltete Plugins siehst. Klicke bei einem Ladefehler auf das Fehlersymbol. Lies auch die Zeile nach «Type … unavailable».
-2. Prüfe, ob unter `~/.config/alpe/plugins/` eine ältere eigene Kopie die Paketfassung verdeckt. Sichere deine Änderungen ausserhalb des Plugin-Ordners. Lass das Original von 1.0 unangetastet.
-3. Bei «is not a type» oder «module … is not installed» prüfe die genannte QML-Datei und ihre Importe. `requires_alpe` in `plugin.json` ist ein Versionshinweis. Alte Typnamen korrigiert er nicht. Die [Anleitung für Plugins](plugins-anpassen.md) zeigt den Wechsel an einer Kopie. Bei geänderten QML-Unterdateien kann `alpe restart` nötig sein.
+2. Prüfe, ob unter `~/.config/alpe/plugins/` eine ältere eigene Kopie die Paketfassung verdeckt. Sichere deine Änderungen ausserhalb des Plugin-Ordners. Bearbeite nur eine separate Kopie.
+3. Bei «is not a type» oder «module … is not installed» prüfe die genannte QML-Datei und ihre Importe. `requires_alpe` in `plugin.json` ist ein Versionshinweis. Alte Typnamen korrigiert er nicht. Die [Anleitung für Plugins](plugins-anpassen.md) erklärt die Anpassung. Bei geänderten QML-Unterdateien kann `alpe restart` nötig sein.
 
 ## Sportdaten
 
@@ -72,7 +72,7 @@ alpe doctor sport
 
 **National League** · Der Verband hat den öffentlichen Zugang zu diesen Daten geschlossen. Eine Meldung über erreichbare *freigegebene* Quellen schliesst diese Lücke nicht aus. Eine Neuinstallation bringt die Tabelle nicht zurück.
 
-**ESPN** · Fussball und NBA sind ab Werk und nach dem Wechsel auf rc.4 ausgeschaltet. Ligen und Favoriten bleiben gespeichert. Prüfe unter «Einstellungen → Sport» den Schalter «Fussball und NBA von ESPN» und lies vorher die [Hinweise zu den Anfragen](../PRIVACY.md#sport). Je nach Netz können alle oder einzelne Abfragen abgelehnt werden. Bei wiederholter Ablehnung wartet alpe erst fünf Minuten, später bis zu einer Stunde. Prüfe die Meldung pro Anbieter und warte, bevor du es erneut versuchst. Andere Wettbewerbe können weiter funktionieren.
+**ESPN** · Fussball und NBA sind ab Werk und beim Wechsel von rc.1 bis rc.3 ausgeschaltet. Eine in rc.4 gespeicherte Wahl bleibt erhalten. Ligen und Favoriten bleiben gespeichert. Prüfe unter «Einstellungen → Sport» den Schalter «Fussball und NBA von ESPN» und lies vorher die [Hinweise zu den Anfragen](../PRIVACY.md#sport). Je nach Netz können alle oder einzelne Abfragen abgelehnt werden. Bei wiederholter Ablehnung wartet alpe erst fünf Minuten, später bis zu einer Stunde. Prüfe die Meldung pro Anbieter und warte, bevor du es erneut versuchst. Andere Wettbewerbe können weiter funktionieren.
 
 ## Video und Standbild
 
@@ -86,7 +86,7 @@ Fehlt nur das Standbild auf der Sperre, prüfe `ffmpeg`. Es erzeugt das Bild fü
 - **Passwort zunächst abgelehnt.** Prüfe Belegung und Feststelltaste. Warte bei zwei Bildschirmen nach dem Sperren eine Sekunde, bevor du tippst.
 - **Nach dem Aufwachen fehlt die Leiste oder die Sperre verhält sich anders.** Halte getrennt fest, ob schon die Anmeldung betroffen war, ob der Rechner tatsächlich in Standby ging und was nach dem Aufwachen sichtbar war. Prüfe die Einstellungen der Sitzung für Sperre und Energie, am Notebook für Akku und Netzteil. Sichere offene Arbeiten. Prüfe die Sperre in deiner Anwesenheit, bevor du den Rechner unbeaufsichtigt lässt.
 
-Die [Gerätetabelle](geraete.md) zeigt, was auf welchem Gerät geprüft wurde. Die Sperre unter Hyprland ist für rc.4 nicht freigegeben.
+Die [Gerätetabelle](geraete.md) zeigt, was auf welchem Gerät geprüft wurde. Die Sperre unter Hyprland ist für 1.1.0 nicht freigegeben.
 
 ## Einen Fehler melden
 
